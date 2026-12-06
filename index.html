@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#172324" />
+    <meta
+      name="description"
+      content="A compact cel-shaded first-person shooter prototype."
+    />
+    <title>Blockout — FPS Prototype</title>
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="game-canvas" aria-label="First-person shooter game"></canvas>
+
+      <section id="hud" aria-live="polite">
+        <div class="topbar">
+          <div class="brand">
+            <span class="brand-mark">B</span>
+            <div>
+              <strong>BLOCKOUT</strong>
+              <small>RANGE 01 / SOLO</small>
+            </div>
+          </div>
+          <div class="top-meta">
+            <span class="dot"></span>
+            <span>TRAINING SIMULATION</span>
+          </div>
+        </div>
+
+        <div class="status-card">
+          <span class="eyebrow">VITALS</span>
+          <div class="health-row">
+            <strong>100</strong>
+            <span>HP</span>
+          </div>
+          <div class="health-track"><i></i></div>
+        </div>
+
+        <div class="objective">
+          <span class="eyebrow">LIVE RANGE</span>
+          <strong>Find your angle.</strong>
+          <span class="objective-note">Targets reset on impact.</span>
+        </div>
+
+        <div class="aim-reticle" aria-hidden="true">
+          <i class="reticle-top"></i>
+          <i class="reticle-right"></i>
+          <i class="reticle-bottom"></i>
+          <i class="reticle-left"></i>
+          <b></b>
+        </div>
+        <div class="hit-marker" id="hit-marker" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+        </div>
+
+        <div class="weapon-card">
+          <div class="weapon-details">
+            <span class="eyebrow">ACTIVE WEAPON</span>
+            <strong id="weapon-name">ARC CARBINE</strong>
+            <span id="weapon-type">FULL AUTO / ENERGY</span>
+          </div>
+          <div class="ammo">
+            <strong id="ammo-current">24</strong>
+            <span>/ <b id="ammo-reserve">72</b></span>
+          </div>
+          <div class="reload-status" id="reload-status"></div>
+        </div>
+
+        <div class="bottom-hints">
+          <span><b>W A S D</b> MOVE</span>
+          <span><b>SHIFT</b> SPRINT</span>
+          <span><b>CTRL</b> CROUCH</span>
+          <span><b>SPACE</b> JUMP</span>
+          <span><b>RMB</b> AIM</span>
+          <span><b>LMB</b> FIRE</span>
+          <span><b>R</b> RELOAD</span>
+          <span><b>1 / 2</b> SWITCH</span>
+          <span><b>ESC</b> RELEASE</span>
+        </div>
+
+        <div class="toast" id="toast" role="status"></div>
+      </section>
+
+      <section class="start-screen" id="start-screen">
+        <div class="start-panel">
+          <div class="start-kicker"><span></span> FIELD TEST / 001</div>
+          <h1>Built for<br /><em>the blockout.</em></h1>
+          <p>
+            A compact live-fire sandbox. Move through the range, find cover,
+            and put a few rounds downrange.
+          </p>
+          <button id="play-button" type="button">
+            <span>ENTER RANGE</span><b aria-hidden="true">↗</b>
+          </button>
+          <div class="start-footer">
+            <span>CLICK TO CAPTURE MOUSE</span>
+            <span>ESC TO PAUSE</span>
+          </div>
+        </div>
+        <div class="start-coordinate">LAT 36° / 04 — TEST SITE</div>
+      </section>
+
+      <div class="pause-banner" id="pause-banner" aria-hidden="true">
+        <span>RANGE PAUSED</span>
+        <small>Click to resume</small>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

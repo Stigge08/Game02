@@ -1,0 +1,599 @@
+:root {
+  color-scheme: dark;
+  font-family: "Avenir Next", Avenir, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --ink: #e8eee8;
+  --muted: #9daaa4;
+  --lime: #cbf27a;
+  --dark: #172324;
+  --mono: "SFMono-Regular", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#game {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: #849a8d;
+}
+
+button {
+  font: inherit;
+}
+
+#game {
+  isolation: isolate;
+  position: relative;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+#hud {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  color: var(--ink);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+#game.is-playing #hud {
+  opacity: 1;
+}
+
+.topbar {
+  position: absolute;
+  top: 28px;
+  left: 32px;
+  right: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand,
+.top-meta,
+.health-row,
+.bottom-hints,
+.start-footer {
+  display: flex;
+  align-items: center;
+}
+
+.brand {
+  gap: 11px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  background: var(--lime);
+  color: #172324;
+  font: 800 24px/1 Impact, "Arial Narrow", sans-serif;
+  clip-path: polygon(0 0, 100% 0, 100% 73%, 73% 100%, 0 100%);
+}
+
+.brand strong,
+.brand small,
+.eyebrow,
+.top-meta,
+.objective-note,
+.weapon-details > span,
+.bottom-hints,
+.start-kicker,
+.start-footer,
+.start-coordinate,
+.pause-banner,
+.reload-status {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.brand strong {
+  display: block;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+}
+
+.brand small {
+  display: block;
+  margin-top: 3px;
+  color: #cad3cd;
+  font-size: 9px;
+}
+
+.top-meta {
+  gap: 9px;
+  color: #e5eee7;
+  font-size: 10px;
+}
+
+.dot,
+.start-kicker span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 12px #cbf27a90;
+}
+
+.status-card,
+.objective,
+.weapon-card {
+  position: absolute;
+  background: #172324cf;
+  border: 1px solid #e8eee82b;
+  backdrop-filter: blur(8px);
+}
+
+.status-card {
+  top: 94px;
+  left: 32px;
+  width: 136px;
+  padding: 14px 15px 13px;
+}
+
+.eyebrow {
+  display: block;
+  color: #bbc8bf;
+  font-size: 9px;
+}
+
+.health-row {
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.health-row strong,
+.ammo > strong {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.health-row span {
+  align-self: flex-end;
+  margin-bottom: 5px;
+  color: var(--lime);
+  font: 500 10px var(--mono);
+}
+
+.health-track {
+  height: 4px;
+  margin-top: 10px;
+  background: #59665d;
+}
+
+.health-track i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--lime);
+}
+
+.objective {
+  top: 94px;
+  right: 32px;
+  padding: 13px 15px;
+  min-width: 185px;
+}
+
+.objective strong,
+.objective-note {
+  display: block;
+}
+
+.objective strong {
+  margin-top: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.objective-note {
+  margin-top: 4px;
+  color: #bbc8bf;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+.aim-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  transition: transform 110ms ease;
+}
+
+.aim-reticle i {
+  position: absolute;
+  display: block;
+  background: #eff5dd;
+  box-shadow: 0 1px 3px #102020aa;
+}
+
+.reticle-top,
+.reticle-bottom {
+  left: 8px;
+  width: 2px;
+  height: 5px;
+}
+
+.reticle-top {
+  top: 0;
+}
+
+.reticle-bottom {
+  bottom: 0;
+}
+
+.reticle-left,
+.reticle-right {
+  top: 8px;
+  width: 5px;
+  height: 2px;
+}
+
+.reticle-left {
+  left: 0;
+}
+
+.reticle-right {
+  right: 0;
+}
+
+.aim-reticle b {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 4px;
+  height: 4px;
+  border: 1px solid #eff5dd;
+  border-radius: 50%;
+}
+
+#game.is-aiming .aim-reticle {
+  transform: translate(-50%, -50%) scale(0.64);
+}
+
+.hit-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 25px;
+  height: 25px;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.6);
+  transition: opacity 100ms, transform 100ms;
+}
+
+.hit-marker i {
+  position: absolute;
+  width: 2px;
+  height: 7px;
+  background: var(--lime);
+}
+
+.hit-marker i:nth-child(1) {
+  top: 0;
+  left: 11px;
+}
+
+.hit-marker i:nth-child(2) {
+  right: 0;
+  top: 9px;
+  transform: rotate(90deg);
+}
+
+.hit-marker i:nth-child(3) {
+  bottom: 0;
+  left: 11px;
+}
+
+.hit-marker i:nth-child(4) {
+  top: 9px;
+  left: 0;
+  transform: rotate(90deg);
+}
+
+.hit-marker.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) rotate(45deg) scale(1);
+}
+
+.weapon-card {
+  left: 32px;
+  bottom: 83px;
+  display: flex;
+  min-width: 270px;
+  min-height: 92px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 17px;
+}
+
+.weapon-details > strong {
+  display: block;
+  margin: 5px 0 3px;
+  font: 700 20px/1 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: 0.06em;
+}
+
+.weapon-details > span:last-child {
+  color: #c1ccc4;
+  font-size: 8px;
+}
+
+.ammo {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.ammo > strong {
+  font-size: 42px;
+}
+
+.ammo > span {
+  color: #a7b3aa;
+  font: 11px var(--mono);
+}
+
+.ammo > span b {
+  font-weight: 400;
+}
+
+.reload-status {
+  position: absolute;
+  right: 16px;
+  bottom: 4px;
+  min-height: 11px;
+  color: var(--lime);
+  font-size: 8px;
+}
+
+.bottom-hints {
+  position: absolute;
+  right: 32px;
+  bottom: 26px;
+  left: 32px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  color: #f0f3e5;
+  font-size: 8px;
+  text-shadow: 0 1px 4px #102020;
+}
+
+.bottom-hints b {
+  margin-right: 4px;
+  color: var(--lime);
+  font-weight: 500;
+}
+
+.toast {
+  position: absolute;
+  top: calc(50% + 28px);
+  left: 50%;
+  color: var(--lime);
+  font: 500 9px var(--mono);
+  letter-spacing: 0.18em;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 120ms;
+}
+
+.toast.is-visible {
+  opacity: 1;
+}
+
+.start-screen {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background:
+    linear-gradient(90deg, #10202078 0%, #1422212b 48%, #10202040 100%),
+    linear-gradient(0deg, #111e20c7, transparent 46%, #111e2040);
+  transition: opacity 180ms ease, visibility 180ms ease;
+}
+
+#game.is-playing .start-screen {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.start-panel {
+  width: min(390px, calc(100vw - 48px));
+  margin-top: -1vh;
+  padding: 30px;
+  border: 1px solid #e8eee82b;
+  background: #172324e8;
+  box-shadow: 0 26px 70px #111e2070;
+  backdrop-filter: blur(12px);
+}
+
+.start-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lime);
+  font-size: 9px;
+}
+
+.start-panel h1 {
+  margin: 22px 0 12px;
+  font: 700 55px/0.85 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
+}
+
+.start-panel h1 em {
+  color: var(--lime);
+  font-style: normal;
+}
+
+.start-panel p {
+  max-width: 290px;
+  margin: 0;
+  color: #c6d0c8;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.start-panel button {
+  display: flex;
+  width: 100%;
+  height: 47px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24px;
+  padding: 0 15px;
+  border: 0;
+  background: var(--lime);
+  color: var(--dark);
+  cursor: pointer;
+  font: 700 11px var(--mono);
+  letter-spacing: 0.12em;
+  transition: background 120ms, transform 120ms;
+}
+
+.start-panel button:hover {
+  background: #daf99a;
+  transform: translateY(-1px);
+}
+
+.start-panel button b {
+  font-size: 19px;
+}
+
+.start-footer {
+  justify-content: space-between;
+  margin-top: 15px;
+  color: #9eaca3;
+  font-size: 8px;
+}
+
+.start-coordinate {
+  position: absolute;
+  right: 32px;
+  bottom: 28px;
+  color: #e5eee7c2;
+  font-size: 8px;
+}
+
+.pause-banner {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  color: var(--lime);
+  font-size: 11px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: opacity 150ms;
+}
+
+.pause-banner small {
+  color: var(--ink);
+  font-size: 9px;
+}
+
+#game.is-paused .pause-banner {
+  opacity: 1;
+}
+
+#game.is-paused .start-screen {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (max-width: 620px) {
+  .topbar {
+    top: 18px;
+    left: 18px;
+    right: 18px;
+  }
+
+  .status-card {
+    top: 76px;
+    left: 18px;
+  }
+
+  .objective {
+    top: 76px;
+    right: 18px;
+    min-width: unset;
+    padding: 11px;
+  }
+
+  .objective strong {
+    font-size: 11px;
+  }
+
+  .weapon-card {
+    left: 18px;
+    bottom: 84px;
+    min-width: 218px;
+    min-height: 76px;
+    padding: 11px 13px;
+  }
+
+  .weapon-details > strong {
+    font-size: 17px;
+  }
+
+  .ammo > strong {
+    font-size: 34px;
+  }
+
+  .bottom-hints {
+    right: 16px;
+    bottom: 20px;
+    left: 16px;
+    gap: 7px 12px;
+    font-size: 7px;
+  }
+
+  .start-coordinate,
+  .top-meta {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
