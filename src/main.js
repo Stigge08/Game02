@@ -23,7 +23,7 @@ const TUNING = {
       reserve: 72,
       fireRate: 8.5,
       reloadTime: 1.35,
-      damage: 34,
+      damage: 75,
     },
     {
       name: "SIDEKICK",
@@ -31,8 +31,8 @@ const TUNING = {
       magazineSize: 12,
       reserve: 60,
       fireRate: 4.2,
-      reloadTime: 1.05,
-      damage: 50,
+      reloadTime: 0.5,
+      damage: 100,
     },
   ],
 };
@@ -52,9 +52,6 @@ const toast = document.querySelector("#toast");
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9eafa2);
 scene.fog = new THREE.Fog(0x9eafa2, 27, 62);
-const KENNEY_ASSET_BASE =
-  "/assets/kenney/blaster-kit/Models/GLB%20format/";
-let assetLoaderPromise;
 
 const camera = new THREE.PerspectiveCamera(76, 1, 0.1, 90);
 camera.rotation.order = "YXZ";
@@ -75,11 +72,7 @@ scene.add(sun);
 scene.add(new THREE.HemisphereLight(0xe4f6ed, 0x485a50, 1.7));
 
 const gradientMap = new THREE.DataTexture(
-  new Uint8Array([
-    70, 77, 68, 255,
-    154, 164, 139, 255,
-    239, 230, 194, 255,
-  ]),
+  new Uint8Array([70, 77, 68, 255, 154, 164, 139, 255, 239, 230, 194, 255]),
   3,
   1,
 );
@@ -187,148 +180,6 @@ function createCylinder(position, radiusTop, radiusBottom, height, color) {
   return mesh;
 }
 
-function reportAssetError(name, error) {
-  console.error(`Unable to load Kenney asset "${name}".`, error);
-  setToast(`ASSET LOAD FAILED: ${name.toUpperCase()}`, 3);
-}
-
-function loadKenneyAsset(name, onLoad) {
-  assetLoaderPromise ??= import("three/addons/loaders/GLTFLoader.js").then(
-    ({ GLTFLoader }) => new GLTFLoader(),
-  );
-  assetLoaderPromise
-    .then((assetLoader) => {
-      assetLoader.load(
-        `${KENNEY_ASSET_BASE}${name}.glb`,
-        (gltf) => onLoad(gltf.scene),
-        undefined,
-        (error) => reportAssetError(name, error),
-      );
-    })
-    .catch((error) => reportAssetError(name, error));
-}
-
-function centerAsset(model) {
-  model.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(model);
-  const center = bounds.getCenter(new THREE.Vector3());
-  model.position.sub(center);
-  return bounds.getSize(new THREE.Vector3());
-}
-
-function styleAsset(model, { doubleSided = false } = {}) {
-  model.traverse((object) => {
-    if (!object.isMesh) return;
-
-    const makeToonMaterial = (source) => {
-      const material = new THREE.MeshToonMaterial({
-        color: 0xffffff,
-        map: source.map,
-        side: doubleSided ? THREE.DoubleSide : source.side,
-        gradientMap,
-      });
-      if (source.alphaMap) material.alphaMap = source.alphaMap;
-      if (source.vertexColors) material.vertexColors = true;
-      if (source.transparent) {
-        material.transparent = true;
-        material.opacity = source.opacity;
-      }
-      if (source.alphaTest > 0) material.alphaTest = source.alphaTest;
-      return material;
-    };
-
-    object.material = Array.isArray(object.material)
-      ? object.material.map(makeToonMaterial)
-      : makeToonMaterial(object.material);
-    object.frustumCulled = false;
-    addOutline(object, 0x25312e, 22);
-  });
-}
-
-function registerAssetMeshes(model, target = null) {
-  model.traverse((object) => {
-    if (!object.isMesh) return;
-    if (target) {
-      object.userData.target = target;
-      object.userData.originalColor = object.material.color.clone();
-      target.parts.push(object);
-    }
-    shotBlockers.push(object);
-  });
-}
-
-function loadWeaponAsset(index, name) {
-  loadKenneyAsset(name, (source) => {
-    const bounds = centerAsset(source);
-    const length = bounds.z;
-    if (length <= 0) {
-      reportAssetError(name, new Error("Model has no measurable length."));
-      return;
-    }
-    source.scale.setScalar(0.58 / length);
-    styleAsset(source);
-
-    const viewModel = new THREE.Group();
-    viewModel.position.set(0.37, -0.1, -0.9);
-    viewModel.add(source);
-
-    const flash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.065, 6, 5),
-      new THREE.MeshBasicMaterial({ color: 0xffe595 }),
-    );
-    flash.position.set(0, 0, -0.32);
-    flash.visible = false;
-    viewModel.add(flash);
-
-    weaponHolder.remove(weaponModels[index]);
-    weaponHolder.add(viewModel);
-    weaponModels[index] = viewModel;
-    flashes[index] = flash;
-    viewModel.visible = index === activeWeaponIndex;
-  });
-}
-
-function addTargetBoard(target, source) {
-  const board = new THREE.Group();
-  const model = source.clone(true);
-  model.rotation.y = -Math.PI / 2;
-  centerAsset(model);
-  model.scale.setScalar(4);
-  styleAsset(model, { doubleSided: true });
-  board.position.set(0, 1.3, 0.28);
-  board.add(model);
-  target.root.add(board);
-  registerAssetMeshes(model, target);
-}
-
-function loadMapProps() {
-  loadKenneyAsset("target-large", (source) => {
-    for (const target of targets) addTargetBoard(target, source);
-  });
-
-  loadKenneyAsset("crate-medium", (source) => {
-    const placements = [
-      { x: -3, z: -10.5, top: 1.14, scale: 1.7 },
-      { x: 3.2, z: -14, top: 2.16, scale: 1.5 },
-    ];
-    for (const placement of placements) {
-      const prop = new THREE.Group();
-      const model = source.clone(true);
-      const bounds = centerAsset(model);
-      model.scale.setScalar(placement.scale);
-      styleAsset(model);
-      prop.position.set(
-        placement.x,
-        placement.top + (bounds.y * placement.scale) / 2,
-        placement.z,
-      );
-      prop.add(model);
-      scene.add(prop);
-      registerAssetMeshes(prop);
-    }
-  });
-}
-
 function buildArena() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(38, 38),
@@ -340,12 +191,18 @@ function buildArena() {
 
   const trimMaterial = toonMaterial(0x4c6157);
   for (let i = -16; i <= 16; i += 4) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.015, 32), trimMaterial);
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.015, 32),
+      trimMaterial,
+    );
     stripe.position.set(i, 0.005, -1);
     scene.add(stripe);
   }
   for (let i = -15; i <= 15; i += 4) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(32, 0.015, 0.045), trimMaterial);
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(32, 0.015, 0.045),
+      trimMaterial,
+    );
     stripe.position.set(0, 0.005, i);
     scene.add(stripe);
   }
@@ -377,6 +234,7 @@ function buildArena() {
   createTarget(-7.3, -13.1, 0xcf7955);
   createTarget(0, -15.7, 0xd6ac60);
   createTarget(7.5, -13.4, 0xcf7955);
+  createTarget(0, 0, 0xcf7955);
 }
 
 function createTarget(x, z, color) {
@@ -406,8 +264,18 @@ function createTarget(x, z, color) {
   };
 
   createCylinder([x, 0.25, z], 0.32, 0.42, 0.5, 0x49584d);
-  addTargetPart(new THREE.CylinderGeometry(0.29, 0.36, 0.78, 8), 1.2, color, [1, 1, 0.55]);
-  addTargetPart(new THREE.SphereGeometry(0.28, 8, 6), 1.85, 0xe4c695, [1, 1.12, 0.72]);
+  addTargetPart(
+    new THREE.CylinderGeometry(0.29, 0.36, 0.78, 8),
+    1.2,
+    color,
+    [1, 1, 0.55],
+  );
+  addTargetPart(
+    new THREE.SphereGeometry(0.28, 8, 6),
+    1.85,
+    0xe4c695,
+    [1, 1.12, 0.72],
+  );
   addTargetPart(new THREE.BoxGeometry(0.85, 0.12, 0.12), 1.17, 0x28322f);
   createCylinder([x, 0.78, z], 0.055, 0.08, 0.6, 0x49584d);
 }
@@ -417,7 +285,10 @@ camera.add(weaponHolder);
 scene.add(camera);
 
 function makeGunPart(parent, size, position, color, rotation = [0, 0, 0]) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), toonMaterial(color));
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(...size),
+    toonMaterial(color),
+  );
   mesh.position.set(...position);
   mesh.frustumCulled = false;
   mesh.rotation.set(...rotation);
@@ -431,7 +302,13 @@ function buildWeaponModels() {
   makeGunPart(carbine, [0.2, 0.17, 0.67], [0, 0, 0], 0x394842);
   makeGunPart(carbine, [0.24, 0.14, 0.27], [0, 0.105, -0.09], 0x75876d);
   makeGunPart(carbine, [0.11, 0.12, 0.34], [0, 0.01, -0.48], 0x28332f);
-  makeGunPart(carbine, [0.1, 0.16, 0.16], [0, -0.13, 0.2], 0x8a674e, [-0.24, 0, 0]);
+  makeGunPart(
+    carbine,
+    [0.1, 0.16, 0.16],
+    [0, -0.13, 0.2],
+    0x8a674e,
+    [-0.24, 0, 0],
+  );
   makeGunPart(carbine, [0.12, 0.06, 0.1], [0, 0.145, -0.07], 0xcaf17b);
   carbine.scale.setScalar(0.82);
   carbine.position.set(0.42, -0.24, -0.82);
@@ -440,7 +317,13 @@ function buildWeaponModels() {
   const sidekick = new THREE.Group();
   makeGunPart(sidekick, [0.17, 0.13, 0.42], [0, 0.04, -0.02], 0x424a48);
   makeGunPart(sidekick, [0.1, 0.09, 0.32], [0, 0.05, -0.33], 0x28332f);
-  makeGunPart(sidekick, [0.12, 0.2, 0.14], [0, -0.12, 0.12], 0x927057, [-0.18, 0, 0]);
+  makeGunPart(
+    sidekick,
+    [0.12, 0.2, 0.14],
+    [0, -0.12, 0.12],
+    0x927057,
+    [-0.18, 0, 0],
+  );
   makeGunPart(sidekick, [0.11, 0.045, 0.08], [0, 0.11, -0.02], 0xe7a16d);
   sidekick.scale.setScalar(0.95);
   sidekick.position.set(0.42, -0.25, -0.78);
@@ -530,7 +413,8 @@ function createTracer(start, end) {
 
 function fireWeapon() {
   const weapon = weaponStates[activeWeaponIndex];
-  if (!pointerLocked || weapon.reloadTimer > 0 || weapon.fireCooldown > 0) return;
+  if (!pointerLocked || weapon.reloadTimer > 0 || weapon.fireCooldown > 0)
+    return;
   if (weapon.ammo <= 0) {
     if (weapon.reserveAmmo > 0) startReload();
     else setToast("OUT OF AMMO");
@@ -657,7 +541,8 @@ function updatePlayer(delta) {
   const targetHeight = player.isCrouching
     ? TUNING.player.crouchHeight
     : TUNING.player.standingHeight;
-  const bob = moving && player.grounded ? Math.sin(performance.now() * 0.009) * 0.018 : 0;
+  const bob =
+    moving && player.grounded ? Math.sin(performance.now() * 0.009) * 0.018 : 0;
   camera.position.set(
     player.position.x,
     player.position.y + targetHeight + bob,
@@ -800,9 +685,7 @@ document.addEventListener("contextmenu", (event) => event.preventDefault());
 
 document.addEventListener("keydown", (event) => {
   if (!pointerLocked) return;
-  if (
-    ["Space", "ControlLeft", "ControlRight"].includes(event.code)
-  ) {
+  if (["Space", "ControlLeft", "ControlRight"].includes(event.code)) {
     event.preventDefault();
   }
 
@@ -835,9 +718,6 @@ window.addEventListener("blur", () => {
 window.addEventListener("resize", resize);
 
 buildArena();
-loadWeaponAsset(0, "blaster-a");
-loadWeaponAsset(1, "blaster-b");
-loadMapProps();
 resize();
 updateHud();
 updatePlayer(0);

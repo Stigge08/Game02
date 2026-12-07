@@ -32,7 +32,7 @@ Movement and weapon tuning values are grouped in `TUNING` near the top of `src/m
 
 ## Prototype notes
 
-- The arena and target bodies use procedural blockout geometry. Kenney CC0 blaster, target-plate, and crate models are bundled locally and adapted with cel shading and geometric outlines.
+- The arena, cover, weapons, and target dummies are simple procedural placeholders, styled with cel shading and geometric outlines.
 - Shooting uses Three.js raycasting; the small fixed arena uses lightweight axis-aligned collision checks rather than a physics engine.
 - Health is a static HUD readout. Targets register hits and briefly reset, but there are no enemies, damage, scoring, or ragdolls.
 - Pointer lock requires a user gesture and works best in a desktop browser. This prototype does not target touch input.
