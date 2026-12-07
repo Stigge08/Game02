@@ -117,6 +117,7 @@ let recoil = 0;
 let flashTimer = 0;
 let hitMarkerTimer = 0;
 let toastTimer = 0;
+let targetMotionTime = 0;
 
 function toonMaterial(color, extra = {}) {
   const key = `${color}:${JSON.stringify(extra)}`;
@@ -241,8 +242,15 @@ function createTarget(x, z, color) {
   const root = new THREE.Group();
   root.position.set(x, 0, z);
   scene.add(root);
+  const targetIndex = targets.length;
   const target = {
     root,
+    baseX: x,
+    baseZ: z,
+    motionAxis: targetIndex === 3 ? "z" : "x",
+    motionRange: targetIndex === 3 ? 1.15 : 1.8,
+    motionSpeed: 0.9 + (targetIndex % 3) * 0.16,
+    motionPhase: targetIndex * 1.7,
     health: 100,
     respawnTimer: 0,
     flashTimer: 0,
@@ -558,7 +566,19 @@ function updatePlayer(delta) {
 }
 
 function updateTargets(delta) {
+  targetMotionTime += delta;
   for (const target of targets) {
+    const offset =
+      Math.sin(targetMotionTime * target.motionSpeed + target.motionPhase) *
+      target.motionRange;
+    if (target.motionAxis === "x") {
+      target.root.position.x = target.baseX + offset;
+      target.root.position.z = target.baseZ;
+    } else {
+      target.root.position.x = target.baseX;
+      target.root.position.z = target.baseZ + offset;
+    }
+
     if (target.respawnTimer > 0) {
       target.respawnTimer -= delta;
       if (target.respawnTimer <= 0) {
