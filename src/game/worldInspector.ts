@@ -24,6 +24,14 @@ export class WorldInspector {
     this.details.set(mesh, details);
   }
 
+  unregister(mesh: Mesh): void {
+    const details = this.details.get(mesh);
+    if (!details) return;
+    this.ids.delete(details.objectId);
+    this.details.delete(mesh);
+    this.objects.splice(this.objects.indexOf(mesh), 1);
+  }
+
   setHeld(held: boolean): void {
     this.held = held;
   }

@@ -5,6 +5,9 @@ export const PHYSICS_TIMESTEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
 
 export const SANDBOX_BOX_SIZE = 1;
+export const MAX_STRESS_BOXES = 500;
+export const STRESS_BOX_SIZE = 0.5;
+const STRESS_BOX_MASS = 0.5;
 const BOXES = [
   {
     id: "physics-stack-bottom",
@@ -59,8 +62,13 @@ const BOXES = [
 export class PhysicsSandbox {
   private accumulator = 0;
   readonly bodies: RAPIER.RigidBody[];
-  readonly boxSizes: readonly number[] = BOXES.map((box) => box.size);
-  readonly boxIds: readonly string[] = BOXES.map((box) => box.id);
+  readonly boxSizes: number[] = BOXES.map((box) => box.size);
+  readonly boxIds: string[] = BOXES.map((box) => box.id);
+  readonly baseBoxCount = BOXES.length;
+  private stressCounter = 0;
+  private stepTotalMs = 0;
+  private stepMaxMs = 0;
+  private stepCount = 0;
 
   constructor(
     readonly world: RAPIER.World,
@@ -83,23 +91,66 @@ export class PhysicsSandbox {
         ),
       );
     }
-    this.bodies = BOXES.map(({ position, mass, size }) => {
-      const body = world.createRigidBody(
-        RAPIER.RigidBodyDesc.dynamic().setTranslation(
-          position.x,
-          position.y,
-          position.z,
-        ),
-      );
-      world.createCollider(
-        RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2)
-          .setMass(mass)
-          .setFriction(0.7)
-          .setRestitution(0.05),
-        body,
-      );
-      return body;
-    });
+    this.bodies = BOXES.map(({ position, mass, size }) =>
+      this.createBox(position, mass, size),
+    );
+  }
+
+  get stressBoxCount(): number {
+    return this.bodies.length - this.baseBoxCount;
+  }
+
+  addStressBox(position: { x: number; y: number; z: number }): boolean {
+    if (this.stressBoxCount >= MAX_STRESS_BOXES) return false;
+    this.stressCounter += 1;
+    this.bodies.push(this.createBox(position, STRESS_BOX_MASS, STRESS_BOX_SIZE));
+    this.boxSizes.push(STRESS_BOX_SIZE);
+    this.boxIds.push(`physics-stress-${this.stressCounter}`);
+    return true;
+  }
+
+  removeStressBoxes(): number {
+    const removed = this.stressBoxCount;
+    for (const body of this.bodies.splice(this.baseBoxCount)) {
+      this.world.removeRigidBody(body);
+    }
+    this.boxSizes.length = this.baseBoxCount;
+    this.boxIds.length = this.baseBoxCount;
+    return removed;
+  }
+
+  takeStepStats(): { averageMs: number; maxMs: number; steps: number } {
+    const stats = {
+      averageMs: this.stepCount ? this.stepTotalMs / this.stepCount : 0,
+      maxMs: this.stepMaxMs,
+      steps: this.stepCount,
+    };
+    this.stepTotalMs = 0;
+    this.stepMaxMs = 0;
+    this.stepCount = 0;
+    return stats;
+  }
+
+  private createBox(
+    position: { x: number; y: number; z: number },
+    mass: number,
+    size: number,
+  ): RAPIER.RigidBody {
+    const body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(
+        position.x,
+        position.y,
+        position.z,
+      ),
+    );
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2)
+        .setMass(mass)
+        .setFriction(0.7)
+        .setRestitution(0.05),
+      body,
+    );
+    return body;
   }
 
   step(
@@ -118,7 +169,12 @@ export class PhysicsSandbox {
     );
     while (this.accumulator >= PHYSICS_TIMESTEP) {
       beforeStep?.();
+      const startedAt = performance.now();
       this.world.step(events, hooks);
+      const elapsed = performance.now() - startedAt;
+      this.stepTotalMs += elapsed;
+      this.stepMaxMs = Math.max(this.stepMaxMs, elapsed);
+      this.stepCount += 1;
       afterStep?.();
       this.accumulator -= PHYSICS_TIMESTEP;
     }

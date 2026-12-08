@@ -43,6 +43,10 @@ Movement and weapon tuning values are grouped in `TUNING` near the top of `src/m
 
 Hold `I` and aim at a world object to see its object and material IDs. Search the IDs in `src/main.ts` to find world geometry and the `WORLD_MATERIALS` color definitions; physics box IDs and their position, size, and mass are in `src/game/physicsSandbox.ts`. Grid and marker IDs include their loop coordinate; target part IDs combine the target ID with `-body`, `-head`, `-stripe`, `-base`, or `-post`. Cached materials can be shared by multiple objects, so changing one color can affect them all. Target body, head, and stripe materials are clones, identified as such in the readout; their base colors still come from `WORLD_MATERIALS`. The inspector does not edit values or inspect the weapon and temporary effects.
 
+## Physics stress test
+
+In `?physics=1`, press `K` to drop 25 extra 0.5 m boxes (up to 500) and `L` to clear them. The `PHYSICS` readout shows average and max ms per physics step. Headless measurements: 100 boxes ~0.12 ms/step, 250 ~0.35, 500 ~1.24.
+
 ## Prototype notes
 
 - The arena, cover, weapons, and target dummies are simple procedural placeholders, styled with cel shading and geometric outlines.

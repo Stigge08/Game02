@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
+import {
+  createPhysicsSandbox,
+  MAX_STRESS_BOXES,
+  PHYSICS_TIMESTEP,
+} from "./physicsSandbox";
 
 describe("physics sandbox", () => {
   it("drops boxes onto static arena geometry and stacks them", async () => {
@@ -115,6 +119,31 @@ describe("physics sandbox", () => {
     } finally {
       delayed.world.free();
       normal.world.free();
+    }
+  });
+
+  it("adds, caps and clears stress boxes and reports step timing", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const base = sandbox.baseBoxCount;
+      for (let i = 0; i < MAX_STRESS_BOXES; i += 1) {
+        expect(sandbox.addStressBox({ x: 0, y: 5 + i * 0.01, z: 0 })).toBe(true);
+      }
+      expect(sandbox.addStressBox({ x: 0, y: 5, z: 0 })).toBe(false);
+      expect(sandbox.bodies).toHaveLength(base + MAX_STRESS_BOXES);
+      expect(sandbox.boxIds).toHaveLength(sandbox.bodies.length);
+      expect(new Set(sandbox.boxIds).size).toBe(sandbox.boxIds.length);
+      sandbox.step(PHYSICS_TIMESTEP);
+      const stats = sandbox.takeStepStats();
+      expect(stats.steps).toBe(1);
+      expect(stats.maxMs).toBeGreaterThan(0);
+      expect(sandbox.takeStepStats().steps).toBe(0);
+      expect(sandbox.removeStressBoxes()).toBe(MAX_STRESS_BOXES);
+      expect(sandbox.bodies).toHaveLength(base);
+      expect(sandbox.boxSizes).toHaveLength(base);
+      expect(sandbox.world.bodies.len()).toBe(base);
+    } finally {
+      sandbox.world.free();
     }
   });
 });

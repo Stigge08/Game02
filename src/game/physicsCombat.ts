@@ -62,6 +62,16 @@ export class PhysicsCombat {
     return this.projectiles.size < MAX_PROJECTILES;
   }
 
+  registerBox(index: number): void {
+    this.boxHandles.set(this.boxes[index].collider(0).handle, index);
+  }
+
+  forgetBoxesFrom(index: number): void {
+    for (const [handle, boxIndex] of this.boxHandles) {
+      if (boxIndex >= index) this.boxHandles.delete(handle);
+    }
+  }
+
   setPaused(paused: boolean): void {
     if (paused === this.paused) return;
     this.paused = paused;

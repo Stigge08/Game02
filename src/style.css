@@ -140,6 +140,23 @@ button {
   backdrop-filter: blur(8px);
 }
 
+.physics-readout {
+  position: absolute;
+  top: 128px;
+  right: 32px;
+  max-width: min(420px, calc(100vw - 64px));
+  padding: 6px 10px;
+  border: 1px solid #e8eee82b;
+  background: #172324cf;
+  color: var(--lime);
+  font: 9px/1.5 var(--mono);
+  letter-spacing: 0.04em;
+}
+
+.physics-readout[hidden] {
+  display: none;
+}
+
 .benchmark-status {
   position: absolute;
   z-index: 4;
@@ -263,6 +280,12 @@ button {
 
 .performance-readout {
   top: 148px;
+  right: 18px;
+  max-width: calc(100vw - 36px);
+}
+
+.physics-readout {
+  top: 182px;
   right: 18px;
   max-width: calc(100vw - 36px);
 }

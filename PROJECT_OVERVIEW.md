@@ -228,7 +228,7 @@ Before physics becomes a major gameplay dependency, complete the thin multiplaye
 2. **3.2 Player interaction:** Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
 3. **3.3 Pickup and throwing:** Local grabbing, holding and throwing are available in the opt-in sandbox. Multiplayer ownership and synchronization remain to be implemented after the multiplayer slice.
 4. **3.4 Projectiles and explosives:** The opt-in sandbox has physical player and target projectiles, a grenade launcher with impact rounds, and timed hand grenades, including box impulses, cover and blast damage. Multiplayer authority remains future work.
-5. **3.5 Performance and multiplayer validation:** Measure physics cost and practical object limits; test synchronized interactions, latency and collision-heavy scenes.
+5. **3.5 Performance and multiplayer validation:** Measure physics cost and practical object limits; test synchronized interactions, latency and collision-heavy scenes. The local performance half is done (stress boxes and step timing); multiplayer validation is deferred until networking exists.
 
 Measure performance and consider server authority throughout, and keep each implementation independently playable and testable. Do not begin large-scale destruction until the physics and multiplayer foundations are stable.
 
@@ -258,11 +258,12 @@ Measure performance and consider server authority throughout, and keep each impl
 
 ### Performance testing
 
-- [ ] Test increasing numbers of rigid bodies.
-- [ ] Measure physics update time.
-- [ ] Test collision-heavy situations.
-- [ ] Identify expensive physics operations.
-- [ ] Establish practical limits for active physical objects.
+- [x] Test increasing numbers of rigid bodies. `K` spawns 25 stress boxes at a time, up to 500; `L` clears them.
+- [x] Measure physics update time. The `PHYSICS` HUD line shows average and max ms per step.
+- [x] Test collision-heavy situations. Stress batches drop into a pile; grenades and bullets hit them.
+- [x] Identify expensive physics operations. Step cost grows faster than linearly with pile size, and grenade blasts loop over every box.
+- [x] Establish practical limits for active physical objects. Headless Node measurements (settling pile, 60 Hz): 25 boxes 0.05 ms/step, 100 boxes 0.12, 250 boxes 0.35, 500 boxes 1.24 (max about 2 ms). The 500-box cap uses under 10% of a 16.7 ms frame; browser numbers may differ.
+- [ ] Multiplayer validation (synchronized interactions, latency) is deferred.
 
 ### Completion criteria
 

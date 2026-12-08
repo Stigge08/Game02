@@ -10,6 +10,7 @@ import { WeaponSystem, type WeaponConfig } from "./game/weapon";
 import { targetShotDirection, traceTargetShot } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
+import { MAX_STRESS_BOXES } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
 import type {
@@ -85,6 +86,7 @@ const game = getElement<HTMLElement>("#game");
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
+const physicsReadout = getElement<HTMLElement>("#physics-readout");
 const physicsMode =
   new URLSearchParams(window.location.search).get("physics") === "1";
 let physicsReady = !physicsMode;
@@ -1418,6 +1420,10 @@ document.addEventListener("keydown", (event) => {
         setToast("BOX HELD — E DROP / G THROW");
       }
     }
+  } else if (event.code === "KeyK" && physicsSandbox) {
+    spawnStressBatch();
+  } else if (event.code === "KeyL" && physicsSandbox) {
+    clearStressBoxes();
   } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
     if (physicsGrab.throw(direction)) {
@@ -1532,6 +1538,7 @@ function animate(now: number) {
     }
   }
   updateTransientEffects(delta);
+  if (pointerLocked) updatePhysicsReadout(delta);
   if (worldInspector.isHeld) {
     if (
       !pointerLocked ||
@@ -1548,6 +1555,79 @@ function animate(now: number) {
     }
   }
   renderer.render(scene, camera);
+}
+
+const STRESS_BATCH_SIZE = 25;
+let stressBatches = 0;
+let physicsReadoutTimer = 0;
+
+function addPhysicsMesh(index: number) {
+  if (!physicsSandbox) throw new Error("Physics sandbox is not initialized");
+  const position = physicsSandbox.bodies[index].translation();
+  const size = physicsSandbox.boxSizes[index];
+  physicsMeshes.push(
+    createBox(
+      physicsSandbox.boxIds[index],
+      [position.x, position.y, position.z],
+      [size, size, size],
+      "material-physics-box",
+      { collidable: false, blocksShots: true },
+    ),
+  );
+}
+
+function spawnStressBatch() {
+  if (!physicsSandbox || !physicsCombat) return;
+  const height = 6 + (stressBatches % 4) * 0.8;
+  let added = 0;
+  for (let i = 0; i < STRESS_BATCH_SIZE; i += 1) {
+    const x = ((i % 5) - 2) * 0.7;
+    const z = -6 + (Math.floor(i / 5) - 2) * 0.7;
+    if (!physicsSandbox.addStressBox({ x, y: height, z })) break;
+    const index = physicsSandbox.bodies.length - 1;
+    physicsCombat.registerBox(index);
+    addPhysicsMesh(index);
+    added += 1;
+  }
+  stressBatches += 1;
+  setToast(
+    added === 0 ? "STRESS BOX LIMIT REACHED" : `+${added} STRESS BOXES`,
+    1.3,
+    `${physicsSandbox.stressBoxCount} / ${MAX_STRESS_BOXES}`,
+  );
+}
+
+function clearStressBoxes() {
+  if (!physicsSandbox || !physicsCombat) return;
+  const first = physicsSandbox.baseBoxCount;
+  if (physicsGrab?.heldIndex !== undefined && physicsGrab.heldIndex >= first) {
+    physicsGrab.drop();
+  }
+  physicsCombat.forgetBoxesFrom(first);
+  const removed = physicsSandbox.removeStressBoxes();
+  for (const mesh of physicsMeshes.splice(first)) {
+    scene.remove(mesh);
+    worldInspector.unregister(mesh);
+    const blockerIndex = shotBlockers.indexOf(mesh);
+    if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+    mesh.geometry.dispose();
+    for (const child of mesh.children) {
+      if (child instanceof THREE.LineSegments) child.geometry.dispose();
+    }
+  }
+  stressBatches = 0;
+  setToast("STRESS BOXES CLEARED", 1.3, `${removed} REMOVED`);
+}
+
+function updatePhysicsReadout(delta: number) {
+  if (!physicsSandbox) return;
+  physicsReadoutTimer += delta;
+  if (physicsReadoutTimer < 0.5) return;
+  physicsReadoutTimer = 0;
+  const stats = physicsSandbox.takeStepStats();
+  physicsReadout.textContent =
+    `PHYSICS ${stats.averageMs.toFixed(2)} ms/step (max ${stats.maxMs.toFixed(2)}) · ` +
+    `${physicsSandbox.bodies.length} boxes · K +${STRESS_BATCH_SIZE} / L CLEAR`;
 }
 
 async function start() {
@@ -1600,22 +1680,14 @@ async function start() {
       },
     );
     for (const target of targets) physicsCombat.addTarget(target.root.position);
-    for (const [index, body] of physicsSandbox.bodies.entries()) {
-      const position = body.translation();
-      const size = physicsSandbox.boxSizes[index];
-      physicsMeshes.push(
-        createBox(
-          physicsSandbox.boxIds[index],
-          [position.x, position.y, position.z],
-          [size, size, size],
-          "material-physics-box",
-          { collidable: false, blocksShots: true },
-        ),
-      );
+    for (let index = 0; index < physicsSandbox.bodies.length; index += 1) {
+      addPhysicsMesh(index);
     }
+    physicsReadout.hidden = false;
     getElement<HTMLElement>("#physics-pickup-hint").hidden = false;
     getElement<HTMLElement>("#physics-throw-hint").hidden = false;
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
+    getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
       "PHYSICS SANDBOX: E PICK UP / DROP, G THROW BOX OR GRENADE, 3 GRENADE LAUNCHER.";
     physicsReady = true;

@@ -57,4 +57,13 @@ describe("world inspector", () => {
     invisible.dispose();
     visible.dispose();
   });
+
+  it("frees an object's ID when it is unregistered", () => {
+    const inspector = new WorldInspector();
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    const details = { objectId: "temp", materialId: "m", clonedMaterial: false };
+    inspector.register(mesh, details);
+    inspector.unregister(mesh);
+    expect(() => inspector.register(mesh, details)).not.toThrow();
+  });
 });
