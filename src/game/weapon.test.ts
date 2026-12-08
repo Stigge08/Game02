@@ -23,6 +23,26 @@ const testWeapons: WeaponConfig[] = [
 ];
 
 describe("WeaponSystem", () => {
+  it("fires unlimited-ammo weapons with a cooldown but no reload", () => {
+    const system = new WeaponSystem([{
+      name: "Launcher",
+      type: "SEMI AUTO",
+      magazineSize: 1,
+      reserve: 0,
+      fireRate: 1.25,
+      reloadTime: 0,
+      damage: 0,
+      unlimitedAmmo: true,
+    }]);
+    expect(system.fire()).toBe(true);
+    expect(system.getActive().ammo).toBe(1);
+    expect(system.fire()).toBe(false);
+    expect(system.needsAmmo()).toBe(false);
+    expect(system.startReload()).toBe(false);
+    system.update(0.8);
+    expect(system.fire()).toBe(true);
+  });
+
   it("initializes with correct weapon states", () => {
     const system = new WeaponSystem(testWeapons);
     const active = system.getActive();

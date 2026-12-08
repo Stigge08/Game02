@@ -12,6 +12,7 @@ import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
+import type { PhysicsCombat, PhysicsProjectile, ProjectileKind } from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
 import { PerformanceMonitor } from "./performanceMonitor";
 
@@ -57,6 +58,18 @@ const TUNING = {
   ],
 };
 
+const GRENADE_LAUNCHER_INDEX = 2;
+const GRENADE_LAUNCHER: WeaponConfig = {
+  name: "GRENADE LAUNCHER",
+  type: "SEMI AUTO / EXPLOSIVE",
+  magazineSize: 1,
+  reserve: 0,
+  fireRate: 1.25,
+  reloadTime: 0,
+  damage: 0,
+  unlimitedAmmo: true,
+};
+
 function getElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error(`Required page element not found: ${selector}`);
@@ -72,6 +85,7 @@ let physicsReady = !physicsMode;
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayer | undefined;
 let physicsGrab: PhysicsGrab | undefined;
+let physicsCombat: PhysicsCombat | undefined;
 const physicsMeshes: THREE.Mesh[] = [];
 if (physicsMode) {
   playButton.disabled = true;
@@ -165,6 +179,17 @@ const tracers: {
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   timer: number;
 }[] = [];
+const projectileVisuals = new Map<PhysicsProjectile, {
+  mesh: THREE.Mesh;
+  previous: THREE.Vector3;
+}>();
+const projectileGeometry = new THREE.SphereGeometry(1, 10, 8);
+const projectileMaterials = {
+  bullet: new THREE.MeshBasicMaterial({ color: 0xffe6a3 }),
+  impactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
+  grenade: new THREE.MeshBasicMaterial({ color: 0xb2cb54 }),
+};
+const explosions: { mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>; timer: number }[] = [];
 const raycaster = new THREE.Raycaster();
 const centerScreen = new THREE.Vector2(0, 0);
 
@@ -181,7 +206,9 @@ const player = {
 
 const keys = new Set();
 const playerHealth = new PlayerHealth(100, 2.5);
-const weaponSystem = new WeaponSystem(TUNING.weapons as WeaponConfig[]);
+const weaponSystem = new WeaponSystem(
+  physicsMode ? [...TUNING.weapons, GRENADE_LAUNCHER] : TUNING.weapons,
+);
 
 let pointerLocked = false;
 let aimHeld = false;
@@ -193,6 +220,7 @@ let hitMarkerTimer = 0;
 let toastTimer = 0;
 let targetMotionTime = 0;
 let playerDamageFlashTimer = 0;
+let grenadeCooldown = 0;
 
 function toonMaterial(
   color: THREE.ColorRepresentation,
@@ -465,7 +493,33 @@ function buildWeaponModels() {
   sidekickFlash.position.z = -0.56;
   sidekick.add(sidekickFlash);
 
-  return { models: [carbine, sidekick], flashes: [flash, sidekickFlash] };
+  const models = [carbine, sidekick];
+  const flashes = [flash, sidekickFlash];
+  if (physicsMode) {
+    const launcher = new THREE.Group();
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.13, 0.72, 10),
+      toonMaterial(0x596a50),
+    );
+    barrel.rotation.x = Math.PI / 2;
+    barrel.frustumCulled = false;
+    launcher.add(barrel);
+    addOutline(barrel);
+    makeGunPart(launcher, [0.2, 0.17, 0.32], [0, -0.07, 0.16], 0x394842);
+    makeGunPart(launcher, [0.12, 0.22, 0.14], [0, -0.22, 0.16], 0x8a674e, [-0.2, 0, 0]);
+    makeGunPart(launcher, [0.1, 0.06, 0.1], [0, 0.16, -0.15], 0xe7a16d);
+    launcher.scale.setScalar(0.82);
+    launcher.position.set(0.42, -0.25, -0.82);
+    launcher.visible = false;
+    weaponHolder.add(launcher);
+    const launcherFlash = flash.clone();
+    launcherFlash.position.z = -0.4;
+    launcher.add(launcherFlash);
+    models.push(launcher);
+    flashes.push(launcherFlash);
+  }
+
+  return { models, flashes };
 }
 
 const { models: weaponModels, flashes } = buildWeaponModels();
@@ -474,8 +528,8 @@ function updateHud() {
   const weapon = weaponSystem.getActive();
   weaponName.textContent = weapon.name;
   weaponType.textContent = weapon.type;
-  ammoCurrent.textContent = String(weapon.ammo).padStart(2, "0");
-  ammoReserve.textContent = String(weapon.reserveAmmo).padStart(2, "0");
+  ammoCurrent.textContent = weapon.unlimitedAmmo ? "INF" : String(weapon.ammo).padStart(2, "0");
+  ammoReserve.textContent = weapon.unlimitedAmmo ? "--" : String(weapon.reserveAmmo).padStart(2, "0");
   reloadStatus.textContent = weapon.reloadTimer > 0 ? "RELOADING" : "";
 
   playerHealthDisplay.textContent = String(playerHealth.health).padStart(3, "0");
@@ -524,7 +578,55 @@ function createTracer(start: THREE.Vector3, end: THREE.Vector3) {
   tracers.push({ line, timer: 0.075 });
 }
 
+function launchPhysicsProjectile(kind: ProjectileKind, damage = 0): boolean {
+  if (!physicsCombat) throw new Error("Physics combat is not initialized");
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  const projectile = physicsCombat.launch(kind, camera.position, direction, damage);
+  if (!projectile) {
+    setToast("PROJECTILE LIMIT REACHED");
+    return false;
+  }
+  const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[kind]);
+  mesh.scale.setScalar(kind === "bullet" ? 0.045 : kind === "impactGrenade" ? 0.16 : 0.18);
+  mesh.position.copy(camera.position);
+  scene.add(mesh);
+  projectileVisuals.set(projectile, { mesh, previous: camera.position.clone() });
+  return true;
+}
+
+function showExplosion(position: { x: number; y: number; z: number }) {
+  const mesh = new THREE.Mesh(
+    projectileGeometry,
+    new THREE.MeshBasicMaterial({ color: 0xffad39, transparent: true, opacity: 0.7, depthWrite: false }),
+  );
+  mesh.position.set(position.x, position.y, position.z);
+  scene.add(mesh);
+  explosions.push({ mesh, timer: 0.35 });
+}
+
+function handleExplosion(position: { x: number; y: number; z: number }) {
+  if (!physicsCombat) throw new Error("Physics combat is not initialized");
+  showExplosion(position);
+  for (const target of targets) {
+    if (!target.root.visible) continue;
+    const point = target.root.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const strength = physicsCombat.blastStrength(position, point);
+    if (strength > 0) damageTarget(target, Math.max(1, Math.round(100 * strength)));
+  }
+  if (!playerHealth.dead) {
+    const body = playerBody();
+    const strength = physicsCombat.blastStrength(position, {
+      x: body.x, y: body.y + body.height / 2, z: body.z,
+    });
+    if (strength > 0) damagePlayer(Math.max(1, Math.round(100 * strength)));
+  }
+}
+
 function fireWeapon() {
+  if (physicsCombat && !physicsCombat.canLaunch) {
+    setToast("PROJECTILE LIMIT REACHED");
+    return;
+  }
   if (!pointerLocked || !weaponSystem.fire()) {
     const weapon = weaponSystem.getActive();
     if (weapon.reloadTimer === 0 && weapon.ammo === 0 && weapon.reserveAmmo > 0) {
@@ -537,9 +639,19 @@ function fireWeapon() {
 
   const weapon = weaponSystem.getActive();
   recoil = 1;
+  flashes[flashWeaponIndex].visible = false;
   flashTimer = 0.055;
   flashWeaponIndex = weaponSystem.getActiveIndex();
   flashes[weaponSystem.getActiveIndex()].visible = true;
+
+  if (physicsCombat) {
+    launchPhysicsProjectile(
+      weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX ? "impactGrenade" : "bullet",
+      weapon.damage,
+    );
+    updateHud();
+    return;
+  }
 
   raycaster.setFromCamera(centerScreen, camera);
   raycaster.far = 80;
@@ -898,9 +1010,22 @@ function updateTransientEffects(delta: number) {
       tracers.splice(i, 1);
     }
   }
+  for (let i = explosions.length - 1; i >= 0; i -= 1) {
+    const explosion = explosions[i];
+    explosion.timer -= delta;
+    const progress = 1 - Math.max(0, explosion.timer) / 0.35;
+    explosion.mesh.scale.setScalar(0.3 + progress * 2.2);
+    explosion.mesh.material.opacity = (1 - progress) * 0.7;
+    if (explosion.timer <= 0) {
+      scene.remove(explosion.mesh);
+      explosion.mesh.material.dispose();
+      explosions.splice(i, 1);
+    }
+  }
 }
 
 function updateWeapon(delta: number) {
+  grenadeCooldown = Math.max(0, grenadeCooldown - delta);
   const wasReloading = weaponSystem.getActive().reloadTimer > 0;
   weaponSystem.update(delta);
   if (wasReloading && weaponSystem.getActive().reloadTimer === 0) updateHud();
@@ -1020,15 +1145,24 @@ document.addEventListener("keydown", (event) => {
         setToast("BOX HELD — E DROP / G THROW");
       }
     }
-  } else if (event.code === "KeyG" && physicsGrab) {
+  } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    setToast(physicsGrab.throw(direction) ? "BOX THROWN" : "NO BOX HELD");
+    if (physicsGrab.throw(direction)) {
+      setToast("BOX THROWN");
+    } else if (grenadeCooldown > 0) {
+      setToast("GRENADE RECHARGING");
+    } else if (launchPhysicsProjectile("grenade")) {
+      grenadeCooldown = 1.2;
+      setToast("GRENADE THROWN");
+    }
   } else if (event.code === "KeyR") {
     startReload();
   } else if (event.code === "Digit1") {
     setWeapon(0);
   } else if (event.code === "Digit2") {
     setWeapon(1);
+  } else if (event.code === "Digit3" && physicsCombat) {
+    setWeapon(GRENADE_LAUNCHER_INDEX);
   }
 });
 
@@ -1060,7 +1194,11 @@ function animate(now: number) {
   if (pointerLocked) {
     if (physicsSandbox) {
       const timestep = physicsSandbox.world.timestep;
+      physicsCombat?.setPaused(performanceMonitor.isBenchmarking);
       physicsSandbox.step(delta, () => {
+        targets.forEach((target, index) => {
+          physicsCombat?.updateTarget(index, target.root.position, target.root.visible);
+        });
         if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
           updatePlayer(timestep);
         }
@@ -1069,13 +1207,21 @@ function animate(now: number) {
           const anchor = camera.position.clone().addScaledVector(direction, 2);
           if (!physicsGrab.update(anchor, camera.position)) setToast("BOX OUT OF REACH");
         }
-      });
+      }, () => physicsCombat?.afterStep(timestep), physicsCombat?.events);
       physicsSandbox.bodies.forEach((body, index) => {
         const position = body.translation();
         const rotation = body.rotation();
         physicsMeshes[index].position.set(position.x, position.y, position.z);
         physicsMeshes[index].quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
       });
+      for (const [projectile, visual] of projectileVisuals) {
+        const position = projectile.body.translation();
+        visual.mesh.position.set(position.x, position.y, position.z);
+        if (projectile.kind === "bullet" && visual.previous.distanceToSquared(visual.mesh.position) > 0.0001) {
+          createTracer(visual.previous, visual.mesh.position);
+        }
+        visual.previous.copy(visual.mesh.position);
+      }
     } else if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
       updatePlayer(delta);
     }
@@ -1095,6 +1241,7 @@ async function start() {
       await import("./game/physicsSandbox");
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
     const { PhysicsGrab } = await import("./game/physicsGrab");
+    const { PhysicsCombat } = await import("./game/physicsCombat");
     physicsSandbox = await createPhysicsSandbox(colliders);
     physicsGrab = new PhysicsGrab(physicsSandbox.bodies);
     physicsPlayer = new PhysicsPlayer(
@@ -1103,6 +1250,28 @@ async function start() {
       TUNING.player.radius,
       TUNING.player.standingHeight,
     );
+    physicsCombat = new PhysicsCombat(
+      physicsSandbox.world,
+      physicsSandbox.bodies,
+      (index, damage) => {
+        const target = targets[index];
+        if (target.root.visible) damageTarget(target, damage);
+      },
+      handleExplosion,
+      (projectile, position) => {
+        const visual = projectileVisuals.get(projectile);
+        if (!visual) throw new Error("Missing projectile visual");
+        if (projectile.kind === "bullet") {
+          createTracer(visual.previous, new THREE.Vector3(position.x, position.y, position.z));
+        }
+        scene.remove(visual.mesh);
+        projectileVisuals.delete(projectile);
+      },
+      (index) => {
+        if (physicsGrab?.heldIndex === index) physicsGrab.drop();
+      },
+    );
+    for (const target of targets) physicsCombat.addTarget(target.root.position);
     for (const body of physicsSandbox.bodies) {
       const position = body.translation();
       physicsMeshes.push(
@@ -1116,7 +1285,8 @@ async function start() {
     }
     getElement<HTMLElement>("#physics-pickup-hint").hidden = false;
     getElement<HTMLElement>("#physics-throw-hint").hidden = false;
-    physicsStatus.textContent = "PHYSICS SANDBOX: PUSH BOXES, OR USE E TO PICK UP AND G TO THROW.";
+    getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
+    physicsStatus.textContent = "PHYSICS SANDBOX: E PICK UP / DROP, G THROW BOX OR GRENADE, 3 GRENADE LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
   }

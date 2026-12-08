@@ -6,6 +6,7 @@ export type WeaponConfig = {
   fireRate: number;
   reloadTime: number;
   damage: number;
+  unlimitedAmmo?: boolean;
 };
 
 export type WeaponState = WeaponConfig & {
@@ -72,10 +73,14 @@ export class WeaponSystem {
    */
   fire(): boolean {
     const weapon = this.getActive();
-    if (weapon.reloadTimer > 0 || weapon.fireCooldown > 0 || weapon.ammo <= 0) {
+    if (
+      weapon.reloadTimer > 0 ||
+      weapon.fireCooldown > 0 ||
+      (!weapon.unlimitedAmmo && weapon.ammo <= 0)
+    ) {
       return false;
     }
-    weapon.ammo -= 1;
+    if (!weapon.unlimitedAmmo) weapon.ammo -= 1;
     weapon.fireCooldown = 1 / weapon.fireRate;
     return true;
   }
@@ -85,7 +90,7 @@ export class WeaponSystem {
    */
   needsAmmo(): boolean {
     const weapon = this.getActive();
-    return weapon.ammo === 0 && weapon.reserveAmmo > 0;
+    return !weapon.unlimitedAmmo && weapon.ammo === 0 && weapon.reserveAmmo > 0;
   }
 
   /**
@@ -94,6 +99,7 @@ export class WeaponSystem {
   canReload(): boolean {
     const weapon = this.getActive();
     return (
+      !weapon.unlimitedAmmo &&
       weapon.reloadTimer === 0 &&
       weapon.ammo < weapon.magazineSize &&
       weapon.reserveAmmo > 0

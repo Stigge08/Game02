@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
+import { PLAYER_GROUP } from "./physicsGroups";
 
 type Position = { x: number; y: number; z: number };
 
@@ -23,7 +24,7 @@ export class PhysicsPlayer {
       ),
     );
     this.collider = world.createCollider(
-      RAPIER.ColliderDesc.cylinder(height / 2, radius),
+      RAPIER.ColliderDesc.cylinder(height / 2, radius).setCollisionGroups(PLAYER_GROUP),
       this.body,
     );
     this.controller = world.createCharacterController(0.01);
@@ -47,7 +48,7 @@ export class PhysicsPlayer {
         return false;
       },
       undefined,
-      undefined,
+      PLAYER_GROUP,
       this.collider,
       this.body,
     );
@@ -65,7 +66,7 @@ export class PhysicsPlayer {
       this.world.propagateModifiedBodyPositionsToColliders();
     }
 
-    this.controller.computeColliderMovement(this.collider, delta);
+    this.controller.computeColliderMovement(this.collider, delta, undefined, PLAYER_GROUP);
     const movement = this.controller.computedMovement();
     const next = {
       x: position.x + movement.x,
@@ -101,7 +102,7 @@ export class PhysicsPlayer {
             return false;
           },
           undefined,
-          undefined,
+          PLAYER_GROUP,
           this.collider,
           this.body,
         );
