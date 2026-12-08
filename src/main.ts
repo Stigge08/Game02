@@ -12,8 +12,13 @@ import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
-import type { PhysicsCombat, PhysicsProjectile, ProjectileKind } from "./game/physicsCombat";
+import type {
+  PhysicsCombat,
+  PhysicsProjectile,
+  ProjectileKind,
+} from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
+import { WorldInspector } from "./game/worldInspector";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -80,7 +85,8 @@ const game = getElement<HTMLElement>("#game");
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
-const physicsMode = new URLSearchParams(window.location.search).get("physics") === "1";
+const physicsMode =
+  new URLSearchParams(window.location.search).get("physics") === "1";
 let physicsReady = !physicsMode;
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayer | undefined;
@@ -103,8 +109,10 @@ const playerHealthDisplay = getElement<HTMLElement>("#player-health");
 const playerHealthBar = getElement<HTMLElement>("#player-health-bar");
 const respawnStatus = getElement<HTMLElement>("#respawn-status");
 const toast = getElement<HTMLElement>("#toast");
+const toastDetail = getElement<HTMLElement>("#toast-detail");
 const performanceReadout = getElement<HTMLElement>("#performance-readout");
 const benchmarkStatus = getElement<HTMLElement>("#benchmark-status");
+const inspectionReadout = getElement<HTMLElement>("#inspection-readout");
 const performanceMonitor = new PerformanceMonitor(
   performanceReadout,
   benchmarkStatus,
@@ -160,6 +168,30 @@ type TargetState = {
 type VectorTuple = [number, number, number];
 
 const materials = new Map<string, THREE.MeshToonMaterial>();
+const WORLD_MATERIALS = {
+  "material-ground": 0x80977f,
+  "material-grid": 0x4c6157,
+  "material-boundary": 0x62766a,
+  "material-building-left": 0xc2b59b,
+  "material-building-roof": 0x39463d,
+  "material-building-trim": 0x586253,
+  "material-building-right": 0x9f907c,
+  "material-cover-left": 0x79968c,
+  "material-cover-right": 0xd2c391,
+  "material-cover-rust": 0xb47c55,
+  "material-barricade": 0x7d9589,
+  "material-gate-post": 0x586b61,
+  "material-gate-beam": 0xcbbf96,
+  "material-marker": 0xd1bb83,
+  "material-target-base": 0x49584d,
+  "material-target-red": 0xcf7955,
+  "material-target-gold": 0xd6ac60,
+  "material-target-head": 0xe4c695,
+  "material-target-stripe": 0x28322f,
+  "material-physics-box": 0xe09040,
+} as const;
+type WorldMaterialId = keyof typeof WORLD_MATERIALS;
+const worldInspector = new WorldInspector();
 const colliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
 const targets: TargetState[] = [];
@@ -168,7 +200,9 @@ const targetProjectileGeometry = new THREE.SphereGeometry(
   12,
   8,
 );
-const targetProjectileMaterial = new THREE.MeshBasicMaterial({ color: 0xff6633 });
+const targetProjectileMaterial = new THREE.MeshBasicMaterial({
+  color: 0xff6633,
+});
 const targetProjectiles: {
   mesh: THREE.Mesh;
   direction: THREE.Vector3;
@@ -179,17 +213,24 @@ const tracers: {
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   timer: number;
 }[] = [];
-const projectileVisuals = new Map<PhysicsProjectile, {
-  mesh: THREE.Mesh;
-  previous: THREE.Vector3;
-}>();
+const projectileVisuals = new Map<
+  PhysicsProjectile,
+  {
+    mesh: THREE.Mesh;
+    previous: THREE.Vector3;
+  }
+>();
 const projectileGeometry = new THREE.SphereGeometry(1, 10, 8);
 const projectileMaterials = {
   bullet: new THREE.MeshBasicMaterial({ color: 0xffe6a3 }),
   impactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
   grenade: new THREE.MeshBasicMaterial({ color: 0xb2cb54 }),
+  enemyBullet: targetProjectileMaterial,
 };
-const explosions: { mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>; timer: number }[] = [];
+const explosions: {
+  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  timer: number;
+}[] = [];
 const raycaster = new THREE.Raycaster();
 const centerScreen = new THREE.Vector2(0, 0);
 
@@ -256,9 +297,10 @@ function addOutline(
 }
 
 function createBox(
+  id: string,
   position: VectorTuple,
   size: VectorTuple,
-  color: THREE.ColorRepresentation,
+  materialId: WorldMaterialId,
   {
     collidable = true,
     blocksShots = collidable,
@@ -267,10 +309,15 @@ function createBox(
 ) {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(...size),
-    toonMaterial(color),
+    toonMaterial(WORLD_MATERIALS[materialId]),
   );
   mesh.position.set(...position);
   scene.add(mesh);
+  worldInspector.register(mesh, {
+    objectId: id,
+    materialId,
+    clonedMaterial: false,
+  });
 
   if (outline) addOutline(mesh);
 
@@ -289,18 +336,24 @@ function createBox(
 }
 
 function createCylinder(
+  id: string,
   position: VectorTuple,
   radiusTop: number,
   radiusBottom: number,
   height: number,
-  color: THREE.ColorRepresentation,
+  materialId: WorldMaterialId,
 ) {
   const mesh = new THREE.Mesh(
     new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 8),
-    toonMaterial(color),
+    toonMaterial(WORLD_MATERIALS[materialId]),
   );
   mesh.position.set(...position);
   scene.add(mesh);
+  worldInspector.register(mesh, {
+    objectId: id,
+    materialId,
+    clonedMaterial: false,
+  });
   addOutline(mesh);
   return mesh;
 }
@@ -308,13 +361,18 @@ function createCylinder(
 function buildArena() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(38, 38),
-    toonMaterial(0x80977f),
+    toonMaterial(WORLD_MATERIALS["material-ground"]),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   scene.add(ground);
+  worldInspector.register(ground, {
+    objectId: "arena-ground",
+    materialId: "material-ground",
+    clonedMaterial: false,
+  });
 
-  const trimMaterial = toonMaterial(0x4c6157);
+  const trimMaterial = toonMaterial(WORLD_MATERIALS["material-grid"]);
   for (let i = -16; i <= 16; i += 4) {
     const stripe = new THREE.Mesh(
       new THREE.BoxGeometry(0.045, 0.015, 32),
@@ -322,6 +380,11 @@ function buildArena() {
     );
     stripe.position.set(i, 0.005, -1);
     scene.add(stripe);
+    worldInspector.register(stripe, {
+      objectId: `arena-grid-x-${i}`,
+      materialId: "material-grid",
+      clonedMaterial: false,
+    });
   }
   for (let i = -15; i <= 15; i += 4) {
     const stripe = new THREE.Mesh(
@@ -330,43 +393,144 @@ function buildArena() {
     );
     stripe.position.set(0, 0.005, i);
     scene.add(stripe);
+    worldInspector.register(stripe, {
+      objectId: `arena-grid-z-${i}`,
+      materialId: "material-grid",
+      clonedMaterial: false,
+    });
   }
 
-  createBox([-18.5, 1.5, 0], [1, 3, 38], 0x62766a);
-  createBox([18.5, 1.5, 0], [1, 3, 38], 0x62766a);
-  createBox([0, 1.5, -18.5], [38, 3, 1], 0x62766a);
-  createBox([0, 1.5, 18.5], [38, 3, 1], 0x62766a);
+  createBox(
+    "arena-wall-left",
+    [-18.5, 1.5, 0],
+    [1, 3, 38],
+    "material-boundary",
+  );
+  createBox(
+    "arena-wall-right",
+    [18.5, 1.5, 0],
+    [1, 3, 38],
+    "material-boundary",
+  );
+  createBox(
+    "arena-wall-back",
+    [0, 1.5, -18.5],
+    [38, 3, 1],
+    "material-boundary",
+  );
+  createBox(
+    "arena-wall-front",
+    [0, 1.5, 18.5],
+    [38, 3, 1],
+    "material-boundary",
+  );
 
-  createBox([-12, 1.3, -9], [6.5, 2.6, 8], 0xc2b59b);
-  createBox([-12, 2.7, -9], [7, 0.22, 8.5], 0x39463d);
-  createBox([-12, 0.25, -4.85], [4.1, 0.5, 0.08], 0x586253, {
-    collidable: false,
-    blocksShots: false,
-  });
-  createBox([12, 1.45, -11.2], [6, 2.9, 7.2], 0x9f907c);
-  createBox([12, 3, -11.2], [6.5, 0.2, 7.7], 0x39463d);
+  createBox(
+    "building-left",
+    [-12, 1.3, -9],
+    [6.5, 2.6, 8],
+    "material-building-left",
+  );
+  createBox(
+    "building-left-roof",
+    [-12, 2.7, -9],
+    [7, 0.22, 8.5],
+    "material-building-roof",
+  );
+  createBox(
+    "building-left-trim",
+    [-12, 0.25, -4.85],
+    [4.1, 0.5, 0.08],
+    "material-building-trim",
+    {
+      collidable: false,
+      blocksShots: false,
+    },
+  );
+  createBox(
+    "building-right",
+    [12, 1.45, -11.2],
+    [6, 2.9, 7.2],
+    "material-building-right",
+  );
+  createBox(
+    "building-right-roof",
+    [12, 3, -11.2],
+    [6.5, 0.2, 7.7],
+    "material-building-roof",
+  );
 
-  createBox([-7.8, 0.88, -3.4], [4.5, 1.76, 1.15], 0x79968c);
-  createBox([7.4, 0.72, -6], [3.8, 1.44, 1.05], 0xd2c391);
-  createBox([-3, 0.57, -10.5], [1.65, 1.14, 1.65], 0xb47c55);
-  createBox([3.2, 1.08, -14], [2.4, 2.16, 1.4], 0xb47c55);
-  createBox([0.3, 0.8, 1.8], [5.8, 1.6, 0.8], 0x7d9589);
+  createBox(
+    "cover-left",
+    [-7.8, 0.88, -3.4],
+    [4.5, 1.76, 1.15],
+    "material-cover-left",
+  );
+  createBox(
+    "cover-right",
+    [7.4, 0.72, -6],
+    [3.8, 1.44, 1.05],
+    "material-cover-right",
+  );
+  createBox(
+    "cover-rust-left",
+    [-3, 0.57, -10.5],
+    [1.65, 1.14, 1.65],
+    "material-cover-rust",
+  );
+  createBox(
+    "cover-rust-right",
+    [3.2, 1.08, -14],
+    [2.4, 2.16, 1.4],
+    "material-cover-rust",
+  );
+  createBox(
+    "central-barricade",
+    [0.3, 0.8, 1.8],
+    [5.8, 1.6, 0.8],
+    "material-barricade",
+  );
 
-  createBox([-2.4, 1.2, 7.2], [0.3, 2.4, 0.45], 0x586b61);
-  createBox([2.4, 1.2, 7.2], [0.3, 2.4, 0.45], 0x586b61);
-  createBox([0, 1.55, 7.2], [5.1, 0.35, 0.45], 0xcbbf96);
+  createBox(
+    "gate-left-post",
+    [-2.4, 1.2, 7.2],
+    [0.3, 2.4, 0.45],
+    "material-gate-post",
+  );
+  createBox(
+    "gate-right-post",
+    [2.4, 1.2, 7.2],
+    [0.3, 2.4, 0.45],
+    "material-gate-post",
+  );
+  createBox(
+    "gate-beam",
+    [0, 1.55, 7.2],
+    [4.5, 0.35, 0.45],
+    "material-gate-beam",
+  );
 
   for (const x of [-15, -9, 9, 15]) {
-    createBox([x, 0.55, -1.6], [1.1, 1.1, 0.7], 0xd1bb83);
+    createBox(
+      `arena-marker-${x}`,
+      [x, 0.55, -1.6],
+      [1.1, 1.1, 0.7],
+      "material-marker",
+    );
   }
 
-  createTarget(-7.3, -13.1, 0xcf7955);
-  createTarget(0, -15.7, 0xd6ac60);
-  createTarget(7.5, -13.4, 0xcf7955);
-  createTarget(0, 0, 0xcf7955);
+  createTarget("target-left", -7.3, -13.1, "material-target-red");
+  createTarget("target-back", 0, -15.7, "material-target-gold");
+  createTarget("target-right", 7.5, -13.4, "material-target-red");
+  createTarget("target-center", 0, 0, "material-target-red");
 }
 
-function createTarget(x: number, z: number, color: THREE.ColorRepresentation) {
+function createTarget(
+  id: string,
+  x: number,
+  z: number,
+  materialId: WorldMaterialId,
+) {
   const root = new THREE.Group();
   root.position.set(x, 0, z);
   scene.add(root);
@@ -376,7 +540,7 @@ function createTarget(x: number, z: number, color: THREE.ColorRepresentation) {
     baseX: x,
     baseZ: z,
     motionAxis: targetIndex === 3 ? "z" : "x",
-    motionRange: targetIndex === 3 ? 1.15 : 1.8,
+    motionRange: targetIndex === 3 ? (physicsMode ? 0.65 : 1.15) : 1.8,
     motionSpeed: 0.9 + (targetIndex % 3) * 0.16,
     motionPhase: targetIndex * 1.7,
     health: 100,
@@ -388,41 +552,68 @@ function createTarget(x: number, z: number, color: THREE.ColorRepresentation) {
   targets.push(target);
 
   const addTargetPart = (
+    part: string,
     geometry: THREE.BufferGeometry,
     y: number,
-    partColor: THREE.ColorRepresentation,
+    partMaterialId: WorldMaterialId,
     scale: [number, number, number] = [1, 1, 1],
   ): TargetPart => {
-    const mesh = new THREE.Mesh<
-      THREE.BufferGeometry,
-      THREE.MeshToonMaterial
-    >(geometry, toonMaterial(partColor).clone());
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>(
+      geometry,
+      toonMaterial(WORLD_MATERIALS[partMaterialId]).clone(),
+    );
     mesh.position.y = y;
     mesh.scale.set(...scale);
     mesh.userData.target = target;
     mesh.userData.originalColor = mesh.material.color.clone();
     root.add(mesh);
+    worldInspector.register(mesh, {
+      objectId: `${id}-${part}`,
+      materialId: partMaterialId,
+      clonedMaterial: true,
+    });
     addOutline(mesh, 0x28322f, 35);
     shotBlockers.push(mesh);
     target.parts.push(mesh);
     return mesh;
   };
 
-  createCylinder([x, 0.25, z], 0.32, 0.42, 0.5, 0x49584d);
+  createCylinder(
+    `${id}-base`,
+    [x, 0.25, z],
+    0.32,
+    0.42,
+    0.5,
+    "material-target-base",
+  );
   addTargetPart(
+    "body",
     new THREE.CylinderGeometry(0.29, 0.36, 0.78, 8),
     1.2,
-    color,
+    materialId,
     [1, 1, 0.55],
   );
   addTargetPart(
+    "head",
     new THREE.SphereGeometry(0.28, 8, 6),
     1.85,
-    0xe4c695,
+    "material-target-head",
     [1, 1.12, 0.72],
   );
-  addTargetPart(new THREE.BoxGeometry(0.85, 0.12, 0.12), 1.17, 0x28322f);
-  createCylinder([x, 0.78, z], 0.055, 0.08, 0.6, 0x49584d);
+  addTargetPart(
+    "stripe",
+    new THREE.BoxGeometry(0.85, 0.12, 0.12),
+    1.17,
+    "material-target-stripe",
+  );
+  createCylinder(
+    `${id}-post`,
+    [x, 0.78, z],
+    0.055,
+    0.08,
+    0.6,
+    "material-target-base",
+  );
 }
 
 const weaponHolder = new THREE.Group();
@@ -506,7 +697,13 @@ function buildWeaponModels() {
     launcher.add(barrel);
     addOutline(barrel);
     makeGunPart(launcher, [0.2, 0.17, 0.32], [0, -0.07, 0.16], 0x394842);
-    makeGunPart(launcher, [0.12, 0.22, 0.14], [0, -0.22, 0.16], 0x8a674e, [-0.2, 0, 0]);
+    makeGunPart(
+      launcher,
+      [0.12, 0.22, 0.14],
+      [0, -0.22, 0.16],
+      0x8a674e,
+      [-0.2, 0, 0],
+    );
     makeGunPart(launcher, [0.1, 0.06, 0.1], [0, 0.16, -0.15], 0xe7a16d);
     launcher.scale.setScalar(0.82);
     launcher.position.set(0.42, -0.25, -0.82);
@@ -528,11 +725,18 @@ function updateHud() {
   const weapon = weaponSystem.getActive();
   weaponName.textContent = weapon.name;
   weaponType.textContent = weapon.type;
-  ammoCurrent.textContent = weapon.unlimitedAmmo ? "INF" : String(weapon.ammo).padStart(2, "0");
-  ammoReserve.textContent = weapon.unlimitedAmmo ? "--" : String(weapon.reserveAmmo).padStart(2, "0");
+  ammoCurrent.textContent = weapon.unlimitedAmmo
+    ? "INF"
+    : String(weapon.ammo).padStart(2, "0");
+  ammoReserve.textContent = weapon.unlimitedAmmo
+    ? "--"
+    : String(weapon.reserveAmmo).padStart(2, "0");
   reloadStatus.textContent = weapon.reloadTimer > 0 ? "RELOADING" : "";
 
-  playerHealthDisplay.textContent = String(playerHealth.health).padStart(3, "0");
+  playerHealthDisplay.textContent = String(playerHealth.health).padStart(
+    3,
+    "0",
+  );
   const healthPercent = (playerHealth.health / playerHealth.maxHealth) * 100;
   playerHealthBar.style.width = `${healthPercent}%`;
 
@@ -540,8 +744,9 @@ function updateHud() {
   game.classList.toggle("is-dead", playerHealth.dead);
 }
 
-function setToast(message: string, duration = 1.3) {
+function setToast(message: string, duration = 1.3, detail = "") {
   toast.textContent = message;
+  toastDetail.textContent = detail;
   toast.classList.add("is-visible");
   toastTimer = duration;
 }
@@ -578,26 +783,44 @@ function createTracer(start: THREE.Vector3, end: THREE.Vector3) {
   tracers.push({ line, timer: 0.075 });
 }
 
-function launchPhysicsProjectile(kind: ProjectileKind, damage = 0): boolean {
+function launchPhysicsProjectile(
+  kind: ProjectileKind,
+  damage = 0,
+  origin = camera.position,
+  direction = camera.getWorldDirection(new THREE.Vector3()),
+  shooterIndex?: number,
+): boolean {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
-  const direction = camera.getWorldDirection(new THREE.Vector3());
-  const projectile = physicsCombat.launch(kind, camera.position, direction, damage);
+  const projectile = physicsCombat.launch(
+    kind,
+    origin,
+    direction,
+    damage,
+    shooterIndex,
+  );
   if (!projectile) {
     setToast("PROJECTILE LIMIT REACHED");
     return false;
   }
   const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[kind]);
-  mesh.scale.setScalar(kind === "bullet" ? 0.045 : kind === "impactGrenade" ? 0.16 : 0.18);
-  mesh.position.copy(camera.position);
+  mesh.scale.setScalar(
+    kind === "bullet" ? 0.045 : kind === "grenade" ? 0.18 : 0.16,
+  );
+  mesh.position.copy(origin);
   scene.add(mesh);
-  projectileVisuals.set(projectile, { mesh, previous: camera.position.clone() });
+  projectileVisuals.set(projectile, { mesh, previous: origin.clone() });
   return true;
 }
 
 function showExplosion(position: { x: number; y: number; z: number }) {
   const mesh = new THREE.Mesh(
     projectileGeometry,
-    new THREE.MeshBasicMaterial({ color: 0xffad39, transparent: true, opacity: 0.7, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      color: 0xffad39,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+    }),
   );
   mesh.position.set(position.x, position.y, position.z);
   scene.add(mesh);
@@ -609,14 +832,19 @@ function handleExplosion(position: { x: number; y: number; z: number }) {
   showExplosion(position);
   for (const target of targets) {
     if (!target.root.visible) continue;
-    const point = target.root.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const point = target.root.position
+      .clone()
+      .add(new THREE.Vector3(0, 1.2, 0));
     const strength = physicsCombat.blastStrength(position, point);
-    if (strength > 0) damageTarget(target, Math.max(1, Math.round(100 * strength)));
+    if (strength > 0)
+      damageTarget(target, Math.max(1, Math.round(100 * strength)));
   }
   if (!playerHealth.dead) {
     const body = playerBody();
     const strength = physicsCombat.blastStrength(position, {
-      x: body.x, y: body.y + body.height / 2, z: body.z,
+      x: body.x,
+      y: body.y + body.height / 2,
+      z: body.z,
     });
     if (strength > 0) damagePlayer(Math.max(1, Math.round(100 * strength)));
   }
@@ -629,7 +857,11 @@ function fireWeapon() {
   }
   if (!pointerLocked || !weaponSystem.fire()) {
     const weapon = weaponSystem.getActive();
-    if (weapon.reloadTimer === 0 && weapon.ammo === 0 && weapon.reserveAmmo > 0) {
+    if (
+      weapon.reloadTimer === 0 &&
+      weapon.ammo === 0 &&
+      weapon.reserveAmmo > 0
+    ) {
       startReload();
     } else if (weapon.ammo === 0 && weapon.reserveAmmo === 0) {
       setToast("OUT OF AMMO");
@@ -646,7 +878,9 @@ function fireWeapon() {
 
   if (physicsCombat) {
     launchPhysicsProjectile(
-      weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX ? "impactGrenade" : "bullet",
+      weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX
+        ? "impactGrenade"
+        : "bullet",
       weapon.damage,
     );
     updateHud();
@@ -688,7 +922,11 @@ function damageTarget(target: TargetState, damage: number) {
 
   hitMarker.classList.add("is-visible");
   hitMarkerTimer = 0.16;
-  setToast(target.health <= 0 ? "TARGET DOWN" : "CONFIRMED HIT");
+  setToast(
+    target.health <= 0 ? "TARGET DOWN" : "CONFIRMED HIT",
+    1.3,
+    `DAMAGE ${damage} — ${Math.max(0, target.health)} HP LEFT`,
+  );
 
   if (target.health <= 0) {
     target.health = 100;
@@ -706,7 +944,20 @@ function fireAtPlayer(target: TargetState) {
     playerBody(),
     (Math.random() - 0.5) * TUNING.targetShots.aimSpread,
   );
-  const mesh = new THREE.Mesh(targetProjectileGeometry, targetProjectileMaterial);
+  if (physicsCombat) {
+    launchPhysicsProjectile(
+      "enemyBullet",
+      10 + Math.floor(Math.random() * 16),
+      startPos,
+      direction,
+      targets.indexOf(target),
+    );
+    return;
+  }
+  const mesh = new THREE.Mesh(
+    targetProjectileGeometry,
+    targetProjectileMaterial,
+  );
   mesh.position.copy(startPos);
   scene.add(mesh);
   targetProjectiles.push({
@@ -737,7 +988,10 @@ function clearTargetProjectiles() {
 function updateTargetProjectiles(delta: number) {
   for (let i = targetProjectiles.length - 1; i >= 0; i -= 1) {
     const projectile = targetProjectiles[i];
-    const distance = Math.min(TUNING.targetShots.speed * delta, projectile.remaining);
+    const distance = Math.min(
+      TUNING.targetShots.speed * delta,
+      projectile.remaining,
+    );
     const blockers = shotBlockers.filter((object) => {
       const target = object.userData.target as TargetState | undefined;
       return !target || (target !== projectile.shooter && target.root.visible);
@@ -779,12 +1033,15 @@ function killPlayer() {
   keys.clear();
   fireHeld = false;
   aimHeld = false;
+  physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
   physicsPlayer?.setEnabled(false);
   setToast("PLAYER DOWN");
 }
 
-function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
+function respawnPlayer(
+  position: { x: number; y: number; z: number } = player.spawnPoint,
+) {
   player.position.set(position.x, position.y, position.z);
   player.velocity.set(0, 0, 0);
   player.verticalVelocity = 0;
@@ -811,8 +1068,7 @@ function updatePlayer(delta: number) {
   const side = sideInput / inputLength;
 
   const moving = forwardInput !== 0 || sideInput !== 0;
-  const crouchRequested =
-    keys.has("ControlLeft") || keys.has("ControlRight");
+  const crouchRequested = keys.has("ControlLeft") || keys.has("ControlRight");
   player.isCrouching =
     crouchRequested ||
     !canOccupy(
@@ -982,7 +1238,10 @@ function updateTransientEffects(delta: number) {
   ) {
     const spawn =
       physicsPlayer && playerHealth.respawnTimer <= delta
-        ? physicsPlayer.findSpawn(player.spawnPoint, TUNING.player.standingHeight)
+        ? physicsPlayer.findSpawn(
+            player.spawnPoint,
+            TUNING.player.standingHeight,
+          )
         : undefined;
     const respawned = playerHealth.update(
       delta,
@@ -994,7 +1253,9 @@ function updateTransientEffects(delta: number) {
       respawnStatus.hidden = true;
     } else {
       respawnStatus.textContent =
-        countdownSeconds > 0 ? `RESPAWNING IN ${countdownSeconds}S` : "SPAWN BLOCKED";
+        countdownSeconds > 0
+          ? `RESPAWNING IN ${countdownSeconds}S`
+          : "SPAWN BLOCKED";
       respawnStatus.hidden = false;
     }
   }
@@ -1051,6 +1312,12 @@ function requestPointerLock() {
   }
 }
 
+function clearInspection() {
+  worldInspector.setHeld(false);
+  inspectionReadout.hidden = true;
+  inspectionReadout.textContent = "";
+}
+
 playButton.addEventListener("click", requestPointerLock);
 canvas.addEventListener("click", () => {
   if (!pointerLocked) requestPointerLock();
@@ -1065,6 +1332,7 @@ document.addEventListener("pointerlockchange", () => {
     fireHeld = false;
     aimHeld = false;
     keys.clear();
+    clearInspection();
     performanceMonitor.cancelBenchmark();
   }
   updateHud();
@@ -1075,7 +1343,8 @@ document.addEventListener("pointerlockerror", () => {
 });
 
 document.addEventListener("mousemove", (event) => {
-  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking) return;
+  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
+    return;
   player.yaw += event.movementX * TUNING.player.mouseSensitivity;
   player.pitch -= event.movementY * TUNING.player.mouseSensitivity;
   player.pitch = THREE.MathUtils.clamp(
@@ -1086,7 +1355,8 @@ document.addEventListener("mousemove", (event) => {
 });
 
 document.addEventListener("mousedown", (event) => {
-  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking) return;
+  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
+    return;
   if (event.button === 0) {
     fireHeld = true;
     fireWeapon();
@@ -1117,6 +1387,7 @@ document.addEventListener("keydown", (event) => {
       keys.clear();
       fireHeld = false;
       aimHeld = false;
+      clearInspection();
       updateHud();
       performanceMonitor.startBenchmark(performance.now());
     }
@@ -1130,7 +1401,9 @@ document.addEventListener("keydown", (event) => {
   keys.add(event.code);
   if (event.repeat) return;
 
-  if (event.code === "Space" && player.grounded) {
+  if (event.code === "KeyI") {
+    worldInspector.setHeld(true);
+  } else if (event.code === "Space" && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
   } else if (event.code === "KeyE" && physicsGrab) {
@@ -1168,12 +1441,14 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("keyup", (event) => {
   keys.delete(event.code);
+  if (event.code === "KeyI") clearInspection();
 });
 
 window.addEventListener("blur", () => {
   fireHeld = false;
   aimHeld = false;
   keys.clear();
+  clearInspection();
   performanceMonitor.cancelBenchmark();
   updateHud();
 });
@@ -1195,29 +1470,50 @@ function animate(now: number) {
     if (physicsSandbox) {
       const timestep = physicsSandbox.world.timestep;
       physicsCombat?.setPaused(performanceMonitor.isBenchmarking);
-      physicsSandbox.step(delta, () => {
-        targets.forEach((target, index) => {
-          physicsCombat?.updateTarget(index, target.root.position, target.root.visible);
-        });
-        if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
-          updatePlayer(timestep);
-        }
-        if (physicsGrab?.heldIndex !== undefined) {
-          const direction = camera.getWorldDirection(new THREE.Vector3());
-          const anchor = camera.position.clone().addScaledVector(direction, 2);
-          if (!physicsGrab.update(anchor, camera.position)) setToast("BOX OUT OF REACH");
-        }
-      }, () => physicsCombat?.afterStep(timestep), physicsCombat?.events);
+      physicsSandbox.step(
+        delta,
+        () => {
+          targets.forEach((target, index) => {
+            physicsCombat?.updateTarget(
+              index,
+              target.root.position,
+              target.root.visible,
+            );
+          });
+          if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+            updatePlayer(timestep);
+          }
+          if (physicsGrab?.heldIndex !== undefined) {
+            const direction = camera.getWorldDirection(new THREE.Vector3());
+            const anchor = camera.position
+              .clone()
+              .addScaledVector(direction, 2);
+            if (!physicsGrab.update(anchor, camera.position))
+              setToast("BOX OUT OF REACH");
+          }
+        },
+        () => physicsCombat?.afterStep(timestep),
+        physicsCombat?.events,
+        physicsCombat?.hooks,
+      );
       physicsSandbox.bodies.forEach((body, index) => {
         const position = body.translation();
         const rotation = body.rotation();
         physicsMeshes[index].position.set(position.x, position.y, position.z);
-        physicsMeshes[index].quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+        physicsMeshes[index].quaternion.set(
+          rotation.x,
+          rotation.y,
+          rotation.z,
+          rotation.w,
+        );
       });
       for (const [projectile, visual] of projectileVisuals) {
         const position = projectile.body.translation();
         visual.mesh.position.set(position.x, position.y, position.z);
-        if (projectile.kind === "bullet" && visual.previous.distanceToSquared(visual.mesh.position) > 0.0001) {
+        if (
+          projectile.kind === "bullet" &&
+          visual.previous.distanceToSquared(visual.mesh.position) > 0.0001
+        ) {
           createTracer(visual.previous, visual.mesh.position);
         }
         visual.previous.copy(visual.mesh.position);
@@ -1227,18 +1523,36 @@ function animate(now: number) {
     }
     if (!playerHealth.dead) updateWeapon(delta);
     updateTargets(delta);
-    if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+    if (
+      !physicsCombat &&
+      !performanceMonitor.isBenchmarking &&
+      !playerHealth.dead
+    ) {
       updateTargetProjectiles(delta);
     }
   }
   updateTransientEffects(delta);
+  if (worldInspector.isHeld) {
+    if (
+      !pointerLocked ||
+      playerHealth.dead ||
+      performanceMonitor.isBenchmarking
+    ) {
+      clearInspection();
+    } else {
+      const details = worldInspector.inspect(camera);
+      inspectionReadout.hidden = false;
+      inspectionReadout.textContent = details
+        ? `OBJECT  ${details.objectId}\nMATERIAL  ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`
+        : "NO WORLD OBJECT";
+    }
+  }
   renderer.render(scene, camera);
 }
 
 async function start() {
   if (physicsMode) {
-    const { createPhysicsSandbox, SANDBOX_BOX_SIZE } =
-      await import("./game/physicsSandbox");
+    const { createPhysicsSandbox } = await import("./game/physicsSandbox");
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
     const { PhysicsGrab } = await import("./game/physicsGrab");
     const { PhysicsCombat } = await import("./game/physicsCombat");
@@ -1262,7 +1576,10 @@ async function start() {
         const visual = projectileVisuals.get(projectile);
         if (!visual) throw new Error("Missing projectile visual");
         if (projectile.kind === "bullet") {
-          createTracer(visual.previous, new THREE.Vector3(position.x, position.y, position.z));
+          createTracer(
+            visual.previous,
+            new THREE.Vector3(position.x, position.y, position.z),
+          );
         }
         scene.remove(visual.mesh);
         projectileVisuals.delete(projectile);
@@ -1270,15 +1587,28 @@ async function start() {
       (index) => {
         if (physicsGrab?.heldIndex === index) physicsGrab.drop();
       },
+      (colliderHandle, damage) => {
+        if (!playerHealth.dead && physicsPlayer?.isCollider(colliderHandle))
+          damagePlayer(damage);
+      },
+      ({ index, impulse, speedChange }) => {
+        setToast(
+          "BOX HIT",
+          1.3,
+          `${physicsSandbox?.boxIds[index] ?? "BOX"} — IMPULSE ${impulse.toFixed(2)} N·s / +${speedChange.toFixed(1)} M/S`,
+        );
+      },
     );
     for (const target of targets) physicsCombat.addTarget(target.root.position);
-    for (const body of physicsSandbox.bodies) {
+    for (const [index, body] of physicsSandbox.bodies.entries()) {
       const position = body.translation();
+      const size = physicsSandbox.boxSizes[index];
       physicsMeshes.push(
         createBox(
+          physicsSandbox.boxIds[index],
           [position.x, position.y, position.z],
-          [SANDBOX_BOX_SIZE, SANDBOX_BOX_SIZE, SANDBOX_BOX_SIZE],
-          0xe09040,
+          [size, size, size],
+          "material-physics-box",
           { collidable: false, blocksShots: true },
         ),
       );
@@ -1286,7 +1616,8 @@ async function start() {
     getElement<HTMLElement>("#physics-pickup-hint").hidden = false;
     getElement<HTMLElement>("#physics-throw-hint").hidden = false;
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
-    physicsStatus.textContent = "PHYSICS SANDBOX: E PICK UP / DROP, G THROW BOX OR GRENADE, 3 GRENADE LAUNCHER.";
+    physicsStatus.textContent =
+      "PHYSICS SANDBOX: E PICK UP / DROP, G THROW BOX OR GRENADE, 3 GRENADE LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
   }
@@ -1297,5 +1628,6 @@ async function start() {
 void start().catch((error: unknown) => {
   console.error("Failed to start physics sandbox", error);
   physicsStatus.hidden = false;
-  physicsStatus.textContent = "PHYSICS SANDBOX FAILED TO LOAD. CHECK THE CONSOLE.";
+  physicsStatus.textContent =
+    "PHYSICS SANDBOX FAILED TO LOAD. CHECK THE CONSOLE.";
 });

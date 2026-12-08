@@ -1,5 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { PLAYER_GROUP } from "./physicsGroups";
+import { PLAYER_GROUP, PLAYER_QUERY_GROUP } from "./physicsGroups";
 
 type Position = { x: number; y: number; z: number };
 
@@ -48,7 +48,7 @@ export class PhysicsPlayer {
         return false;
       },
       undefined,
-      PLAYER_GROUP,
+      PLAYER_QUERY_GROUP,
       this.collider,
       this.body,
     );
@@ -66,7 +66,7 @@ export class PhysicsPlayer {
       this.world.propagateModifiedBodyPositionsToColliders();
     }
 
-    this.controller.computeColliderMovement(this.collider, delta, undefined, PLAYER_GROUP);
+    this.controller.computeColliderMovement(this.collider, delta, undefined, PLAYER_QUERY_GROUP);
     const movement = this.controller.computedMovement();
     const next = {
       x: position.x + movement.x,
@@ -83,6 +83,10 @@ export class PhysicsPlayer {
 
   setEnabled(enabled: boolean): void {
     this.collider.setEnabled(enabled);
+  }
+
+  isCollider(handle: number): boolean {
+    return this.collider.handle === handle;
   }
 
   findSpawn(preferred: Position, height: number): Position | undefined {
@@ -102,7 +106,7 @@ export class PhysicsPlayer {
             return false;
           },
           undefined,
-          PLAYER_GROUP,
+          PLAYER_QUERY_GROUP,
           this.collider,
           this.body,
         );

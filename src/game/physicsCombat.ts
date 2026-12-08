@@ -1,20 +1,24 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP } from "./physicsGroups";
+import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP } from "./physicsGroups";
 
 type Vector = { x: number; y: number; z: number };
-export type ProjectileKind = "bullet" | "impactGrenade" | "grenade";
+export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "enemyBullet";
 export type PhysicsProjectile = {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   kind: ProjectileKind;
   damage: number;
   remaining: number;
+  shooterIndex?: number;
+  previousVelocity: Vector;
 };
+export type BoxHit = { index: number; impulse: number; speedChange: number };
 
 const PROJECTILES = {
   bullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
   impactGrenade: { radius: 0.16, mass: 0.08, speed: 25, lifetime: 5 },
   grenade: { radius: 0.18, mass: 0.3, speed: 12, lifetime: 2.5 },
+  enemyBullet: { radius: 0.16, mass: 0.015, speed: 10, lifetime: 5 },
 } as const;
 export const BLAST_RADIUS = 4;
 const MAX_PROJECTILES = 48;
@@ -24,7 +28,22 @@ export class PhysicsCombat {
   readonly projectiles = new Map<number, PhysicsProjectile>();
   private readonly targets: { body: RAPIER.RigidBody; colliders: RAPIER.Collider[] }[] = [];
   private readonly targetHandles = new Map<number, number>();
+  private readonly boxHandles = new Map<number, number>();
   private paused = false;
+  readonly hooks: RAPIER.PhysicsHooks = {
+    filterContactPair: (a, b) => {
+      const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
+      const other = projectile?.collider.handle === a ? b : a;
+      if (
+        projectile?.kind === "enemyBullet" &&
+        this.targetHandles.get(other) === projectile.shooterIndex
+      ) {
+        return null;
+      }
+      return RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    },
+    filterIntersectionPair: () => true,
+  };
 
   constructor(
     private readonly world: RAPIER.World,
@@ -33,7 +52,11 @@ export class PhysicsCombat {
     private readonly onExplosion: (position: Vector) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number) => void,
-  ) {}
+    private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
+    private readonly onBoxHit?: (hit: BoxHit) => void,
+  ) {
+    boxes.forEach((box, index) => this.boxHandles.set(box.collider(0).handle, index));
+  }
 
   get canLaunch(): boolean {
     return this.projectiles.size < MAX_PROJECTILES;
@@ -68,8 +91,11 @@ export class PhysicsCombat {
     for (const collider of target.colliders) collider.setEnabled(visible);
   }
 
-  launch(kind: ProjectileKind, origin: Vector, direction: Vector, damage = 0): PhysicsProjectile | undefined {
+  launch(kind: ProjectileKind, origin: Vector, direction: Vector, damage = 0, shooterIndex?: number): PhysicsProjectile | undefined {
     if (!this.canLaunch) return undefined;
+    if (kind === "enemyBullet" && (shooterIndex === undefined || !Number.isInteger(shooterIndex) || shooterIndex < 0 || shooterIndex >= this.targets.length)) {
+      throw new RangeError("Invalid projectile shooter");
+    }
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (!Number.isFinite(length) || length === 0) throw new RangeError("Invalid projectile direction");
     const config = PROJECTILES[kind];
@@ -78,6 +104,7 @@ export class PhysicsCombat {
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(origin.x, origin.y, origin.z)
         .setLinvel(direction.x * speed, direction.y * speed, direction.z * speed)
+        .setGravityScale(kind === "enemyBullet" ? 0 : 1)
         .setCcdEnabled(true)
         .setCanSleep(false),
     );
@@ -85,11 +112,13 @@ export class PhysicsCombat {
       RAPIER.ColliderDesc.ball(config.radius)
         .setMass(config.mass)
         .setRestitution(kind === "grenade" ? 0.45 : 0)
-        .setCollisionGroups(PROJECTILE_GROUP)
+        .setCollisionGroups(kind === "enemyBullet" ? ENEMY_PROJECTILE_GROUP : PROJECTILE_GROUP)
+        .setActiveHooks(kind === "enemyBullet" ? RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : RAPIER.ActiveHooks.NONE)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       body,
     );
-    const projectile = { body, collider, kind, damage, remaining: config.lifetime };
+    const previousVelocity = { x: direction.x * speed, y: direction.y * speed, z: direction.z * speed };
+    const projectile = { body, collider, kind, damage, remaining: config.lifetime, shooterIndex, previousVelocity };
     this.projectiles.set(collider.handle, projectile);
     return projectile;
   }
@@ -108,19 +137,36 @@ export class PhysicsCombat {
       }
     });
     for (const [projectile, other] of impacts) {
+      if (!this.projectiles.has(projectile.collider.handle)) continue;
       const position = projectile.body.translation();
       const target = this.targetHandles.get(other);
+      const boxIndex = this.boxHandles.get(other);
+      if (boxIndex !== undefined && (projectile.kind === "bullet" || projectile.kind === "impactGrenade")) {
+        const velocity = projectile.body.linvel();
+        const previous = projectile.previousVelocity;
+        const mass = PROJECTILES[projectile.kind].mass;
+        const impulse = mass * Math.hypot(previous.x - velocity.x, previous.y - velocity.y, previous.z - velocity.z);
+        this.onBoxHit?.({ index: boxIndex, impulse, speedChange: impulse / this.boxes[boxIndex].mass() });
+      }
       this.remove(projectile);
       if (projectile.kind === "impactGrenade") this.explode(position);
+      else if (projectile.kind === "enemyBullet") this.onEnemyImpact(other, projectile.damage);
       else if (target !== undefined) this.onTargetHit(target, projectile.damage);
     }
     for (const projectile of this.projectiles.values()) {
+      projectile.previousVelocity = projectile.body.linvel();
       projectile.remaining -= delta;
       if (projectile.remaining <= 0) {
         const position = projectile.body.translation();
         this.remove(projectile);
         if (projectile.kind === "grenade") this.explode(position);
       }
+    }
+  }
+
+  clearEnemyProjectiles(): void {
+    for (const projectile of this.projectiles.values()) {
+      if (projectile.kind === "enemyBullet") this.remove(projectile);
     }
   }
 

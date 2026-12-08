@@ -227,7 +227,7 @@ Before physics becomes a major gameplay dependency, complete the thin multiplaye
 1. **3.1 Physics foundation:** Integrate Rapier with a fixed timestep, static arena colliders and dynamic boxes. Verify gravity, collisions and stacking without replacing the existing player controller.
 2. **3.2 Player interaction:** Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
 3. **3.3 Pickup and throwing:** Local grabbing, holding and throwing are available in the opt-in sandbox. Multiplayer ownership and synchronization remain to be implemented after the multiplayer slice.
-4. **3.4 Projectiles and explosives:** The opt-in sandbox has physical player bullets, a grenade launcher with impact rounds, and timed hand grenades, including box impulses, cover and blast damage. Target-fired projectiles and multiplayer authority remain future work.
+4. **3.4 Projectiles and explosives:** The opt-in sandbox has physical player and target projectiles, a grenade launcher with impact rounds, and timed hand grenades, including box impulses, cover and blast damage. Multiplayer authority remains future work.
 5. **3.5 Performance and multiplayer validation:** Measure physics cost and practical object limits; test synchronized interactions, latency and collision-heavy scenes.
 
 Measure performance and consider server authority throughout, and keep each implementation independently playable and testable. Do not begin large-scale destruction until the physics and multiplayer foundations are stable.
@@ -236,15 +236,15 @@ Measure performance and consider server authority throughout, and keep each impl
 
 - [x] Integrate Rapier.js. Loaded only in the experimental `?physics=1` sandbox.
 - [x] Establish a fixed physics timestep. The sandbox uses 60 Hz with bounded catch-up.
-- [x] Implement rigid bodies. Three dynamic test boxes fall and stack.
+- [x] Implement rigid bodies. Three dynamic test boxes fall and stack, another sits in front of a target, and three small lightweight boxes sit on a building roof.
 - [~] Add mass, friction and restitution. The test boxes have fixed values; broader tuning and validation remain.
 - [x] Add static and dynamic colliders. The sandbox mirrors arena box colliders and includes a ground collider.
 - [x] Add pushable objects. In the opt-in sandbox, the player can collide with and push dynamic boxes; multiplayer synchronization remains future work.
 - [~] Add objects that can be picked up and thrown. The opt-in sandbox supports local pickup, holding, dropping and throwing; multiplayer ownership and synchronization remain.
-- [~] Add physical projectiles. Player guns use physical bullets in the sandbox; target shots remain non-physics and multiplayer synchronization is pending.
+- [~] Add physical projectiles. Player guns and targets use physical projectiles in the sandbox; multiplayer synchronization is pending.
 - [~] Add explosive objects. Sandbox launcher rounds and grenades create local blasts with cover, damage and impulses; multiplayer synchronization is pending.
 - [~] Implement collision reactions. Physical player projectiles impact targets and boxes; explosions push exposed boxes. Broader reactions remain.
-- [~] Test stacking and object stability. A three-box stack and static wall collision are unit-tested; broader stress tests remain.
+- [~] Test stacking and object stability. A three-box stack, roof boxes and static wall collision are unit-tested; broader stress tests remain.
 
 ### Multiplayer considerations
 

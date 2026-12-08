@@ -17,6 +17,62 @@ describe("physics sandbox", () => {
     }
   });
 
+  it("places three small, light and movable boxes on the building roof", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -15.5, maxX: -8.5, minY: 2.59, maxY: 2.81, minZ: -13.25, maxZ: -4.75 },
+    ]);
+    try {
+      for (let i = 0; i < 120; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const roofBoxes = sandbox.bodies.slice(4, 7);
+      expect(roofBoxes).toHaveLength(3);
+      expect(sandbox.boxIds.slice(4, 7)).toEqual([
+        "physics-roof-left", "physics-roof-middle", "physics-roof-right",
+      ]);
+      for (const [index, body] of roofBoxes.entries()) {
+        expect(body.mass()).toBeCloseTo(0.1);
+        const halfExtents = body.collider(0).halfExtents();
+        if (!halfExtents) throw new Error("Roof box collider is not a cuboid");
+        expect(halfExtents.x).toBeCloseTo(0.25);
+        expect(halfExtents.y).toBeCloseTo(0.25);
+        expect(halfExtents.z).toBeCloseTo(0.25);
+        expect(sandbox.boxSizes[index + 4]).toBeCloseTo(halfExtents.x * 2);
+        expect(body.translation().y).toBeCloseTo(3.06, 2);
+        expect(body.translation().x).toBeGreaterThan(-15.25);
+        expect(body.translation().x).toBeLessThan(-8.75);
+        expect(body.translation().z).toBeGreaterThan(-13);
+        expect(body.translation().z).toBeLessThan(-5);
+        if (index > 0) {
+          expect(body.translation().x - roofBoxes[index - 1].translation().x).toBeGreaterThan(0.5);
+        }
+      }
+      const box = roofBoxes[1];
+      const initialX = box.translation().x;
+      box.applyImpulse({ x: 0.1, y: 0, z: 0 }, true);
+      for (let i = 0; i < 30; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      expect(box.translation().x).toBeGreaterThan(initialX + 0.02);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("balances four small boxes on the gate beam", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -2.55, maxX: 2.55, minY: 1.375, maxY: 1.725, minZ: 6.975, maxZ: 7.425 },
+    ]);
+    try {
+      for (let i = 0; i < 180; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const gateBoxes = sandbox.bodies.slice(7);
+      expect(gateBoxes).toHaveLength(4);
+      expect(sandbox.boxIds.slice(7)).toEqual([1, 2, 3, 4].map((n) => `physics-gate-box-${n}`));
+      for (const body of gateBoxes) {
+        expect(body.mass()).toBeCloseTo(0.1);
+        expect(body.translation().y).toBeCloseTo(1.975, 1);
+      }
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("advances in fixed steps regardless of frame partitioning", async () => {
     const normal = await createPhysicsSandbox([]);
     const fast = await createPhysicsSandbox([]);

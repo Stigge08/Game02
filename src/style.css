@@ -162,6 +162,24 @@ button {
   display: none;
 }
 
+.inspection-readout {
+  position: absolute;
+  top: calc(50% + 28px);
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  padding: 8px 10px;
+  border: 1px solid #e8eee82b;
+  background: #172324e8;
+  color: var(--lime);
+  font: 10px/1.6 var(--mono);
+  white-space: pre-line;
+  transform: translateX(-50%);
+}
+
+.inspection-readout[hidden] {
+  display: none;
+}
+
 .dot,
 .start-kicker span {
   width: 7px;
@@ -465,8 +483,22 @@ button {
   transition: opacity 120ms;
 }
 
-.toast.is-visible {
+.toast.is-visible,
+.toast.is-visible + .toast-detail {
   opacity: 1;
+}
+
+.toast-detail {
+  position: absolute;
+  top: calc(50% + 46px);
+  left: 50%;
+  color: var(--ink);
+  font: 500 9px var(--mono);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 120ms;
 }
 
 .start-screen {

@@ -1,0 +1,60 @@
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { WorldInspector } from "./worldInspector";
+
+describe("world inspector", () => {
+  it("only inspects while held and selects the nearest visible registered object", () => {
+    const inspector = new WorldInspector();
+    const camera = new PerspectiveCamera();
+    const geometry = new BoxGeometry(1, 1, 1);
+    const material = new MeshBasicMaterial();
+    const near = new Mesh(geometry, material);
+    const far = new Mesh(geometry, material);
+    const group = new Group();
+    near.position.z = -2;
+    far.position.z = -4;
+    group.add(near);
+    inspector.register(far, { objectId: "far-box", materialId: "shared-material", clonedMaterial: false });
+    inspector.register(near, { objectId: "near-target", materialId: "target-material", clonedMaterial: true });
+
+    const updateCamera = vi.spyOn(camera, "updateWorldMatrix");
+    expect(inspector.inspect(camera)).toBeUndefined();
+    expect(updateCamera).not.toHaveBeenCalled();
+    inspector.setHeld(true);
+    expect(inspector.inspect(camera)).toEqual({
+      objectId: "near-target", materialId: "target-material", clonedMaterial: true,
+    });
+    group.visible = false;
+    expect(inspector.inspect(camera)?.objectId).toBe("far-box");
+    far.visible = false;
+    expect(inspector.inspect(camera)).toBeUndefined();
+    far.visible = true;
+    inspector.setHeld(false);
+    expect(inspector.inspect(camera)).toBeUndefined();
+    expect(inspector.isHeld).toBe(false);
+    geometry.dispose();
+    material.dispose();
+  });
+
+  it("ignores invisible materials and rejects duplicate object IDs", () => {
+    const inspector = new WorldInspector();
+    const camera = new PerspectiveCamera();
+    const geometry = new BoxGeometry(1, 1, 1);
+    const invisible = new MeshBasicMaterial({ visible: false });
+    const visible = new MeshBasicMaterial();
+    const near = new Mesh(geometry, invisible);
+    const far = new Mesh(geometry, visible);
+    near.position.z = -2;
+    far.position.z = -4;
+    inspector.register(near, { objectId: "near", materialId: "invisible", clonedMaterial: false });
+    inspector.register(far, { objectId: "far", materialId: "visible", clonedMaterial: false });
+    expect(() => inspector.register(new Mesh(geometry, visible), {
+      objectId: "far", materialId: "visible", clonedMaterial: false,
+    })).toThrow("Duplicate world object ID: far");
+    inspector.setHeld(true);
+    expect(inspector.inspect(camera)?.objectId).toBe("far");
+    geometry.dispose();
+    invisible.dispose();
+    visible.dispose();
+  });
+});

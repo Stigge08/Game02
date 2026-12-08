@@ -13,9 +13,9 @@ npm run dev
 
 Open the local URL printed by Vite (normally `http://127.0.0.1:5173/`). Click **Enter Range** to capture the mouse. Press `Esc` to release it; click the scene to resume.
 
-For the experimental physics sandbox, open the URL with `?physics=1` (for example `http://127.0.0.1:5173/?physics=1`). Three orange boxes fall and stack against the arena; walk into them to push them. Aim at a nearby unobstructed box and press `E` to pick it up or drop it; press `G` to throw it. Held boxes are dropped on death or if they get too far away, and remain held while paused.
+For the experimental physics sandbox, open the URL with `?physics=1` (for example `http://127.0.0.1:5173/?physics=1`). Three orange boxes fall and stack against the arena, a lightweight box rests on the central barricade in front of a target, and three small lightweight boxes sit on the left building's roof, and four more balance on the gate beam. That target moves over a shorter range in the sandbox so it can keep shooting the box. Walk into boxes to push them. Aim at a nearby unobstructed box and press `E` to pick it up or drop it; press `G` to throw it. Held boxes are dropped on death or if they get too far away, and remain held while paused.
 
-Both guns fire non-explosive physical bullets that can move boxes. Press `3` to select the grenade launcher and fire impact-detonated rounds with the left mouse button. Press `G` to throw a grenade with a 2.5-second fuse when not holding a box. Explosions push boxes and damage the player and targets, with distance falloff and cover blocking the blast. The launcher and hand grenades have a short cooldown but unlimited ammunition for testing. Target-fired projectiles still use the original non-physics simulation. These interactions are local only; multiplayer ownership and synchronization are not implemented. The normal game retains its original guns and does not load the physics engine.
+Both guns fire non-explosive physical bullets that can move boxes. Hits show a second line under the hit message: the damage dealt and the target's remaining HP, or for a box, its ID and the estimated impulse (N·s) and speed change (m/s) from the shot. Targets also fire physical projectiles in the sandbox; their aim remains randomized, their trajectory remains straight, and cover can block them. Press `3` to select the grenade launcher and fire impact-detonated rounds with the left mouse button. Press `G` to throw a grenade with a 2.5-second fuse when not holding a box. Explosions push boxes and damage the player and targets, with distance falloff and cover blocking the blast. The launcher and hand grenades have a short cooldown but unlimited ammunition for testing. These interactions are local only; multiplayer ownership and synchronization are not implemented. The normal game retains its original shooting and does not load the physics engine.
 
 Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeScript checking, and `npm run build` for a checked production build.
 
@@ -35,15 +35,18 @@ Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeSc
 | `E`                | Pick up / drop a nearby box (physics sandbox only)           |
 | `G`                | Throw a held box, or a grenade if not holding one (sandbox)  |
 | `3`                | Select grenade launcher (physics sandbox only)               |
+| Hold `I`           | Inspect the world object under the crosshair                |
 | `B`                | Start or cancel a 10-second fixed-view performance benchmark |
 | `Esc`              | Release mouse / pause                                        |
 
 Movement and weapon tuning values are grouped in `TUNING` near the top of `src/main.ts`.
 
+Hold `I` and aim at a world object to see its object and material IDs. Search the IDs in `src/main.ts` to find world geometry and the `WORLD_MATERIALS` color definitions; physics box IDs and their position, size, and mass are in `src/game/physicsSandbox.ts`. Grid and marker IDs include their loop coordinate; target part IDs combine the target ID with `-body`, `-head`, `-stripe`, `-base`, or `-post`. Cached materials can be shared by multiple objects, so changing one color can affect them all. Target body, head, and stripe materials are clones, identified as such in the readout; their base colors still come from `WORLD_MATERIALS`. The inspector does not edit values or inspect the weapon and temporary effects.
+
 ## Prototype notes
 
 - The arena, cover, weapons, and target dummies are simple procedural placeholders, styled with cel shading and geometric outlines.
-- Normal-game shooting uses Three.js raycasting; the sandbox uses Rapier projectiles for player weapons. Normal player collision uses lightweight 3D box checks; the opt-in physics sandbox uses a Rapier character controller. The training gate ahead of spawn is low enough to pass beneath while crouching.
+- Normal-game shooting uses Three.js raycasting; the sandbox uses Rapier projectiles for player weapons and target shots. Normal player collision uses lightweight 3D box checks; the opt-in physics sandbox uses a Rapier character controller. The training gate ahead of spawn is low enough to pass beneath while crouching.
 - The live FPS/frame-time readout is at the upper-right of the gameplay HUD, below “TRAINING SIMULATION”; it is hidden on the start screen. Press `B` for a 10-second fixed-view benchmark. A centered status banner shows the countdown and explains that movement, mouse look, aiming, and firing are paused; press `B` again to cancel. Controls resume automatically when the run finishes or is cancelled. Average FPS, average frame time, and 1% low FPS remain on-screen, and the measurements are logged to the browser console. Repeat with the same browser, window size, and view when comparing runs.
 - Targets fire visible moving projectiles with randomized aim; cover blocks their shots. The player respawns after a short countdown. Targets register hits and briefly reset; there is no scoring or ragdoll system.
 - Player health, damage and the respawn countdown are handled by the testable `src/game/playerHealth.ts` module; movement and respawn positioning remain in `src/main.ts`.

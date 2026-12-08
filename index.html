@@ -67,6 +67,7 @@
         <div class="hit-marker" id="hit-marker" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
         </div>
+        <div class="inspection-readout" id="inspection-readout" aria-live="off" hidden></div>
 
         <div class="weapon-card">
           <div class="weapon-details">
@@ -93,11 +94,13 @@
           <span id="physics-pickup-hint" hidden><b>E</b> PICK UP / DROP</span>
           <span id="physics-throw-hint" hidden><b>G</b> THROW BOX / GRENADE</span>
           <span id="physics-launcher-hint" hidden><b>3</b> GRENADE LAUNCHER</span>
+          <span><b>I</b> INSPECT (HOLD)</span>
           <span><b>B</b> BENCHMARK</span>
           <span><b>ESC</b> RELEASE</span>
         </div>
 
         <div class="toast" id="toast" role="status"></div>
+        <div class="toast-detail" id="toast-detail" aria-hidden="true"></div>
       </section>
 
       <section class="start-screen" id="start-screen">

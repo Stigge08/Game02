@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { Vector3 } from "three";
 import { PhysicsCombat } from "./physicsCombat";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
+import { targetShotDirection } from "./targetShot";
 
 describe("physics combat", () => {
   it("uses a physical bullet to push a box and removes it on impact", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
-      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {});
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
       const bullet = combat.launch("bullet", { x: -8, y: 1, z: 4.5 }, { x: 1, y: 0, z: 0 }, 75);
       expect(bullet).toBeDefined();
       for (let i = 0; i < 15; i += 1) {
@@ -20,12 +22,31 @@ describe("physics combat", () => {
     }
   });
 
+  it("reports the impulse a player bullet delivers to a box", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const hits: { index: number; impulse: number; speedChange: number }[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {}, (hit) => hits.push(hit));
+      combat.launch("bullet", { x: -8, y: 1, z: 4.5 }, { x: 1, y: 0, z: 0 }, 75);
+      for (let i = 0; i < 15; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+      }
+      expect(hits).toHaveLength(1);
+      expect(hits[0].index).toBe(0);
+      expect(hits[0].impulse).toBeGreaterThan(1);
+      expect(hits[0].impulse).toBeLessThan(1.6);
+      expect(hits[0].speedChange).toBeCloseTo(hits[0].impulse / sandbox.bodies[0].mass());
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("does not collide with its shooter", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
       new PhysicsPlayer(sandbox.world, { x: -8, y: 0, z: 0 }, 0.34, 1.72);
       const hits: number[] = [];
-      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, (_index, damage) => hits.push(damage), () => {}, () => {}, () => {});
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, (_index, damage) => hits.push(damage), () => {}, () => {}, () => {}, () => {});
       combat.addTarget({ x: -4, y: 0, z: 0 });
       combat.launch("bullet", { x: -8, y: 1.2, z: 0 }, { x: 1, y: 0, z: 0 }, 75);
       for (let i = 0; i < 15; i += 1) {
@@ -40,7 +61,7 @@ describe("physics combat", () => {
   it("does not make the target hitboxes block the player", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
-      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {});
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
       combat.addTarget({ x: 0, y: 0, z: 0 });
       const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 0 }, 0.34, 1.08);
       sandbox.step(PHYSICS_TIMESTEP);
@@ -57,7 +78,7 @@ describe("physics combat", () => {
         : []);
       try {
         const hits: number[] = [];
-        const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, (_index, damage) => hits.push(damage), () => {}, () => {}, () => {});
+        const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, (_index, damage) => hits.push(damage), () => {}, () => {}, () => {}, () => {});
         combat.addTarget({ x: 0, y: 0, z: 0 });
         combat.launch("bullet", { x: -5, y: 1.2, z: 0 }, { x: 1, y: 0, z: 0 }, 75);
         for (let i = 0; i < 10; i += 1) {
@@ -68,6 +89,191 @@ describe("physics combat", () => {
       } finally {
         sandbox.world.free();
       }
+    }
+  });
+
+  it("hits the player while respecting cover, other targets, and misses", async () => {
+    for (const obstacle of ["none", "wall", "target", "miss"] as const) {
+      const sandbox = await createPhysicsSandbox(obstacle === "wall"
+        ? [{ minX: -2.5, maxX: -2.3, minY: 0, maxY: 3, minZ: -1, maxZ: 1 }]
+        : []);
+      try {
+        const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 0 }, 0.34, 1.72);
+        const hits: number[] = [];
+        const combat = new PhysicsCombat(
+          sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {},
+          (handle, damage) => { if (character.isCollider(handle)) hits.push(damage); },
+        );
+        combat.addTarget({ x: -5, y: 0, z: 0 });
+        if (obstacle === "target") combat.addTarget({ x: -2.5, y: 0, z: 0 });
+        combat.launch("enemyBullet", { x: -5, y: 1.2, z: 0 },
+          { x: 1, y: 0, z: obstacle === "miss" ? 0.3 : 0 }, 17, 0);
+        for (let i = 0; i < 90; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+        }
+        expect(hits, obstacle).toEqual(obstacle === "none" ? [17] : []);
+        if (obstacle === "wall" || obstacle === "target") expect(combat.projectiles.size).toBe(0);
+      } finally {
+        sandbox.world.free();
+      }
+    }
+  });
+
+  it("clears other enemy shots safely when one kills the player", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 0 }, 0.34, 1.72);
+      const hits: number[] = [];
+      const combat = new PhysicsCombat(
+        sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {},
+        (handle, damage) => {
+          if (character.isCollider(handle)) {
+            hits.push(damage);
+            combat.clearEnemyProjectiles();
+          }
+        },
+      );
+      combat.addTarget({ x: -5, y: 0, z: 0 });
+      combat.launch("grenade", { x: 10, y: 2, z: 0 }, { x: 1, y: 0, z: 0 });
+      combat.launch("enemyBullet", { x: -1, y: 1.2, z: -0.1 }, { x: 1, y: 0, z: 0 }, 20, 0);
+      combat.launch("enemyBullet", { x: -1, y: 1.2, z: 0.1 }, { x: 1, y: 0, z: 0 }, 20, 0);
+      for (let i = 0; i < 20; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(hits).toEqual([20]);
+      expect([...combat.projectiles.values()].map((projectile) => projectile.kind)).toEqual(["grenade"]);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("stops enemy shots on dynamic boxes and transfers momentum", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const box = sandbox.bodies[0];
+      const velocities: number[] = [];
+      const combat = new PhysicsCombat(
+        sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {},
+        () => velocities.push(box.linvel().x),
+      );
+      combat.addTarget({ x: -8, y: 0, z: 4.5 });
+      combat.launch("enemyBullet", { x: -8, y: 1, z: 4.5 }, { x: 1, y: 0, z: 0 }, 10, 0);
+      for (let i = 0; i < 60; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(velocities).toHaveLength(1);
+      expect(velocities[0]).toBeGreaterThan(0);
+      expect(combat.projectiles.size).toBe(0);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("places the barricade box in the nearby target's firing path", async () => {
+    for (const z of [-0.65, 0, 0.65]) {
+      for (const aimOffset of [-0.8, 0.8]) {
+        const sandbox = await createPhysicsSandbox([
+          { minX: -2.6, maxX: 3.2, minY: 0, maxY: 1.6, minZ: 1.4, maxZ: 2.2 },
+        ]);
+        try {
+          for (let i = 0; i < 60; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+          const box = sandbox.bodies[3];
+          const impacts: number[] = [];
+          const combat = new PhysicsCombat(
+            sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {},
+            (handle) => impacts.push(handle),
+          );
+          combat.addTarget({ x: 0, y: 0, z });
+          const origin = new Vector3(0, 1.85, z);
+          const direction = targetShotDirection(
+            origin, { x: 0, y: 0, z: 11, radius: 0.34, height: 1.72 }, aimOffset,
+          );
+          combat.launch("enemyBullet", origin, direction, 10, 0);
+          for (let i = 0; i < 45; i += 1) {
+            sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+          }
+          expect(impacts, `target z=${z}, aim offset=${aimOffset}`).toEqual([box.collider(0).handle]);
+        } finally {
+          sandbox.world.free();
+        }
+      }
+    }
+  });
+
+  it("lets repeated target shots visibly move the barricade box", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -2.6, maxX: 3.2, minY: 0, maxY: 1.6, minZ: 1.4, maxZ: 2.2 },
+    ]);
+    try {
+      for (let i = 0; i < 60; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const box = sandbox.bodies[3];
+      const impacts: number[] = [];
+      const combat = new PhysicsCombat(
+        sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {},
+        (handle) => impacts.push(handle),
+      );
+      combat.addTarget({ x: 0, y: 0, z: 0 });
+      const origin = new Vector3(0, 1.85, 0);
+      const direction = targetShotDirection(
+        origin, { x: 0, y: 0, z: 11, radius: 0.34, height: 1.72 }, 0,
+      );
+      for (let shot = 0; shot < 3; shot += 1) {
+        combat.launch("enemyBullet", origin, direction, 10, 0);
+        for (let i = 0; i < 180; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+        }
+      }
+      expect(impacts).toEqual(Array(3).fill(box.collider(0).handle));
+      expect(box.translation().z).toBeGreaterThan(1.7);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("does not let enemy shots block player clearance queries", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 0 }, 0.34, 1.08);
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      combat.addTarget({ x: -5, y: 0, z: 0 });
+      const shot = combat.launch("enemyBullet", { x: 0, y: 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, 10, 0);
+      if (!shot) throw new Error("Enemy projectile was not created");
+      shot.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      expect(character.canStand(1.72)).toBe(true);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("hits a moving player without blocking their movement", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    const control = await createPhysicsSandbox([]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 0 }, 0.34, 1.72);
+      const controlCharacter = new PhysicsPlayer(control.world, { x: 0, y: 0.01, z: 0 }, 0.34, 1.72);
+      const hits: number[] = [];
+      const combat = new PhysicsCombat(
+        sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {},
+        (handle, damage) => { if (character.isCollider(handle)) hits.push(damage); },
+      );
+      combat.addTarget({ x: 3, y: 0, z: 0 });
+      combat.launch("enemyBullet", { x: 3, y: 1.2, z: 0 }, { x: -1, y: 0, z: 0 }, 15, 0);
+      let feet = { x: 0, y: 0.01, z: 0 };
+      let controlFeet = { x: 0, y: 0.01, z: 0 };
+      for (let i = 0; i < 60; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0.05, y: -0.01, z: 0 }, 1.72).feet;
+        }, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+        control.step(PHYSICS_TIMESTEP, () => {
+          controlFeet = controlCharacter.move({ x: 0.05, y: -0.01, z: 0 }, 1.72).feet;
+        });
+      }
+      expect(hits).toEqual([15]);
+      expect(feet.x).toBeCloseTo(controlFeet.x, 3);
+    } finally {
+      sandbox.world.free();
+      control.world.free();
     }
   });
 
@@ -84,7 +290,7 @@ describe("physics combat", () => {
           combat.blastStrength(p, { x: -1, y: 1, z: 0 }),
           combat.blastStrength(p, { x: 1, y: 1, z: 0 }),
         ]);
-      }, () => {}, () => {});
+      }, () => {}, () => {}, () => {});
       sandbox.step(PHYSICS_TIMESTEP);
       expect(combat.blastStrength({ x: -1, y: 1, z: 0 }, { x: 1, y: 1, z: 0 })).toBe(0);
       expect(combat.blastStrength({ x: -1, y: 1, z: 0 }, { x: -2, y: 1, z: 0 })).toBeCloseTo(0.75);
@@ -116,7 +322,7 @@ describe("physics combat", () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
       const affected: number[] = [];
-      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, (index) => affected.push(index));
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, (index) => affected.push(index), () => {});
       combat.launch("impactGrenade", { x: -8, y: 1, z: 4.5 }, { x: 1, y: 0, z: 0 });
       for (let i = 0; i < 30; i += 1) {
         sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
@@ -132,7 +338,7 @@ describe("physics combat", () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
       const explosions: number[] = [];
-      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => explosions.push(1), () => {}, () => {});
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => explosions.push(1), () => {}, () => {}, () => {});
       const grenade = combat.launch("grenade", { x: 0, y: 2, z: 0 }, { x: 1, y: 0, z: 0 });
       expect(grenade).toBeDefined();
       combat.setPaused(true);
