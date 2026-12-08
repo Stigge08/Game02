@@ -9,6 +9,7 @@ import {
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
 import { targetShotDirection, traceTargetShot } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
+import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -62,6 +63,16 @@ function getElement<T extends Element>(selector: string): T {
 const game = getElement<HTMLElement>("#game");
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
 const playButton = getElement<HTMLButtonElement>("#play-button");
+const physicsStatus = getElement<HTMLElement>("#physics-status");
+const physicsMode = new URLSearchParams(window.location.search).get("physics") === "1";
+let physicsReady = !physicsMode;
+let physicsSandbox: PhysicsSandbox | undefined;
+const physicsMeshes: THREE.Mesh[] = [];
+if (physicsMode) {
+  playButton.disabled = true;
+  physicsStatus.hidden = false;
+  physicsStatus.textContent = "LOADING PHYSICS SANDBOX...";
+}
 const pauseBanner = getElement<HTMLElement>("#pause-banner");
 const hitMarker = getElement<HTMLElement>("#hit-marker");
 const weaponName = getElement<HTMLElement>("#weapon-name");
@@ -871,6 +882,7 @@ function resize() {
 }
 
 function requestPointerLock() {
+  if (!physicsReady) return;
   try {
     void canvas
       .requestPointerLock()
@@ -1003,9 +1015,47 @@ function animate(now: number) {
     if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
       updateTargetProjectiles(delta);
     }
+    if (physicsSandbox) {
+      physicsSandbox.step(delta);
+      physicsSandbox.bodies.forEach((body, index) => {
+        const position = body.translation();
+        const rotation = body.rotation();
+        physicsMeshes[index].position.set(position.x, position.y, position.z);
+        physicsMeshes[index].quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      });
+    }
   }
   updateTransientEffects(delta);
   renderer.render(scene, camera);
 }
 
-requestAnimationFrame(animate);
+async function start() {
+  if (physicsMode) {
+    const { createPhysicsSandbox, SANDBOX_BOX_SIZE } =
+      await import("./game/physicsSandbox");
+    physicsSandbox = await createPhysicsSandbox(colliders);
+    for (const body of physicsSandbox.bodies) {
+      const position = body.translation();
+      physicsMeshes.push(
+        createBox(
+          [position.x, position.y, position.z],
+          [SANDBOX_BOX_SIZE, SANDBOX_BOX_SIZE, SANDBOX_BOX_SIZE],
+          0xe09040,
+          { collidable: false, blocksShots: true },
+        ),
+      );
+    }
+    physicsStatus.textContent =
+      "PHYSICS SANDBOX: BOXES ARE NOT YET PUSHABLE.";
+    physicsReady = true;
+    playButton.disabled = false;
+  }
+  previousTime = performance.now();
+  requestAnimationFrame(animate);
+}
+
+void start().catch((error: unknown) => {
+  console.error("Failed to start physics sandbox", error);
+  physicsStatus.hidden = false;
+  physicsStatus.textContent = "PHYSICS SANDBOX FAILED TO LOAD. CHECK THE CONSOLE.";
+});

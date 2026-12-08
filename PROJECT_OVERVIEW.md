@@ -93,7 +93,7 @@ Do not introduce additional libraries simply because they are available. Every d
 
 ## Current implementation status
 
-The current prototype uses TypeScript, Vite and Three.js. It has a working first-person blockout, cel-shaded visuals, movement, aiming, two weapon states, raycast shooting, ammunition and reload behavior, moving/resetting targets, 3D box collision and a live performance monitor. Collision unit tests and a 30-second benchmark are available; a recorded target-browser baseline and broader gameplay/browser tests remain outstanding. A real physics engine, multiplayer and structural destruction remain future work.
+The current prototype uses TypeScript, Vite and Three.js. It has a working first-person blockout, cel-shaded visuals, movement, aiming, two weapon states, raycast shooting, ammunition and reload behavior, moving/resetting targets, 3D box collision and a live performance monitor. Collision unit tests and a 10-second benchmark are available; a recorded target-browser baseline and broader gameplay/browser tests remain outstanding. An opt-in Rapier sandbox tests rigid bodies without replacing the player controller; multiplayer and structural destruction remain future work.
 
 ---
 
@@ -220,19 +220,31 @@ The core damage and respawn loop works and player health is modular. Movement an
 
 **Goal:** Introduce a proper physics simulation and establish how the game world reacts to physical interactions.
 
+### Execution order
+
+Before physics becomes a major gameplay dependency, complete the thin multiplayer slice: connection, join/leave, remote movement and server-authoritative basic hits. Step 3.1 may be explored as an isolated, opt-in sandbox in the meantime.
+
+1. **3.1 Physics foundation:** Integrate Rapier with a fixed timestep, static arena colliders and dynamic boxes. Verify gravity, collisions and stacking without replacing the existing player controller.
+2. **3.2 Player interaction:** Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
+3. **3.3 Pickup and throwing:** Add grabbing, holding and throwing objects, including multiplayer ownership and collision tests.
+4. **3.4 Projectiles and explosives:** Add physics-driven projectiles, impacts and explosions. The existing target projectiles are not physics-driven.
+5. **3.5 Performance and multiplayer validation:** Measure physics cost and practical object limits; test synchronized interactions, latency and collision-heavy scenes.
+
+Measure performance and consider server authority throughout, and keep each implementation independently playable and testable. Do not begin large-scale destruction until the physics and multiplayer foundations are stable.
+
 ### Physics features
 
-- [ ] Integrate Rapier.js.
-- [ ] Establish a fixed physics timestep.
-- [ ] Implement rigid bodies.
-- [ ] Add mass, friction and restitution.
-- [ ] Add static and dynamic colliders.
+- [x] Integrate Rapier.js. Loaded only in the experimental `?physics=1` sandbox.
+- [x] Establish a fixed physics timestep. The sandbox uses 60 Hz with bounded catch-up.
+- [x] Implement rigid bodies. Three dynamic test boxes fall and stack.
+- [~] Add mass, friction and restitution. The test boxes have fixed values; broader tuning and validation remain.
+- [x] Add static and dynamic colliders. The sandbox mirrors arena box colliders and includes a ground collider.
 - [ ] Add pushable objects.
 - [ ] Add objects that can be picked up and thrown.
 - [ ] Add physical projectiles.
 - [ ] Add explosive objects.
 - [ ] Implement collision reactions.
-- [ ] Test stacking and object stability.
+- [~] Test stacking and object stability. A three-box stack and static wall collision are unit-tested; broader stress tests remain.
 
 ### Multiplayer considerations
 
