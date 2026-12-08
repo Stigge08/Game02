@@ -43,6 +43,12 @@ Movement and weapon tuning values are grouped in `TUNING` near the top of `src/m
 
 Hold `I` and aim at a world object to see its object and material IDs. Search the IDs in `src/main.ts` to find world geometry and the `WORLD_MATERIALS` color definitions; physics box IDs and their position, size, and mass are in `src/game/physicsSandbox.ts`. Grid and marker IDs include their loop coordinate; target part IDs combine the target ID with `-body`, `-head`, `-stripe`, `-base`, or `-post`. Cached materials can be shared by multiple objects, so changing one color can affect them all. Target body, head, and stripe materials are clones, identified as such in the readout; their base colors still come from `WORLD_MATERIALS`. The inspector does not edit values or inspect the weapon and temporary effects.
 
+## Multiplayer (work in progress)
+
+`npm run server` starts a Colyseus game server on port 2567 (`PORT` overrides it) with a `game` room of up to 8 players. The server clamps reported positions to the arena, limits movement speed and syncs each player's position and yaw/pitch to the room.
+
+Open the game with `?online=1` (for example `http://127.0.0.1:5173/?online=1`) to connect; add `&server=http://host:port` to use another server. The client sends its pose at 20 Hz, and only when it changed. Other players appear as simple coloured blockout avatars (body, head and gun) that face where they look; their motion is smoothed by rendering about 0.1 s in the past. A small HUD line (right side) shows `ONLINE: N players` or `OFFLINE: ...`; the game stays playable offline if the server is unreachable or the connection drops. To try it, open the game in two browser tabs with `?online=1`.
+
 ## Physics stress test
 
 In `?physics=1`, press `K` to drop 25 extra 0.5 m boxes (up to 500) and `L` to clear them. The `PHYSICS` readout shows average and max ms per physics step. Headless measurements: 100 boxes ~0.12 ms/step, 250 ~0.35, 500 ~1.24.

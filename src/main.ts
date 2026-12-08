@@ -20,6 +20,9 @@ import type {
 } from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
 import { WorldInspector } from "./game/worldInspector";
+import { NetworkClient, onlineSettings } from "./net/networkClient";
+import { RemotePlayers } from "./game/remotePlayers";
+import { networkLabel } from "./net/networkStatus";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -87,9 +90,27 @@ const canvas = getElement<HTMLCanvasElement>("#game-canvas");
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
 const physicsReadout = getElement<HTMLElement>("#physics-readout");
+const networkReadout = getElement<HTMLElement>("#network-readout");
+let networkDetail: string | undefined;
+let networkText = "";
 const physicsMode =
   new URLSearchParams(window.location.search).get("physics") === "1";
 let physicsReady = !physicsMode;
+const online = onlineSettings(window.location);
+let remotePlayers: RemotePlayers | undefined;
+const network = online.enabled
+  ? new NetworkClient(online.url, {
+      onStatus: (status, detail) => {
+        networkDetail = detail;
+        console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
+      },
+      onRemoteJoin: (id, pose) =>
+        remotePlayers?.add(id, pose, performance.now() / 1000),
+      onRemotePose: (id, pose) =>
+        remotePlayers?.pushPose(id, pose, performance.now() / 1000),
+      onRemoteLeave: (id) => remotePlayers?.remove(id),
+    })
+  : undefined;
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayer | undefined;
 let physicsGrab: PhysicsGrab | undefined;
@@ -1462,6 +1483,10 @@ window.addEventListener("blur", () => {
 
 window.addEventListener("resize", resize);
 
+remotePlayers = new RemotePlayers(scene, (color) =>
+  toonMaterial(color).clone(),
+);
+void network?.connect();
 buildArena();
 resize();
 updateHud();
@@ -1473,6 +1498,23 @@ function animate(now: number) {
   performanceMonitor.sample(now);
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
+  remotePlayers?.update(performance.now() / 1000);
+  if (network) {
+    const text = networkLabel(network.status, network.remotePlayerCount, networkDetail);
+    if (text !== networkText) {
+      networkText = text;
+      networkReadout.textContent = text;
+      networkReadout.dataset.status = network.status;
+      networkReadout.hidden = false;
+    }
+  }
+  network?.update(delta, {
+    x: player.position.x,
+    y: player.position.y,
+    z: player.position.z,
+    yaw: player.yaw,
+    pitch: player.pitch,
+  });
   if (pointerLocked) {
     if (physicsSandbox) {
       const timestep = physicsSandbox.world.timestep;

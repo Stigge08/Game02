@@ -339,16 +339,16 @@ The first multiplayer version should be simple. The important part is establishi
 
 ### Initial multiplayer features
 
-- [ ] Set up the Node.js game server.
-- [ ] Establish WebSocket communication.
-- [ ] Implement player connections.
-- [ ] Implement player disconnections.
-- [ ] Synchronize player positions.
-- [ ] Synchronize player rotations.
-- [ ] Display other players in the world.
+- [x] Set up the Node.js game server. Colyseus in `server/`, started with `npm run server`.
+- [x] Establish WebSocket communication. The browser game connects with `?online=1` and the Colyseus SDK; verified in headless Chrome and in-process tests.
+- [x] Implement player connections. The client joins the `game` room; the server creates a player entry and clients are told about remote joins.
+- [x] Implement player disconnections. Leaving removes the player on the server and clients are told about remote leaves; automatic reconnection is not implemented.
+- [x] Synchronize player positions. The client sends its position at 20 Hz, the server validates and stores it, and other clients interpolate it.
+- [x] Synchronize player rotations. Yaw and pitch are sent, validated and shown on the remote avatar (head pitch, body yaw).
+- [x] Display other players in the world. Simple blockout avatars with snapshot interpolation; they are not yet hittable and have no animations.
 - [ ] Synchronize basic player animations.
 - [ ] Implement a simple multiplayer test environment.
-- [ ] Add basic server-side state management.
+- [~] Add basic server-side state management. `GameRoom` holds a player map (id, position, yaw, pitch); the server clamps positions to the arena, limits movement speed and normalizes angles; it is covered by unit and in-process room tests.
 
 ### Gameplay synchronization
 

@@ -6,16 +6,23 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "npm run check && vite build",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc --noEmit -p server",
+    "server": "tsx watch server/index.ts",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1?physics=1"
   },
   "dependencies": {
+    "@colyseus/schema": "^5.0.52",
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.1",
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "colyseus": "^0.18.1",
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "@types/three": "^0.170.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^6.0.0",
     "vitest": "^4.1.12"
