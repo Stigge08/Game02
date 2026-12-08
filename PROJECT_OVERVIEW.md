@@ -347,18 +347,18 @@ The first multiplayer version should be simple. The important part is establishi
 - [x] Synchronize player rotations. Yaw and pitch are sent, validated and shown on the remote avatar (head pitch, body yaw).
 - [x] Display other players in the world. Simple blockout avatars with snapshot interpolation; they are not yet hittable and have no animations.
 - [ ] Synchronize basic player animations.
-- [ ] Implement a simple multiplayer test environment.
+- [x] Implement a simple multiplayer test environment. `npm run server` plus `?online=1` in two tabs, with an on-screen status and player count; two-client behaviour is also covered by in-process tests.
 - [~] Add basic server-side state management. `GameRoom` holds a player map (id, position, yaw, pitch); the server clamps positions to the arena, limits movement speed and normalizes angles; it is covered by unit and in-process room tests.
 
 ### Gameplay synchronization
 
-- [ ] Synchronize weapon actions.
-- [ ] Validate hits on the server.
-- [ ] Synchronize player health and damage.
-- [ ] Synchronize deaths and respawns.
+- [~] Synchronize weapon actions. Hitscan shots are sent to the server and validated; other players do not yet see muzzle flashes or tracers, and grenades are not synced.
+- [x] Validate hits on the server. Server raycast against players, AI targets and arena cover with origin, fire-rate and damage checks (no lag compensation yet).
+- [x] Synchronize player health and damage. Server-owned health, damage from other players and server-owned AI target projectiles.
+- [x] Synchronize deaths and respawns. Server decides death, 2.5 s respawn at a random spawn point; dead avatars are hidden; kills and deaths are tracked.
 - [ ] Synchronize important physical interactions.
 - [ ] Synchronize structural destruction.
-- [ ] Handle players joining an already-running game.
+- [~] Handle players joining an already-running game. Late joiners see the players already present (tested); AI targets and health are synced; physics objects are not.
 
 ### Networking principles
 
@@ -548,7 +548,7 @@ The game has a consistent visual identity, readable gameplay and an improved aud
 - [ ] Test reconnecting after disconnection.
 - [ ] Test browser compatibility.
 - [ ] Test different hardware configurations.
-- [ ] Test under simulated network latency.
+- [~] Test under simulated network latency. `?latency=&jitter=&loss=` simulates a slow or lossy link on the client; no real-network or server-side latency testing yet.
 - [ ] Fix memory leaks and unstable behaviour.
 
 ### Release preparation

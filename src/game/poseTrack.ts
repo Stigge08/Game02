@@ -22,6 +22,10 @@ export class PoseTrack {
     return this.snapshots.length;
   }
 
+  clear(): void {
+    this.snapshots.length = 0;
+  }
+
   push(pose: PoseMessage, time: number): void {
     const last = this.snapshots.at(-1);
     if (last && time <= last.time) return;

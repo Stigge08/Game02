@@ -5,12 +5,29 @@ import {
   GAME_ROOM,
   MESSAGES,
   POSE_SEND_RATE,
+  type DiedMessage,
+  type HitMessage,
   type PoseMessage,
+  type RespawnedMessage,
+  type ShotMessage,
 } from "../../shared/protocol.js";
+import { NetSimulator } from "./netConditions.js";
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
+export type LocalPlayerState = { health: number; alive: boolean; kills: number; deaths: number };
+
+export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean };
+
 export type NetworkEvents = {
+  onTarget?: (id: string, target: TargetSnapshot) => void;
+  onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
+  onProjectileRemove?: (id: string) => void;
+  onHit?: (hit: HitMessage) => void;
+  onDied?: (died: DiedMessage) => void;
+  onRespawned?: (respawned: RespawnedMessage) => void;
+  onLocalState?: (state: LocalPlayerState) => void;
+  onRemoteAlive?: (id: string, alive: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
   onRemoteJoin?: (id: string, pose: PoseMessage) => void;
   onRemoteLeave?: (id: string) => void;
@@ -51,11 +68,18 @@ export class NetworkClient {
   private sinceSend = 0;
   private lastSent?: PoseMessage;
   private readonly remoteIds = new Set<string>();
+  private readonly remoteAlive = new Map<string, boolean>();
+  private local: LocalPlayerState = { health: 100, alive: true, kills: 0, deaths: 0 };
 
   constructor(
     private readonly url: string,
     private readonly events: NetworkEvents = {},
+    private readonly simulator = new NetSimulator({ latencyMs: 0, jitterMs: 0, loss: 0 }),
   ) {}
+
+  get simulated(): boolean {
+    return this.simulator.active;
+  }
 
   get status(): NetworkStatus {
     return this.statusValue;
@@ -63,6 +87,17 @@ export class NetworkClient {
 
   get localId(): string | undefined {
     return this.room?.sessionId;
+  }
+
+  get localState(): LocalPlayerState {
+    return this.local;
+  }
+
+  /** Reports a shot; the server decides the target and the damage. */
+  sendShot(shot: ShotMessage): void {
+    if (this.statusValue !== "online") return;
+    const room = this.room;
+    this.simulator.run(() => room?.send(MESSAGES.shot, shot));
   }
 
   get remotePlayerCount(): number {
@@ -89,14 +124,17 @@ export class NetworkClient {
     if (this.sinceSend < 1 / POSE_SEND_RATE) return;
     this.sinceSend = 0;
     if (this.lastSent && samePose(this.lastSent, pose)) return;
-    this.lastSent = poseOf(pose);
-    this.room.send(MESSAGES.pose, this.lastSent);
+    const sent = poseOf(pose);
+    this.lastSent = sent;
+    const room = this.room;
+    this.simulator.run(() => room.send(MESSAGES.pose, sent), true);
   }
 
   async disconnect(): Promise<void> {
     const room = this.room;
     this.room = undefined;
     this.remoteIds.clear();
+    this.remoteAlive.clear();
     this.lastSent = undefined;
     if (room) await room.leave();
     this.setStatus("offline");
@@ -105,14 +143,53 @@ export class NetworkClient {
   private bind(room: Room<GameState>): void {
     const callbacks = Callbacks.get(room);
     callbacks.onAdd("players", (player, id) => {
-      if (id === room.sessionId) return;
+      if (id === room.sessionId) {
+        callbacks.onChange(player, () => {
+          this.local = {
+            health: player.health,
+            alive: player.alive,
+            kills: player.kills,
+            deaths: player.deaths,
+          };
+          this.events.onLocalState?.(this.local);
+        });
+        return;
+      }
       this.remoteIds.add(id);
+      this.remoteAlive.set(id, player.alive);
       this.events.onRemoteJoin?.(id, poseOf(player));
-      callbacks.onChange(player, () => this.events.onRemotePose?.(id, poseOf(player)));
+      if (!player.alive) this.events.onRemoteAlive?.(id, false);
+      callbacks.onChange(player, () => {
+        if (this.remoteAlive.get(id) !== player.alive) {
+          this.remoteAlive.set(id, player.alive);
+          this.events.onRemoteAlive?.(id, player.alive);
+        }
+        const pose = poseOf(player);
+        this.simulator.run(() => {
+          if (this.remoteIds.has(id)) this.events.onRemotePose?.(id, pose);
+        }, true);
+      });
     });
     callbacks.onRemove("players", (_player, id) => {
+      this.remoteAlive.delete(id);
       if (this.remoteIds.delete(id)) this.events.onRemoteLeave?.(id);
     });
+    const emitTarget = (id: string, target: TargetSnapshot) =>
+      this.events.onTarget?.(id, { x: target.x, z: target.z, health: target.health, alive: target.alive });
+    callbacks.onAdd("targets", (target, id) => {
+      emitTarget(id, target);
+      callbacks.onChange(target, () => emitTarget(id, target));
+    });
+    callbacks.onAdd("projectiles", (projectile, id) => {
+      this.events.onProjectile?.(id, projectile);
+      callbacks.onChange(projectile, () => this.events.onProjectile?.(id, projectile));
+    });
+    callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
+    room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));
+    room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
+    room.onMessage(MESSAGES.respawned, (message: RespawnedMessage) =>
+      this.events.onRespawned?.(message),
+    );
     room.onLeave(() => {
       if (this.room !== room) return;
       for (const id of this.remoteIds) this.events.onRemoteLeave?.(id);

@@ -1,0 +1,185 @@
+import { SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
+import {
+  TARGET_DEFS,
+  TARGET_RULES,
+  targetPosition,
+  type TargetDef,
+} from "../../shared/targets.js";
+import { playerBounds, rayBoxDistance, type Vec3 } from "./hitscan.js";
+
+export type SimPlayer = Vec3 & { id: string; alive: boolean };
+export type SimTarget = {
+  def: TargetDef;
+  x: number;
+  z: number;
+  health: number;
+  alive: boolean;
+  respawnTimer: number;
+  fireCooldown: number;
+};
+export type SimProjectile = {
+  id: string;
+  shooter: string;
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  remaining: number;
+};
+
+const grow = (box: Aabb, amount: number): Aabb => ({
+  minX: box.minX - amount,
+  maxX: box.maxX + amount,
+  minY: box.minY - amount,
+  maxY: box.maxY + amount,
+  minZ: box.minZ - amount,
+  maxZ: box.maxZ + amount,
+});
+
+/** Server-owned AI targets: sweeping motion, damage, respawn and slow projectiles aimed at players. */
+export class TargetSim {
+  readonly targets: SimTarget[];
+  readonly projectiles: SimProjectile[] = [];
+  /** When false, targets still move and respawn but do not shoot (used by tests). */
+  firing = true;
+  private time = 0;
+  private nextProjectile = 1;
+
+  constructor(private readonly random: () => number = Math.random) {
+    this.targets = TARGET_DEFS.map((def) => ({
+      def,
+      ...targetPosition(def, 0),
+      health: TARGET_RULES.health,
+      alive: true,
+      respawnTimer: 0,
+      fireCooldown: this.nextInterval(),
+    }));
+  }
+
+  /** Applies damage from a player shot. Returns the new health, or undefined if the target is not hittable. */
+  damage(id: string, amount: number): { health: number; killed: boolean } | undefined {
+    const target = this.targets.find((candidate) => candidate.def.id === id);
+    if (!target || !target.alive) return undefined;
+    target.health = Math.max(0, target.health - amount);
+    const killed = target.health === 0;
+    if (killed) {
+      target.alive = false;
+      target.respawnTimer = TARGET_RULES.respawnSeconds;
+    }
+    return { health: target.health, killed };
+  }
+
+  update(
+    delta: number,
+    players: readonly SimPlayer[],
+    onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
+  ): void {
+    this.time += delta;
+    const living = players.filter((player) => player.alive);
+    for (const target of this.targets) {
+      Object.assign(target, targetPosition(target.def, this.time));
+      if (!target.alive) {
+        target.respawnTimer -= delta;
+        if (target.respawnTimer <= 0) {
+          target.alive = true;
+          target.health = TARGET_RULES.health;
+          target.fireCooldown = TARGET_RULES.firstShotDelay;
+        }
+        continue;
+      }
+      if (!this.firing || living.length === 0) continue;
+      target.fireCooldown -= delta;
+      if (target.fireCooldown <= 0) {
+        this.fire(target, living);
+        target.fireCooldown = this.nextInterval();
+      }
+    }
+    this.moveProjectiles(delta, living, onPlayerHit);
+  }
+
+  private nextInterval(): number {
+    const { minFireInterval, maxFireInterval } = TARGET_RULES;
+    return minFireInterval + this.random() * (maxFireInterval - minFireInterval);
+  }
+
+  private fire(target: SimTarget, players: readonly SimPlayer[]): void {
+    const origin = { x: target.x, y: TARGET_RULES.muzzleHeight, z: target.z };
+    let nearest = players[0];
+    let best = Infinity;
+    for (const player of players) {
+      const distance = Math.hypot(player.x - origin.x, player.z - origin.z);
+      if (distance < best) {
+        best = distance;
+        nearest = player;
+      }
+    }
+    if (best > TARGET_RULES.projectileRange) return;
+    const aim = { x: nearest.x, y: nearest.y + 0.86, z: nearest.z };
+    // Aim is pushed sideways so shots can miss; the offset is perpendicular to the line of fire.
+    const sideX = aim.z - origin.z;
+    const sideZ = origin.x - aim.x;
+    const sideLength = Math.hypot(sideX, sideZ) || 1;
+    const offset = (this.random() - 0.5) * TARGET_RULES.aimSpread;
+    aim.x += (sideX / sideLength) * offset;
+    aim.z += (sideZ / sideLength) * offset;
+    const dx = aim.x - origin.x;
+    const dy = aim.y - origin.y;
+    const dz = aim.z - origin.z;
+    const length = Math.hypot(dx, dy, dz) || 1;
+    this.projectiles.push({
+      id: String(this.nextProjectile++),
+      shooter: target.def.id,
+      ...origin,
+      dx: dx / length,
+      dy: dy / length,
+      dz: dz / length,
+      remaining: TARGET_RULES.projectileRange,
+    });
+  }
+
+  private moveProjectiles(
+    delta: number,
+    players: readonly SimPlayer[],
+    onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
+  ): void {
+    for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
+      const projectile = this.projectiles[index];
+      const distance = Math.min(TARGET_RULES.projectileSpeed * delta, projectile.remaining);
+      const origin = { x: projectile.x, y: projectile.y, z: projectile.z };
+      const direction = { x: projectile.dx, y: projectile.dy, z: projectile.dz };
+
+      let blocked = Infinity;
+      for (const blocker of SHOT_BLOCKERS) {
+        const hit = rayBoxDistance(origin, direction, blocker);
+        if (hit !== undefined && hit < blocked) blocked = hit;
+      }
+      let victim: SimPlayer | undefined;
+      let victimDistance = Infinity;
+      for (const player of players) {
+        const hit = rayBoxDistance(origin, direction, grow(playerBounds(player), TARGET_RULES.projectileRadius));
+        if (hit !== undefined && hit < victimDistance) {
+          victimDistance = hit;
+          victim = player;
+        }
+      }
+
+      if (victim && victimDistance <= distance && victimDistance < blocked) {
+        const { minDamage, maxDamage } = TARGET_RULES;
+        const damage = minDamage + Math.floor(this.random() * (maxDamage - minDamage + 1));
+        onPlayerHit(victim.id, damage, projectile.shooter);
+        this.projectiles.splice(index, 1);
+        continue;
+      }
+      projectile.remaining -= distance;
+      if (blocked <= distance || projectile.remaining <= 0) {
+        this.projectiles.splice(index, 1);
+        continue;
+      }
+      projectile.x += direction.x * distance;
+      projectile.y += direction.y * distance;
+      projectile.z += direction.z * distance;
+    }
+  }
+}

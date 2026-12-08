@@ -2,8 +2,17 @@
 import { Client } from "@colyseus/sdk";
 import { listen } from "colyseus";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { GAME_ROOM, MAX_PLAYERS, MESSAGES } from "../../shared/protocol.js";
+import {
+  EYE_HEIGHT,
+  GAME_ROOM,
+  MAX_PLAYERS,
+  MESSAGES,
+  PLAYER_MAX_HEALTH,
+  RESPAWN_DELAY_SECONDS,
+  SPAWN_POINTS,
+} from "../../shared/protocol.js";
 import { server } from "../app.config.js";
+import { GameRoom } from "./GameRoom.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -11,6 +20,7 @@ const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 
 describe("game room", () => {
   beforeAll(async () => {
+    GameRoom.targetsFire = false;
     await listen(server, PORT);
   });
   afterAll(async () => {
@@ -39,6 +49,98 @@ describe("game room", () => {
     expect(b.state.players.size).toBe(1);
     await b.leave();
   });
+
+  it("applies server-validated damage, death and respawn", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create(GAME_ROOM);
+    const victim = await client.joinById(shooter.roomId);
+    const hits: { damage: number; health: number; killed: boolean }[] = [];
+    const deaths: { victim: string; killer: string }[] = [];
+    const respawns: { id: string }[] = [];
+    shooter.onMessage(MESSAGES.hit, (message) => hits.push(message));
+    shooter.onMessage(MESSAGES.died, (message) => deaths.push(message));
+    shooter.onMessage(MESSAGES.respawned, (message) => respawns.push(message));
+    await wait(200);
+
+    // Fire along +x at z=5, clear of cover and the sweeping AI targets.
+    shooter.send(MESSAGES.pose, { ...pose, x: -10, z: 5 });
+    victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
+    await wait(200);
+    const shot = (weapon: number, y = EYE_HEIGHT) => ({
+      weapon,
+      origin: { x: -10, y, z: 5 },
+      direction: { x: 1, y: 0, z: 0 },
+    });
+
+    // The client cannot pick damage or victim: only the weapon slot is used.
+    shooter.send(MESSAGES.shot, { ...shot(0), damage: 1000, victim: shooter.sessionId });
+    await wait(200);
+    expect(hits).toEqual([{ victim: victim.sessionId, damage: 75, health: 25, killed: false }]);
+    expect(shooter.state.players.get(victim.sessionId)!.health).toBe(25);
+
+    // A shot fired from a fake origin is ignored.
+    shooter.send(MESSAGES.shot, { ...shot(1), origin: { x: -6, y: EYE_HEIGHT, z: 5 } });
+    await wait(300);
+    expect(hits).toHaveLength(1);
+
+    shooter.send(MESSAGES.shot, shot(1));
+    await wait(200);
+    expect(hits[1]).toMatchObject({ killed: true, health: 0 });
+    expect(deaths).toEqual([{ victim: victim.sessionId, killer: shooter.sessionId }]);
+    const dead = shooter.state.players.get(victim.sessionId)!;
+    expect(dead).toMatchObject({ alive: false, deaths: 1 });
+    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(1);
+
+    // Dead players cannot move or be shot again.
+    victim.send(MESSAGES.pose, { ...pose, x: -3, z: 5 });
+    shooter.send(MESSAGES.shot, shot(1));
+    await wait(300);
+    expect(dead.x).toBe(-5);
+    expect(hits).toHaveLength(2);
+
+    await wait(RESPAWN_DELAY_SECONDS * 1000);
+    expect(respawns).toHaveLength(1);
+    expect(dead).toMatchObject({ alive: true, health: PLAYER_MAX_HEALTH });
+    expect(SPAWN_POINTS.some((spawn) => spawn.x === dead.x && spawn.z === dead.z)).toBe(true);
+
+    await shooter.leave();
+    await victim.leave();
+  });
+
+  it("syncs server-owned targets and lets players shoot them", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.create(GAME_ROOM);
+    const hits: { victim: string; damage: number; health: number; killed: boolean }[] = [];
+    room.onMessage(MESSAGES.hit, (message) => hits.push(message));
+    await wait(200);
+    expect(room.state.targets.size).toBe(4);
+    const target = room.state.targets.get("target-back")!;
+    const startX = target.x;
+    await wait(300);
+    expect(target.x).not.toBe(startX);
+
+    room.send(MESSAGES.pose, { ...pose, x: 0, z: -6 });
+    await wait(150);
+    const aim = (weapon: number) => {
+      const dx = target.x - 0;
+      const dy = 1.2 - EYE_HEIGHT;
+      const dz = target.z + 6;
+      return { weapon, origin: { x: 0, y: EYE_HEIGHT, z: -6 }, direction: { x: dx, y: dy, z: dz } };
+    };
+    room.send(MESSAGES.shot, aim(0));
+    await wait(150);
+    expect(hits).toEqual([{ victim: "target-back", damage: 75, health: 25, killed: false }]);
+    expect(target.health).toBe(25);
+
+    await wait(250);
+    room.send(MESSAGES.shot, aim(1));
+    await wait(150);
+    expect(hits.at(-1)).toMatchObject({ victim: "target-back", killed: true });
+    expect(target.alive).toBe(false);
+    await wait(5300);
+    expect(target).toMatchObject({ alive: true, health: 100 });
+    await room.leave();
+  }, 10_000);
 
   it("rejects joins beyond the player cap", async () => {
     const client = new Client(`http://localhost:${PORT}`);

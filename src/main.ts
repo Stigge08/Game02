@@ -20,9 +20,12 @@ import type {
 } from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
 import { WorldInspector } from "./game/worldInspector";
-import { NetworkClient, onlineSettings } from "./net/networkClient";
+import { NetworkClient, onlineSettings, type TargetSnapshot } from "./net/networkClient";
+import { ARENA_BOXES } from "../shared/arena";
+import { TARGET_RULES } from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
+import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -98,10 +101,17 @@ const physicsMode =
 let physicsReady = !physicsMode;
 const online = onlineSettings(window.location);
 let remotePlayers: RemotePlayers | undefined;
+const netConditions = conditionsFromSearch(window.location.search);
+const serverTargets = new Map<string, TargetSnapshot>();
+const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
+        if (status === "offline" || status === "error") {
+          serverTargets.clear();
+          for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
+        }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
       },
       onRemoteJoin: (id, pose) =>
@@ -109,7 +119,55 @@ const network = online.enabled
       onRemotePose: (id, pose) =>
         remotePlayers?.pushPose(id, pose, performance.now() / 1000),
       onRemoteLeave: (id) => remotePlayers?.remove(id),
-    })
+      onRemoteAlive: (id, alive) => remotePlayers?.setAlive(id, alive),
+      onTarget: (id, snapshot) => {
+        const previous = serverTargets.get(id);
+        serverTargets.set(id, snapshot);
+        const target = targets.find((candidate) => candidate.id === id);
+        if (target && previous && snapshot.health < previous.health) {
+          target.flashTimer = 0.12;
+          target.parts.forEach((part) => part.material.color.setHex(0xf3e596));
+        }
+      },
+      onProjectile: (id, position) => {
+        let projectile = serverProjectiles.get(id);
+        if (!projectile) {
+          const mesh = new THREE.Mesh(targetProjectileGeometry, targetProjectileMaterial);
+          mesh.position.set(position.x, position.y, position.z);
+          scene.add(mesh);
+          projectile = { mesh, goal: new THREE.Vector3() };
+          serverProjectiles.set(id, projectile);
+        }
+        projectile.goal.set(position.x, position.y, position.z);
+      },
+      onProjectileRemove: (id) => removeServerProjectile(id),
+      onHit: (hit) => {
+        hitMarker.classList.add("is-visible");
+        hitMarkerTimer = 0.16;
+        setToast(
+          hit.killed ? "PLAYER DOWN" : "CONFIRMED HIT",
+          1.3,
+          `DAMAGE ${hit.damage} — ${hit.health} HP LEFT`,
+        );
+      },
+      onLocalState: (state) => {
+        const lost = playerHealth.health - state.health;
+        if (lost > 0) damagePlayer(lost, true);
+      },
+      onRespawned: (respawned) => {
+        if (respawned.id === network?.localId) {
+          playerHealth.respawn();
+          respawnStatus.hidden = true;
+          respawnPlayer(respawned);
+        } else {
+          remotePlayers?.snap(
+            respawned.id,
+            { ...respawned, yaw: 0, pitch: 0 },
+            performance.now() / 1000,
+          );
+        }
+      },
+    }, new NetSimulator(netConditions))
   : undefined;
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayer | undefined;
@@ -175,6 +233,7 @@ gradientMap.needsUpdate = true;
 
 type TargetPart = THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>;
 type TargetState = {
+  id: string;
   root: THREE.Group;
   baseX: number;
   baseZ: number;
@@ -424,122 +483,13 @@ function buildArena() {
     });
   }
 
-  createBox(
-    "arena-wall-left",
-    [-18.5, 1.5, 0],
-    [1, 3, 38],
-    "material-boundary",
-  );
-  createBox(
-    "arena-wall-right",
-    [18.5, 1.5, 0],
-    [1, 3, 38],
-    "material-boundary",
-  );
-  createBox(
-    "arena-wall-back",
-    [0, 1.5, -18.5],
-    [38, 3, 1],
-    "material-boundary",
-  );
-  createBox(
-    "arena-wall-front",
-    [0, 1.5, 18.5],
-    [38, 3, 1],
-    "material-boundary",
-  );
-
-  createBox(
-    "building-left",
-    [-12, 1.3, -9],
-    [6.5, 2.6, 8],
-    "material-building-left",
-  );
-  createBox(
-    "building-left-roof",
-    [-12, 2.7, -9],
-    [7, 0.22, 8.5],
-    "material-building-roof",
-  );
-  createBox(
-    "building-left-trim",
-    [-12, 0.25, -4.85],
-    [4.1, 0.5, 0.08],
-    "material-building-trim",
-    {
-      collidable: false,
-      blocksShots: false,
-    },
-  );
-  createBox(
-    "building-right",
-    [12, 1.45, -11.2],
-    [6, 2.9, 7.2],
-    "material-building-right",
-  );
-  createBox(
-    "building-right-roof",
-    [12, 3, -11.2],
-    [6.5, 0.2, 7.7],
-    "material-building-roof",
-  );
-
-  createBox(
-    "cover-left",
-    [-7.8, 0.88, -3.4],
-    [4.5, 1.76, 1.15],
-    "material-cover-left",
-  );
-  createBox(
-    "cover-right",
-    [7.4, 0.72, -6],
-    [3.8, 1.44, 1.05],
-    "material-cover-right",
-  );
-  createBox(
-    "cover-rust-left",
-    [-3, 0.57, -10.5],
-    [1.65, 1.14, 1.65],
-    "material-cover-rust",
-  );
-  createBox(
-    "cover-rust-right",
-    [3.2, 1.08, -14],
-    [2.4, 2.16, 1.4],
-    "material-cover-rust",
-  );
-  createBox(
-    "central-barricade",
-    [0.3, 0.8, 1.8],
-    [5.8, 1.6, 0.8],
-    "material-barricade",
-  );
-
-  createBox(
-    "gate-left-post",
-    [-2.4, 1.2, 7.2],
-    [0.3, 2.4, 0.45],
-    "material-gate-post",
-  );
-  createBox(
-    "gate-right-post",
-    [2.4, 1.2, 7.2],
-    [0.3, 2.4, 0.45],
-    "material-gate-post",
-  );
-  createBox(
-    "gate-beam",
-    [0, 1.55, 7.2],
-    [4.5, 0.35, 0.45],
-    "material-gate-beam",
-  );
-
-  for (const x of [-15, -9, 9, 15]) {
+  for (const box of ARENA_BOXES) {
     createBox(
-      `arena-marker-${x}`,
-      [x, 0.55, -1.6],
-      [1.1, 1.1, 0.7],
-      "material-marker",
+      box.id,
+      box.position,
+      box.size,
+      box.materialId as WorldMaterialId,
+      { collidable: box.collidable, blocksShots: box.blocksShots },
     );
   }
 
@@ -560,6 +510,7 @@ function createTarget(
   scene.add(root);
   const targetIndex = targets.length;
   const target: TargetState = {
+    id,
     root,
     baseX: x,
     baseZ: z,
@@ -911,6 +862,16 @@ function fireWeapon() {
     return;
   }
 
+  if (network?.status === "online") {
+    const aim = new THREE.Vector3();
+    camera.getWorldDirection(aim);
+    network.sendShot({
+      weapon: weaponSystem.getActiveIndex(),
+      origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+      direction: { x: aim.x, y: aim.y, z: aim.z },
+    });
+  }
+
   raycaster.setFromCamera(centerScreen, camera);
   raycaster.far = 80;
   const hits = raycaster.intersectObjects(shotBlockers, false);
@@ -918,7 +879,7 @@ function fireWeapon() {
     const target = intersection.object.userData.target as
       | TargetState
       | undefined;
-    return !target || target.respawnTimer <= 0;
+    return !target || (target.respawnTimer <= 0 && target.root.visible);
   });
   const direction = new THREE.Vector3();
   camera.getWorldDirection(direction);
@@ -929,7 +890,8 @@ function fireWeapon() {
 
   if (hit) {
     const target = hit.object.userData.target as TargetState | undefined;
-    if (target && target.respawnTimer <= 0) {
+    // While online the server applies target damage from the reported shot.
+    if (target && target.respawnTimer <= 0 && network?.status !== "online") {
       damageTarget(target, weapon.damage);
     }
   }
@@ -954,7 +916,7 @@ function damageTarget(target: TargetState, damage: number) {
 
   if (target.health <= 0) {
     target.health = 100;
-    target.respawnTimer = 0.95;
+    target.respawnTimer = TARGET_RULES.respawnSeconds;
     target.root.visible = false;
   }
 }
@@ -1043,7 +1005,9 @@ function updateTargetProjectiles(delta: number) {
   }
 }
 
-function damagePlayer(damage: number) {
+function damagePlayer(damage: number, fromServer = false) {
+  // While connected, only the server decides damage to the player.
+  if (network?.status === "online" && !fromServer) return;
   if (!playerHealth.damage(damage)) return;
   playerDamageFlashTimer = 0.15;
   setToast(`DAMAGE TAKEN — ${damage} HP`);
@@ -1192,7 +1156,41 @@ function updatePlayer(delta: number) {
   weaponHolder.rotation.x = recoil * -0.04;
 }
 
+function removeServerProjectile(id: string) {
+  const projectile = serverProjectiles.get(id);
+  if (!projectile) return;
+  scene.remove(projectile.mesh);
+  serverProjectiles.delete(id);
+}
+
+/** While online, the server owns target motion, health and shots; the client only draws them. */
+function updateServerTargets(delta: number) {
+  const follow = Math.min(1, delta * 14);
+  for (const target of targets) {
+    const snapshot = serverTargets.get(target.id);
+    if (!snapshot) continue;
+    if (!target.root.visible && snapshot.alive) {
+      target.root.visible = true;
+      restoreTargetColors(target);
+    }
+    if (target.root.visible !== snapshot.alive) target.root.visible = snapshot.alive;
+    target.root.position.x += (snapshot.x - target.root.position.x) * follow;
+    target.root.position.z += (snapshot.z - target.root.position.z) * follow;
+    if (target.flashTimer > 0) {
+      target.flashTimer -= delta;
+      if (target.flashTimer <= 0) restoreTargetColors(target);
+    }
+  }
+  for (const projectile of serverProjectiles.values()) {
+    projectile.mesh.position.lerp(projectile.goal, Math.min(1, delta * 20));
+  }
+}
+
 function updateTargets(delta: number) {
+  if (network?.status === "online") {
+    updateServerTargets(delta);
+    return;
+  }
   targetMotionTime += delta;
   for (const target of targets) {
     const offset =
@@ -1267,9 +1265,10 @@ function updateTransientEffects(delta: number) {
             TUNING.player.standingHeight,
           )
         : undefined;
+    const serverRespawn = network?.status === "online";
     const respawned = playerHealth.update(
       delta,
-      !physicsPlayer || spawn !== undefined,
+      !serverRespawn && (!physicsPlayer || spawn !== undefined),
     );
     const countdownSeconds = Math.ceil(playerHealth.respawnTimer);
     if (respawned) {
@@ -1279,7 +1278,9 @@ function updateTransientEffects(delta: number) {
       respawnStatus.textContent =
         countdownSeconds > 0
           ? `RESPAWNING IN ${countdownSeconds}S`
-          : "SPAWN BLOCKED";
+          : serverRespawn
+            ? "RESPAWNING..."
+            : "SPAWN BLOCKED";
       respawnStatus.hidden = false;
     }
   }
@@ -1500,7 +1501,16 @@ function animate(now: number) {
   previousTime = now;
   remotePlayers?.update(performance.now() / 1000);
   if (network) {
-    const text = networkLabel(network.status, network.remotePlayerCount, networkDetail);
+    const simulated = network.simulated
+      ? ` · SIM ${netConditions.latencyMs}ms +${netConditions.jitterMs} ${Math.round(netConditions.loss * 100)}% LOSS`
+      : "";
+    const text =
+      networkLabel(
+        network.status,
+        network.remotePlayerCount,
+        networkDetail,
+        network.localState,
+      ) + simulated;
     if (text !== networkText) {
       networkText = text;
       networkReadout.textContent = text;

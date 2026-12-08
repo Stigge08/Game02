@@ -1,0 +1,90 @@
+import type { Aabb } from "../../shared/arena.js";
+import {
+  EYE_HEIGHT,
+  MAX_SHOT_ORIGIN_ERROR,
+  SHOT_RANGE,
+  type ShotMessage,
+} from "../../shared/protocol.js";
+
+export const PLAYER_HALF_WIDTH = 0.35;
+export const PLAYER_HEIGHT = 1.75;
+
+export type Vec3 = { x: number; y: number; z: number };
+export type ShotTarget = { id: string; bounds: Aabb };
+
+/** Hit box of a player standing at the given feet position. */
+export function playerBounds(feet: Vec3): Aabb {
+  return {
+    minX: feet.x - PLAYER_HALF_WIDTH,
+    maxX: feet.x + PLAYER_HALF_WIDTH,
+    minY: feet.y,
+    maxY: feet.y + PLAYER_HEIGHT,
+    minZ: feet.z - PLAYER_HALF_WIDTH,
+    maxZ: feet.z + PLAYER_HALF_WIDTH,
+  };
+}
+
+/** Distance along the ray to the box (slab method), or undefined on a miss. */
+export function rayBoxDistance(origin: Vec3, direction: Vec3, box: Aabb): number | undefined {
+  let near = 0;
+  let far = Infinity;
+  const axes = [
+    ["x", box.minX, box.maxX],
+    ["y", box.minY, box.maxY],
+    ["z", box.minZ, box.maxZ],
+  ] as const;
+  for (const [axis, min, max] of axes) {
+    const o = origin[axis];
+    const d = direction[axis];
+    if (Math.abs(d) < 1e-9) {
+      if (o < min || o > max) return undefined;
+      continue;
+    }
+    let t1 = (min - o) / d;
+    let t2 = (max - o) / d;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    near = Math.max(near, t1);
+    far = Math.min(far, t2);
+    if (near > far) return undefined;
+  }
+  return near;
+}
+
+/**
+ * Resolves a shot against player hit boxes and static blockers. The reported
+ * origin must be near the shooter's known eye position, so a client cannot
+ * fire from across the map. Returns the nearest unblocked hit among the given targets (players or AI targets), if any.
+ */
+export function resolveShot(
+  shot: ShotMessage,
+  shooter: Vec3,
+  targets: readonly ShotTarget[],
+  blockers: readonly Aabb[],
+): { id: string; distance: number } | undefined {
+  const eye = { x: shooter.x, y: shooter.y + EYE_HEIGHT, z: shooter.z };
+  const origin = shot.origin;
+  if (Math.hypot(origin.x - eye.x, origin.y - eye.y, origin.z - eye.z) > MAX_SHOT_ORIGIN_ERROR) {
+    return undefined;
+  }
+  const length = Math.hypot(shot.direction.x, shot.direction.y, shot.direction.z);
+  if (length < 1e-6) return undefined;
+  const direction = {
+    x: shot.direction.x / length,
+    y: shot.direction.y / length,
+    z: shot.direction.z / length,
+  };
+
+  let wall = SHOT_RANGE;
+  for (const blocker of blockers) {
+    const distance = rayBoxDistance(origin, direction, blocker);
+    if (distance !== undefined && distance < wall) wall = distance;
+  }
+
+  let best: { id: string; distance: number } | undefined;
+  for (const target of targets) {
+    const distance = rayBoxDistance(origin, direction, target.bounds);
+    if (distance === undefined || distance > wall) continue;
+    if (!best || distance < best.distance) best = { id: target.id, distance };
+  }
+  return best;
+}

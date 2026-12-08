@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { TARGET_DEFS, TARGET_RULES, targetPosition } from "../../shared/targets.js";
+import { TargetSim } from "./targetSim.js";
+
+const STEP = 1 / 30;
+const run = (
+  sim: TargetSim,
+  seconds: number,
+  players: Parameters<TargetSim["update"]>[1],
+  onHit: (id: string, damage: number, shooter: string) => void = () => {},
+) => {
+  for (let t = 0; t < seconds; t += STEP) sim.update(STEP, players, onHit);
+};
+const player = (x: number, z: number, alive = true) => ({ id: "p", x, y: 0, z, alive });
+
+describe("target sim", () => {
+  it("moves targets along their sweep", () => {
+    const sim = new TargetSim(() => 0.5);
+    run(sim, 2, []);
+    const expected = targetPosition(TARGET_DEFS[0], sim["time"]);
+    expect(sim.targets[0]).toMatchObject(expected);
+    expect(sim.targets[3].x).toBe(TARGET_DEFS[3].x);
+  });
+
+  it("damages, kills and respawns a target", () => {
+    const sim = new TargetSim(() => 0.5);
+    const id = TARGET_DEFS[0].id;
+    expect(sim.damage(id, 75)).toEqual({ health: 25, killed: false });
+    expect(sim.damage(id, 100)).toEqual({ health: 0, killed: true });
+    expect(sim.damage(id, 10)).toBeUndefined();
+    expect(sim.damage("nope", 10)).toBeUndefined();
+    run(sim, TARGET_RULES.respawnSeconds + 0.1, []);
+    expect(sim.targets[0]).toMatchObject({ alive: true, health: TARGET_RULES.health });
+  });
+
+  it("fires slow projectiles that damage a player in the open", () => {
+    const sim = new TargetSim(() => 0.5);
+    const hits: { id: string; damage: number }[] = [];
+    run(sim, 12, [player(0, -8)], (id, damage) => hits.push({ id, damage }));
+    expect(hits.length).toBeGreaterThan(0);
+    for (const hit of hits) {
+      expect(hit.id).toBe("p");
+      expect(hit.damage).toBeGreaterThanOrEqual(TARGET_RULES.minDamage);
+      expect(hit.damage).toBeLessThanOrEqual(TARGET_RULES.maxDamage);
+    }
+  });
+
+  it("does not fire at dead players, and cover blocks shots", () => {
+    const sim = new TargetSim(() => 0.5);
+    run(sim, 10, [player(0, -8, false)]);
+    expect(sim.projectiles).toHaveLength(0);
+
+    const behindCover: string[] = [];
+    run(sim, 25, [player(0, 5)], (id) => behindCover.push(id));
+    expect(behindCover).toEqual([]);
+  });
+
+  it("removes projectiles that leave range", () => {
+    const sim = new TargetSim(() => 0.5);
+    run(sim, 3, [player(18, 18)]);
+    run(sim, TARGET_RULES.projectileRange / TARGET_RULES.projectileSpeed + 1, []);
+    expect(sim.projectiles).toHaveLength(0);
+  });
+});

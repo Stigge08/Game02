@@ -56,6 +56,20 @@ export class RemotePlayers {
     this.avatars.get(id)?.track.push(pose, time);
   }
 
+  setAlive(id: string, alive: boolean): void {
+    const avatar = this.avatars.get(id);
+    if (avatar) avatar.root.visible = alive;
+  }
+
+  /** Jumps to a pose without interpolating from the old position (respawn). */
+  snap(id: string, pose: PoseMessage, time: number): void {
+    const avatar = this.avatars.get(id);
+    if (!avatar) return;
+    avatar.track.clear();
+    avatar.track.push(pose, time);
+    this.apply(avatar, pose);
+  }
+
   remove(id: string): void {
     const avatar = this.avatars.get(id);
     if (!avatar) return;

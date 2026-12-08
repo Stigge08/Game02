@@ -29,6 +29,19 @@ describe("remote players", () => {
     expect(() => players.update(3)).not.toThrow();
   });
 
+  it("hides dead avatars and snaps to the respawn pose", () => {
+    const { scene, players } = create();
+    players.add("a", pose(0), 0);
+    players.setAlive("a", false);
+    expect(scene.children[0].visible).toBe(false);
+    players.setAlive("a", true);
+    players.snap("a", pose(9), 5);
+    players.update(5.2);
+    expect(scene.children[0].visible).toBe(true);
+    expect(scene.children[0].position.x).toBe(9);
+    expect(() => players.snap("missing", pose(1), 6)).not.toThrow();
+  });
+
   it("gives each id a stable color", () => {
     expect(avatarColor("abc")).toBe(avatarColor("abc"));
   });

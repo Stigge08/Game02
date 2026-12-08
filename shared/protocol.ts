@@ -4,7 +4,35 @@ export const DEFAULT_SERVER_PORT = 2567;
 
 export const MESSAGES = {
   pose: "pose",
+  shot: "shot",
+  hit: "hit",
+  died: "died",
+  respawned: "respawned",
 } as const;
+
+export const PLAYER_MAX_HEALTH = 100;
+export const RESPAWN_DELAY_SECONDS = 2.5;
+
+// Server-side weapon rules, indexed by the weapon slot the client reports. The
+// client never sends damage; the server looks it up here.
+export const WEAPON_RULES = [
+  { name: "ARC CARBINE", damage: 75, shotsPerSecond: 8.5 },
+  { name: "SIDEKICK", damage: 100, shotsPerSecond: 4.2 },
+] as const;
+export const SHOT_RANGE = 80;
+// Camera height above the feet, used as the ray origin check and for hit boxes.
+export const EYE_HEIGHT = 1.72;
+// Allowed gap between a reported shot origin and the server's known eye position.
+export const MAX_SHOT_ORIGIN_ERROR = 1.5;
+
+export const SPAWN_POINTS = [
+  { x: 0, y: 0, z: 11 },
+  { x: -12, y: 0, z: 11 },
+  { x: 12, y: 0, z: 11 },
+  { x: -14, y: 0, z: 0 },
+  { x: 14, y: 0, z: 0 },
+  { x: 0, y: 0, z: -14 },
+] as const;
 
 // Pose updates per second, used for both client sends and server state patches.
 export const POSE_SEND_RATE = 20;
@@ -43,3 +71,37 @@ export function isPoseMessage(message: unknown): message is PoseMessage {
     (key) => typeof pose[key] === "number" && Number.isFinite(pose[key]),
   );
 }
+
+export type ShotMessage = {
+  weapon: number;
+  origin: { x: number; y: number; z: number };
+  direction: { x: number; y: number; z: number };
+};
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+function isVector(value: unknown): value is { x: number; y: number; z: number } {
+  if (typeof value !== "object" || value === null) return false;
+  const vector = value as Record<string, unknown>;
+  return isFiniteNumber(vector.x) && isFiniteNumber(vector.y) && isFiniteNumber(vector.z);
+}
+
+export function isShotMessage(message: unknown): message is ShotMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const shot = message as Record<string, unknown>;
+  return (
+    Number.isInteger(shot.weapon) &&
+    (shot.weapon as number) >= 0 &&
+    (shot.weapon as number) < WEAPON_RULES.length &&
+    isVector(shot.origin) &&
+    isVector(shot.direction)
+  );
+}
+
+/** Sent only to the shooter after the server confirms a hit. */
+export type HitMessage = { victim: string; damage: number; health: number; killed: boolean };
+/** Sent to everyone when a player dies. */
+export type DiedMessage = { victim: string; killer: string };
+/** Sent to everyone when a player respawns. */
+export type RespawnedMessage = { id: string; x: number; y: number; z: number };

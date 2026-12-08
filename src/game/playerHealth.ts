@@ -37,6 +37,12 @@ export class PlayerHealth {
     return true;
   }
 
+  /** Restores full health immediately, for when the server decides the respawn. */
+  respawn(): void {
+    this.currentHealth = this.maxHealth;
+    this.remainingRespawnTime = 0;
+  }
+
   update(delta: number, canRespawn = true): boolean {
     if (!Number.isFinite(delta) || delta < 0) {
       throw new RangeError("Elapsed time must be non-negative and finite");

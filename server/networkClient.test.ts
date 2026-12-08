@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listen } from "colyseus";
 import { NetworkClient, onlineSettings, type NetworkStatus } from "../src/net/networkClient.js";
+import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
+import { GameRoom } from "./rooms/GameRoom.js";
 
 const PORT = 2598;
 const URL = `http://localhost:${PORT}`;
@@ -26,6 +28,7 @@ describe("online settings", () => {
 
 describe("network client", () => {
   beforeAll(async () => {
+    GameRoom.targetsFire = false;
     await listen(server, PORT);
   });
   afterAll(async () => {
@@ -64,6 +67,91 @@ describe("network client", () => {
     expect(first.remotePlayerCount).toBe(0);
     await first.disconnect();
     expect(first.status).toBe("offline");
+  });
+
+  it("shows a late joiner the players already in the room", async () => {
+    const early = new NetworkClient(URL);
+    await early.connect();
+    early.update(0.1, { ...pose, x: 3, z: 4 });
+    await wait(200);
+    const seen: { id: string; x: number; z: number }[] = [];
+    const late = new NetworkClient(URL, {
+      onRemoteJoin: (id, remote) => seen.push({ id, x: remote.x, z: remote.z }),
+    });
+    await late.connect();
+    await wait(200);
+    expect(seen).toEqual([{ id: early.localId, x: 3, z: 4 }]);
+    await early.disconnect();
+    await late.disconnect();
+  });
+
+  it("delivers server-decided hits, deaths and local state to clients", async () => {
+    const hits: { damage: number; killed: boolean }[] = [];
+    const alive: [string, boolean][] = [];
+    const states: { health: number; alive: boolean }[] = [];
+    const shooter = new NetworkClient(URL, {
+      onHit: (hit) => hits.push(hit),
+      onRemoteAlive: (id, isAlive) => alive.push([id, isAlive]),
+    });
+    const victim = new NetworkClient(URL, { onLocalState: (state) => states.push(state) });
+    await shooter.connect();
+    await victim.connect();
+    shooter.update(0.1, { ...pose, x: -10, z: 5 });
+    victim.update(0.1, { ...pose, x: -5, z: 5 });
+    await wait(200);
+
+    shooter.sendShot({
+      weapon: 0,
+      origin: { x: -10, y: 1.72, z: 5 },
+      direction: { x: 1, y: 0, z: 0 },
+    });
+    await wait(200);
+    expect(hits).toEqual([expect.objectContaining({ damage: 75, killed: false })]);
+    expect(victim.localState).toMatchObject({ health: 25, alive: true });
+
+    await wait(250);
+    shooter.sendShot({
+      weapon: 1,
+      origin: { x: -10, y: 1.72, z: 5 },
+      direction: { x: 1, y: 0, z: 0 },
+    });
+    await wait(200);
+    expect(hits.at(-1)).toMatchObject({ killed: true });
+    expect(victim.localState).toMatchObject({ health: 0, alive: false, deaths: 1 });
+    expect(shooter.localState.kills).toBe(1);
+    expect(alive).toEqual([[victim.localId, false]]);
+    expect(states.at(-1)).toMatchObject({ alive: false });
+    await shooter.disconnect();
+    await victim.disconnect();
+  });
+
+  it("delays and drops traffic under simulated network conditions", async () => {
+    const arrivals: { x: number; at: number }[] = [];
+    const watcher = new NetworkClient(URL, {
+      onRemotePose: (_id, remote) => arrivals.push({ x: remote.x, at: Date.now() }),
+    });
+    const slow = new NetworkClient(URL, {}, new NetSimulator({ latencyMs: 300, jitterMs: 0, loss: 0 }));
+    await watcher.connect();
+    await slow.connect();
+    await wait(200);
+    const sentAt = Date.now();
+    slow.update(0.1, { ...pose, x: 4 });
+    await wait(150);
+    expect(arrivals.some((arrival) => arrival.x === 4)).toBe(false);
+    await wait(400);
+    const delivered = arrivals.find((arrival) => arrival.x === 4);
+    expect(delivered).toBeDefined();
+    expect(delivered!.at - sentAt).toBeGreaterThanOrEqual(290);
+    await slow.disconnect();
+
+    const lossy = new NetworkClient(URL, {}, new NetSimulator({ latencyMs: 1, jitterMs: 0, loss: 0.9 }, () => 0.5));
+    await lossy.connect();
+    await wait(200);
+    lossy.update(0.1, { ...pose, x: 7 });
+    await wait(200);
+    expect(arrivals.some((arrival) => arrival.x === 7)).toBe(false);
+    await lossy.disconnect();
+    await watcher.disconnect();
   });
 
   it("reports an error when the server is unreachable", async () => {
