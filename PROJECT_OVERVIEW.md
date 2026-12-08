@@ -237,14 +237,14 @@ Measure performance and consider server authority throughout, and keep each impl
 - [x] Integrate Rapier.js. Loaded only in the experimental `?physics=1` sandbox.
 - [x] Establish a fixed physics timestep. The sandbox uses 60 Hz with bounded catch-up.
 - [x] Implement rigid bodies. Three dynamic test boxes fall and stack, another sits in front of a target, and three small lightweight boxes sit on a building roof.
-- [~] Add mass, friction and restitution. The test boxes have fixed values; broader tuning and validation remain.
+- [x] Add mass, friction and restitution. Each box has its own mass, friction and restitution (heavy stack is grippy and dead; light roof and gate boxes are slippery and bouncy), covered by tests.
 - [x] Add static and dynamic colliders. The sandbox mirrors arena box colliders and includes a ground collider.
 - [x] Add pushable objects. In the opt-in sandbox, the player can collide with and push dynamic boxes; multiplayer synchronization remains future work.
 - [~] Add objects that can be picked up and thrown. The opt-in sandbox supports local pickup, holding, dropping and throwing; multiplayer ownership and synchronization remain.
 - [~] Add physical projectiles. Player guns and targets use physical projectiles in the sandbox; multiplayer synchronization is pending.
 - [~] Add explosive objects. Sandbox launcher rounds and grenades create local blasts with cover, damage and impulses; multiplayer synchronization is pending.
-- [~] Implement collision reactions. Physical player projectiles impact targets and boxes; explosions push exposed boxes. Broader reactions remain.
-- [~] Test stacking and object stability. A three-box stack, roof boxes and static wall collision are unit-tested; broader stress tests remain.
+- [x] Implement collision reactions. Projectiles impact targets and boxes, explosions push exposed boxes, and boxes moving faster than 3 m/s damage targets they hit (mass × speed × 4, capped at 100, 0.5 s cooldown per box). A black 8 kg box on the left roof kills a target (100 HP) when dropped or thrown onto it.
+- [x] Test stacking and object stability. A three-box stack, roof boxes, static wall collision and a 100-box dropped pile settling on the ground are unit-tested.
 
 ### Multiplayer considerations
 

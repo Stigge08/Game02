@@ -65,9 +65,9 @@ describe("physics sandbox", () => {
     ]);
     try {
       for (let i = 0; i < 180; i += 1) sandbox.step(PHYSICS_TIMESTEP);
-      const gateBoxes = sandbox.bodies.slice(7);
+      const gateBoxes = sandbox.bodies.slice(7, 11);
       expect(gateBoxes).toHaveLength(4);
-      expect(sandbox.boxIds.slice(7)).toEqual([1, 2, 3, 4].map((n) => `physics-gate-box-${n}`));
+      expect(sandbox.boxIds.slice(7, 11)).toEqual([1, 2, 3, 4].map((n) => `physics-gate-box-${n}`));
       for (const body of gateBoxes) {
         expect(body.mass()).toBeCloseTo(0.1);
         expect(body.translation().y).toBeCloseTo(1.975, 1);
@@ -142,6 +142,59 @@ describe("physics sandbox", () => {
       expect(sandbox.bodies).toHaveLength(base);
       expect(sandbox.boxSizes).toHaveLength(base);
       expect(sandbox.world.bodies.len()).toBe(base);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("gives light roof and gate boxes bouncier, slipperier materials than the heavy stack", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const material = (index: number) => sandbox.bodies[index].collider(0);
+      expect(material(0).friction()).toBeGreaterThan(material(4).friction());
+      expect(material(4).restitution()).toBeGreaterThan(material(0).restitution());
+      expect(material(7).restitution()).toBe(material(4).restitution());
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("bounces a high-restitution box higher than a low-restitution one", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const peak = async (index: number, x: number) => {
+        const body = sandbox.bodies[index];
+        body.setTranslation({ x, y: 4, z: -10 }, true);
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        let landed = false;
+        let top = 0;
+        for (let i = 0; i < 240; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP);
+          const y = body.translation().y;
+          if (!landed && body.linvel().y > 0.5) landed = true;
+          if (landed) top = Math.max(top, y);
+        }
+        return top;
+      };
+      const stack = await peak(0, -10);
+      const small = await peak(4, 10);
+      expect(small).toBeGreaterThan(stack);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("keeps a dropped pile of stress boxes on the ground and settles it", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      for (let i = 0; i < 100; i += 1) {
+        sandbox.addStressBox({ x: ((i % 5) - 2) * 0.7, y: 3 + Math.floor(i / 25) * 0.8, z: (Math.floor((i % 25) / 5) - 2) * 0.7 });
+      }
+      for (let i = 0; i < 600; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      for (const body of sandbox.bodies.slice(sandbox.baseBoxCount)) {
+        expect(body.translation().y).toBeGreaterThan(0.2);
+        expect(Math.hypot(body.linvel().x, body.linvel().y, body.linvel().z)).toBeLessThan(0.5);
+      }
     } finally {
       sandbox.world.free();
     }

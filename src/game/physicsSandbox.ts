@@ -8,24 +8,42 @@ export const SANDBOX_BOX_SIZE = 1;
 export const MAX_STRESS_BOXES = 500;
 export const STRESS_BOX_SIZE = 0.5;
 const STRESS_BOX_MASS = 0.5;
-const BOXES = [
+export const DEFAULT_BOX_MATERIAL = "material-physics-box";
+export const DEFAULT_BOX_FRICTION = 0.7;
+export const DEFAULT_BOX_RESTITUTION = 0.05;
+type BoxMaterial = { friction?: number; restitution?: number };
+const BOXES: {
+  id: string;
+  position: { x: number; y: number; z: number };
+  mass: number;
+  size: number;
+  friction?: number;
+  restitution?: number;
+  materialId?: string;
+}[] = [
   {
     id: "physics-stack-bottom",
     position: { x: -4.5, y: 1, z: 4.5 },
     mass: 1,
     size: SANDBOX_BOX_SIZE,
+    friction: 0.9,
+    restitution: 0.02,
   },
   {
     id: "physics-stack-middle",
     position: { x: -4.5, y: 2.2, z: 4.5 },
     mass: 1,
     size: SANDBOX_BOX_SIZE,
+    friction: 0.9,
+    restitution: 0.02,
   },
   {
     id: "physics-stack-top",
     position: { x: -4.5, y: 3.4, z: 4.5 },
     mass: 1,
     size: SANDBOX_BOX_SIZE,
+    friction: 0.9,
+    restitution: 0.02,
   },
   {
     id: "physics-target-box",
@@ -38,25 +56,42 @@ const BOXES = [
     position: { x: -13.2, y: 3.1, z: -9 },
     mass: 0.1,
     size: 0.5,
+    friction: 0.4,
+    restitution: 0.3,
   },
   {
     id: "physics-roof-middle",
     position: { x: -12, y: 3.1, z: -9 },
     mass: 0.1,
     size: 0.5,
+    friction: 0.4,
+    restitution: 0.3,
   },
   {
     id: "physics-roof-right",
     position: { x: -10.8, y: 3.1, z: -9 },
     mass: 0.1,
     size: 0.5,
+    friction: 0.4,
+    restitution: 0.3,
   },
   ...[-1.8, -0.6, 0.6, 1.8].map((x, index) => ({
     id: `physics-gate-box-${index + 1}`,
     position: { x, y: 2.05, z: 7.2 },
     mass: 0.1,
     size: 0.5,
+    friction: 0.4,
+    restitution: 0.3,
   })),
+  {
+    id: "physics-heavy-box",
+    position: { x: -9.2, y: 3.2, z: -12.4 },
+    mass: 8,
+    size: 0.6,
+    friction: 0.8,
+    restitution: 0,
+    materialId: "material-physics-heavy",
+  },
 ];
 
 export class PhysicsSandbox {
@@ -64,6 +99,7 @@ export class PhysicsSandbox {
   readonly bodies: RAPIER.RigidBody[];
   readonly boxSizes: number[] = BOXES.map((box) => box.size);
   readonly boxIds: string[] = BOXES.map((box) => box.id);
+  readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
   readonly baseBoxCount = BOXES.length;
   private stressCounter = 0;
   private stepTotalMs = 0;
@@ -91,8 +127,8 @@ export class PhysicsSandbox {
         ),
       );
     }
-    this.bodies = BOXES.map(({ position, mass, size }) =>
-      this.createBox(position, mass, size),
+    this.bodies = BOXES.map(({ position, mass, size, friction, restitution }) =>
+      this.createBox(position, mass, size, { friction, restitution }),
     );
   }
 
@@ -106,6 +142,7 @@ export class PhysicsSandbox {
     this.bodies.push(this.createBox(position, STRESS_BOX_MASS, STRESS_BOX_SIZE));
     this.boxSizes.push(STRESS_BOX_SIZE);
     this.boxIds.push(`physics-stress-${this.stressCounter}`);
+    this.boxMaterials.push(DEFAULT_BOX_MATERIAL);
     return true;
   }
 
@@ -116,6 +153,7 @@ export class PhysicsSandbox {
     }
     this.boxSizes.length = this.baseBoxCount;
     this.boxIds.length = this.baseBoxCount;
+    this.boxMaterials.length = this.baseBoxCount;
     return removed;
   }
 
@@ -135,6 +173,7 @@ export class PhysicsSandbox {
     position: { x: number; y: number; z: number },
     mass: number,
     size: number,
+    material: BoxMaterial = {},
   ): RAPIER.RigidBody {
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(
@@ -146,8 +185,9 @@ export class PhysicsSandbox {
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2)
         .setMass(mass)
-        .setFriction(0.7)
-        .setRestitution(0.05),
+        .setFriction(material.friction ?? DEFAULT_BOX_FRICTION)
+        .setRestitution(material.restitution ?? DEFAULT_BOX_RESTITUTION)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       body,
     );
     return body;

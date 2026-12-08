@@ -191,6 +191,7 @@ const WORLD_MATERIALS = {
   "material-target-head": 0xe4c695,
   "material-target-stripe": 0x28322f,
   "material-physics-box": 0xe09040,
+  "material-physics-heavy": 0x0b0b0d,
 } as const;
 type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
@@ -1570,7 +1571,7 @@ function addPhysicsMesh(index: number) {
       physicsSandbox.boxIds[index],
       [position.x, position.y, position.z],
       [size, size, size],
-      "material-physics-box",
+      physicsSandbox.boxMaterials[index] as WorldMaterialId,
       { collidable: false, blocksShots: true },
     ),
   );

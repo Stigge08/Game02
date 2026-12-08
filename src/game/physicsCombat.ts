@@ -21,6 +21,10 @@ const PROJECTILES = {
   enemyBullet: { radius: 0.16, mass: 0.015, speed: 10, lifetime: 5 },
 } as const;
 export const BLAST_RADIUS = 4;
+export const BOX_IMPACT_MIN_SPEED = 3;
+export const BOX_IMPACT_DAMAGE_PER_MOMENTUM = 4;
+export const BOX_IMPACT_MAX_DAMAGE = 100;
+const BOX_IMPACT_COOLDOWN = 0.5;
 const MAX_PROJECTILES = 48;
 
 export class PhysicsCombat {
@@ -30,6 +34,9 @@ export class PhysicsCombat {
   private readonly targetHandles = new Map<number, number>();
   private readonly boxHandles = new Map<number, number>();
   private paused = false;
+  private elapsed = 0;
+  private boxSpeeds: number[] = [];
+  private readonly boxImpactAt = new Map<number, number>();
   readonly hooks: RAPIER.PhysicsHooks = {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -68,7 +75,10 @@ export class PhysicsCombat {
 
   forgetBoxesFrom(index: number): void {
     for (const [handle, boxIndex] of this.boxHandles) {
-      if (boxIndex >= index) this.boxHandles.delete(handle);
+      if (boxIndex >= index) {
+        this.boxHandles.delete(handle);
+        this.boxImpactAt.delete(boxIndex);
+      }
     }
   }
 
@@ -138,9 +148,11 @@ export class PhysicsCombat {
       this.events.clear();
       return;
     }
+    this.elapsed += delta;
     const impacts = new Map<PhysicsProjectile, number>();
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
+      this.handleBoxTargetImpact(a, b);
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
       if (projectile && projectile.kind !== "grenade" && !impacts.has(projectile)) {
         impacts.set(projectile, a === projectile.collider.handle ? b : a);
@@ -163,6 +175,10 @@ export class PhysicsCombat {
       else if (projectile.kind === "enemyBullet") this.onEnemyImpact(other, projectile.damage);
       else if (target !== undefined) this.onTargetHit(target, projectile.damage);
     }
+    this.boxSpeeds = this.boxes.map((box) => {
+      const velocity = box.linvel();
+      return Math.hypot(velocity.x, velocity.y, velocity.z);
+    });
     for (const projectile of this.projectiles.values()) {
       projectile.previousVelocity = projectile.body.linvel();
       projectile.remaining -= delta;
@@ -172,6 +188,23 @@ export class PhysicsCombat {
         if (projectile.kind === "grenade") this.explode(position);
       }
     }
+  }
+
+  private handleBoxTargetImpact(a: number, b: number): void {
+    const boxIndex = this.boxHandles.get(a) ?? this.boxHandles.get(b);
+    const target = this.targetHandles.get(a) ?? this.targetHandles.get(b);
+    if (boxIndex === undefined || target === undefined) return;
+    const last = this.boxImpactAt.get(boxIndex);
+    if (last !== undefined && this.elapsed - last < BOX_IMPACT_COOLDOWN) return;
+    const box = this.boxes[boxIndex];
+    const velocity = box.linvel();
+    const speed = Math.max(
+      this.boxSpeeds[boxIndex] ?? 0,
+      Math.hypot(velocity.x, velocity.y, velocity.z),
+    );
+    if (speed < BOX_IMPACT_MIN_SPEED) return;
+    this.boxImpactAt.set(boxIndex, this.elapsed);
+    this.onTargetHit(target, Math.min(BOX_IMPACT_MAX_DAMAGE, Math.max(1, Math.round(box.mass() * speed * BOX_IMPACT_DAMAGE_PER_MOMENTUM))));
   }
 
   clearEnemyProjectiles(): void {

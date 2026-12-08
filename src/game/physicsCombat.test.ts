@@ -356,4 +356,48 @@ describe("physics combat", () => {
       sandbox.world.free();
     }
   });
+
+  it("damages a target when a fast box hits it, but not a slow one", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const hits: { index: number; damage: number }[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, (index, damage) => hits.push({ index, damage }), () => {}, () => {}, () => {}, () => {});
+      combat.addTarget({ x: 0, y: 0, z: -3 });
+      const box = sandbox.bodies[0];
+      box.setTranslation({ x: 0, y: 1.2, z: 0 }, true);
+      box.setGravityScale(0, true);
+      box.setLinvel({ x: 0, y: 0, z: -2 }, true);
+      for (let i = 0; i < 120; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+      }
+      expect(hits).toHaveLength(0);
+      box.setTranslation({ x: 0, y: 1.2, z: 0 }, true);
+      box.setLinvel({ x: 0, y: 0, z: -12 }, true);
+      for (let i = 0; i < 60; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+      }
+      expect(hits).toHaveLength(1);
+      expect(hits[0].damage).toBeGreaterThan(1);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("lets the heavy black box kill a target dropped from roof height", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const hits: number[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, (_i, damage) => hits.push(damage), () => {}, () => {}, () => {}, () => {});
+      combat.addTarget({ x: 0, y: 0, z: -3 });
+      const index = sandbox.boxIds.indexOf("physics-heavy-box");
+      expect(sandbox.boxMaterials[index]).toBe("material-physics-heavy");
+      sandbox.bodies[index].setTranslation({ x: 0, y: 3.2, z: -3 }, true);
+      for (let i = 0; i < 90; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+      }
+      expect(hits[0]).toBeGreaterThanOrEqual(100);
+    } finally {
+      sandbox.world.free();
+    }
+  });
 });
