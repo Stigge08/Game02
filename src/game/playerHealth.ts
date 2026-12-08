@@ -1,0 +1,50 @@
+export class PlayerHealth {
+  private currentHealth: number;
+  private remainingRespawnTime = 0;
+
+  constructor(
+    readonly maxHealth: number,
+    readonly respawnDelay: number,
+  ) {
+    if (!Number.isFinite(maxHealth) || maxHealth <= 0) {
+      throw new RangeError("Maximum health must be positive and finite");
+    }
+    if (!Number.isFinite(respawnDelay) || respawnDelay <= 0) {
+      throw new RangeError("Respawn delay must be positive and finite");
+    }
+    this.currentHealth = maxHealth;
+  }
+
+  get health(): number {
+    return this.currentHealth;
+  }
+
+  get dead(): boolean {
+    return this.currentHealth === 0;
+  }
+
+  get respawnTimer(): number {
+    return this.remainingRespawnTime;
+  }
+
+  damage(amount: number): boolean {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new RangeError("Damage must be positive and finite");
+    }
+    if (this.dead) return false;
+    this.currentHealth = Math.max(0, this.currentHealth - amount);
+    if (this.dead) this.remainingRespawnTime = this.respawnDelay;
+    return true;
+  }
+
+  update(delta: number): boolean {
+    if (!Number.isFinite(delta) || delta < 0) {
+      throw new RangeError("Elapsed time must be non-negative and finite");
+    }
+    if (!this.dead) return false;
+    this.remainingRespawnTime = Math.max(0, this.remainingRespawnTime - delta);
+    if (this.remainingRespawnTime > 0) return false;
+    this.currentHealth = this.maxHealth;
+    return true;
+  }
+}

@@ -6,6 +6,9 @@ import {
   resolveVerticalMovement,
   type BoxCollider,
 } from "./game/collision";
+import { WeaponSystem, type WeaponConfig } from "./game/weapon";
+import { targetShotDirection, traceTargetShot } from "./game/targetShot";
+import { PlayerHealth } from "./game/playerHealth";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -21,6 +24,12 @@ const TUNING = {
     radius: 0.34,
     mouseSensitivity: 0.0021,
     maxPitch: Math.PI * 0.48,
+  },
+  targetShots: {
+    speed: 10,
+    range: 50,
+    radius: 0.16,
+    aimSpread: 1.6,
   },
   weapons: [
     {
@@ -62,9 +71,10 @@ const ammoReserve = getElement<HTMLElement>("#ammo-reserve");
 const reloadStatus = getElement<HTMLElement>("#reload-status");
 const playerHealthDisplay = getElement<HTMLElement>("#player-health");
 const playerHealthBar = getElement<HTMLElement>("#player-health-bar");
+const respawnStatus = getElement<HTMLElement>("#respawn-status");
 const toast = getElement<HTMLElement>("#toast");
 const performanceReadout = getElement<HTMLElement>("#performance-readout");
-const benchmarkStatus = getElement<HTMLElement>("#benchmark-status";
+const benchmarkStatus = getElement<HTMLElement>("#benchmark-status");
 const performanceMonitor = new PerformanceMonitor(
   performanceReadout,
   benchmarkStatus,
@@ -117,18 +127,24 @@ type TargetState = {
   fireCooldown: number;
   parts: TargetPart[];
 };
-type WeaponState = (typeof TUNING.weapons)[number] & {
-  ammo: number;
-  reserveAmmo: number;
-  fireCooldown: number;
-  reloadTimer: number;
-};
 type VectorTuple = [number, number, number];
 
 const materials = new Map<string, THREE.MeshToonMaterial>();
 const colliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
 const targets: TargetState[] = [];
+const targetProjectileGeometry = new THREE.SphereGeometry(
+  TUNING.targetShots.radius,
+  12,
+  8,
+);
+const targetProjectileMaterial = new THREE.MeshBasicMaterial({ color: 0xff6633 });
+const targetProjectiles: {
+  mesh: THREE.Mesh;
+  direction: THREE.Vector3;
+  shooter: TargetState;
+  remaining: number;
+}[] = [];
 const tracers: {
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   timer: number;
@@ -144,23 +160,13 @@ const player = {
   pitch: -0.025,
   grounded: true,
   isCrouching: false,
-  health: 100,
-  maxHealth: 100,
-  dead: false,
-  respawnTimer: 0,
   spawnPoint: new THREE.Vector3(0, 0, 11),
 };
 
 const keys = new Set();
-const weaponStates: WeaponState[] = TUNING.weapons.map((weapon) => ({
-  ...weapon,
-  ammo: weapon.magazineSize,
-  reserveAmmo: weapon.reserve,
-  fireCooldown: 0,
-  reloadTimer: 0,
-}));
+const playerHealth = new PlayerHealth(100, 2.5);
+const weaponSystem = new WeaponSystem(TUNING.weapons as WeaponConfig[]);
 
-let activeWeaponIndex = 0;
 let pointerLocked = false;
 let aimHeld = false;
 let fireHeld = false;
@@ -449,19 +455,19 @@ function buildWeaponModels() {
 const { models: weaponModels, flashes } = buildWeaponModels();
 
 function updateHud() {
-  const weapon = weaponStates[activeWeaponIndex];
+  const weapon = weaponSystem.getActive();
   weaponName.textContent = weapon.name;
   weaponType.textContent = weapon.type;
   ammoCurrent.textContent = String(weapon.ammo).padStart(2, "0");
   ammoReserve.textContent = String(weapon.reserveAmmo).padStart(2, "0");
   reloadStatus.textContent = weapon.reloadTimer > 0 ? "RELOADING" : "";
-  
-  playerHealthDisplay.textContent = String(player.health).padStart(3, "0");
-  const healthPercent = Math.max(0, (player.health / player.maxHealth) * 100);
+
+  playerHealthDisplay.textContent = String(playerHealth.health).padStart(3, "0");
+  const healthPercent = (playerHealth.health / playerHealth.maxHealth) * 100;
   playerHealthBar.style.width = `${healthPercent}%`;
-  
+
   game.classList.toggle("is-aiming", aimHeld && pointerLocked);
-  game.classList.toggle("is-dead", player.dead);
+  game.classList.toggle("is-dead", playerHealth.dead);
 }
 
 function setToast(message: string, duration = 1.3) {
@@ -471,33 +477,17 @@ function setToast(message: string, duration = 1.3) {
 }
 
 function startReload() {
-  const weapon = weaponStates[activeWeaponIndex];
-  if (
-    weapon.reloadTimer > 0 ||
-    weapon.ammo === weapon.magazineSize ||
-    weapon.reserveAmmo === 0
-  ) {
+  if (!weaponSystem.startReload()) {
     return;
   }
-  weapon.reloadTimer = weapon.reloadTime;
   fireHeld = false;
   updateHud();
 }
 
-function finishReload(weapon: WeaponState) {
-  const missingAmmo = weapon.magazineSize - weapon.ammo;
-  const reloadedAmmo = Math.min(missingAmmo, weapon.reserveAmmo);
-  weapon.ammo += reloadedAmmo;
-  weapon.reserveAmmo -= reloadedAmmo;
-  weapon.reloadTimer = 0;
-  updateHud();
-}
-
 function setWeapon(index: number) {
-  if (index < 0 || index >= weaponStates.length) return;
-  activeWeaponIndex = index;
+  if (!weaponSystem.switchWeapon(index)) return;
   weaponModels.forEach((model, modelIndex) => {
-    model.visible = modelIndex === activeWeaponIndex;
+    model.visible = modelIndex === weaponSystem.getActiveIndex();
   });
   fireHeld = false;
   aimHeld = false;
@@ -519,21 +509,21 @@ function createTracer(start: THREE.Vector3, end: THREE.Vector3) {
 }
 
 function fireWeapon() {
-  const weapon = weaponStates[activeWeaponIndex];
-  if (!pointerLocked || weapon.reloadTimer > 0 || weapon.fireCooldown > 0)
-    return;
-  if (weapon.ammo <= 0) {
-    if (weapon.reserveAmmo > 0) startReload();
-    else setToast("OUT OF AMMO");
+  if (!pointerLocked || !weaponSystem.fire()) {
+    const weapon = weaponSystem.getActive();
+    if (weapon.reloadTimer === 0 && weapon.ammo === 0 && weapon.reserveAmmo > 0) {
+      startReload();
+    } else if (weapon.ammo === 0 && weapon.reserveAmmo === 0) {
+      setToast("OUT OF AMMO");
+    }
     return;
   }
 
-  weapon.ammo -= 1;
-  weapon.fireCooldown = 1 / weapon.fireRate;
+  const weapon = weaponSystem.getActive();
   recoil = 1;
   flashTimer = 0.055;
-  flashWeaponIndex = activeWeaponIndex;
-  flashes[activeWeaponIndex].visible = true;
+  flashWeaponIndex = weaponSystem.getActiveIndex();
+  flashes[weaponSystem.getActiveIndex()].visible = true;
 
   raycaster.setFromCamera(centerScreen, camera);
   raycaster.far = 80;
@@ -579,30 +569,97 @@ function damageTarget(target: TargetState, damage: number) {
   }
 }
 
+function fireAtPlayer(target: TargetState) {
+  const startPos = target.root.position.clone();
+  startPos.y = 1.85;
+
+  const direction = targetShotDirection(
+    startPos,
+    playerBody(),
+    (Math.random() - 0.5) * TUNING.targetShots.aimSpread,
+  );
+  const mesh = new THREE.Mesh(targetProjectileGeometry, targetProjectileMaterial);
+  mesh.position.copy(startPos);
+  scene.add(mesh);
+  targetProjectiles.push({
+    mesh,
+    direction,
+    shooter: target,
+    remaining: TUNING.targetShots.range,
+  });
+}
+
+function playerBody() {
+  return {
+    x: player.position.x,
+    y: player.position.y,
+    z: player.position.z,
+    radius: TUNING.player.radius,
+    height: player.isCrouching
+      ? TUNING.player.crouchHeight
+      : TUNING.player.standingHeight,
+  };
+}
+
+function clearTargetProjectiles() {
+  for (const projectile of targetProjectiles) scene.remove(projectile.mesh);
+  targetProjectiles.length = 0;
+}
+
+function updateTargetProjectiles(delta: number) {
+  for (let i = targetProjectiles.length - 1; i >= 0; i -= 1) {
+    const projectile = targetProjectiles[i];
+    const distance = Math.min(TUNING.targetShots.speed * delta, projectile.remaining);
+    const blockers = shotBlockers.filter((object) => {
+      const target = object.userData.target as TargetState | undefined;
+      return !target || (target !== projectile.shooter && target.root.visible);
+    });
+    const shot = traceTargetShot(
+      projectile.mesh.position,
+      projectile.direction,
+      playerBody(),
+      blockers,
+      distance,
+    );
+    projectile.mesh.position.copy(shot.end);
+    projectile.remaining -= distance;
+    if (shot.hitPlayer || shot.hitObstacle || projectile.remaining <= 0) {
+      scene.remove(projectile.mesh);
+      targetProjectiles.splice(i, 1);
+      if (shot.hitPlayer) {
+        damagePlayer(10 + Math.floor(Math.random() * 16));
+        if (playerHealth.dead) {
+          clearTargetProjectiles();
+          return;
+        }
+      }
+    }
+  }
+}
+
 function damagePlayer(damage: number) {
-  if (player.dead) return;
-  player.health -= damage;
+  if (!playerHealth.damage(damage)) return;
   playerDamageFlashTimer = 0.15;
   setToast(`DAMAGE TAKEN — ${damage} HP`);
-  if (player.health <= 0) {
+  if (playerHealth.dead) {
     killPlayer();
   }
   updateHud();
 }
 
 function killPlayer() {
-  player.dead = true;
-  player.respawnTimer = 2.5;
+  keys.clear();
+  fireHeld = false;
+  aimHeld = false;
   setToast("PLAYER DOWN");
 }
 
 function respawnPlayer() {
-  player.health = player.maxHealth;
-  player.dead = false;
   player.position.copy(player.spawnPoint);
   player.velocity.set(0, 0, 0);
   player.verticalVelocity = 0;
   player.grounded = true;
+  updatePlayer(0);
   setToast("RESPAWNED");
   updateHud();
 }
@@ -733,7 +790,11 @@ function updateTargets(delta: number) {
       if (target.flashTimer <= 0) restoreTargetColors(target);
     }
 
-    if (target.root.visible && !player.dead) {
+    if (
+      target.root.visible &&
+      !playerHealth.dead &&
+      !performanceMonitor.isBenchmarking
+    ) {
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         fireAtPlayer(target);
@@ -757,6 +818,30 @@ function updateTransientEffects(delta: number) {
     if (toastTimer <= 0) toast.classList.remove("is-visible");
   }
 
+  if (playerDamageFlashTimer > 0) {
+    playerDamageFlashTimer -= delta;
+    const opacity = Math.max(0, playerDamageFlashTimer / 0.15);
+    game.style.boxShadow = `inset 0 0 60px rgba(255, 0, 0, ${opacity * 0.4})`;
+    if (playerDamageFlashTimer <= 0) {
+      game.style.boxShadow = "";
+    }
+  }
+
+  if (
+    pointerLocked &&
+    !performanceMonitor.isBenchmarking &&
+    playerHealth.dead
+  ) {
+    const respawned = playerHealth.update(delta);
+    const countdownSeconds = Math.ceil(playerHealth.respawnTimer);
+    respawnStatus.textContent = `RESPAWNING IN ${countdownSeconds}S`;
+    respawnStatus.hidden = false;
+    if (respawned) {
+      respawnPlayer();
+      respawnStatus.hidden = true;
+    }
+  }
+
   for (let i = tracers.length - 1; i >= 0; i -= 1) {
     const tracer = tracers[i];
     tracer.timer -= delta;
@@ -771,13 +856,10 @@ function updateTransientEffects(delta: number) {
 }
 
 function updateWeapon(delta: number) {
-  const weapon = weaponStates[activeWeaponIndex];
-  weapon.fireCooldown = Math.max(0, weapon.fireCooldown - delta);
-  if (weapon.reloadTimer > 0) {
-    weapon.reloadTimer -= delta;
-    if (weapon.reloadTimer <= 0) finishReload(weapon);
-  }
-  if (fireHeld && activeWeaponIndex === 0) fireWeapon();
+  const wasReloading = weaponSystem.getActive().reloadTimer > 0;
+  weaponSystem.update(delta);
+  if (wasReloading && weaponSystem.getActive().reloadTimer === 0) updateHud();
+  if (fireHeld && weaponSystem.getActiveIndex() === 0) fireWeapon();
 }
 
 function resize() {
@@ -822,7 +904,7 @@ document.addEventListener("pointerlockerror", () => {
 });
 
 document.addEventListener("mousemove", (event) => {
-  if (!pointerLocked || performanceMonitor.isBenchmarking) return;
+  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking) return;
   player.yaw += event.movementX * TUNING.player.mouseSensitivity;
   player.pitch -= event.movementY * TUNING.player.mouseSensitivity;
   player.pitch = THREE.MathUtils.clamp(
@@ -833,7 +915,7 @@ document.addEventListener("mousemove", (event) => {
 });
 
 document.addEventListener("mousedown", (event) => {
-  if (!pointerLocked || performanceMonitor.isBenchmarking) return;
+  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking) return;
   if (event.button === 0) {
     fireHeld = true;
     fireWeapon();
@@ -856,6 +938,7 @@ document.addEventListener("contextmenu", (event) => event.preventDefault());
 
 document.addEventListener("keydown", (event) => {
   if (!pointerLocked) return;
+  if (playerHealth.dead) return;
   if (event.code === "KeyB" && !event.repeat) {
     if (performanceMonitor.isBenchmarking) {
       performanceMonitor.cancelBenchmark();
@@ -914,9 +997,12 @@ function animate(now: number) {
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
   if (pointerLocked) {
-    if (!performanceMonitor.isBenchmarking) updatePlayer(delta);
-    updateWeapon(delta);
+    if (!performanceMonitor.isBenchmarking && !playerHealth.dead) updatePlayer(delta);
+    if (!playerHealth.dead) updateWeapon(delta);
     updateTargets(delta);
+    if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+      updateTargetProjectiles(delta);
+    }
   }
   updateTransientEffects(delta);
   renderer.render(scene, camera);

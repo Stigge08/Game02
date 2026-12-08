@@ -176,41 +176,43 @@ The sandbox must run reliably in the target browser and provide a baseline for f
 - [x] Add sprinting.
 - [x] Add crouching.
 
-- [~] Improve jumping and falling. Ground and box-top landings and overhead collision are implemented; manual movement checks remain.
-- [~] Implement consistent collision behaviour. 3D box collision and crouch clearance are implemented; full in-browser movement checks remain.
+- [~] Improve jumping and falling. Ground and box-top landings and overhead collision are implemented. Jumping and ground landing were checked in-browser with simulated pointer lock; box-top and overhead checks remain.
+- [~] Implement consistent collision behaviour. Walking, sprinting and crouching under the gate were checked in-browser with simulated pointer lock; broader movement and collision checks remain.
 
-- [ ] Add player health.
-- [ ] Add damage and death.
-- [ ] Add respawning.
+- [x] Add player health. The HUD reflects current health.
+- [x] Add damage and death. Target projectiles can damage and kill the player; health transitions have unit tests.
+- [x] Add respawning. The player returns to spawn with full health after a countdown; the health lifecycle is unit-tested.
 
 ### Weapons
 
-- [~] Create a modular weapon system. Weapon tuning and state are grouped, but remain concentrated in `main.ts`.
+- [~] Create a modular weapon system. Weapon state and timing are in a tested module; firing, hit handling and presentation remain in `main.ts`.
 
 - [x] Add a basic firearm.
 - [x] Implement shooting.
-- [x] Implement hit detection.
-- [x] Add ammunition and reloading.
+- [~] Implement hit detection. Player hitscan and target projectile collision are implemented and checked in-browser; automated tests for player hits and target damage remain.
+- [x] Add ammunition and reloading. Weapon state and reload timing are tested, and the HUD refresh was verified in-browser.
 - [x] Add weapon recoil.
 
-- [~] Add basic weapon animations. Recoil and aim FOV changes exist; a full animation system does not.
+- [~] Add basic weapon animations. Recoil and aim FOV changes exist; a full animation system is deferred until after the multiplayer slice.
 
-- [ ] Add projectile support where appropriate.
+- [x] Add projectile support where appropriate. Targets fire visible moving projectiles with randomized aim and collision checks.
 
 ### User interface
 
 - [x] Add a crosshair.
 - [x] Add health display.
-- [x] Add ammunition display.
+- [x] Add ammunition display. The HUD updates when reloading completes.
 - [x] Add basic game information.
 
-- [~] Add a pause menu. Pointer-lock pause feedback exists, but there is no menu or settings UI.
+- [~] Add a pause menu. Pointer-lock pause feedback exists; a full menu and settings UI are deferred until after the multiplayer slice.
 
 ### Completion criteria
 
 A player can move around, use a weapon, hit targets, take damage, die and respawn.
 
 The weapon and player systems must be modular enough to support multiplayer later.
+
+The core damage and respawn loop works and player health is modular. Movement and respawn positioning remain in `main.ts`; broader movement validation and automated player-hit and target-damage tests remain. Full weapon animations and the pause menu are deferred and do not block the multiplayer slice.
 
 ---
 
@@ -911,9 +913,9 @@ First establish a reliable, measured foundation:
 
 1. Complete the TypeScript migration and split further gameplay systems into coherent modules.
 2. Verify object-height and vertical collision behavior in the browser.
-3. Replace the static health display with testable health, damage, death and respawn systems.
+3. Keep the extracted health, damage, death and respawn lifecycle tested; extract movement and respawn positioning as needed for multiplayer.
 4. Record repeatable target-browser performance baselines using the FPS/frame-time monitor and benchmark.
-5. Extract the remaining player, weapons and UI systems from `main.ts` into a small, testable architecture.
+5. Extract the remaining player, weapon firing and UI logic from `main.ts` into a small, testable architecture.
 6. Add broader browser and unit tests for movement, combat and target behavior.
 7. Establish a repeatable test environment.
 

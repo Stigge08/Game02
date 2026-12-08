@@ -13,7 +13,7 @@ npm run dev
 
 Open the local URL printed by Vite (normally `http://127.0.0.1:5173/`). Click **Enter Range** to capture the mouse. Press `Esc` to release it; click the scene to resume.
 
-Run `npm test` for collision unit tests, `npm run check` for TypeScript checking, and `npm run build` for a checked production build.
+Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeScript checking, and `npm run build` for a checked production build.
 
 ## Controls
 
@@ -38,6 +38,7 @@ Movement and weapon tuning values are grouped in `TUNING` near the top of `src/m
 - The arena, cover, weapons, and target dummies are simple procedural placeholders, styled with cel shading and geometric outlines.
 - Shooting uses Three.js raycasting; player collision uses lightweight 3D box checks rather than a physics engine. The training gate ahead of spawn is low enough to pass beneath while crouching.
 - The live FPS/frame-time readout is at the upper-right of the gameplay HUD, below “TRAINING SIMULATION”; it is hidden on the start screen. Press `B` for a 30-second fixed-view benchmark. A centered status banner shows the countdown and explains that movement, mouse look, aiming, and firing are paused; press `B` again to cancel. Controls resume automatically when the run finishes or is cancelled. Average FPS, average frame time, and 1% low FPS remain on-screen, and the measurements are logged to the browser console. Repeat with the same browser, window size, and view when comparing runs.
-- Health is a static HUD readout. Targets register hits and briefly reset, but there are no enemies, damage, scoring, or ragdolls.
+- Targets fire visible moving projectiles with randomized aim; cover blocks their shots. The player respawns after a short countdown. Targets register hits and briefly reset; there is no scoring or ragdoll system.
+- Player health, damage and the respawn countdown are handled by the testable `src/game/playerHealth.ts` module; movement and respawn positioning remain in `src/main.ts`.
 - Pointer lock requires a user gesture and works best in a desktop browser. This prototype does not target touch input.
 - Asset research and licensing notes are in [`ASSETS.md`](./ASSETS.md).

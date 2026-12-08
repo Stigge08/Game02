@@ -1,0 +1,166 @@
+import { describe, it, expect } from "vitest";
+import { WeaponSystem, type WeaponConfig } from "./weapon";
+
+const testWeapons: WeaponConfig[] = [
+  {
+    name: "Rifle",
+    type: "FULL AUTO",
+    magazineSize: 30,
+    reserve: 90,
+    fireRate: 10,
+    reloadTime: 2,
+    damage: 25,
+  },
+  {
+    name: "Pistol",
+    type: "SEMI AUTO",
+    magazineSize: 12,
+    reserve: 36,
+    fireRate: 3,
+    reloadTime: 1,
+    damage: 15,
+  },
+];
+
+describe("WeaponSystem", () => {
+  it("initializes with correct weapon states", () => {
+    const system = new WeaponSystem(testWeapons);
+    const active = system.getActive();
+
+    expect(active.name).toBe("Rifle");
+    expect(active.ammo).toBe(30);
+    expect(active.reserveAmmo).toBe(90);
+    expect(active.fireCooldown).toBe(0);
+    expect(active.reloadTimer).toBe(0);
+  });
+
+  it("fires a weapon and decrements ammo", () => {
+    const system = new WeaponSystem(testWeapons);
+    const fired = system.fire();
+
+    expect(fired).toBe(true);
+    expect(system.getActive().ammo).toBe(29);
+    expect(system.getActive().fireCooldown).toBeGreaterThan(0);
+  });
+
+  it("prevents firing with empty magazine", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.getActive().ammo = 0;
+
+    const fired = system.fire();
+    expect(fired).toBe(false);
+  });
+
+  it("prevents firing during reload", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.getActive().reloadTimer = 1;
+
+    const fired = system.fire();
+    expect(fired).toBe(false);
+  });
+
+  it("prevents firing during fire cooldown", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.getActive().fireCooldown = 0.1;
+
+    const fired = system.fire();
+    expect(fired).toBe(false);
+  });
+
+  it("switches weapons correctly", () => {
+    const system = new WeaponSystem(testWeapons);
+    const switched = system.switchWeapon(1);
+
+    expect(switched).toBe(true);
+    expect(system.getActiveIndex()).toBe(1);
+    expect(system.getActive().name).toBe("Pistol");
+  });
+
+  it("prevents switching to same weapon", () => {
+    const system = new WeaponSystem(testWeapons);
+    const switched = system.switchWeapon(0);
+
+    expect(switched).toBe(false);
+    expect(system.getActiveIndex()).toBe(0);
+  });
+
+  it("starts reload when possible", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.getActive().ammo = 15;
+
+    const started = system.startReload();
+    expect(started).toBe(true);
+    expect(system.getActive().reloadTimer).toBe(2);
+  });
+
+  it("prevents reload when magazine is full", () => {
+    const system = new WeaponSystem(testWeapons);
+
+    const started = system.startReload();
+    expect(started).toBe(false);
+  });
+
+  it("prevents reload with no reserve ammo", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.getActive().ammo = 15;
+    system.getActive().reserveAmmo = 0;
+
+    const started = system.startReload();
+    expect(started).toBe(false);
+  });
+
+  it("completes reload after update", () => {
+    const system = new WeaponSystem(testWeapons);
+    const weapon = system.getActive();
+    weapon.ammo = 10;
+    weapon.reserveAmmo = 50;
+    weapon.reloadTimer = 2;
+
+    system.update(2.5);
+
+    expect(weapon.reloadTimer).toBe(0);
+    expect(weapon.ammo).toBe(30);
+    expect(weapon.reserveAmmo).toBe(30);
+  });
+
+  it("decrements fire cooldown during update", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.fire();
+    const initialCooldown = system.getActive().fireCooldown;
+
+    system.update(0.05);
+
+    expect(system.getActive().fireCooldown).toBeLessThan(initialCooldown);
+  });
+
+  it("resets all weapons", () => {
+    const system = new WeaponSystem(testWeapons);
+    system.fire();
+    system.startReload();
+    system.switchWeapon(1);
+
+    system.reset();
+
+    for (const weapon of system.getAll()) {
+      expect(weapon.ammo).toBe(weapon.magazineSize);
+      expect(weapon.reserveAmmo).toBe(weapon.reserve);
+      expect(weapon.fireCooldown).toBe(0);
+      expect(weapon.reloadTimer).toBe(0);
+    }
+    expect(system.getActiveIndex()).toBe(0);
+  });
+
+  it("tracks reload completion correctly", () => {
+    const system = new WeaponSystem(testWeapons);
+    const weapon = system.getActive();
+    weapon.ammo = 5;
+    weapon.reloadTimer = 2;
+
+    system.update(1);
+    expect(weapon.reloadTimer).toBeGreaterThan(0);
+
+    system.update(1.5);
+    expect(weapon.reloadTimer).toBe(0);
+    expect(weapon.ammo).toBe(30);
+  });
+});

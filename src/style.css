@@ -226,6 +226,15 @@ button {
   background: var(--lime);
 }
 
+.respawn-status {
+  font-size: 11px;
+  color: var(--lime);
+  margin-top: 8px;
+  text-align: center;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+}
+
 .objective {
   top: 210px;
   left: 32px;
@@ -322,6 +331,10 @@ button {
 
 #game.is-aiming .aim-reticle {
   transform: translate(-50%, -50%) scale(0.64);
+}
+
+#game.is-dead canvas {
+  filter: grayscale(0.8) brightness(0.5);
 }
 
 .hit-marker {
