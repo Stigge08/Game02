@@ -37,13 +37,13 @@ export class PlayerHealth {
     return true;
   }
 
-  update(delta: number): boolean {
+  update(delta: number, canRespawn = true): boolean {
     if (!Number.isFinite(delta) || delta < 0) {
       throw new RangeError("Elapsed time must be non-negative and finite");
     }
     if (!this.dead) return false;
     this.remainingRespawnTime = Math.max(0, this.remainingRespawnTime - delta);
-    if (this.remainingRespawnTime > 0) return false;
+    if (this.remainingRespawnTime > 0 || !canRespawn) return false;
     this.currentHealth = this.maxHealth;
     return true;
   }

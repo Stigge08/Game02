@@ -10,6 +10,7 @@ import { WeaponSystem, type WeaponConfig } from "./game/weapon";
 import { targetShotDirection, traceTargetShot } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
+import type { PhysicsPlayer } from "./game/physicsPlayer";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -67,6 +68,7 @@ const physicsStatus = getElement<HTMLElement>("#physics-status");
 const physicsMode = new URLSearchParams(window.location.search).get("physics") === "1";
 let physicsReady = !physicsMode;
 let physicsSandbox: PhysicsSandbox | undefined;
+let physicsPlayer: PhysicsPlayer | undefined;
 const physicsMeshes: THREE.Mesh[] = [];
 if (physicsMode) {
   playButton.disabled = true;
@@ -662,14 +664,17 @@ function killPlayer() {
   keys.clear();
   fireHeld = false;
   aimHeld = false;
+  physicsPlayer?.setEnabled(false);
   setToast("PLAYER DOWN");
 }
 
-function respawnPlayer() {
-  player.position.copy(player.spawnPoint);
+function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
+  player.position.set(position.x, position.y, position.z);
   player.velocity.set(0, 0, 0);
   player.verticalVelocity = 0;
   player.grounded = true;
+  physicsPlayer?.teleport(player.position);
+  physicsPlayer?.setEnabled(true);
   updatePlayer(0);
   setToast("RESPAWNED");
   updateHud();
@@ -703,7 +708,9 @@ function updatePlayer(delta: number) {
         height: TUNING.player.standingHeight,
       },
       colliders,
-    );
+    ) ||
+    (physicsPlayer !== undefined &&
+      !physicsPlayer.canStand(TUNING.player.standingHeight));
   const playerHeight = player.isCrouching
     ? TUNING.player.crouchHeight
     : TUNING.player.standingHeight;
@@ -722,41 +729,55 @@ function updatePlayer(delta: number) {
   const response = Math.min(1, delta * TUNING.player.acceleration);
   player.velocity.x += (desiredX - player.velocity.x) * response;
   player.velocity.z += (desiredZ - player.velocity.z) * response;
-  const horizontalPosition = moveHorizontally(
-    {
-      x: player.position.x,
-      y: player.position.y,
-      z: player.position.z,
-      radius: TUNING.player.radius,
-      height: playerHeight,
-    },
-    player.velocity.x * delta,
-    player.velocity.z * delta,
-    colliders,
-  );
-  player.position.x = horizontalPosition.x;
-  player.position.z = horizontalPosition.z;
-
   player.verticalVelocity -= TUNING.player.gravity * delta;
-  const verticalState = resolveVerticalMovement(
-    {
-      x: player.position.x,
-      y: player.position.y,
-      z: player.position.z,
-      radius: TUNING.player.radius,
-      height: playerHeight,
-    },
-    {
-      y: player.position.y,
-      verticalVelocity: player.verticalVelocity,
-      grounded: player.grounded,
-    },
-    player.verticalVelocity * delta,
-    colliders,
-  );
-  player.position.y = verticalState.y;
-  player.verticalVelocity = verticalState.verticalVelocity;
-  player.grounded = verticalState.grounded;
+  if (physicsPlayer) {
+    const movement = physicsPlayer.move(
+      {
+        x: player.velocity.x * delta,
+        y: player.verticalVelocity * delta,
+        z: player.velocity.z * delta,
+      },
+      playerHeight,
+    );
+    player.position.set(movement.feet.x, movement.feet.y, movement.feet.z);
+    player.grounded = movement.grounded;
+    if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
+  } else {
+    const horizontalPosition = moveHorizontally(
+      {
+        x: player.position.x,
+        y: player.position.y,
+        z: player.position.z,
+        radius: TUNING.player.radius,
+        height: playerHeight,
+      },
+      player.velocity.x * delta,
+      player.velocity.z * delta,
+      colliders,
+    );
+    player.position.x = horizontalPosition.x;
+    player.position.z = horizontalPosition.z;
+
+    const verticalState = resolveVerticalMovement(
+      {
+        x: player.position.x,
+        y: player.position.y,
+        z: player.position.z,
+        radius: TUNING.player.radius,
+        height: playerHeight,
+      },
+      {
+        y: player.position.y,
+        verticalVelocity: player.verticalVelocity,
+        grounded: player.grounded,
+      },
+      player.verticalVelocity * delta,
+      colliders,
+    );
+    player.position.y = verticalState.y;
+    player.verticalVelocity = verticalState.verticalVelocity;
+    player.grounded = verticalState.grounded;
+  }
 
   const targetHeight = playerHeight;
   const bob =
@@ -843,13 +864,22 @@ function updateTransientEffects(delta: number) {
     !performanceMonitor.isBenchmarking &&
     playerHealth.dead
   ) {
-    const respawned = playerHealth.update(delta);
+    const spawn =
+      physicsPlayer && playerHealth.respawnTimer <= delta
+        ? physicsPlayer.findSpawn(player.spawnPoint, TUNING.player.standingHeight)
+        : undefined;
+    const respawned = playerHealth.update(
+      delta,
+      !physicsPlayer || spawn !== undefined,
+    );
     const countdownSeconds = Math.ceil(playerHealth.respawnTimer);
-    respawnStatus.textContent = `RESPAWNING IN ${countdownSeconds}S`;
-    respawnStatus.hidden = false;
     if (respawned) {
-      respawnPlayer();
+      respawnPlayer(spawn ?? player.spawnPoint);
       respawnStatus.hidden = true;
+    } else {
+      respawnStatus.textContent =
+        countdownSeconds > 0 ? `RESPAWNING IN ${countdownSeconds}S` : "SPAWN BLOCKED";
+      respawnStatus.hidden = false;
     }
   }
 
@@ -1009,20 +1039,26 @@ function animate(now: number) {
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
   if (pointerLocked) {
-    if (!performanceMonitor.isBenchmarking && !playerHealth.dead) updatePlayer(delta);
-    if (!playerHealth.dead) updateWeapon(delta);
-    updateTargets(delta);
-    if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
-      updateTargetProjectiles(delta);
-    }
     if (physicsSandbox) {
-      physicsSandbox.step(delta);
+      const timestep = physicsSandbox.world.timestep;
+      physicsSandbox.step(delta, () => {
+        if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+          updatePlayer(timestep);
+        }
+      });
       physicsSandbox.bodies.forEach((body, index) => {
         const position = body.translation();
         const rotation = body.rotation();
         physicsMeshes[index].position.set(position.x, position.y, position.z);
         physicsMeshes[index].quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
       });
+    } else if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+      updatePlayer(delta);
+    }
+    if (!playerHealth.dead) updateWeapon(delta);
+    updateTargets(delta);
+    if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+      updateTargetProjectiles(delta);
     }
   }
   updateTransientEffects(delta);
@@ -1033,7 +1069,14 @@ async function start() {
   if (physicsMode) {
     const { createPhysicsSandbox, SANDBOX_BOX_SIZE } =
       await import("./game/physicsSandbox");
+    const { PhysicsPlayer } = await import("./game/physicsPlayer");
     physicsSandbox = await createPhysicsSandbox(colliders);
+    physicsPlayer = new PhysicsPlayer(
+      physicsSandbox.world,
+      player.position,
+      TUNING.player.radius,
+      TUNING.player.standingHeight,
+    );
     for (const body of physicsSandbox.bodies) {
       const position = body.translation();
       physicsMeshes.push(
@@ -1045,8 +1088,7 @@ async function start() {
         ),
       );
     }
-    physicsStatus.textContent =
-      "PHYSICS SANDBOX: BOXES ARE NOT YET PUSHABLE.";
+    physicsStatus.textContent = "PHYSICS SANDBOX: WALK INTO THE BOXES TO PUSH THEM.";
     physicsReady = true;
     playButton.disabled = false;
   }

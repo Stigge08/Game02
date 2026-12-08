@@ -222,7 +222,7 @@ The core damage and respawn loop works and player health is modular. Movement an
 
 ### Execution order
 
-Before physics becomes a major gameplay dependency, complete the thin multiplayer slice: connection, join/leave, remote movement and server-authoritative basic hits. Step 3.1 may be explored as an isolated, opt-in sandbox in the meantime.
+Before physics becomes a major gameplay dependency, complete the thin multiplayer slice: connection, join/leave, remote movement and server-authoritative basic hits. Steps 3.1 and 3.2 may be explored as an isolated, opt-in sandbox in the meantime.
 
 1. **3.1 Physics foundation:** Integrate Rapier with a fixed timestep, static arena colliders and dynamic boxes. Verify gravity, collisions and stacking without replacing the existing player controller.
 2. **3.2 Player interaction:** Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
@@ -239,7 +239,7 @@ Measure performance and consider server authority throughout, and keep each impl
 - [x] Implement rigid bodies. Three dynamic test boxes fall and stack.
 - [~] Add mass, friction and restitution. The test boxes have fixed values; broader tuning and validation remain.
 - [x] Add static and dynamic colliders. The sandbox mirrors arena box colliders and includes a ground collider.
-- [ ] Add pushable objects.
+- [x] Add pushable objects. In the opt-in sandbox, the player can collide with and push dynamic boxes; multiplayer synchronization remains future work.
 - [ ] Add objects that can be picked up and thrown.
 - [ ] Add physical projectiles.
 - [ ] Add explosive objects.

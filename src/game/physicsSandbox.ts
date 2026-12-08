@@ -59,7 +59,7 @@ export class PhysicsSandbox {
     });
   }
 
-  step(delta: number): void {
+  step(delta: number, beforeStep?: () => void): void {
     if (!Number.isFinite(delta) || delta < 0) {
       throw new RangeError("Physics delta must be non-negative and finite");
     }
@@ -68,6 +68,7 @@ export class PhysicsSandbox {
       PHYSICS_TIMESTEP * MAX_STEPS_PER_FRAME,
     );
     while (this.accumulator >= PHYSICS_TIMESTEP) {
+      beforeStep?.();
       this.world.step();
       this.accumulator -= PHYSICS_TIMESTEP;
     }

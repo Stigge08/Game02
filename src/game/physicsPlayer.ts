@@ -1,0 +1,120 @@
+import RAPIER from "@dimforge/rapier3d-compat";
+
+type Position = { x: number; y: number; z: number };
+
+export class PhysicsPlayer {
+  private readonly body: RAPIER.RigidBody;
+  private readonly collider: RAPIER.Collider;
+  private readonly controller: RAPIER.KinematicCharacterController;
+  private height: number;
+
+  constructor(
+    private readonly world: RAPIER.World,
+    feet: Position,
+    private readonly radius: number,
+    height: number,
+  ) {
+    this.height = height;
+    this.body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
+        feet.x,
+        feet.y + height / 2,
+        feet.z,
+      ),
+    );
+    this.collider = world.createCollider(
+      RAPIER.ColliderDesc.cylinder(height / 2, radius),
+      this.body,
+    );
+    this.controller = world.createCharacterController(0.01);
+    this.controller.setApplyImpulsesToDynamicBodies(true);
+    this.controller.setCharacterMass(2);
+  }
+
+  canStand(height: number): boolean {
+    if (height <= this.height) return true;
+    const position = this.body.translation();
+    const feetY = position.y - this.height / 2;
+    const extraHeight = height - this.height;
+    const margin = 0.001;
+    let blocked = false;
+    this.world.intersectionsWithShape(
+      { x: position.x, y: feetY + this.height + extraHeight / 2, z: position.z },
+      { x: 0, y: 0, z: 0, w: 1 },
+      new RAPIER.Cylinder(extraHeight / 2 - margin, this.radius - margin),
+      () => {
+        blocked = true;
+        return false;
+      },
+      undefined,
+      undefined,
+      this.collider,
+      this.body,
+    );
+    return !blocked;
+  }
+
+  move(delta: Position, height: number): { feet: Position; grounded: boolean; hitCeiling: boolean } {
+    let position = this.body.translation();
+    if (height !== this.height) {
+      const feetY = position.y - this.height / 2;
+      this.height = height;
+      this.collider.setShape(new RAPIER.Cylinder(height / 2, this.radius));
+      position = { x: position.x, y: feetY + height / 2, z: position.z };
+      this.body.setTranslation(position, true);
+      this.world.propagateModifiedBodyPositionsToColliders();
+    }
+
+    this.controller.computeColliderMovement(this.collider, delta);
+    const movement = this.controller.computedMovement();
+    const next = {
+      x: position.x + movement.x,
+      y: position.y + movement.y,
+      z: position.z + movement.z,
+    };
+    this.body.setNextKinematicTranslation(next);
+    return {
+      feet: { x: next.x, y: next.y - this.height / 2, z: next.z },
+      grounded: this.controller.computedGrounded(),
+      hitCeiling: delta.y > 0 && movement.y < delta.y - 0.0001,
+    };
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.collider.setEnabled(enabled);
+  }
+
+  findSpawn(preferred: Position, height: number): Position | undefined {
+    const offsets = [0, 1.25, -1.25, 2.5, -2.5, 3.75, -3.75];
+    const margin = 0.02;
+    const shape = new RAPIER.Cylinder(height / 2 - margin, this.radius - margin);
+    for (const z of offsets) {
+      for (const x of offsets) {
+        const feet = { x: preferred.x + x, y: preferred.y, z: preferred.z + z };
+        let blocked = false;
+        this.world.intersectionsWithShape(
+          { x: feet.x, y: feet.y + height / 2 + margin, z: feet.z },
+          { x: 0, y: 0, z: 0, w: 1 },
+          shape,
+          () => {
+            blocked = true;
+            return false;
+          },
+          undefined,
+          undefined,
+          this.collider,
+          this.body,
+        );
+        if (!blocked) return feet;
+      }
+    }
+    return undefined;
+  }
+
+  teleport(feet: Position): void {
+    const center = { x: feet.x, y: feet.y + this.height / 2, z: feet.z };
+    this.body.setTranslation(center, true);
+    this.body.setNextKinematicTranslation(center);
+    this.world.propagateModifiedBodyPositionsToColliders();
+  }
+}

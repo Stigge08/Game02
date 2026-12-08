@@ -39,4 +39,14 @@ describe("player health", () => {
     expect(() => player.update(-1)).toThrow(RangeError);
     expect(() => player.update(Infinity)).toThrow(RangeError);
   });
+
+  it("waits at zero until a respawn position is available", () => {
+    const player = new PlayerHealth(100, 2.5);
+    player.damage(100);
+    expect(player.update(3, false)).toBe(false);
+    expect(player.dead).toBe(true);
+    expect(player.respawnTimer).toBe(0);
+    expect(player.update(0, true)).toBe(true);
+    expect(player.health).toBe(100);
+  });
 });

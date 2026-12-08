@@ -1,0 +1,236 @@
+import { describe, expect, it } from "vitest";
+import { PhysicsPlayer } from "./physicsPlayer";
+import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
+
+describe("physics player", () => {
+  it("pushes a dynamic box without walking through it", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      for (let i = 0; i < 180; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const character = new PhysicsPlayer(
+        sandbox.world,
+        { x: -4.5, y: 0.01, z: 7 },
+        0.34,
+        1.72,
+      );
+      sandbox.step(PHYSICS_TIMESTEP);
+      let feet = { x: -4.5, y: 0.01, z: 7 };
+      for (let i = 0; i < 120; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.05 }, 1.72).feet;
+        });
+      }
+      const box = sandbox.bodies[0].translation();
+      expect(box.z).toBeLessThan(3.5);
+      expect(feet.z - box.z).toBeGreaterThan(0.7);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("does not push a box or player through a static wall", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -10, maxX: 0, minY: 0, maxY: 5, minZ: 2.5, maxZ: 3 },
+    ]);
+    try {
+      for (let i = 0; i < 180; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const character = new PhysicsPlayer(
+        sandbox.world,
+        { x: -4.5, y: 0.01, z: 7 },
+        0.34,
+        1.72,
+      );
+      sandbox.step(PHYSICS_TIMESTEP);
+      let feet = { x: -4.5, y: 0.01, z: 7 };
+      for (let i = 0; i < 180; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.06 }, 1.72).feet;
+        });
+      }
+      const box = sandbox.bodies[0].translation();
+      expect(box.z).toBeGreaterThan(3.4);
+      expect(feet.z - box.z).toBeGreaterThan(0.7);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("prevents standing under a low gate and allows it after leaving", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -2.55, maxX: 2.55, minY: 1.375, maxY: 1.725, minZ: 6.975, maxZ: 7.425 },
+    ]);
+    try {
+      const character = new PhysicsPlayer(
+        sandbox.world,
+        { x: 0, y: 0.01, z: 8.5 },
+        0.34,
+        1.08,
+      );
+      sandbox.step(PHYSICS_TIMESTEP);
+      let feet = { x: 0, y: 0.01, z: 8.5 };
+      for (let i = 0; i < 40; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.035 }, 1.08).feet;
+        });
+
+      }
+      expect(feet.z).toBeCloseTo(7.1, 1);
+      expect(character.canStand(1.72)).toBe(false);
+      for (let i = 0; i < 50; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.035 }, 1.08).feet;
+        });
+      }
+      expect(feet.z).toBeLessThan(6.6);
+      expect(character.canStand(1.72)).toBe(true);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("lands on the ground after jumping", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 11 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      let velocity = 7.3;
+      let feet = { x: 0, y: 0.01, z: 11 };
+      let peak = 0;
+      let grounded = false;
+      for (let i = 0; i < 90; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          velocity -= 21 * PHYSICS_TIMESTEP;
+          const result = character.move({ x: 0, y: velocity * PHYSICS_TIMESTEP, z: 0 }, 1.72);
+          feet = result.feet;
+          peak = Math.max(peak, feet.y);
+          grounded = result.grounded;
+          if (grounded || result.hitCeiling) velocity = 0;
+        });
+      }
+      expect(peak).toBeGreaterThan(1);
+      expect(grounded).toBe(true);
+      expect(feet.y).toBeCloseTo(0.01, 2);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("does not fall through the ground on the first simulation step", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0, z: 11 }, 0.34, 1.72);
+      let velocity = 0;
+      let feet = { x: 0, y: 0, z: 11 };
+      for (let i = 0; i < 60; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          velocity -= 21 * PHYSICS_TIMESTEP;
+          const result = character.move({ x: 0, y: velocity * PHYSICS_TIMESTEP, z: 0 }, 1.72);
+          feet = result.feet;
+          if (result.grounded) velocity = 0;
+        });
+      }
+      expect(feet.y).toBeGreaterThan(-0.02);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("lands on a raised box and stops upward motion at a ceiling", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -1, maxX: 1, minY: 0, maxY: 1, minZ: -1, maxZ: 1 },
+      { minX: 3, maxX: 5, minY: 2, maxY: 2.4, minZ: -1, maxZ: 1 },
+    ]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 1.5, z: 0 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      let feet = { x: 0, y: 1.5, z: 0 };
+      let grounded = false;
+      for (let i = 0; i < 60; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          const result = character.move({ x: 0, y: -0.05, z: 0 }, 1.72);
+          feet = result.feet;
+          grounded = result.grounded;
+        });
+      }
+      expect(grounded).toBe(true);
+      expect(feet.y).toBeCloseTo(1.01, 2);
+
+      character.teleport({ x: 4, y: 0.01, z: 0 });
+      sandbox.step(PHYSICS_TIMESTEP);
+      let hitCeiling = false;
+      for (let i = 0; i < 12; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          const result = character.move({ x: 0, y: 0.08, z: 0 }, 1.72);
+          feet = result.feet;
+          hitCeiling ||= result.hitCeiling;
+        });
+      }
+      expect(hitCeiling).toBe(true);
+      expect(feet.y).toBeLessThan(0.3);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("keeps a standing player out of a wall", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -2, maxX: 2, minY: 0, maxY: 3, minZ: 5, maxZ: 6 },
+    ]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0.01, z: 8 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      let feet = { x: 0, y: 0.01, z: 8 };
+      for (let i = 0; i < 90; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.1 }, 1.72).feet;
+        });
+
+      }
+      expect(feet.z).toBeGreaterThan(6.3);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("checks moving boxes before allowing the player to stand", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      sandbox.bodies[0].setTranslation({ x: 0, y: 1.65, z: 0 }, true);
+      const character = new PhysicsPlayer(sandbox.world, { x: 0, y: 0, z: 0 }, 0.34, 1.08);
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(character.canStand(1.72)).toBe(false);
+      sandbox.bodies[0].setTranslation({ x: 2, y: 1.65, z: 0 }, true);
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(character.canStand(1.72)).toBe(true);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("finds a clear respawn point when the preferred point is blocked", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -0.5, maxX: 0.5, minY: 0, maxY: 2, minZ: 10.5, maxZ: 11.5 },
+    ]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 5, y: 0, z: 11 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      const spawn = character.findSpawn({ x: 0, y: 0, z: 11 }, 1.72);
+      expect(spawn).toEqual({ x: 1.25, y: 0, z: 11 });
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("reports when every candidate respawn point is blocked", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -5, maxX: 5, minY: 0, maxY: 2, minZ: 6, maxZ: 16 },
+    ]);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 7, y: 0, z: 11 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(character.findSpawn({ x: 0, y: 0, z: 11 }, 1.72)).toBeUndefined();
+    } finally {
+      sandbox.world.free();
+    }
+  });
+});
