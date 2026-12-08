@@ -226,7 +226,7 @@ Before physics becomes a major gameplay dependency, complete the thin multiplaye
 
 1. **3.1 Physics foundation:** Integrate Rapier with a fixed timestep, static arena colliders and dynamic boxes. Verify gravity, collisions and stacking without replacing the existing player controller.
 2. **3.2 Player interaction:** Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
-3. **3.3 Pickup and throwing:** Add grabbing, holding and throwing objects, including multiplayer ownership and collision tests.
+3. **3.3 Pickup and throwing:** Local grabbing, holding and throwing are available in the opt-in sandbox. Multiplayer ownership and synchronization remain to be implemented after the multiplayer slice.
 4. **3.4 Projectiles and explosives:** Add physics-driven projectiles, impacts and explosions. The existing target projectiles are not physics-driven.
 5. **3.5 Performance and multiplayer validation:** Measure physics cost and practical object limits; test synchronized interactions, latency and collision-heavy scenes.
 
@@ -240,7 +240,7 @@ Measure performance and consider server authority throughout, and keep each impl
 - [~] Add mass, friction and restitution. The test boxes have fixed values; broader tuning and validation remain.
 - [x] Add static and dynamic colliders. The sandbox mirrors arena box colliders and includes a ground collider.
 - [x] Add pushable objects. In the opt-in sandbox, the player can collide with and push dynamic boxes; multiplayer synchronization remains future work.
-- [ ] Add objects that can be picked up and thrown.
+- [~] Add objects that can be picked up and thrown. The opt-in sandbox supports local pickup, holding, dropping and throwing; multiplayer ownership and synchronization remain.
 - [ ] Add physical projectiles.
 - [ ] Add explosive objects.
 - [ ] Implement collision reactions.

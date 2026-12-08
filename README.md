@@ -13,7 +13,7 @@ npm run dev
 
 Open the local URL printed by Vite (normally `http://127.0.0.1:5173/`). Click **Enter Range** to capture the mouse. Press `Esc` to release it; click the scene to resume.
 
-For the experimental physics sandbox, open the URL with `?physics=1` (for example `http://127.0.0.1:5173/?physics=1`). Three orange boxes fall and stack against the arena; walk into them to push them. They also block shots. The normal game does not load the physics engine.
+For the experimental physics sandbox, open the URL with `?physics=1` (for example `http://127.0.0.1:5173/?physics=1`). Three orange boxes fall and stack against the arena; walk into them to push them. Aim at a nearby unobstructed box and press `E` to pick it up or drop it; press `G` to throw it. Boxes collide with the environment and block shots. Held boxes are dropped on death or if they get too far away, and remain held while paused. These interactions are local only; multiplayer ownership and synchronization are not implemented. The normal game does not load the physics engine.
 
 Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeScript checking, and `npm run build` for a checked production build.
 
@@ -30,6 +30,8 @@ Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeSc
 | Left mouse button  | Fire                                                         |
 | `R`                | Reload                                                       |
 | `1` / `2`          | Switch weapons                                               |
+| `E`                | Pick up / drop a nearby box (physics sandbox only)           |
+| `G`                | Throw a held box (physics sandbox only)                      |
 | `B`                | Start or cancel a 10-second fixed-view performance benchmark |
 | `Esc`              | Release mouse / pause                                        |
 

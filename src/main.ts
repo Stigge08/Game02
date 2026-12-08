@@ -11,6 +11,8 @@ import { targetShotDirection, traceTargetShot } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
+import type { PhysicsGrab } from "./game/physicsGrab";
+import { findPickupTarget } from "./game/pickupTarget";
 import { PerformanceMonitor } from "./performanceMonitor";
 
 const TUNING = {
@@ -69,6 +71,7 @@ const physicsMode = new URLSearchParams(window.location.search).get("physics") =
 let physicsReady = !physicsMode;
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayer | undefined;
+let physicsGrab: PhysicsGrab | undefined;
 const physicsMeshes: THREE.Mesh[] = [];
 if (physicsMode) {
   playButton.disabled = true;
@@ -664,6 +667,7 @@ function killPlayer() {
   keys.clear();
   fireHeld = false;
   aimHeld = false;
+  physicsGrab?.drop();
   physicsPlayer?.setEnabled(false);
   setToast("PLAYER DOWN");
 }
@@ -1004,6 +1008,21 @@ document.addEventListener("keydown", (event) => {
   if (event.code === "Space" && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
+  } else if (event.code === "KeyE" && physicsGrab) {
+    if (physicsGrab.drop()) {
+      setToast("BOX DROPPED");
+    } else {
+      const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
+      if (index === undefined) {
+        setToast("NO BOX IN REACH");
+      } else {
+        physicsGrab.pickup(index);
+        setToast("BOX HELD — E DROP / G THROW");
+      }
+    }
+  } else if (event.code === "KeyG" && physicsGrab) {
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    setToast(physicsGrab.throw(direction) ? "BOX THROWN" : "NO BOX HELD");
   } else if (event.code === "KeyR") {
     startReload();
   } else if (event.code === "Digit1") {
@@ -1045,6 +1064,11 @@ function animate(now: number) {
         if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
           updatePlayer(timestep);
         }
+        if (physicsGrab?.heldIndex !== undefined) {
+          const direction = camera.getWorldDirection(new THREE.Vector3());
+          const anchor = camera.position.clone().addScaledVector(direction, 2);
+          if (!physicsGrab.update(anchor, camera.position)) setToast("BOX OUT OF REACH");
+        }
       });
       physicsSandbox.bodies.forEach((body, index) => {
         const position = body.translation();
@@ -1070,7 +1094,9 @@ async function start() {
     const { createPhysicsSandbox, SANDBOX_BOX_SIZE } =
       await import("./game/physicsSandbox");
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
+    const { PhysicsGrab } = await import("./game/physicsGrab");
     physicsSandbox = await createPhysicsSandbox(colliders);
+    physicsGrab = new PhysicsGrab(physicsSandbox.bodies);
     physicsPlayer = new PhysicsPlayer(
       physicsSandbox.world,
       player.position,
@@ -1088,7 +1114,9 @@ async function start() {
         ),
       );
     }
-    physicsStatus.textContent = "PHYSICS SANDBOX: WALK INTO THE BOXES TO PUSH THEM.";
+    getElement<HTMLElement>("#physics-pickup-hint").hidden = false;
+    getElement<HTMLElement>("#physics-throw-hint").hidden = false;
+    physicsStatus.textContent = "PHYSICS SANDBOX: PUSH BOXES, OR USE E TO PICK UP AND G TO THROW.";
     physicsReady = true;
     playButton.disabled = false;
   }
