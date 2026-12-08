@@ -28,14 +28,26 @@
             <span>TRAINING SIMULATION</span>
           </div>
         </div>
+        <div
+          class="performance-readout"
+          id="performance-readout"
+          aria-live="off"
+        ></div>
+        <div
+          class="benchmark-status"
+          id="benchmark-status"
+          role="status"
+          aria-live="assertive"
+          hidden
+        ></div>
 
         <div class="status-card">
           <span class="eyebrow">VITALS</span>
           <div class="health-row">
-            <strong>100</strong>
+            <strong id="player-health">100</strong>
             <span>HP</span>
           </div>
-          <div class="health-track"><i></i></div>
+          <div class="health-track"><i id="player-health-bar"></i></div>
         </div>
 
         <div class="objective">
@@ -77,6 +89,7 @@
           <span><b>LMB</b> FIRE</span>
           <span><b>R</b> RELOAD</span>
           <span><b>1 / 2</b> SWITCH</span>
+          <span><b>B</b> BENCHMARK</span>
           <span><b>ESC</b> RELEASE</span>
         </div>
 
@@ -107,6 +120,6 @@
         <small>Click to resume</small>
       </div>
     </main>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

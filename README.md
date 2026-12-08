@@ -1,6 +1,6 @@
 # Blockout — FPS Prototype
 
-A small, single-player first-person shooter sandbox that runs in a desktop browser. It uses **Three.js** for WebGL rendering and **Vite** for a lightweight local development server and production build. Plain JavaScript keeps the prototype easy to tune without introducing a UI framework.
+A small, single-player first-person shooter sandbox that runs in a desktop browser. It uses **TypeScript**, **Three.js** for WebGL rendering, and **Vite** for a lightweight local development server and production build.
 
 ## Run locally
 
@@ -11,29 +11,33 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (normally `http://127.0.0.1:5173/`). Click **Enter Range** to capture the mouse. Press `Esc` to release it; click the scene to resume. To create a production build, run `npm run build`.
+Open the local URL printed by Vite (normally `http://127.0.0.1:5173/`). Click **Enter Range** to capture the mouse. Press `Esc` to release it; click the scene to resume.
+
+Run `npm test` for collision unit tests, `npm run check` for TypeScript checking, and `npm run build` for a checked production build.
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| `W A S D` | Move |
-| `Shift` | Sprint |
-| `Ctrl` | Crouch |
-| `Space` | Jump |
-| Mouse | Look |
-| Right mouse button | Aim |
-| Left mouse button | Fire |
-| `R` | Reload |
-| `1` / `2` | Switch weapons |
-| `Esc` | Release mouse / pause |
+| Input              | Action                                                       |
+| ------------------ | ------------------------------------------------------------ |
+| `W A S D`          | Move                                                         |
+| `Shift`            | Sprint                                                       |
+| `Ctrl`             | Crouch                                                       |
+| `Space`            | Jump                                                         |
+| Mouse              | Look                                                         |
+| Right mouse button | Aim                                                          |
+| Left mouse button  | Fire                                                         |
+| `R`                | Reload                                                       |
+| `1` / `2`          | Switch weapons                                               |
+| `B`                | Start or cancel a 10-second fixed-view performance benchmark |
+| `Esc`              | Release mouse / pause                                        |
 
-Movement and weapon tuning values are grouped in `TUNING` near the top of `src/main.js`.
+Movement and weapon tuning values are grouped in `TUNING` near the top of `src/main.ts`.
 
 ## Prototype notes
 
 - The arena, cover, weapons, and target dummies are simple procedural placeholders, styled with cel shading and geometric outlines.
-- Shooting uses Three.js raycasting; the small fixed arena uses lightweight axis-aligned collision checks rather than a physics engine.
+- Shooting uses Three.js raycasting; player collision uses lightweight 3D box checks rather than a physics engine. The training gate ahead of spawn is low enough to pass beneath while crouching.
+- The live FPS/frame-time readout is at the upper-right of the gameplay HUD, below “TRAINING SIMULATION”; it is hidden on the start screen. Press `B` for a 30-second fixed-view benchmark. A centered status banner shows the countdown and explains that movement, mouse look, aiming, and firing are paused; press `B` again to cancel. Controls resume automatically when the run finishes or is cancelled. Average FPS, average frame time, and 1% low FPS remain on-screen, and the measurements are logged to the browser console. Repeat with the same browser, window size, and view when comparing runs.
 - Health is a static HUD readout. Targets register hits and briefly reset, but there are no enemies, damage, scoring, or ragdolls.
 - Pointer lock requires a user gesture and works best in a desktop browser. This prototype does not target touch input.
 - Asset research and licensing notes are in [`ASSETS.md`](./ASSETS.md).

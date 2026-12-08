@@ -82,13 +82,18 @@ Do not introduce additional libraries simply because they are available. Every d
 
 ## Technology rules
 
-- Use TypeScript throughout the project.
+- Migrate the prototype to TypeScript before extracting gameplay systems into major modules. Until that migration is complete, plain JavaScript is allowed only for the initial prototype.
+- Use TypeScript throughout the project after the migration.
 - Keep the rendering engine separate from gameplay logic.
 - Keep physics separate from rendering.
 - Keep networking separate from local gameplay presentation.
 - Avoid unnecessary dependencies.
 - Prefer stable, well-supported libraries.
 - Document significant technology choices and their trade-offs.
+
+## Current implementation status
+
+The current prototype uses TypeScript, Vite and Three.js. It has a working first-person blockout, cel-shaded visuals, movement, aiming, two weapon states, raycast shooting, ammunition and reload behavior, moving/resetting targets, 3D box collision and a live performance monitor. Collision unit tests and a 30-second benchmark are available; a recorded target-browser baseline and broader gameplay/browser tests remain outstanding. A real physics engine, multiplayer and structural destruction remain future work.
 
 ---
 
@@ -98,6 +103,36 @@ Development must follow the roadmap below. Each phase should produce a working a
 
 The roadmap is a guide, not a reason to force features into the project before the underlying architecture is ready.
 
+### Status legend
+
+- `[ ]` Not started or not verified.
+- `[~]` Partially implemented; one or more acceptance criteria are still missing.
+- `[x]` Implemented and verified against the current code.
+
+Status markers describe the current prototype unless a roadmap item explicitly says otherwise. They should be updated when implementation or validation changes.
+
+### Recommended adjusted sequence
+
+Use this priority order when choosing the next major milestone:
+
+1. Complete the Step 1 and Step 2 foundations, including TypeScript migration, FPS/frame-time monitoring, reliable collision and testable player/weapon systems.
+2. Build a thin multiplayer vertical slice before integrating heavy physics: server connection, player join/leave state, remote player movement and authoritative basic hits.
+3. Integrate Rapier.js and establish fixed-timestep physics, with multiplayer ownership and synchronization rules defined first.
+4. Implement structural destruction after physics and multiplayer authority are proven.
+5. Expand combat, maps and presentation.
+6. Optimize, stabilize and prepare deployment.
+
+This keeps networking considerations in the architecture before local gameplay systems become difficult to retrofit.
+
+### Acceptance gates for high-risk systems
+
+- **Performance monitoring:** mark complete only when FPS and frame time are visible or exported, a representative empty/busy scene is recorded, and repeated runs do not show unexplained growth.
+- **Collision:** mark complete only when wall, ground and representative object-height collisions behave consistently while walking, jumping, crouching and sprinting.
+- **Weapons and hit validation:** mark complete only when ammo, reload timing, raycast/projectile hits and target damage are testable without visual effects and are repeatable in automated or browser tests.
+- **Physics:** mark complete only when fixed-timestep behavior, limits for active bodies, collision-heavy performance and multiplayer ownership are defined and measured.
+- **Multiplayer:** mark complete only when a second client can join and leave cleanly, remote movement is presented smoothly, important hits or damage are server-authoritative, and packet loss/latency is tested.
+- **Structural destruction:** mark complete only when repeatable damage propagates through connected components, debris remains within defined limits and late-joining or reconnecting clients can reconstruct the result.
+
 ## STEP 1 — Technical Sandbox
 
 **Goal:** Create a small, simple 3D environment where new technical features can be developed and tested independently.
@@ -106,27 +141,28 @@ The sandbox is the foundation of the entire project. It should remain available 
 
 ### Initial features
 
-- [ ] Create the project structure.
-- [ ] Set up TypeScript and Vite.
-- [ ] Integrate Three.js.
-- [ ] Create a basic 3D scene.
-- [ ] Add a first-person camera.
-- [ ] Implement mouse look.
-- [ ] Implement WASD movement.
-- [ ] Add jumping.
-- [ ] Add gravity.
-- [ ] Add collision detection.
-- [ ] Create a basic ground and surrounding environment.
-- [ ] Add a simple player controller.
-- [ ] Implement basic cel-shaded materials.
-- [ ] Add an FPS and frame-time monitor.
-- [ ] Establish a basic performance benchmark.
+- [x] Create the project structure.
+- [x] Set up TypeScript and Vite. The prototype is migrated to TypeScript and checked with `tsc`.
+- [x] Integrate Three.js.
+- [x] Create a basic 3D scene.
+- [x] Add a first-person camera.
+- [x] Implement mouse look.
+- [x] Implement WASD movement.
+- [x] Add jumping.
+- [x] Add gravity.
+- [x] Add collision detection. 3D box collisions cover walls, overhead clearance, landing on box tops and ground contact.
+- [x] Create a basic ground and surrounding environment.
+- [x] Add a simple player controller.
+- [x] Implement basic cel-shaded materials.
+- [x] Add an FPS and frame-time monitor.
+
+- [~] Establish a basic performance benchmark. A repeatable 10-second run reports average FPS, average frame time and 1% low FPS; record a baseline in the target browser and device.
 
 ### Completion criteria
 
 The player can move around a basic 3D environment, look in all directions, jump and interact with the ground through collision and gravity.
 
-The sandbox must run reliably in the target browser and provide a baseline for future performance comparisons.
+The sandbox must run reliably in the target browser and provide a baseline for future performance comparisons. Press `B` while playing to run the benchmark from the current view.
 
 ---
 
@@ -136,33 +172,39 @@ The sandbox must run reliably in the target browser and provide a baseline for f
 
 ### Player mechanics
 
-- [ ] Refine player movement.
-- [ ] Add sprinting.
-- [ ] Add crouching.
-- [ ] Improve jumping and falling.
-- [ ] Implement consistent collision behaviour.
+- [x] Refine player movement.
+- [x] Add sprinting.
+- [x] Add crouching.
+
+- [~] Improve jumping and falling. Ground and box-top landings and overhead collision are implemented; manual movement checks remain.
+- [~] Implement consistent collision behaviour. 3D box collision and crouch clearance are implemented; full in-browser movement checks remain.
+
 - [ ] Add player health.
 - [ ] Add damage and death.
 - [ ] Add respawning.
 
 ### Weapons
 
-- [ ] Create a modular weapon system.
-- [ ] Add a basic firearm.
-- [ ] Implement shooting.
-- [ ] Implement hit detection.
-- [ ] Add ammunition and reloading.
-- [ ] Add weapon recoil.
-- [ ] Add basic weapon animations.
+- [~] Create a modular weapon system. Weapon tuning and state are grouped, but remain concentrated in `main.ts`.
+
+- [x] Add a basic firearm.
+- [x] Implement shooting.
+- [x] Implement hit detection.
+- [x] Add ammunition and reloading.
+- [x] Add weapon recoil.
+
+- [~] Add basic weapon animations. Recoil and aim FOV changes exist; a full animation system does not.
+
 - [ ] Add projectile support where appropriate.
 
 ### User interface
 
-- [ ] Add a crosshair.
-- [ ] Add health display.
-- [ ] Add ammunition display.
-- [ ] Add basic game information.
-- [ ] Add a pause menu.
+- [x] Add a crosshair.
+- [x] Add health display.
+- [x] Add ammunition display.
+- [x] Add basic game information.
+
+- [~] Add a pause menu. Pointer-lock pause feedback exists, but there is no menu or settings UI.
 
 ### Completion criteria
 
@@ -191,6 +233,8 @@ The weapon and player systems must be modular enough to support multiplayer late
 - [ ] Test stacking and object stability.
 
 ### Multiplayer considerations
+
+- Before physics becomes a major dependency, establish a thin multiplayer vertical slice covering connection, join/leave state, remote player presentation and authoritative basic hit handling.
 
 - [ ] Define which physics calculations run on the server.
 - [ ] Define which calculations can run locally.
@@ -274,6 +318,8 @@ The system must work within defined performance limits and be suitable for futur
 
 **Goal:** Establish real online multiplayer as early as possible, rather than treating it as a final feature.
 
+**Recommended timing:** Implement the initial multiplayer features below as a thin vertical slice after Step 2 and before beginning Step 3 physics integration.
+
 The first multiplayer version should be simple. The important part is establishing the architecture before gameplay systems become too dependent on local-only behaviour.
 
 ### Initial multiplayer features
@@ -323,13 +369,17 @@ The architecture must support future combat, physics and destruction synchroniza
 
 ### Weapons and combat
 
-- [ ] Add multiple weapon types.
-- [ ] Implement weapon switching.
-- [ ] Add different firing modes.
+- [x] Add multiple weapon types.
+- [x] Implement weapon switching.
+
+- [~] Add different firing modes. Full-auto and semi-auto cooldown behavior exist, but there is no general firing-mode system.
+
 - [ ] Add grenades and explosives.
-- [ ] Add weapon balancing parameters.
-- [ ] Improve weapon animations and effects.
-- [ ] Improve hit feedback.
+- [x] Add weapon balancing parameters.
+
+- [~] Improve weapon animations and effects. Recoil and muzzle flashes exist, but a complete system does not.
+- [~] Improve hit feedback. Hit markers and transient target color changes exist, but combat feedback is not complete.
+
 - [ ] Add damage indicators.
 
 ### Gameplay systems
@@ -365,9 +415,9 @@ Map scale should increase gradually. Large maps should only be introduced when t
 
 ### Initial environments
 
-- [ ] Create small test arenas.
-- [ ] Add cover and obstacles.
-- [ ] Add simple buildings.
+- [x] Create small test arenas.
+- [x] Add cover and obstacles.
+- [x] Add simple buildings.
 - [ ] Add indoor and outdoor spaces.
 - [ ] Add destructible structures.
 - [ ] Add different terrain types.
@@ -410,8 +460,8 @@ The environments should feel grounded and inspired by modern military shooters, 
 
 - [ ] Establish a consistent colour palette.
 - [ ] Create stylized but believable environments.
-- [ ] Implement cel-shaded materials.
-- [ ] Add controlled outlines.
+- [x] Implement cel-shaded materials.
+- [x] Add controlled outlines.
 - [ ] Improve lighting and shadows.
 - [ ] Add atmospheric effects.
 - [ ] Create consistent weapon materials.
@@ -421,8 +471,10 @@ The environments should feel grounded and inspired by modern military shooters, 
 
 ### Effects
 
-- [ ] Muzzle flashes.
-- [ ] Bullet impacts.
+- [x] Muzzle flashes.
+
+- [~] Bullet impacts. Hit markers and tracers exist, but no impact particles or surface effects exist.
+
 - [ ] Explosions.
 - [ ] Smoke.
 - [ ] Dust.
@@ -851,22 +903,21 @@ A feature that works in isolation but breaks the wider game is not complete.
 
 # 11. Current Development Focus
 
-The immediate objective is **STEP 1 — Technical Sandbox**.
+The immediate objective is to **finish the technical and core foundations** required by STEP 1 and STEP 2.
 
-Do not start implementing the full game, large maps, advanced destruction or complex multiplayer gameplay yet.
+Do not start implementing large maps, advanced destruction, complex multiplayer gameplay or extensive combat systems yet.
 
-First establish a reliable foundation:
+First establish a reliable, measured foundation:
 
-1. Set up the project and development environment.
-2. Create a basic Three.js scene.
-3. Implement first-person mouse look.
-4. Implement WASD movement.
-5. Add gravity, jumping and collision.
-6. Add basic cel-shaded visuals.
-7. Add performance monitoring.
-8. Establish a repeatable test environment.
+1. Complete the TypeScript migration and split further gameplay systems into coherent modules.
+2. Verify object-height and vertical collision behavior in the browser.
+3. Replace the static health display with testable health, damage, death and respawn systems.
+4. Record repeatable target-browser performance baselines using the FPS/frame-time monitor and benchmark.
+5. Extract the remaining player, weapons and UI systems from `main.ts` into a small, testable architecture.
+6. Add broader browser and unit tests for movement, combat and target behavior.
+7. Establish a repeatable test environment.
 
-Once this foundation is stable, introduce the next systems incrementally.
+Once these foundations are stable, build a thin multiplayer vertical slice before Rapier physics. The first multiplayer milestone should prove connection, join/leave behavior, remote player movement and basic authoritative hit handling.
 
 ---
 

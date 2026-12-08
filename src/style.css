@@ -126,6 +126,42 @@ button {
   font-size: 10px;
 }
 
+.performance-readout {
+  position: absolute;
+  top: 94px;
+  right: 32px;
+  max-width: min(360px, calc(100vw - 64px));
+  padding: 8px 10px;
+  border: 1px solid #e8eee82b;
+  background: #172324cf;
+  color: var(--lime);
+  font: 9px/1.5 var(--mono);
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(8px);
+}
+
+.benchmark-status {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 14px 18px;
+  border: 1px solid #cbf27a80;
+  background: #172324f2;
+  color: var(--lime);
+  font: 700 12px/1.5 var(--mono);
+  letter-spacing: 0.08em;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 8px 32px #10202080;
+}
+
+.benchmark-status[hidden] {
+  display: none;
+}
+
 .dot,
 .start-kicker span {
   width: 7px;
@@ -191,10 +227,22 @@ button {
 }
 
 .objective {
-  top: 94px;
-  right: 32px;
+  top: 210px;
+  left: 32px;
+  right: auto;
   padding: 13px 15px;
   min-width: 185px;
+}
+
+.performance-readout {
+  top: 148px;
+  right: 18px;
+  max-width: calc(100vw - 36px);
+}
+
+.benchmark-status {
+  padding: 12px;
+  font-size: 10px;
 }
 
 .objective strong,
@@ -548,8 +596,10 @@ button {
   }
 
   .objective {
-    top: 76px;
-    right: 18px;
+    top: 178px;
+    left: 18px;
+    right: auto;
+    max-width: calc(100vw - 36px);
     min-width: unset;
     padding: 11px;
   }
