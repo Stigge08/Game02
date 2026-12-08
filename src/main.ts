@@ -96,8 +96,9 @@ const physicsReadout = getElement<HTMLElement>("#physics-readout");
 const networkReadout = getElement<HTMLElement>("#network-readout");
 let networkDetail: string | undefined;
 let networkText = "";
+// Physics is the default; `?physics=0` falls back to the lightweight legacy mode.
 const physicsMode =
-  new URLSearchParams(window.location.search).get("physics") === "1";
+  new URLSearchParams(window.location.search).get("physics") !== "0";
 let physicsReady = !physicsMode;
 const online = onlineSettings(window.location);
 let remotePlayers: RemotePlayers | undefined;
@@ -851,9 +852,21 @@ function fireWeapon() {
   flashWeaponIndex = weaponSystem.getActiveIndex();
   flashes[weaponSystem.getActiveIndex()].visible = true;
 
+  const isLauncher = weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX;
+  // Online, the server resolves hitscan damage; the local projectile only pushes boxes.
+  if (network?.status === "online" && !isLauncher) {
+    const aim = new THREE.Vector3();
+    camera.getWorldDirection(aim);
+    network.sendShot({
+      weapon: weaponSystem.getActiveIndex(),
+      origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+      direction: { x: aim.x, y: aim.y, z: aim.z },
+    });
+  }
+
   if (physicsCombat) {
     launchPhysicsProjectile(
-      weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX
+      isLauncher
         ? "impactGrenade"
         : "bullet",
       weapon.damage,
