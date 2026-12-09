@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:remote": "npm run dev -- --host 0.0.0.0 --port 5174 --strictPort",
     "build": "npm run check && vite build",
     "check": "tsc --noEmit && tsc --noEmit -p server",
     "server": "tsx watch server/index.ts",
