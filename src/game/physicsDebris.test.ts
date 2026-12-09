@@ -4,6 +4,7 @@ import { DEBRIS_LIFETIME, MAX_GAMEPLAY_DEBRIS, PhysicsDebris } from "./physicsDe
 import { PhysicsPlayer } from "./physicsPlayer.js";
 import { PhysicsCombat } from "./physicsCombat.js";
 import { TEST_STRUCTURE } from "../../shared/structures.js";
+import { boxBounds } from "../../shared/arena.js";
 
 describe("physical debris", () => {
   it("falls, expires and releases its collider", async () => {
@@ -38,6 +39,36 @@ describe("physical debris", () => {
       debris.remove("debris-0");
       expect(debris.spawn({ ...base, id: "overflow" })).toBe(true);
       expect(debris.size).toBe(MAX_GAMEPLAY_DEBRIS);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("releases bodies and colliders across repeated full-capacity collapses", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const debris = new PhysicsDebris(sandbox.world);
+      const base = TEST_STRUCTURE.components[0];
+      const baselineBodies = sandbox.world.bodies.len();
+      const baselineColliders = sandbox.world.colliders.len();
+      for (let cycle = 0; cycle < 5; cycle += 1) {
+        const handles: number[] = [];
+        for (let i = 0; i < MAX_GAMEPLAY_DEBRIS; i += 1) {
+          expect(debris.spawn({
+            ...base, id: `debris-${i}`, position: [-15 + (i % 8) * 2, 1.2, -15 + Math.floor(i / 8) * 2],
+          })).toBe(true);
+          handles.push(debris.body(`debris-${i}`)!.collider(0).handle);
+        }
+        sandbox.step(1 / 60);
+        expect(sandbox.world.bodies.len()).toBe(baselineBodies + MAX_GAMEPLAY_DEBRIS);
+        expect(sandbox.world.colliders.len()).toBe(baselineColliders + MAX_GAMEPLAY_DEBRIS);
+        expect(debris.step(DEBRIS_LIFETIME)).toHaveLength(MAX_GAMEPLAY_DEBRIS);
+        sandbox.step(1 / 60);
+        expect(debris.size).toBe(0);
+        expect(handles.every((handle) => debris.idForCollider(handle) === undefined)).toBe(true);
+        expect(sandbox.world.bodies.len()).toBe(baselineBodies);
+        expect(sandbox.world.colliders.len()).toBe(baselineColliders);
+      }
     } finally {
       sandbox.world.free();
     }
@@ -86,6 +117,33 @@ describe("physical debris", () => {
       debris.remove(component.id);
       sandbox.step(1 / 60);
       expect(combat.blastStrength(origin, point)).toBeGreaterThan(0);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("opens a route only after the detached wall no longer blocks it", async () => {
+    const wall = TEST_STRUCTURE.components.find((component) => component.id === "test-wall-north")!;
+    const sandbox = await createPhysicsSandbox([boxBounds(wall)]);
+    try {
+      const start = { x: 8.5, y: 0, z: 3 };
+      const player = new PhysicsPlayer(sandbox.world, start, 0.34, 1.72,
+        (handle) => sandbox.isColliderEnabled(handle));
+      const debris = new PhysicsDebris(sandbox.world);
+      sandbox.step(1 / 60);
+      expect(player.move({ x: 0, y: 0, z: -2.5 }, 1.72).feet.z).toBeGreaterThan(1.4);
+      sandbox.setStaticColliderEnabled(0, false);
+      debris.spawn(wall);
+      const body = debris.body(wall.id)!;
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      player.teleport(start);
+      sandbox.step(1 / 60);
+      expect(player.move({ x: 0, y: 0, z: -2.5 }, 1.72).feet.z).toBeGreaterThan(1.4);
+      debris.remove(wall.id);
+      player.teleport(start);
+      sandbox.step(1 / 60);
+      expect(player.move({ x: 0, y: 0, z: -2.5 }, 1.72).feet.z).toBeLessThan(1);
     } finally {
       sandbox.world.free();
     }

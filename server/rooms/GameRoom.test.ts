@@ -13,6 +13,7 @@ import {
 } from "../../shared/protocol.js";
 import { server } from "../app.config.js";
 import { NetworkClient } from "../../src/net/networkClient.js";
+import { NetSimulator } from "../../src/net/netConditions.js";
 import { GameRoom } from "./GameRoom.js";
 import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import type { DebrisSnapshot } from "../../src/game/physicsDebris.js";
@@ -153,7 +154,7 @@ describe("game room", () => {
       onStructure: (id, snapshot) => lateStates.set(id, snapshot),
       onDebris: (snapshot) => debris.set(snapshot.id, snapshot),
       onDebrisRemove: (id) => debris.delete(id),
-    });
+    }, new NetSimulator({ latencyMs: 200, jitterMs: 0, loss: 0 }));
     try {
       shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
@@ -167,7 +168,7 @@ describe("game room", () => {
       expect(shooter.state.structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
       expect(victim.state.structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
       await late.connect();
-      await wait(200);
+      await wait(350);
       expect(lateStates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 0, supported: false });
       expect(debris.get("test-wall-north")).toMatchObject({ id: "test-wall-north" });
       expect(debris.get("test-wall-north")!.remaining).toBeGreaterThan(0);
@@ -176,7 +177,9 @@ describe("game room", () => {
       const localRoom = matchMaker.getLocalRoomById(shooter.roomId);
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       localRoom.boxes.debris.step(31);
-      await wait(200);
+      await wait(100);
+      expect(debris.has("test-wall-north")).toBe(true);
+      await wait(300);
       expect(debris.has("test-wall-north")).toBe(false);
       expect(shooter.state.debris.has("test-wall-north")).toBe(false);
       shooter.send(MESSAGES.shot, shot);

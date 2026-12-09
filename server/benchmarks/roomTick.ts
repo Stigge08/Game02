@@ -7,7 +7,8 @@ import { TEST_STRUCTURE } from "../../shared/structures.js";
 const WARMUP_TICKS = 180;
 const SAMPLE_TICKS = 600;
 const TICK_MS = 1000 / 30;
-const withDebris = process.argv.includes("--debris");
+const fullDebrisBudget = process.argv.includes("--debris=32");
+const withDebris = fullDebrisBudget || process.argv.includes("--debris");
 
 async function benchmark(playerCount: number) {
   const room = new GameRoom();
@@ -29,7 +30,19 @@ async function benchmark(playerCount: number) {
     if (withDebris) {
       for (const component of TEST_STRUCTURE.components) room.boxes.setStructureAttached(component.id, false);
     }
+    if (fullDebrisBudget) {
+      const base = TEST_STRUCTURE.components[0];
+      for (let i = 0; i < 24; i += 1) {
+        const spawned = room.boxes.debris.spawn({
+          ...base,
+          id: `benchmark-debris-${i}`,
+          position: [-16 + (i % 8) * 4, 2, -15 + Math.floor(i / 8) * 5],
+        });
+        if (!spawned) throw new Error("Could not fill debris budget");
+      }
+    }
     for (let i = 0; i < WARMUP_TICKS; i += 1) runTick(TICK_MS);
+    const memoryBefore = process.memoryUsage();
     const times: number[] = [];
     for (let i = 0; i < SAMPLE_TICKS; i += 1) {
       const start = performance.now();
@@ -38,14 +51,19 @@ async function benchmark(playerCount: number) {
     }
     const sorted = [...times].sort((a, b) => a - b);
     const percentile = (fraction: number) => sorted[Math.ceil(sorted.length * fraction) - 1];
+    const memoryAfter = process.memoryUsage();
     return {
       players: playerCount,
       boxes: room.boxes.boxCount,
       debris: room.boxes.debris.size,
+      rigidBodies: room.boxes.sandbox.world.bodies.len(),
+      colliders: room.boxes.sandbox.world.colliders.len(),
       meanMs: times.reduce((sum, value) => sum + value, 0) / times.length,
       p95Ms: percentile(0.95),
       p99Ms: percentile(0.99),
       maxMs: sorted[sorted.length - 1],
+      heapUsedBytes: [memoryBefore.heapUsed, memoryAfter.heapUsed],
+      rssBytes: [memoryBefore.rss, memoryAfter.rss],
     };
   } finally {
     room.onDispose();
@@ -60,6 +78,7 @@ console.log(JSON.stringify({
   sampleTicks: SAMPLE_TICKS,
   tickMs: TICK_MS,
   withDebris,
+  fullDebrisBudget,
   note: "Synchronous room simulation only; AI fire, networking, state encoding and real-time scheduling are excluded.",
   results: [await benchmark(2), await benchmark(8)],
 }, null, 2));

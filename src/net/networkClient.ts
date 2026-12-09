@@ -234,22 +234,47 @@ export class NetworkClient {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
     });
-    const emitStructure = (id: string, state: StructuralSnapshot) =>
-      this.events.onStructure?.(id, { id, integrity: state.integrity, supported: state.supported });
+    const pendingStructure = new Map<string, StructuralSnapshot>();
+    let structureFlushScheduled = false;
+    const emitStructure = (id: string, state: StructuralSnapshot) => {
+      const snapshot = { id, integrity: state.integrity, supported: state.supported };
+      if (!this.simulator.active) {
+        this.events.onStructure?.(id, snapshot);
+        return;
+      }
+      pendingStructure.set(id, snapshot);
+      if (structureFlushScheduled) return;
+      structureFlushScheduled = true;
+      queueMicrotask(() => {
+        structureFlushScheduled = false;
+        const batch = [...pendingStructure];
+        pendingStructure.clear();
+        this.simulator.run(() => {
+          if (this.room !== room) return;
+          for (const [componentId, component] of batch) this.events.onStructure?.(componentId, component);
+        });
+      });
+    };
     callbacks.onAdd("structure", (component, id) => {
       emitStructure(id, component);
       callbacks.onChange(component, () => emitStructure(id, component));
     });
-    const emitDebris = (id: string, debris: DebrisSnapshot) =>
-      this.events.onDebris?.({
+    const emitDebris = (id: string, debris: DebrisSnapshot) => {
+      const snapshot = {
         id, x: debris.x, y: debris.y, z: debris.z,
         qx: debris.qx, qy: debris.qy, qz: debris.qz, qw: debris.qw, remaining: debris.remaining,
+      };
+      this.simulator.run(() => {
+        if (this.room === room) this.events.onDebris?.(snapshot);
       });
+    };
     callbacks.onAdd("debris", (debris, id) => {
       emitDebris(id, debris);
       callbacks.onChange(debris, () => emitDebris(id, debris));
     });
-    callbacks.onRemove("debris", (_debris, id) => this.events.onDebrisRemove?.(id));
+    callbacks.onRemove("debris", (_debris, id) => this.simulator.run(() => {
+      if (this.room === room) this.events.onDebrisRemove?.(id);
+    }));
     room.onMessage(MESSAGES.cosmeticDebris, (message: { id: string }) => this.events.onCosmeticDebris?.(message.id));
     room.onMessage(MESSAGES.structureHit, (hit: StructureHitMessage) => this.events.onStructureHit?.(hit));
     callbacks.onAdd("projectiles", (projectile, id) => {

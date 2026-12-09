@@ -4,6 +4,8 @@ import { NetworkClient, onlineSettings, type NetworkStatus } from "../src/net/ne
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
+import type { StructuralSnapshot } from "../shared/structuralIntegrity.js";
+import type { DebrisSnapshot } from "../src/game/physicsDebris.js";
 
 const PORT = 2598;
 const URL = `http://localhost:${PORT}`;
@@ -152,6 +154,83 @@ describe("network client", () => {
     expect(arrivals.some((arrival) => arrival.x === 7)).toBe(false);
     await lossy.disconnect();
     await watcher.disconnect();
+  });
+
+  it("delays structural and debris snapshots while preserving late-join state", async () => {
+    const structure = new Map<string, StructuralSnapshot>();
+    const debris = new Map<string, DebrisSnapshot>();
+    const observer = new NetworkClient(URL, {
+      onStructure: (id, snapshot) => structure.set(id, snapshot),
+      onDebris: (snapshot) => debris.set(snapshot.id, snapshot),
+    }, new NetSimulator({ latencyMs: 250, jitterMs: 0, loss: 0 }));
+    const shooter = new NetworkClient(URL, {}, new NetSimulator({ latencyMs: 250, jitterMs: 0, loss: 0 }));
+    const lateStructure = new Map<string, StructuralSnapshot>();
+    const lateDebris = new Map<string, DebrisSnapshot>();
+    const late = new NetworkClient(URL, {
+      onStructure: (id, snapshot) => lateStructure.set(id, snapshot),
+      onDebris: (snapshot) => lateDebris.set(snapshot.id, snapshot),
+    }, new NetSimulator({ latencyMs: 250, jitterMs: 0, loss: 0 }));
+    try {
+      await observer.connect();
+      await shooter.connect();
+      await wait(100);
+      expect(structure.size).toBe(0);
+      shooter.update(0.1, { ...pose, x: 8.5, z: 3.7 });
+      await wait(350);
+      expect(structure.size).toBe(8);
+      shooter.sendShot({
+        weapon: 1, origin: { x: 8.5, y: 1.72, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
+      });
+      await wait(300);
+      expect(structure.get("test-wall-north")?.supported).toBe(true);
+      await wait(400);
+      expect(structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
+      expect(debris.has("test-wall-north")).toBe(true);
+      await late.connect();
+      await wait(100);
+      expect(lateStructure.size).toBe(0);
+      await wait(350);
+      expect(lateStructure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
+      expect(lateDebris.has("test-wall-north")).toBe(true);
+    } finally {
+      await late.disconnect();
+      await shooter.disconnect();
+      await observer.disconnect();
+    }
+  });
+
+  it("does not deliver delayed structural state after disconnecting", async () => {
+    const snapshots: StructuralSnapshot[] = [];
+    const client = new NetworkClient(URL, {
+      onStructure: (_id, snapshot) => snapshots.push(snapshot),
+    }, new NetSimulator({ latencyMs: 300, jitterMs: 0, loss: 0 }));
+    await client.connect();
+    await wait(100);
+    await client.disconnect();
+    await wait(350);
+    expect(snapshots).toEqual([]);
+  });
+
+  it("delivers a structure patch together when latency is simulated", async () => {
+    const pending: (() => void)[] = [];
+    const snapshots: StructuralSnapshot[] = [];
+    const simulator = new NetSimulator(
+      { latencyMs: 100, jitterMs: 0, loss: 0 }, () => 0, () => 0,
+      (work) => pending.push(work),
+    );
+    const client = new NetworkClient(URL, {
+      onStructure: (_id, snapshot) => snapshots.push(snapshot),
+    }, simulator);
+    try {
+      await client.connect();
+      await wait(100);
+      expect(snapshots).toHaveLength(0);
+      expect(pending).toHaveLength(1);
+      pending.shift()!();
+      expect(snapshots).toHaveLength(8);
+    } finally {
+      await client.disconnect();
+    }
   });
 
   it("reports an error when the server is unreachable", async () => {
