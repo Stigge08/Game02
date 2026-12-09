@@ -11,6 +11,25 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
+  it("blocks blasts and launcher rounds at the intact test structure", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.1);
+      const inside = { x: 8.5, y: 1.3, z: 2 };
+      expect(sim.blastStrength(inside, { x: 8.5, y: 1.3, z: 0.2 })).toBe(0);
+      expect(sim.blastStrength(inside, { x: 8.5, y: 1.3, z: 3 })).toBeGreaterThan(0);
+      const explosions: { position: { x: number; y: number; z: number } }[] = [];
+      expect(sim.launchExplosive("p", "impactGrenade",
+        { x: 8.5, y: 1.72, z: 3.7 }, { x: 0, y: 0, z: -1 })).toBe(true);
+      for (let i = 0; i < 40; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      expect(explosions).toHaveLength(1);
+      expect(explosions[0].position.z).toBeGreaterThan(1.2);
+      expect(explosions[0].position.z).toBeLessThan(1.7);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("settles the boxes on the arena", async () => {
     const sim = await BoxSim.create();
     try {

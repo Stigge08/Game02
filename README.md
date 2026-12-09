@@ -15,6 +15,8 @@ Open the local URL printed by Vite (normally `http://127.0.0.1:5173/`). Click **
 
 Physics is on by default (add `?physics=0` to fall back to the lightweight legacy mode without Rapier). Three orange boxes fall and stack against the arena, a lightweight box rests on the central barricade in front of a target, and three small lightweight boxes sit on the left building's roof, and four more balance on the gate beam. A black 8 kg box sits on the left roof's corner by the left target; carry it (`E`), then drop it (`E`) or throw it (`G`) onto a target to kill it in one hit. That target moves over a shorter range in the sandbox so it can keep shooting the box. Walk into boxes to push them. Aim at a nearby unobstructed box and press `E` to pick it up or drop it; press `G` to throw it. Held boxes are dropped on death or if they get too far away, and remain held while paused.
 
+A small test structure stands on the right side of the arena beyond the training gate. Its walls, supports and roof are solid in offline and online play, including `?physics=0`. The shared component and connection data is in `shared/structures.ts`; the structure is currently indestructible, and damage, collapse and debris will be added in later steps.
+
 Both guns fire non-explosive physical bullets that can move boxes. Hits show a second line under the hit message: the damage dealt and the target's remaining HP, or for a box, its ID and the estimated impulse (N·s) and speed change (m/s) from the shot. Targets also fire physical projectiles in the sandbox; their aim remains randomized, their trajectory remains straight, and cover can block them. Press `3` to select the grenade launcher and fire impact-detonated rounds with the left mouse button. Press `G` to throw a grenade with a 2.5-second fuse when not holding a box. Explosions push boxes and damage the player and targets, with distance falloff and cover blocking the blast. The launcher and hand grenades have a short cooldown but unlimited ammunition for testing. Offline these interactions are local; online the server simulates explosives and their effects. `?physics=0` retains the original raycast shooting and does not load the physics engine or enable explosives. Online gun damage and box impulses are decided by the server.
 
 Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeScript checking, and `npm run build` for a checked production build.
@@ -56,6 +58,8 @@ To test poor connections add `&latency=120&jitter=30&loss=5` (ms each way, extra
 ## Physics stress test
 
 Press `K` to drop 25 extra 0.5 m boxes (up to 500) and `L` to clear them. The `PHYSICS` readout shows average and max ms per physics step. Headless measurements: 100 boxes ~0.12 ms/step, 250 ~0.35, 500 ~1.24.
+
+For a repeatable server-side starting point, run `npx tsx server/benchmarks/roomTick.ts`. It samples room simulation ticks with two and eight stationary players and the default boxes after a warmup. AI fire, networking, state encoding and real-time scheduling are excluded; it is not a full multiplayer load test.
 
 ## Prototype notes
 

@@ -14,6 +14,19 @@ const run = (
 const player = (x: number, z: number, alive = true) => ({ id: "p", x, y: 0, z, alive });
 
 describe("target sim", () => {
+  it("stops AI projectiles at the intact test structure", () => {
+    const sim = new TargetSim();
+    sim.firing = false;
+    sim.projectiles.push({
+      id: "shot", shooter: "target", x: 8.5, y: 1.2, z: 3.7,
+      dx: 0, dy: 0, dz: -1, remaining: 20,
+    });
+    const hits: string[] = [];
+    sim.update(0.5, [player(8.5, 0)], (id) => hits.push(id));
+    expect(hits).toEqual([]);
+    expect(sim.projectiles).toHaveLength(0);
+  });
+
   it("moves targets along their sweep", () => {
     const sim = new TargetSim(() => 0.5);
     run(sim, 2, []);

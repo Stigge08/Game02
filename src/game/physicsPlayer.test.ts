@@ -1,8 +1,49 @@
 import { describe, expect, it } from "vitest";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
+import { ARENA_COLLIDERS } from "../../shared/arena";
 
 describe("physics player", () => {
+  it("can enter the test structure but cannot walk through its back wall", async () => {
+    const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 8.5, y: 0.01, z: 4.8 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      let feet = { x: 8.5, y: 0.01, z: 4.8 };
+      for (let i = 0; i < 120; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.05 }, 1.72).feet;
+        });
+      }
+      expect(feet.z).toBeGreaterThan(1.53);
+      expect(feet.z).toBeLessThan(1.65);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("stops a jumping player at the test structure's roof", async () => {
+    const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
+    try {
+      const character = new PhysicsPlayer(sandbox.world, { x: 8.5, y: 0.01, z: 2.5 }, 0.34, 1.72);
+      sandbox.step(PHYSICS_TIMESTEP);
+      let hitCeiling = false;
+      let height = 0;
+      for (let i = 0; i < 15; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          const result = character.move({ x: 0, y: 0.08, z: 0 }, 1.72);
+          hitCeiling ||= result.hitCeiling;
+          height = result.feet.y;
+        });
+      }
+      expect(hitCeiling).toBe(true);
+      expect(height).toBeGreaterThan(0.6);
+      expect(height).toBeLessThan(0.7);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("pushes a dynamic box without walking through it", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

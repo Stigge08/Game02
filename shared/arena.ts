@@ -1,3 +1,5 @@
+import { TEST_STRUCTURE } from "./structures.js";
+
 export type ArenaBox = {
   id: string;
   position: [number, number, number];
@@ -40,6 +42,7 @@ export const ARENA_BOXES: readonly ArenaBox[] = [
     size: [1.1, 1.1, 0.7],
     materialId: "material-marker",
   })),
+  ...TEST_STRUCTURE.components,
 ];
 
 export type Aabb = {

@@ -108,6 +108,37 @@ describe("game room", () => {
     await victim.leave();
   });
 
+  it("blocks online shots through the intact test structure", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create(GAME_ROOM);
+    const victim = await client.joinById(shooter.roomId);
+    const hits: unknown[] = [];
+    shooter.onMessage(MESSAGES.hit, (message) => hits.push(message));
+    try {
+      shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 2.2 });
+      await wait(250);
+      const shot = {
+        weapon: 0,
+        origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
+        direction: { x: 0, y: 0, z: -1 },
+      };
+      shooter.send(MESSAGES.shot, shot);
+      await wait(350);
+      expect(hits).toHaveLength(1);
+      expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
+      victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
+      await wait(200);
+      shooter.send(MESSAGES.shot, { ...shot, weapon: 1 });
+      await wait(200);
+      expect(hits).toHaveLength(1);
+      expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
+    } finally {
+      await shooter.leave();
+      await victim.leave();
+    }
+  });
+
   it("syncs server-owned targets and lets players shoot them", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create(GAME_ROOM);
