@@ -8,6 +8,25 @@ import { boxBounds } from "../../shared/arena";
 import { TEST_STRUCTURE } from "../../shared/structures";
 
 describe("physics combat", () => {
+  it("removes detached cover from blast queries before the next physics step", async () => {
+    const wall = TEST_STRUCTURE.components.find((part) => part.id === "test-wall-north")!;
+    const sandbox = await createPhysicsSandbox([boxBounds(wall)]);
+    try {
+      const combat = new PhysicsCombat(
+        sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {},
+        undefined, undefined, (handle) => sandbox.isColliderEnabled(handle),
+      );
+      sandbox.step(PHYSICS_TIMESTEP);
+      const inside = { x: 8.5, y: 1.3, z: 2 };
+      const outside = { x: 8.5, y: 1.3, z: 0.2 };
+      expect(combat.blastStrength(inside, outside)).toBe(0);
+      sandbox.setStaticColliderEnabled(0, false);
+      expect(combat.blastStrength(inside, outside)).toBeGreaterThan(0);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("reports the struck static collider only for firearm bullets, respecting nearer cover", async () => {
     const component = TEST_STRUCTURE.components.find((part) => part.id === "test-wall-north")!;
     const wall = boxBounds(component);

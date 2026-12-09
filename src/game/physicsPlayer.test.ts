@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
-import { ARENA_COLLIDERS } from "../../shared/arena";
+import { ARENA_BOXES, ARENA_COLLIDERS } from "../../shared/arena";
 
 describe("physics player", () => {
-  it("can enter the test structure but cannot walk through its back wall", async () => {
+  it("allows passage through a detached wall while intact cover blocks movement", async () => {
     const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
     try {
-      const character = new PhysicsPlayer(sandbox.world, { x: 8.5, y: 0.01, z: 4.8 }, 0.34, 1.72);
+      const character = new PhysicsPlayer(sandbox.world, { x: 8.5, y: 0.01, z: 4.8 }, 0.34, 1.72,
+        (handle) => sandbox.isColliderEnabled(handle));
       sandbox.step(PHYSICS_TIMESTEP);
       let feet = { x: 8.5, y: 0.01, z: 4.8 };
       for (let i = 0; i < 120; i += 1) {
@@ -17,6 +18,18 @@ describe("physics player", () => {
       }
       expect(feet.z).toBeGreaterThan(1.53);
       expect(feet.z).toBeLessThan(1.65);
+      const wallIndex = ARENA_BOXES.filter((box) => box.collidable !== false)
+        .findIndex((box) => box.id === "test-wall-north");
+      sandbox.setStaticColliderEnabled(wallIndex, false);
+      feet = character.move({ x: 0, y: -0.01, z: -0.2 }, 1.72).feet;
+      expect(feet.z).toBeLessThan(1.4);
+      sandbox.step(PHYSICS_TIMESTEP);
+      for (let i = 0; i < 30; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.05 }, 1.72).feet;
+        });
+      }
+      expect(feet.z).toBeLessThan(0.7);
     } finally {
       sandbox.world.free();
     }

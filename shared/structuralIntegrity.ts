@@ -52,37 +52,62 @@ export class StructuralIntegrity {
     }));
   }
 
+  restore(snapshots: readonly StructuralSnapshot[]): void {
+    if (snapshots.length !== this.components.size) throw new Error("Incomplete structure snapshot");
+    const integrity = new Map<string, number>();
+    for (const snapshot of snapshots) {
+      const component = this.components.get(snapshot.id);
+      if (!component || integrity.has(snapshot.id) || !Number.isFinite(snapshot.integrity) ||
+          snapshot.integrity < 0 || snapshot.integrity > component.maxIntegrity) {
+        throw new Error(`Invalid structure snapshot: ${snapshot.id}`);
+      }
+      integrity.set(snapshot.id, snapshot.integrity);
+    }
+    const supported = this.calculateSupport(integrity);
+    if (snapshots.some((snapshot) => snapshot.supported !== supported.has(snapshot.id))) {
+      throw new Error("Inconsistent structural support snapshot");
+    }
+    for (const [id, value] of integrity) this.integrity.set(id, value);
+    this.supported = supported;
+  }
+
   applyDamage(id: string, damage: number): StructuralSnapshot[] {
     const current = this.integrity.get(id);
     if (current === undefined) throw new RangeError(`Unknown structural component: ${id}`);
     if (!Number.isFinite(damage) || damage <= 0) throw new RangeError("Invalid structural damage");
-    if (current === 0) return this.snapshot();
+    if (!this.supported.has(id)) return this.snapshot();
 
     this.integrity.set(id, Math.max(0, current - damage));
     for (const neighbor of this.neighbors.get(id)!) {
-      this.integrity.set(neighbor, Math.max(0, this.integrity.get(neighbor)! - damage * PROPAGATION_FACTOR));
+      if (this.supported.has(neighbor)) {
+        this.integrity.set(neighbor, Math.max(0, this.integrity.get(neighbor)! - damage * PROPAGATION_FACTOR));
+      }
     }
     this.recalculateSupport();
     return this.snapshot();
   }
 
   private recalculateSupport(): void {
+    this.supported = this.calculateSupport(this.integrity);
+  }
+
+  private calculateSupport(integrity: ReadonlyMap<string, number>): Set<string> {
     const supported = new Set<string>();
     const queue: string[] = [];
     for (const [id, component] of this.components) {
-      if (component.anchored && this.integrity.get(id)! > 0) {
+      if (component.anchored && integrity.get(id)! > 0) {
         supported.add(id);
         queue.push(id);
       }
     }
     for (let index = 0; index < queue.length; index += 1) {
       for (const neighbor of this.neighbors.get(queue[index])!) {
-        if (!supported.has(neighbor) && this.integrity.get(neighbor)! > 0) {
+        if (!supported.has(neighbor) && integrity.get(neighbor)! > 0) {
           supported.add(neighbor);
           queue.push(neighbor);
         }
       }
     }
-    this.supported = supported;
+    return supported;
   }
 }

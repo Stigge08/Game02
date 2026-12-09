@@ -31,6 +31,7 @@ export class PhysicsSandbox {
   private accumulator = 0;
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
+  private readonly disabledStaticColliders = new Set<number>();
   readonly boxSizes: number[] = BOXES.map((box) => box.size);
   readonly boxIds: string[] = BOXES.map((box) => box.id);
   readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
@@ -64,6 +65,18 @@ export class PhysicsSandbox {
     this.bodies = BOXES.map(({ position, mass, size, friction, restitution }) =>
       this.createBox(position, mass, size, { friction, restitution }),
     );
+  }
+
+  setStaticColliderEnabled(index: number, enabled: boolean): void {
+    const collider = this.staticColliders[index];
+    if (!collider) throw new RangeError(`Unknown static collider: ${index}`);
+    collider.setEnabled(enabled);
+    if (enabled) this.disabledStaticColliders.delete(collider.handle);
+    else this.disabledStaticColliders.add(collider.handle);
+  }
+
+  isColliderEnabled(handle: number): boolean {
+    return !this.disabledStaticColliders.has(handle);
   }
 
   /** Networked boxes are driven by server snapshots, so locally they only act as obstacles. */

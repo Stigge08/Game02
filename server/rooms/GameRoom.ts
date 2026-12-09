@@ -25,7 +25,7 @@ import {
   type ThrowMessage,
   type GrabMessage,
 } from "../../shared/protocol.js";
-import { boxBounds, SHOT_BLOCKERS } from "../../shared/arena.js";
+import { ARENA_BOXES, boxBounds, type Aabb } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import { StructuralIntegrity } from "../../shared/structuralIntegrity.js";
 import { TEST_STRUCTURE } from "../../shared/structures.js";
@@ -48,6 +48,10 @@ const STRUCTURE_TARGETS: readonly ShotTarget[] = TEST_STRUCTURE.components.map((
   id: component.id,
   bounds: boxBounds(component),
 }));
+const STRUCTURE_IDS = new Set(TEST_STRUCTURE.components.map((component) => component.id));
+const OTHER_BLOCKERS = ARENA_BOXES.filter((box) =>
+  !STRUCTURE_IDS.has(box.id) && (box.blocksShots ?? box.collidable ?? true),
+).map(boxBounds);
 
 export class GameRoom extends Room<{ state: GameState }> {
   maxClients = MAX_PLAYERS;
@@ -57,6 +61,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   static targetsFire = true;
   readonly sim = new TargetSim();
   private readonly structure = new StructuralIntegrity(TEST_STRUCTURE);
+  private readonly shotBlockers: Aabb[] = [...OTHER_BLOCKERS, ...STRUCTURE_TARGETS.map((target) => target.bounds)];
+  private structureTargets = [...STRUCTURE_TARGETS];
   boxes?: BoxSim;
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
@@ -128,7 +134,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (last !== undefined && now - last < (1000 / rule.shotsPerSecond) * this.fireRateTolerance) return;
     this.lastShotAt.set(client.sessionId, now);
 
-    const candidates: ShotTarget[] = [...STRUCTURE_TARGETS];
+    const candidates: ShotTarget[] = [...this.structureTargets];
     for (const other of this.state.players.values()) {
       if (other.id !== shooter.id && other.alive) {
         candidates.push({ id: other.id, bounds: playerBounds(other) });
@@ -137,11 +143,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) {
       if (target.alive) candidates.push({ id: target.def.id, bounds: targetBounds(target.x, target.z) });
     }
-    const hit = resolveShot(message, shooter, candidates, SHOT_BLOCKERS);
+    const hit = resolveShot(message, shooter, candidates, this.shotBlockers);
     const ray = this.boxes && prepareShot(message, shooter);
     if (this.boxes && ray) {
       // A box in front of the first player, target, or static obstacle absorbs the shot.
-      const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, SHOT_BLOCKERS));
+      const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, this.shotBlockers));
       const boxHit = this.boxes.castBox(ray.origin, ray.direction, reach);
       if (boxHit) {
         const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
@@ -155,12 +161,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!hit) return;
 
     if (this.structure.has(hit.id)) {
-      for (const snapshot of this.structure.applyDamage(hit.id, rule.damage)) {
+      const snapshots = this.structure.applyDamage(hit.id, rule.damage);
+      for (const snapshot of snapshots) {
         const synced = this.state.structure.get(snapshot.id);
         if (!synced) throw new Error(`Missing structure state: ${snapshot.id}`);
+        if (synced.supported !== snapshot.supported) this.boxes?.setStructureAttached(snapshot.id, snapshot.supported);
         synced.integrity = snapshot.integrity;
         synced.supported = snapshot.supported;
       }
+      const attached = new Set(snapshots.filter((snapshot) => snapshot.supported).map((snapshot) => snapshot.id));
+      this.structureTargets = STRUCTURE_TARGETS.filter((target) => attached.has(target.id));
+      this.shotBlockers.splice(0, this.shotBlockers.length, ...OTHER_BLOCKERS, ...this.structureTargets.map((target) => target.bounds));
       const component = this.state.structure.get(hit.id);
       if (!component) throw new Error(`Missing structure state: ${hit.id}`);
       client.send(MESSAGES.structureHit, {
@@ -225,6 +236,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           }, true);
         },
       },
+      this.shotBlockers,
     );
     this.tickBoxes(deltaMs / 1000);
     for (const target of this.sim.targets) {
@@ -314,7 +326,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   async onCreate() {
-    this.boxes = await BoxSim.create();
+    this.boxes = await BoxSim.create(this.shotBlockers);
     for (const snapshot of this.structure.snapshot()) {
       const synced = new StructuralNetState();
       Object.assign(synced, snapshot);

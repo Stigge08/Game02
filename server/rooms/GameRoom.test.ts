@@ -142,6 +142,85 @@ describe("game room", () => {
     }
   });
 
+  it("allows a later firearm shot through a breached wall and synchronizes the opening", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create(GAME_ROOM);
+    const victim = await client.joinById(shooter.roomId);
+    const lateStates = new Map<string, StructuralSnapshot>();
+    const late = new NetworkClient(`http://localhost:${PORT}`, {
+      onStructure: (id, snapshot) => lateStates.set(id, snapshot),
+    });
+    try {
+      shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
+      await wait(250);
+      const shot = {
+        weapon: 1, origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
+      };
+      shooter.send(MESSAGES.shot, shot);
+      await wait(250);
+      expect(victim.state.players.get(victim.sessionId)!.health).toBe(100);
+      expect(shooter.state.structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
+      expect(victim.state.structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
+      await late.connect();
+      await wait(200);
+      expect(lateStates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 0, supported: false });
+      shooter.send(MESSAGES.shot, shot);
+      await wait(250);
+      expect(victim.state.players.get(victim.sessionId)!.health).toBe(0);
+    } finally {
+      await late.disconnect();
+      await shooter.leave();
+      await victim.leave();
+    }
+  });
+
+  it("synchronizes partial collapse when all supports are removed", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const first = await client.create(GAME_ROOM);
+    const players = [first];
+    for (let i = 0; i < 3; i += 1) players.push(await client.joinById(first.roomId));
+    const lateStates = new Map<string, StructuralSnapshot>();
+    const late = new NetworkClient(`http://localhost:${PORT}`, {
+      onStructure: (id, snapshot) => lateStates.set(id, snapshot),
+    });
+    const locations = [
+      { x: 5.8, z: 1.1, dx: 1, id: "test-support-nw" },
+      { x: 11.2, z: 1.1, dx: -1, id: "test-support-ne" },
+      { x: 5.8, z: 3.9, dx: 1, id: "test-support-sw" },
+      { x: 11.2, z: 3.9, dx: -1, id: "test-support-se" },
+    ];
+    try {
+      locations.forEach((location, index) => {
+        players[index].send(MESSAGES.pose, { ...pose, x: location.x, z: location.z });
+      });
+      await wait(300);
+      for (const [index, location] of locations.entries()) {
+        const shot = {
+          weapon: 1, origin: { x: location.x, y: EYE_HEIGHT, z: location.z },
+          direction: { x: location.dx, y: 0, z: 0 },
+        };
+        players[index].send(MESSAGES.shot, shot);
+        await wait(250);
+        players[index].send(MESSAGES.shot, shot);
+        await wait(250);
+        expect(first.state.structure.get(location.id)).toMatchObject({ integrity: 0, supported: false });
+        expect(first.state.structure.get("test-roof")!.supported).toBe(index < 3);
+      }
+      for (const room of players) {
+        expect(room.state.structure.get("test-roof")).toMatchObject({ integrity: 40, supported: false });
+        expect(room.state.structure.get("test-wall-north")).toMatchObject({ integrity: 20, supported: false });
+      }
+      await late.connect();
+      await wait(200);
+      expect(lateStates.get("test-roof")).toEqual({ id: "test-roof", integrity: 40, supported: false });
+      expect(lateStates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 20, supported: false });
+    } finally {
+      await late.disconnect();
+      await Promise.all(players.map((room) => room.leave()));
+    }
+  }, 10_000);
+
   it("syncs validated structural hits and reconstructs snapshots for late clients", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);

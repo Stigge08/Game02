@@ -79,6 +79,7 @@ export class TargetSim {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: number; distance: number } | undefined;
       impact: (index: number, direction: Vec3) => void;
     },
+    blockers: readonly Aabb[] = SHOT_BLOCKERS,
   ): void {
     this.time += delta;
     const living = players.filter((player) => player.alive);
@@ -100,7 +101,7 @@ export class TargetSim {
         target.fireCooldown = this.nextInterval();
       }
     }
-    this.moveProjectiles(delta, living, onPlayerHit, boxes);
+    this.moveProjectiles(delta, living, onPlayerHit, boxes, blockers);
   }
 
   private nextInterval(): number {
@@ -151,6 +152,7 @@ export class TargetSim {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: number; distance: number } | undefined;
       impact: (index: number, direction: Vec3) => void;
     },
+    blockers: readonly Aabb[] = SHOT_BLOCKERS,
   ): void {
     for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
       const projectile = this.projectiles[index];
@@ -159,7 +161,7 @@ export class TargetSim {
       const direction = { x: projectile.dx, y: projectile.dy, z: projectile.dz };
 
       let blocked = Infinity;
-      for (const blocker of SHOT_BLOCKERS) {
+      for (const blocker of blockers) {
         const hit = rayBoxDistance(origin, direction, blocker);
         if (hit !== undefined && hit < blocked) blocked = hit;
       }

@@ -7,6 +7,7 @@ export class PhysicsPlayer {
   private readonly body: RAPIER.RigidBody;
   private readonly collider: RAPIER.Collider;
   private readonly controller: RAPIER.KinematicCharacterController;
+  private readonly collisionFilter?: (collider: RAPIER.Collider) => boolean;
   private height: number;
 
   constructor(
@@ -14,7 +15,9 @@ export class PhysicsPlayer {
     feet: Position,
     private readonly radius: number,
     height: number,
+    isColliderEnabled?: (handle: number) => boolean,
   ) {
+    this.collisionFilter = isColliderEnabled && ((collider) => isColliderEnabled(collider.handle));
     this.height = height;
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
@@ -51,6 +54,7 @@ export class PhysicsPlayer {
       PLAYER_QUERY_GROUP,
       this.collider,
       this.body,
+      this.collisionFilter,
     );
     return !blocked;
   }
@@ -66,7 +70,10 @@ export class PhysicsPlayer {
       this.world.propagateModifiedBodyPositionsToColliders();
     }
 
-    this.controller.computeColliderMovement(this.collider, delta, undefined, PLAYER_QUERY_GROUP);
+    this.controller.computeColliderMovement(
+      this.collider, delta, undefined, PLAYER_QUERY_GROUP,
+      this.collisionFilter,
+    );
     const movement = this.controller.computedMovement();
     const next = {
       x: position.x + movement.x,
@@ -109,6 +116,7 @@ export class PhysicsPlayer {
           PLAYER_QUERY_GROUP,
           this.collider,
           this.body,
+          this.collisionFilter,
         );
         if (!blocked) return feet;
       }

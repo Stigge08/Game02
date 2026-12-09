@@ -178,9 +178,9 @@ Measure performance and consider server authority throughout, and keep each impl
 - [x] Test collision-heavy situations. Stress batches drop into a pile; grenades and bullets hit them.
 - [x] Identify expensive physics operations. Step cost grows faster than linearly with pile size, and grenade blasts loop over every box.
 - [x] Establish practical limits for active physical objects. Headless Node measurements (settling pile, 60 Hz): 25 boxes 0.05 ms/step, 100 boxes 0.12, 250 boxes 0.35, 500 boxes 1.24 (max about 2 ms). The 500-box cap uses under 10% of a 16.7 ms frame; browser numbers may differ.
+
 - [~] Record a representative browser baseline. Preliminary offline 10-second fixed-view runs in VS Code's embedded Electron 43 / Chromium 150 browser, Apple M1 Metal renderer, 819 × 614 CSS pixels at 1.25 device-pixel ratio: 12 boxes, 29 and 53 average FPS (1% lows 20 and 29); 112 boxes, 30 average FPS (1% low 20). The physics HUD snapshots at completion were 0.12, 0.09 and 0.21 ms/step respectively, not full-run averages. Embedded results varied and do not meet the 60 FPS target consistently.
 - User-reported Mac browser runs, same offline fixed view: both default-box runs and a run after adding 100 stress boxes reported 60 average FPS, 16.7 ms and 56 FPS 1% low. Browser/version and viewport were not recorded; capture them for repeatable comparisons.
-
 - [~] Multiplayer validation (synchronized interactions, latency). Room tests cover box ownership, throws, shot impulses and explosive synchronization. Grenades, launcher rounds, AI shots against boxes and their synchronization have been checked in multiplayer, including simulated latency; collision-heavy browser sessions and server performance still need validation.
 - Browser movement smoke test: with simulated mouse capture, the standing player stopped at the training gate, crouched beneath it and cleared it after releasing crouch. A jump peaked at 1.22 m and landed near ground level; beneath the gate, jumping after releasing crouch stopped at 0.285 m and landed. These checks used observed server poses; broader normal-browser and object-height validation remains.
 
@@ -204,10 +204,10 @@ Start with one separate, small test structure; do not convert the existing build
 
 1. **4.1 Preparation and baseline:** ✅ Initial preparation done. Client and server simulation baselines, test scenarios and provisional budgets are recorded below. Full network, collision-heavy and server load measurements remain necessary before heavy destruction.
 2. **4.2 Test structure and component data:** ✅ A test structure with shared component, material, integrity and connection data is rendered and solid offline and online, including legacy mode. Its data is independent of Three.js and Rapier; tests cover spawns, movement, shots and blasts.
-3. **4.3 Integrity and connections:** ✅ A shared, tested integrity model applies direct damage followed by 20% of the full hit to each direct neighbor, without recursive propagation. Integrity clamps at zero; a hit on an already-zero component has no further effect. Intact components are supported only through intact paths to intact anchors; cycles and disconnected graphs are handled. Zero-integrity and unsupported components remain solid until detachment and collapse are implemented.
-4. **4.4 Weapon damage and state synchronization:** ✅ Firearm hits damage the structure locally through Rapier bullets or legacy raycasts and online through server-validated hitscan. Components darken with damage; intact unsupported components turn orange. Current and late-joining clients receive integrity and support state. Automated tests cover damage, cover, impact ordering, validation and late joining; offline and online physics and legacy shooting were also exercised in the embedded browser with simulated pointer lock. Broader normal-browser and multiplayer play testing remains.
-5. **4.5 Detachment and breaches:** Detach destroyed or unsupported components and create real openings. Update rendering, movement collision, player and AI shots, grab visibility, and explosion cover together, including Rapier and the supported `?physics=0` path. Test that openings allow movement and shots while intact cover still blocks them; synchronize the result for current and late joiners.
-6. **4.6 Supports and partial collapse:** Apply the connection and support rules to detach unsupported floors or roofs without automatically destroying supported parts. Test individual support loss, remaining support, cascades and repeatability; verify all online clients see the server's structural decisions.
+3. **4.3 Integrity and connections:** ✅ A shared, tested integrity model applies direct damage followed by 20% of the full hit to each directly connected attached component, without recursive propagation. Integrity clamps at zero; detached components receive no further damage. Intact components are supported only through intact paths to intact anchors; cycles and disconnected graphs are handled.
+4. **4.4 Weapon damage and state synchronization:** ✅ Firearm hits damage the structure locally through Rapier bullets or legacy raycasts and online through server-validated hitscan. Components darken with damage. Current and late-joining clients receive integrity and support state. Automated tests cover damage, cover, impact ordering, validation and late joining; offline and online physics and legacy shooting were also exercised in the embedded browser with simulated pointer lock. Broader normal-browser and multiplayer play testing remains.
+5. **4.5 Detachment and breaches:** ✅ Destroyed or unsupported components disappear and no longer block rendering, movement, player or AI shots, grabs, projectiles or explosions in either physics mode. The server synchronizes support state for current and late-joining clients. Automated tests cover breaches and intact cover; embedded-browser tests exercised legacy offline and physics online shooting with simulated pointer lock. On disconnect the last complete server structure state carries over to offline play.
+6. **4.6 Supports and partial collapse:** ✅ Components without an intact path to an anchor detach, including roofs or connected chains, while components with remaining support stay attached. Tests cover alternative anchors, cascades and synchronized collapse for current and late-joining clients. Detachment is immediate disappearance; falling physical debris is deferred to 4.8.
 7. **4.7 Explosion damage:** Apply grenade and launcher blast damage to multiple exposed components using the existing explosion and cover systems. Define and test falloff, obstruction, simultaneous damage ordering and cascading collapse offline and online; avoid applying the same blast twice.
 8. **4.8 Physical debris and cleanup:** Turn a bounded number of detached components into gameplay-relevant Rapier bodies; use cosmetic-only overflow that cannot affect collision or damage. The server owns gameplay-relevant debris and its lifecycle online; synchronize only the state needed for consistent interaction and late joining, rather than continuously syncing every cosmetic fragment. Define measured body, lifetime and cleanup limits, and test player/box interactions, collision, cleanup and absence of ghost obstacles in both physics and legacy modes.
 9. **4.9 End-to-end and performance validation:** Exercise weapon breaches, blast damage, support failure, partial collapse, debris and changed routes in normal browsers, including multiplayer latency, late joining and a mixed physics/legacy room. Compare client frame time, physics cost and memory, plus server tick cost, active bodies and network traffic, against the recorded baseline and agreed limits. Stress repeated collapses and cleanup; fix regressions and document results and limitations before marking Step 4 complete.
@@ -221,20 +221,27 @@ For online milestones, persistent structural and gameplay-relevant debris state 
 - Server baseline: `npx tsx server/benchmarks/roomTick.ts` runs 180 warmup and 600 measured 30 Hz room ticks with 12 boxes and two or eight stationary players. On Apple M1, macOS arm64, Node 20.19.0, two pre-structure runs measured means of 0.106–0.113 ms (2 players) and 0.080–0.081 ms (8 players); p95 was 0.279–0.280 ms and 0.139–0.143 ms respectively. AI fire, networking, state encoding and real-time scheduling were excluded.
 - After adding the intact structure, two runs under the same server benchmark measured means of 0.115–0.121 ms (2 players) and 0.084–0.103 ms (8 players); p95 was 0.251–0.314 ms and 0.167–0.236 ms respectively. These short measurements vary and do not establish full multiplayer capacity. Two embedded-browser default-view runs after the change measured 54 and 60 average FPS (1% lows 57 and 56) at 819 × 614 CSS pixels, 1.25 device-pixel ratio; repeat in the user's normal browser for a comparable result.
 - After adding integrity synchronization, one run of the same benchmark measured 0.110 ms mean / 0.234 ms p95 with two players and 0.085 ms mean / 0.161 ms p95 with eight players. It does not exercise structural shots or network encoding; the result is not a destruction load test.
+- After adding detachment, one run of the same benchmark measured 0.106 ms mean / 0.274 ms p95 with two players and 0.080 ms mean / 0.117 ms p95 with eight players. It excludes structural shots, network encoding and debris, so it is not a destruction load test.
 - Initial planning budgets, to validate and revise with measurements: aim for 60 FPS and under 16.7 ms per frame; target no more than 8 ms p95 for the isolated eight-player server simulation tick; start future gameplay-relevant debris tests with at most 32 active debris bodies per room. These are provisional test targets, not implemented limits or proven production capacity.
 - Later stress scenarios must include repeated collapses and cleanup, default and busy physics scenes, two and eight players, latency and late joining, with client frame/physics/memory and server tick/network measurements. Step 3's collision-heavy multiplayer and full server-load measurements remain open.
 
 ### Destruction foundations
 
 - [~] Define destructible object types. The test structure defines support, wall and roof components; gameplay behavior remains.
+
 - [x] Create a structural integrity system. The shared model tracks component integrity and support.
+
 - [~] Divide structures into logical components. One intact test structure is divided into components.
+
 - [x] Define connections between structural components. Test connections, one-hop damage and anchor-path support are defined and tested.
 - [x] Implement damage propagation. Firearm damage reaches directly connected components only.
-- [ ] Implement component detachment.
-- [~] Implement collapse conditions. Support loss is calculated, but physical collapse is not implemented.
+- [x] Implement component detachment. Destroyed and unsupported components are removed from cover and collision.
+
+- [~] Implement collapse conditions. Support loss causes immediate detachment; falling physical debris remains.
+
 - [ ] Add physical debris.
 - [ ] Add damage from explosions.
+
 - [~] Add damage from weapons and projectiles. Firearms damage components; explosions and other sources remain.
 
 See [structural behaviour](GAME_DESIGN.md#structural-behaviour).
@@ -294,9 +301,7 @@ The first multiplayer version should be simple. The important part is establishi
 - [x] Synchronize deaths and respawns. Server decides death, 2.5 s respawn at a random spawn point; dead avatars are hidden; kills and deaths are tracked.
 
 - [~] Synchronize important physical interactions. Server-owned boxes support pushing, shot impulses, grabbing and throwing; grenade and launcher effects are synchronized. Broader multiplayer validation remains.
-
-- [~] Synchronize structural destruction. Server-owned component integrity and support are synchronized, including late joins; detachment and debris remain.
-
+- [~] Synchronize structural destruction. Server-owned component integrity, support and detachment are synchronized, including late joins; physical debris remains.
 - [~] Handle players joining an already-running game. Late joiners see existing players, live explosives and current structure integrity/support (tested), and room state includes AI targets and boxes; reconstructing moved boxes and the full world for late joiners needs dedicated testing.
 
 ### Networking principles
@@ -321,7 +326,7 @@ The architecture must support future combat, physics and destruction synchroniza
 
 **Goal:** Turn the technical sandbox into an actual playable FPS.
 
-Read through reference: [soldier_classes_and_weapon_framework](soldier_classes_and_weapon_framework.md)
+Read through reference: [soldier_classes_and_weapon_framework](soldier_classes_and_weapon_framework.md) , [AI_SYSTEM.md](AI_SYSTEM.md)
 
 ### Weapons and combat
 
@@ -511,7 +516,7 @@ Online play uses a Colyseus server for player state, server-validated hits, heal
 
 Known limitations include limited pose validation rather than server-authoritative player movement, and no server-side ammunition or reload validation.
 
-Unit and room integration tests cover the local systems and multiplayer slice. Embedded-browser and user-reported Mac browser performance measurements and movement checks are recorded above, but complete target-browser baseline details and broader browser tests remain outstanding. The structural test structure has synchronized firearm damage and support state; detachment and collapse have not been implemented.
+Unit and room integration tests cover the local systems and multiplayer slice. Embedded-browser and user-reported Mac browser performance measurements and movement checks are recorded above, but complete target-browser baseline details and broader browser tests remain outstanding. The structural test structure has synchronized firearm damage, breaches and support-driven detachment; physical debris and explosive structural damage remain.
 
 # 11. Current Development Focus
 

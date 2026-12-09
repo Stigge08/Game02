@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TARGET_DEFS, TARGET_RULES, targetPosition } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
+import { ARENA_BOXES, SHOT_BLOCKERS } from "../../shared/arena.js";
 
 const STEP = 1 / 30;
 const run = (
@@ -14,7 +15,7 @@ const run = (
 const player = (x: number, z: number, alive = true) => ({ id: "p", x, y: 0, z, alive });
 
 describe("target sim", () => {
-  it("stops AI projectiles at the intact test structure", () => {
+  it("stops AI projectiles at intact cover and allows them through a breach", () => {
     const sim = new TargetSim();
     sim.firing = false;
     sim.projectiles.push({
@@ -25,6 +26,16 @@ describe("target sim", () => {
     sim.update(0.5, [player(8.5, 0)], (id) => hits.push(id));
     expect(hits).toEqual([]);
     expect(sim.projectiles).toHaveLength(0);
+    const blockers = [...SHOT_BLOCKERS];
+    const wallIndex = ARENA_BOXES.filter((box) => box.blocksShots ?? box.collidable ?? true)
+      .findIndex((box) => box.id === "test-wall-north");
+    blockers.splice(wallIndex, 1);
+    sim.projectiles.push({
+      id: "shot-2", shooter: "target", x: 8.5, y: 1.2, z: 3.7,
+      dx: 0, dy: 0, dz: -1, remaining: 20,
+    });
+    sim.update(0.5, [player(8.5, 0)], (id) => hits.push(id), undefined, blockers);
+    expect(hits).toEqual(["p"]);
   });
 
   it("moves targets along their sweep", () => {

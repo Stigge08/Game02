@@ -63,6 +63,7 @@ export class PhysicsCombat {
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
     private readonly onBoxHit?: (hit: BoxHit) => void,
     private readonly onBulletImpact?: (colliderHandle: number, damage: number, projectile: PhysicsProjectile) => void,
+    private readonly isColliderEnabled?: (handle: number) => boolean,
   ) {
     boxes.forEach((box, index) => this.boxHandles.set(box.collider(0).handle, index));
   }
@@ -226,7 +227,7 @@ export class PhysicsCombat {
       const ray = new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance });
       const hit = this.world.castRay(
         ray, distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => !this.targetHandles.has(collider.handle) &&
+        (collider) => (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
           !this.projectiles.has(collider.handle) &&
           collider.collisionGroups() !== PLAYER_GROUP,
       );

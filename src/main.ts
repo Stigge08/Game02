@@ -111,6 +111,7 @@ let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const localStructure = new StructuralIntegrity(TEST_STRUCTURE);
+const serverStructure = new Map<string, StructuralSnapshot>();
 const structureDefinitions = new Map(TEST_STRUCTURE.components.map((component) => [component.id, component]));
 const structureVisuals = new Map<string, { mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>; base: THREE.Color }>();
 const structureMeshIds = new Map<THREE.Object3D, string>();
@@ -118,7 +119,6 @@ const structureColliderIndexes = new Map<number, string>();
 const structureColliderHandles = new Map<number, string>();
 const onlineBullets = new WeakSet<PhysicsProjectile>();
 const damageColor = new THREE.Color(0x282421);
-const unsupportedColor = new THREE.Color(0xd38c38);
 const network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
@@ -126,6 +126,12 @@ const network = online.enabled
         if (status === "offline" || status === "error") {
           serverTargets.clear();
           serverBoxes.clear();
+          if (serverStructure.size === structureDefinitions.size) {
+            localStructure.restore([...serverStructure.values()]);
+          } else if (serverStructure.size > 0) {
+            console.warn("Incomplete server structure snapshot; retaining local structure state");
+          }
+          serverStructure.clear();
           for (const snapshot of localStructure.snapshot()) updateStructureVisual(snapshot);
           for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
           for (const projectile of serverExplosives.values()) scene.remove(projectile.mesh);
@@ -193,7 +199,10 @@ const network = online.enabled
           1.3,
           `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
         ),
-      onStructure: (_id, snapshot) => updateStructureVisual(snapshot),
+      onStructure: (id, snapshot) => {
+        serverStructure.set(id, snapshot);
+        updateStructureVisual(snapshot);
+      },
       onStructureHit: ({ id, integrity }) => showStructureHit(id, integrity),
       onHit: (hit) => {
         hitMarker.classList.add("is-visible");
@@ -333,6 +342,7 @@ const WORLD_MATERIALS = {
 type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
 const colliders: BoxCollider[] = [];
+const allColliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
 const targets: TargetState[] = [];
 const targetProjectileGeometry = new THREE.SphereGeometry(
@@ -464,14 +474,16 @@ function createBox(
   if (outline) addOutline(mesh);
 
   if (collidable) {
-    colliders.push({
+    const bounds = {
       minX: position[0] - size[0] / 2,
       maxX: position[0] + size[0] / 2,
       minY: position[1] - size[1] / 2,
       maxY: position[1] + size[1] / 2,
       minZ: position[2] - size[2] / 2,
       maxZ: position[2] + size[2] / 2,
-    });
+    };
+    colliders.push(bounds);
+    allColliders.push(bounds);
   }
   if (blocksShots) shotBlockers.push(mesh);
   return mesh;
@@ -544,7 +556,7 @@ function buildArena() {
 
   for (const box of ARENA_BOXES) {
     const component = structureDefinitions.get(box.id);
-    if (component && box.collidable !== false) structureColliderIndexes.set(colliders.length, box.id);
+    if (component && box.collidable !== false) structureColliderIndexes.set(allColliders.length, box.id);
     const mesh = createBox(
       box.id,
       box.position,
@@ -573,8 +585,23 @@ function updateStructureVisual(snapshot: StructuralSnapshot) {
   }
   const damage = 1 - snapshot.integrity / definition.maxIntegrity;
   visual.mesh.material.color.copy(visual.base).lerp(damageColor, damage * 0.75);
-  if (!snapshot.supported && snapshot.integrity > 0) {
-    visual.mesh.material.color.lerp(unsupportedColor, 0.45);
+  if (visual.mesh.visible === snapshot.supported) return;
+  visual.mesh.visible = snapshot.supported;
+  const blockerIndex = shotBlockers.indexOf(visual.mesh);
+  if (snapshot.supported && blockerIndex < 0) shotBlockers.push(visual.mesh);
+  else if (!snapshot.supported && blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+  for (const [index, id] of structureColliderIndexes) {
+    if (id !== snapshot.id) continue;
+    const bounds = allColliders[index];
+    const activeIndex = colliders.indexOf(bounds);
+    if (snapshot.supported && activeIndex < 0) {
+      const insertionIndex = allColliders.slice(0, index).filter((box) => colliders.includes(box)).length;
+      colliders.splice(insertionIndex, 0, bounds);
+    } else if (!snapshot.supported && activeIndex >= 0) {
+      colliders.splice(activeIndex, 1);
+    }
+    physicsSandbox?.setStaticColliderEnabled(index, snapshot.supported);
+    break;
   }
 }
 
@@ -1849,11 +1876,14 @@ async function start() {
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
     const { PhysicsGrab } = await import("./game/physicsGrab");
     const { PhysicsCombat } = await import("./game/physicsCombat");
-    physicsSandbox = await createPhysicsSandbox(colliders);
+    physicsSandbox = await createPhysicsSandbox(allColliders);
     for (const [index, id] of structureColliderIndexes) {
       const collider = physicsSandbox.staticColliders[index];
       if (!collider) throw new Error(`Missing collider for structure component: ${id}`);
       structureColliderHandles.set(collider.handle, id);
+      const visual = structureVisuals.get(id);
+      if (!visual) throw new Error(`Missing structure visual: ${id}`);
+      physicsSandbox.setStaticColliderEnabled(index, visual.mesh.visible);
     }
     physicsGrab = new PhysicsGrab(physicsSandbox.bodies);
     physicsPlayer = new PhysicsPlayer(
@@ -1861,6 +1891,7 @@ async function start() {
       player.position,
       TUNING.player.radius,
       TUNING.player.standingHeight,
+      (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
     physicsCombat = new PhysicsCombat(
       physicsSandbox.world,
@@ -1903,6 +1934,7 @@ async function start() {
           damageStructure(id, damage);
         }
       },
+      (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
     for (const target of targets) physicsCombat.addTarget(target.root.position);
     for (let index = 0; index < physicsSandbox.bodies.length; index += 1) {

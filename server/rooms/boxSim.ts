@@ -1,7 +1,8 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
-import { ARENA_COLLIDERS, SHOT_BLOCKERS } from "../../shared/arena.js";
+import { ARENA_BOXES, ARENA_COLLIDERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
+import { TEST_STRUCTURE } from "../../shared/structures.js";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
@@ -73,14 +74,24 @@ export class BoxSim {
   private speeds: number[];
   private elapsed = 0;
 
-  private constructor(readonly sandbox: PhysicsSandbox) {
+  private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[]) {
     sandbox.bodies.forEach((body, index) => this.boxByCollider.set(body.collider(0).handle, index));
     this.lastToucher = sandbox.bodies.map(() => undefined);
     this.speeds = sandbox.bodies.map(() => 0);
   }
 
-  static async create(): Promise<BoxSim> {
-    return new BoxSim(await createPhysicsSandbox(ARENA_COLLIDERS));
+  static async create(blockers: readonly Aabb[] = SHOT_BLOCKERS): Promise<BoxSim> {
+    return new BoxSim(await createPhysicsSandbox(ARENA_COLLIDERS), blockers);
+  }
+
+  setStructureAttached(id: string, attached: boolean): void {
+    if (!TEST_STRUCTURE.components.some((component) => component.id === id)) {
+      throw new Error(`Unknown structure component: ${id}`);
+    }
+    const index = ARENA_BOXES.filter((box) => box.collidable !== false).findIndex((box) => box.id === id);
+    const collider = this.sandbox.staticColliders[index];
+    if (!collider) throw new Error(`Missing structure collider: ${id}`);
+    this.sandbox.setStaticColliderEnabled(index, attached);
   }
 
   get boxCount(): number {
@@ -183,7 +194,7 @@ export class BoxSim {
     const distance = Math.hypot(dx, dy, dz);
     if (distance > GRAB_REACH) return false;
     if (distance > 1e-6) {
-      const wall = nearestBlocker(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, SHOT_BLOCKERS);
+      const wall = nearestBlocker(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, this.blockers);
       if (wall < distance - this.sandbox.boxSizes[index]) return false;
     }
     player.grab.pickup(index);
@@ -295,7 +306,7 @@ export class BoxSim {
       const hit = this.sandbox.world.castRay(
         new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance }),
         distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => !this.targetColliders.has(collider.handle) &&
+        (collider) => this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
           !this.explosives.has(collider.handle) &&
           ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
       );

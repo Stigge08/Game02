@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { BoxSim, type TargetImpact } from "./boxSim.js";
 import { PlayerState } from "../../shared/gameState.js";
+import { ARENA_BOXES, SHOT_BLOCKERS } from "../../shared/arena.js";
 import { TargetSim } from "./targetSim.js";
 
 const STEP = 1 / 60;
@@ -25,6 +26,48 @@ describe("server box simulation", () => {
       expect(explosions).toHaveLength(1);
       expect(explosions[0].position.z).toBeGreaterThan(1.2);
       expect(explosions[0].position.z).toBeLessThan(1.7);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("opens blast and grab visibility after a structure wall detaches", async () => {
+    const blockers = [...SHOT_BLOCKERS];
+    const sim = await BoxSim.create(blockers);
+    try {
+      run(sim, 0.1);
+      const inside = { x: 8.5, y: 1.3, z: 2 };
+      const outside = { x: 8.5, y: 1.3, z: 0.2 };
+      expect(sim.blastStrength(inside, outside)).toBe(0);
+      const box = sim.sandbox.bodies[sim.indexOf("physics-stack-bottom")];
+      box.setTranslation({ x: 8.5, y: 1, z: 0.2 }, true);
+      sim.addPlayer("p", { x: 8.5, y: 0, z: 2 });
+      run(sim, 0.1);
+      expect(sim.grab("p", "physics-stack-bottom")).toBe(false);
+      const wallIndex = ARENA_BOXES.filter((item) => item.blocksShots ?? item.collidable ?? true)
+        .findIndex((item) => item.id === "test-wall-north");
+      blockers.splice(wallIndex, 1);
+      sim.setStructureAttached("test-wall-north", false);
+      expect(sim.blastStrength(inside, outside, box)).toBeGreaterThan(0);
+      run(sim, 0.1);
+      expect(sim.blastStrength(inside, outside, box)).toBeGreaterThan(0);
+      expect(sim.grab("p", "physics-stack-bottom")).toBe(true);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("lets a launcher round pass through a detached wall", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.1);
+      sim.setStructureAttached("test-wall-north", false);
+      const explosions: { position: { x: number; y: number; z: number } }[] = [];
+      sim.launchExplosive("p", "impactGrenade",
+        { x: 8.5, y: 1.72, z: 3.7 }, { x: 0, y: 0, z: -1 });
+      for (let i = 0; i < 80; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      expect(explosions).toHaveLength(1);
+      expect(explosions[0].position.z).toBeLessThan(0.8);
     } finally {
       sim.dispose();
     }

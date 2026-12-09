@@ -59,6 +59,23 @@ describe("structural integrity", () => {
     });
   });
 
+  it("detaches an unsupported chain and ignores subsequent damage to detached pieces", () => {
+    const model = new StructuralIntegrity({
+      components: [component("anchor", true), component("bridge"), component("roof"), component("independent", true)],
+      connections: [{ a: "anchor", b: "bridge" }, { a: "bridge", b: "roof" }],
+    });
+    model.applyDamage("anchor", 100);
+    expect(model.snapshot()).toEqual([
+      { id: "anchor", integrity: 0, supported: false },
+      { id: "bridge", integrity: 80, supported: false },
+      { id: "independent", integrity: 100, supported: true },
+      { id: "roof", integrity: 100, supported: false },
+    ]);
+    const detached = model.snapshot();
+    model.applyDamage("bridge", 100);
+    expect(model.snapshot()).toEqual(detached);
+  });
+
   it("rejects invalid damage, component IDs, and graph definitions", () => {
     const model = new StructuralIntegrity(TEST_STRUCTURE);
     for (const damage of [0, -1, NaN, Infinity]) {
@@ -68,5 +85,19 @@ describe("structural integrity", () => {
     expect(() => new StructuralIntegrity({ components: [component("a"), component("a")], connections: [] })).toThrow();
     expect(() => new StructuralIntegrity({ components: [component("a")], connections: [{ a: "a", b: "missing" }] })).toThrow();
     expect(() => new StructuralIntegrity({ components: [component("a"), component("b")], connections: [{ a: "a", b: "b" }, { a: "b", b: "a" }] })).toThrow();
+  });
+
+  it("restores authoritative damage and support without recreating detached components", () => {
+    const server = new StructuralIntegrity(TEST_STRUCTURE);
+    server.applyDamage("test-wall-north", 100);
+    const local = new StructuralIntegrity(TEST_STRUCTURE);
+    local.restore(server.snapshot());
+    expect(local.snapshot()).toEqual(server.snapshot());
+    local.applyDamage("test-support-nw", 75);
+    expect(local.snapshot().find((state) => state.id === "test-wall-north")?.integrity).toBe(0);
+    expect(() => local.restore(server.snapshot().slice(1))).toThrow("Incomplete");
+    const invalid = server.snapshot();
+    invalid[0].supported = !invalid[0].supported;
+    expect(() => local.restore(invalid)).toThrow("Inconsistent");
   });
 });
