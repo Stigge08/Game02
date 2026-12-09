@@ -55,6 +55,19 @@ export const BoxNetState = schema({
 });
 export type BoxNetState = SchemaType<typeof BoxNetState>;
 
+export const DebrisNetState = schema({
+  id: t.string(),
+  x: t.number().default(0),
+  y: t.number().default(0),
+  z: t.number().default(0),
+  qx: t.number().default(0),
+  qy: t.number().default(0),
+  qz: t.number().default(0),
+  qw: t.number().default(1),
+  remaining: t.number().default(0),
+});
+export type DebrisNetState = SchemaType<typeof DebrisNetState>;
+
 export const StructuralNetState = schema({
   id: t.string(),
   integrity: t.number().default(0),
@@ -68,6 +81,7 @@ export const GameState = schema({
   projectiles: t.map(ProjectileNetState),
   explosives: t.map(ExplosiveNetState),
   boxes: t.map(BoxNetState),
+  debris: t.map(DebrisNetState),
   structure: t.map(StructuralNetState),
 });
 export type GameState = SchemaType<typeof GameState>;

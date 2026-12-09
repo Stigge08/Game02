@@ -71,13 +71,13 @@ export class TargetSim {
     return { health: target.health, killed };
   }
 
-  update(
+  update<T extends number | string = number>(
     delta: number,
     players: readonly SimPlayer[],
     onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
     boxes?: {
-      cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: number; distance: number } | undefined;
-      impact: (index: number, direction: Vec3) => void;
+      cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
+      impact: (index: T, direction: Vec3) => void;
     },
     blockers: readonly Aabb[] = SHOT_BLOCKERS,
   ): void {
@@ -144,13 +144,13 @@ export class TargetSim {
     });
   }
 
-  private moveProjectiles(
+  private moveProjectiles<T extends number | string>(
     delta: number,
     players: readonly SimPlayer[],
     onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
     boxes?: {
-      cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: number; distance: number } | undefined;
-      impact: (index: number, direction: Vec3) => void;
+      cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
+      impact: (index: T, direction: Vec3) => void;
     },
     blockers: readonly Aabb[] = SHOT_BLOCKERS,
   ): void {

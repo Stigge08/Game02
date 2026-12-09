@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { Client } from "@colyseus/sdk";
-import { listen } from "colyseus";
+import { listen, matchMaker } from "colyseus";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   EYE_HEIGHT,
@@ -15,6 +15,7 @@ import { server } from "../app.config.js";
 import { NetworkClient } from "../../src/net/networkClient.js";
 import { GameRoom } from "./GameRoom.js";
 import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
+import type { DebrisSnapshot } from "../../src/game/physicsDebris.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -142,13 +143,16 @@ describe("game room", () => {
     }
   });
 
-  it("allows a later firearm shot through a breached wall and synchronizes the opening", async () => {
+  it("synchronizes debris for late joiners and removes its cover on cleanup", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);
     const victim = await client.joinById(shooter.roomId);
     const lateStates = new Map<string, StructuralSnapshot>();
+    const debris = new Map<string, DebrisSnapshot>();
     const late = new NetworkClient(`http://localhost:${PORT}`, {
       onStructure: (id, snapshot) => lateStates.set(id, snapshot),
+      onDebris: (snapshot) => debris.set(snapshot.id, snapshot),
+      onDebrisRemove: (id) => debris.delete(id),
     });
     try {
       shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
@@ -165,6 +169,16 @@ describe("game room", () => {
       await late.connect();
       await wait(200);
       expect(lateStates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 0, supported: false });
+      expect(debris.get("test-wall-north")).toMatchObject({ id: "test-wall-north" });
+      expect(debris.get("test-wall-north")!.remaining).toBeGreaterThan(0);
+      expect(debris.get("test-wall-north")!.y).toBeGreaterThan(0);
+      expect(shooter.state.debris.get("test-wall-north")).toBeDefined();
+      const localRoom = matchMaker.getLocalRoomById(shooter.roomId);
+      if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
+      localRoom.boxes.debris.step(31);
+      await wait(200);
+      expect(debris.has("test-wall-north")).toBe(false);
+      expect(shooter.state.debris.has("test-wall-north")).toBe(false);
       shooter.send(MESSAGES.shot, shot);
       await wait(250);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(0);
@@ -270,7 +284,7 @@ describe("game room", () => {
     }
   });
 
-  it("does not apply explosive damage to the structure yet", async () => {
+  it("applies authoritative explosive damage to exposed structure", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create(GAME_ROOM);
     const explosions: unknown[] = [];
@@ -285,8 +299,71 @@ describe("game room", () => {
       });
       await wait(600);
       expect(explosions).toHaveLength(1);
-      expect(room.state.structure.get("test-wall-north")!.integrity).toBe(100);
-      expect(room.state.structure.get("test-support-nw")!.integrity).toBe(150);
+      expect(room.state.structure.get("test-wall-north")!.integrity).toBeLessThan(100);
+      expect(room.state.structure.get("test-support-nw")!.integrity).toBeLessThan(150);
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it("applies one structural blast regardless of the number of nearby players", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const single = await client.create(GAME_ROOM);
+    const multiple = await client.create(GAME_ROOM);
+    const observer = await client.joinById(multiple.roomId);
+    try {
+      for (const shooter of [single, multiple]) {
+        shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      }
+      observer.send(MESSAGES.pose, { ...pose, x: 8.5, z: 4.5 });
+      await wait(250);
+      for (const shooter of [single, multiple]) {
+        shooter.send(MESSAGES.explosive, {
+          kind: "impactGrenade",
+          origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
+          direction: { x: 0, y: 0, z: -1 },
+        });
+      }
+      await wait(600);
+      const state = (room: typeof single) => [...room.state.structure.values()]
+        .map((item) => ({ id: item.id, integrity: item.integrity, supported: item.supported }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+      expect(single.state.structure.get("test-wall-north").integrity).toBe(0);
+      expect(state(multiple)).toEqual(state(single));
+    } finally {
+      await single.leave();
+      await multiple.leave();
+      await observer.leave();
+    }
+  });
+
+  it("stops online AI projectiles on detached debris", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.create(GAME_ROOM);
+    try {
+      room.send(MESSAGES.pose, { ...pose, x: -12, z: 5 });
+      await wait(200);
+      const localRoom = matchMaker.getLocalRoomById(room.roomId);
+      if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
+      localRoom.boxes.setStructureAttached("test-wall-north", false);
+      const body = localRoom.boxes.debris.body("test-wall-north")!;
+      body.setTranslation({ x: -12, y: 1.2, z: 8 }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      await wait(150);
+      const shoot = (id: string) => localRoom.sim.projectiles.push({
+        id, shooter: "target", x: -12, y: 1.2, z: 9,
+        dx: 0, dy: 0, dz: -1, remaining: 20,
+      });
+      shoot("blocked");
+      await wait(600);
+      expect(localRoom.sim.projectiles.find((projectile) => projectile.id === "blocked")).toBeUndefined();
+      expect(room.state.players.get(room.sessionId).health).toBe(100);
+      localRoom.boxes.debris.remove("test-wall-north");
+      await wait(100);
+      shoot("clear");
+      await wait(600);
+      expect(room.state.players.get(room.sessionId).health).toBeLessThan(100);
     } finally {
       await room.leave();
     }

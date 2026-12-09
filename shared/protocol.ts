@@ -15,6 +15,7 @@ export const MESSAGES = {
   throw: "throw",
   boxHit: "boxHit",
   structureHit: "structureHit",
+  cosmeticDebris: "cosmeticDebris",
   explosive: "explosive",
   explosion: "explosion",
   explosiveRejected: "explosiveRejected",

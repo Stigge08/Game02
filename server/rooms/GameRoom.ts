@@ -28,12 +28,15 @@ import {
 import { ARENA_BOXES, boxBounds, type Aabb } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import { StructuralIntegrity } from "../../shared/structuralIntegrity.js";
+import { structuralBlastHits } from "../../shared/structuralBlast.js";
+import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import { TEST_STRUCTURE } from "../../shared/structures.js";
 import { nearestBlocker, playerBounds, prepareShot, resolveShot, type ShotTarget } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
 import {
   BoxNetState,
+  DebrisNetState,
   ExplosiveNetState,
   GameState,
   PlayerState,
@@ -149,6 +152,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       // A box in front of the first player, target, or static obstacle absorbs the shot.
       const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, this.shotBlockers));
       const boxHit = this.boxes.castBox(ray.origin, ray.direction, reach);
+      const debrisHit = this.boxes.castDebris(ray.origin, ray.direction, reach);
+      if (debrisHit && (!boxHit || debrisHit.distance < boxHit.distance)) {
+        this.boxes.hitDebris(debrisHit.id, ray.direction, rule.boxImpulse);
+        return;
+      }
       if (boxHit) {
         const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
         client.send(MESSAGES.boxHit, {
@@ -162,16 +170,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
     if (this.structure.has(hit.id)) {
       const snapshots = this.structure.applyDamage(hit.id, rule.damage);
-      for (const snapshot of snapshots) {
-        const synced = this.state.structure.get(snapshot.id);
-        if (!synced) throw new Error(`Missing structure state: ${snapshot.id}`);
-        if (synced.supported !== snapshot.supported) this.boxes?.setStructureAttached(snapshot.id, snapshot.supported);
-        synced.integrity = snapshot.integrity;
-        synced.supported = snapshot.supported;
-      }
-      const attached = new Set(snapshots.filter((snapshot) => snapshot.supported).map((snapshot) => snapshot.id));
-      this.structureTargets = STRUCTURE_TARGETS.filter((target) => attached.has(target.id));
-      this.shotBlockers.splice(0, this.shotBlockers.length, ...OTHER_BLOCKERS, ...this.structureTargets.map((target) => target.bounds));
+      this.syncStructure(snapshots);
       const component = this.state.structure.get(hit.id);
       if (!component) throw new Error(`Missing structure state: ${hit.id}`);
       client.send(MESSAGES.structureHit, {
@@ -202,6 +201,22 @@ export class GameRoom extends Room<{ state: GameState }> {
     } satisfies HitMessage);
   }
 
+  private syncStructure(snapshots: readonly StructuralSnapshot[]): void {
+    for (const snapshot of snapshots) {
+      const synced = this.state.structure.get(snapshot.id);
+      if (!synced) throw new Error(`Missing structure state: ${snapshot.id}`);
+      if (synced.supported !== snapshot.supported && this.boxes &&
+          !this.boxes.setStructureAttached(snapshot.id, snapshot.supported)) {
+        this.broadcast(MESSAGES.cosmeticDebris, { id: snapshot.id });
+      }
+      synced.integrity = snapshot.integrity;
+      synced.supported = snapshot.supported;
+    }
+    const attached = new Set(snapshots.filter((snapshot) => snapshot.supported).map((snapshot) => snapshot.id));
+    this.structureTargets = STRUCTURE_TARGETS.filter((target) => attached.has(target.id));
+    this.shotBlockers.splice(0, this.shotBlockers.length, ...OTHER_BLOCKERS, ...this.structureTargets.map((target) => target.bounds));
+  }
+
   /** Applies damage to a player and handles death. Returns true when this damage killed them. */
   private damagePlayer(victim: PlayerState, damage: number, killerId: string): boolean {
     if (!victim.alive) return false;
@@ -218,7 +233,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private tick(deltaMs: number) {
     const players = [...this.state.players.values()];
     const boxes = this.boxes;
-    this.sim.update(
+    this.sim.update<number | string>(
       deltaMs / 1000,
       players,
       (playerId, damage, targetId) => {
@@ -226,9 +241,18 @@ export class GameRoom extends Room<{ state: GameState }> {
         if (victim) this.damagePlayer(victim, damage, targetId);
       },
       boxes && {
-        cast: (origin, direction, distance, radius) => boxes.castProjectileBox(origin, direction, distance, radius),
+        cast: (origin, direction, distance, radius) => {
+          const box = boxes.castProjectileBox(origin, direction, distance, radius);
+          const debris = boxes.castDebris(origin, direction, distance, radius);
+          return debris && (!box || debris.distance < box.distance)
+            ? { index: debris.id, distance: debris.distance } : box;
+        },
         impact: (index, direction) => {
           const impulse = 0.015 * 10;
+          if (typeof index === "string") {
+            boxes.hitDebris(index, direction, impulse);
+            return;
+          }
           boxes.sandbox.bodies[index].applyImpulse({
             x: direction.x * impulse,
             y: direction.y * impulse,
@@ -282,6 +306,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }, ({ position, owner }) => {
       this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
+      const structuralHits = structuralBlastHits(position, TEST_STRUCTURE.components, this.structure.snapshot(),
+        (id, point) => boxes.structureBlastExposed(position, id, point));
       const shooter = this.state.players.get(owner);
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
       for (const target of this.sim.targets) {
@@ -303,6 +329,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed } satisfies HitMessage);
         }
       }
+      if (structuralHits.length) this.syncStructure(this.structure.applyDamages(structuralHits));
     });
     const liveExplosives = new Set<string>();
     for (const snapshot of boxes.explosiveSnapshots()) {
@@ -317,6 +344,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     for (const id of this.state.explosives.keys()) {
       if (!liveExplosives.has(id)) this.state.explosives.delete(id);
+    }
+    const liveDebris = new Set<string>();
+    for (const snapshot of boxes.debris.snapshots()) {
+      liveDebris.add(snapshot.id);
+      let synced = this.state.debris.get(snapshot.id);
+      if (!synced) {
+        synced = new DebrisNetState();
+        synced.id = snapshot.id;
+        this.state.debris.set(snapshot.id, synced);
+      }
+      Object.assign(synced, { ...snapshot, remaining: Math.ceil(snapshot.remaining) });
+    }
+    for (const id of this.state.debris.keys()) {
+      if (!liveDebris.has(id)) this.state.debris.delete(id);
     }
     for (let index = 0; index < boxes.boxCount; index += 1) {
       const snapshot = boxes.snapshot(index);

@@ -11,7 +11,7 @@
     "server": "tsx watch server/index.ts",
     "online": "node scripts/online.mjs",
     "test": "vitest run",
-    "preview": "vite preview --host 127.0.0.1?physics=1"
+    "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
     "@colyseus/schema": "^5.0.52",

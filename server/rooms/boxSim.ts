@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
+import { PhysicsDebris } from "../../src/game/physicsDebris.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_BOXES, ARENA_COLLIDERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { TEST_STRUCTURE } from "../../shared/structures.js";
@@ -18,6 +19,9 @@ const HOLD_DISTANCE = 2;
 // so a 20 Hz pose stream does not turn into velocity spikes that kick boxes.
 const PLAYER_FOLLOW = 0.35;
 const PLAYER_TELEPORT_DISTANCE = 1.5;
+const STRUCTURE_COLLIDER_INDEXES = new Map(
+  ARENA_BOXES.filter((box) => box.collidable !== false).map((box, index) => [box.id, index]),
+);
 
 export type PlayerPose = { x: number; y: number; z: number; yaw: number; pitch: number };
 export type BoxSnapshot = {
@@ -45,6 +49,7 @@ type PlayerEntry = {
 
 /** Server-owned rigid boxes: players push them through kinematic bodies, shots and grabs act on them. */
 export class BoxSim {
+  readonly debris: PhysicsDebris;
   private readonly players = new Map<string, PlayerEntry>();
   private readonly boxByCollider = new Map<number, number>();
   private readonly targetColliders = new Map<number, string>();
@@ -75,6 +80,7 @@ export class BoxSim {
   private elapsed = 0;
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[]) {
+    this.debris = new PhysicsDebris(sandbox.world);
     sandbox.bodies.forEach((body, index) => this.boxByCollider.set(body.collider(0).handle, index));
     this.lastToucher = sandbox.bodies.map(() => undefined);
     this.speeds = sandbox.bodies.map(() => 0);
@@ -84,14 +90,24 @@ export class BoxSim {
     return new BoxSim(await createPhysicsSandbox(ARENA_COLLIDERS), blockers);
   }
 
-  setStructureAttached(id: string, attached: boolean): void {
-    if (!TEST_STRUCTURE.components.some((component) => component.id === id)) {
+  setStructureAttached(id: string, attached: boolean): boolean {
+    const component = TEST_STRUCTURE.components.find((item) => item.id === id);
+    if (!component) {
       throw new Error(`Unknown structure component: ${id}`);
     }
-    const index = ARENA_BOXES.filter((box) => box.collidable !== false).findIndex((box) => box.id === id);
+    const index = STRUCTURE_COLLIDER_INDEXES.get(id);
+    if (index === undefined) throw new Error(`Missing structure collider index: ${id}`);
     const collider = this.sandbox.staticColliders[index];
     if (!collider) throw new Error(`Missing structure collider: ${id}`);
     this.sandbox.setStaticColliderEnabled(index, attached);
+    return attached || this.debris.spawn(component);
+  }
+
+  structureBlastExposed(origin: Vec3, id: string, point: Vec3): boolean {
+    const index = STRUCTURE_COLLIDER_INDEXES.get(id);
+    const collider = index === undefined ? undefined : this.sandbox.staticColliders[index];
+    if (!collider) throw new Error(`Missing structure collider: ${id}`);
+    return this.blastStrength(origin, point, undefined, collider.handle) > 0;
   }
 
   get boxCount(): number {
@@ -196,6 +212,8 @@ export class BoxSim {
     if (distance > 1e-6) {
       const wall = nearestBlocker(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, this.blockers);
       if (wall < distance - this.sandbox.boxSizes[index]) return false;
+      const debris = this.castDebris(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, distance);
+      if (debris && debris.distance < distance - this.sandbox.boxSizes[index]) return false;
     }
     player.grab.pickup(index);
     this.lastToucher[index] = id;
@@ -229,6 +247,32 @@ export class BoxSim {
     if (!hit) return undefined;
     const index = this.boxByCollider.get(hit.collider.handle);
     return index === undefined ? undefined : { index, distance: hit.timeOfImpact };
+  }
+
+  castDebris(origin: Vec3, direction: Vec3, maxDistance: number, radius = 0): { id: string; distance: number } | undefined {
+    const predicate = (collider: RAPIER.Collider) => this.debris.idForCollider(collider.handle) !== undefined;
+    if (radius > 0) {
+      const hit = this.sandbox.world.castShape(
+        origin, { x: 0, y: 0, z: 0, w: 1 }, direction, new RAPIER.Ball(radius),
+        0, maxDistance, true, undefined, undefined, undefined, undefined, predicate,
+      );
+      if (!hit) return undefined;
+      const id = this.debris.idForCollider(hit.collider.handle);
+      return id === undefined ? undefined : { id, distance: hit.time_of_impact };
+    }
+    const hit = this.sandbox.world.castRay(
+      new RAPIER.Ray(origin, direction), maxDistance, true,
+      undefined, undefined, undefined, undefined, predicate,
+    );
+    if (!hit) return undefined;
+    const id = this.debris.idForCollider(hit.collider.handle);
+    return id === undefined ? undefined : { id, distance: hit.timeOfImpact };
+  }
+
+  hitDebris(id: string, direction: Vec3, impulse: number): void {
+    const body = this.debris.body(id);
+    if (!body) throw new Error(`Unknown debris: ${id}`);
+    body.applyImpulse({ x: direction.x * impulse, y: direction.y * impulse, z: direction.z * impulse }, true);
   }
 
   castProjectileBox(origin: Vec3, direction: Vec3, maxDistance: number, radius: number): { index: number; distance: number } | undefined {
@@ -296,7 +340,7 @@ export class BoxSim {
     }));
   }
 
-  blastStrength(origin: Vec3, point: Vec3, excludeBody?: RAPIER.RigidBody): number {
+  blastStrength(origin: Vec3, point: Vec3, excludeBody?: RAPIER.RigidBody, excludeCollider?: number): number {
     const x = point.x - origin.x;
     const y = point.y - origin.y;
     const z = point.z - origin.z;
@@ -306,7 +350,7 @@ export class BoxSim {
       const hit = this.sandbox.world.castRay(
         new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance }),
         distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
+        (collider) => collider.handle !== excludeCollider && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
           !this.explosives.has(collider.handle) &&
           ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
       );
@@ -332,6 +376,20 @@ export class BoxSim {
         ? { x: 0, y: force, z: 0 }
         : { x: x * force / length, y: y * force / length, z: z * force / length }, true);
       this.lastToucher[index] = owner;
+    }
+    for (const snapshot of this.debris.snapshots()) {
+      const body = this.debris.body(snapshot.id);
+      if (!body) throw new Error(`Missing debris body: ${snapshot.id}`);
+      const point = body.translation();
+      const strength = this.blastStrength(position, point, body);
+      if (strength <= 0) continue;
+      const x = point.x - position.x;
+      const y = point.y - position.y;
+      const z = point.z - position.z;
+      const length = Math.hypot(x, y, z);
+      const force = 6 * strength;
+      body.applyImpulse(length < 0.001 ? { x: 0, y: force, z: 0 } :
+        { x: x * force / length, y: y * force / length, z: z * force / length }, true);
     }
     onExplosion({ position, owner });
   }
@@ -416,6 +474,7 @@ export class BoxSim {
 
   private afterStep(timestep: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void): void {
     this.elapsed += timestep;
+    this.debris.step(timestep);
     const impacts = new Set<number>();
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;

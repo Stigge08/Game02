@@ -62,6 +62,14 @@ balancing are reserved for later design.
 | Sidearms                   | Backup weapon for all classes         | All                                   |
 | Explosives / launchers     | Specialist utility; define later      | Primarily Engineer, subject to design |
 
+## Gadgets
+
+| Category         | Intended role      | Typical class fit                     |
+| ---------------- | ------------------ | ------------------------------------- |
+| Binoculars       | Recon              | all                                   |
+|                  |                    |                                       |
+| sticky Explosive | Specialist utility | Primarily Engineer, subject to design |
+
 ## Open Decisions
 
 - [ ] Decide whether every class receives a sidearm by default.

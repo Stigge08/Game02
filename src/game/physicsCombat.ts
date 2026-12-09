@@ -217,7 +217,7 @@ export class PhysicsCombat {
     }
   }
 
-  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody): number {
+  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number): number {
     const x = point.x - origin.x;
     const y = point.y - origin.y;
     const z = point.z - origin.z;
@@ -227,7 +227,7 @@ export class PhysicsCombat {
       const ray = new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance });
       const hit = this.world.castRay(
         ray, distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
+        (collider) => collider.handle !== excludeCollider && (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
           !this.projectiles.has(collider.handle) &&
           collider.collisionGroups() !== PLAYER_GROUP,
       );

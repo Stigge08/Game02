@@ -31,7 +31,7 @@ describe("server box simulation", () => {
     }
   });
 
-  it("opens blast and grab visibility after a structure wall detaches", async () => {
+  it("keeps detached debris as cover until it is removed", async () => {
     const blockers = [...SHOT_BLOCKERS];
     const sim = await BoxSim.create(blockers);
     try {
@@ -48,7 +48,10 @@ describe("server box simulation", () => {
         .findIndex((item) => item.id === "test-wall-north");
       blockers.splice(wallIndex, 1);
       sim.setStructureAttached("test-wall-north", false);
-      expect(sim.blastStrength(inside, outside, box)).toBeGreaterThan(0);
+      run(sim, 0.1);
+      expect(sim.blastStrength(inside, outside, box)).toBe(0);
+      expect(sim.grab("p", "physics-stack-bottom")).toBe(false);
+      sim.debris.remove("test-wall-north");
       run(sim, 0.1);
       expect(sim.blastStrength(inside, outside, box)).toBeGreaterThan(0);
       expect(sim.grab("p", "physics-stack-bottom")).toBe(true);
@@ -57,17 +60,103 @@ describe("server box simulation", () => {
     }
   });
 
-  it("lets a launcher round pass through a detached wall", async () => {
+  it("lets a launcher round pass through after debris cleanup", async () => {
     const sim = await BoxSim.create();
     try {
       run(sim, 0.1);
       sim.setStructureAttached("test-wall-north", false);
+      sim.debris.remove("test-wall-north");
+      run(sim, 0.1);
       const explosions: { position: { x: number; y: number; z: number } }[] = [];
       sim.launchExplosive("p", "impactGrenade",
         { x: 8.5, y: 1.72, z: 3.7 }, { x: 0, y: 0, z: -1 });
       for (let i = 0; i < 80; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
       expect(explosions).toHaveLength(1);
       expect(explosions[0].position.z).toBeLessThan(0.8);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("topples a detached wall in the intact structure", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.setStructureAttached("test-wall-north", false);
+      run(sim, 2);
+      expect(sim.debris.body("test-wall-north")!.translation().y).toBeLessThan(0.9);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("uses other physical cover but not the component itself for blast exposure", async () => {
+    const sim = await BoxSim.create();
+    try {
+      const origin = { x: 8.5, y: 1.3, z: 2.8 };
+      const point = { x: 8.5, y: 1.3, z: 1.2 };
+      run(sim, 0.1);
+      expect(sim.structureBlastExposed(origin, "test-wall-north", point)).toBe(true);
+      const box = sim.sandbox.bodies[sim.indexOf("physics-stack-bottom")];
+      box.setTranslation({ x: 8.5, y: 1.3, z: 2 }, true);
+      run(sim, 0.05);
+      expect(sim.structureBlastExposed(origin, "test-wall-north", point)).toBe(false);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("lets shots move physical debris and clears it after its lifetime", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.setStructureAttached("test-support-nw", false);
+      run(sim, 0.05);
+      const origin = { x: 5.8, y: 1.2, z: 1.1 };
+      const direction = { x: 1, y: 0, z: 0 };
+      expect(sim.castDebris(origin, direction, 2)?.id).toBe("test-support-nw");
+      expect(sim.castDebris(origin, direction, 2, 0.16)?.id).toBe("test-support-nw");
+      const body = sim.debris.body("test-support-nw")!;
+      body.setTranslation({ x: -4, y: 1.2, z: 8 }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      run(sim, 0.05);
+      const before = body.translation().x;
+      sim.hitDebris("test-support-nw", direction, 2);
+      run(sim, 0.3);
+      expect(body.translation().x).toBeGreaterThan(before);
+      run(sim, 30);
+      expect(sim.debris.size).toBe(0);
+      expect(sim.castDebris(origin, direction, 2)).toBeUndefined();
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("allows players and boxes to push detached components", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.setStructureAttached("test-support-nw", false);
+      const body = sim.debris.body("test-support-nw")!;
+      body.setTranslation({ x: -4, y: 1.2, z: 8 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      sim.addPlayer("p", { x: -6, y: 0, z: 8 });
+      run(sim, 0.1);
+      const beforePlayer = body.translation().x;
+      for (let i = 0; i < 80; i += 1) {
+        sim.setPose("p", { x: -6 + i * 0.025, y: 0, z: 8, yaw: 0, pitch: 0 });
+        sim.step(STEP, () => {});
+      }
+      expect(body.translation().x).toBeGreaterThan(beforePlayer + 0.1);
+      sim.removePlayer("p");
+      body.setTranslation({ x: -4, y: 1.2, z: 8 }, true);
+      body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      const box = sim.sandbox.bodies[sim.indexOf("physics-stack-bottom")];
+      box.setTranslation({ x: -6, y: 0.5, z: 8 }, true);
+      box.setLinvel({ x: 8, y: 0, z: 0 }, true);
+      run(sim, 0.5);
+      expect(body.translation().x).toBeGreaterThan(-3.9);
     } finally {
       sim.dispose();
     }

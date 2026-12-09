@@ -16,6 +16,7 @@ import {
   type StructureHitMessage,
 } from "../../shared/protocol.js";
 import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
+import type { DebrisSnapshot } from "../game/physicsDebris.js";
 import { NetSimulator } from "./netConditions.js";
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
@@ -43,6 +44,9 @@ export type NetworkEvents = {
   onBox?: (id: string, box: BoxSnapshot) => void;
   onBoxHit?: (hit: BoxHitMessage) => void;
   onStructure?: (id: string, snapshot: StructuralSnapshot) => void;
+  onDebris?: (snapshot: DebrisSnapshot) => void;
+  onDebrisRemove?: (id: string) => void;
+  onCosmeticDebris?: (id: string) => void;
   onStructureHit?: (hit: StructureHitMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
   onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
@@ -236,6 +240,17 @@ export class NetworkClient {
       emitStructure(id, component);
       callbacks.onChange(component, () => emitStructure(id, component));
     });
+    const emitDebris = (id: string, debris: DebrisSnapshot) =>
+      this.events.onDebris?.({
+        id, x: debris.x, y: debris.y, z: debris.z,
+        qx: debris.qx, qy: debris.qy, qz: debris.qz, qw: debris.qw, remaining: debris.remaining,
+      });
+    callbacks.onAdd("debris", (debris, id) => {
+      emitDebris(id, debris);
+      callbacks.onChange(debris, () => emitDebris(id, debris));
+    });
+    callbacks.onRemove("debris", (_debris, id) => this.events.onDebrisRemove?.(id));
+    room.onMessage(MESSAGES.cosmeticDebris, (message: { id: string }) => this.events.onCosmeticDebris?.(message.id));
     room.onMessage(MESSAGES.structureHit, (hit: StructureHitMessage) => this.events.onStructureHit?.(hit));
     callbacks.onAdd("projectiles", (projectile, id) => {
       this.events.onProjectile?.(id, projectile);

@@ -72,16 +72,27 @@ export class StructuralIntegrity {
   }
 
   applyDamage(id: string, damage: number): StructuralSnapshot[] {
-    const current = this.integrity.get(id);
-    if (current === undefined) throw new RangeError(`Unknown structural component: ${id}`);
-    if (!Number.isFinite(damage) || damage <= 0) throw new RangeError("Invalid structural damage");
-    if (!this.supported.has(id)) return this.snapshot();
+    return this.applyDamages([{ id, damage }]);
+  }
 
-    this.integrity.set(id, Math.max(0, current - damage));
-    for (const neighbor of this.neighbors.get(id)!) {
-      if (this.supported.has(neighbor)) {
-        this.integrity.set(neighbor, Math.max(0, this.integrity.get(neighbor)! - damage * PROPAGATION_FACTOR));
+  applyDamages(hits: readonly { id: string; damage: number }[]): StructuralSnapshot[] {
+    const totals = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const { id, damage } of [...hits].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
+      if (!this.integrity.has(id)) throw new RangeError(`Unknown structural component: ${id}`);
+      if (!Number.isFinite(damage) || damage <= 0) throw new RangeError("Invalid structural damage");
+      if (seen.has(id)) throw new RangeError(`Duplicate structural hit: ${id}`);
+      seen.add(id);
+      if (!this.supported.has(id)) continue;
+      totals.set(id, (totals.get(id) ?? 0) + damage);
+      for (const neighbor of this.neighbors.get(id)!) {
+        if (this.supported.has(neighbor)) {
+          totals.set(neighbor, (totals.get(neighbor) ?? 0) + damage * PROPAGATION_FACTOR);
+        }
       }
+    }
+    for (const [id, damage] of totals) {
+      this.integrity.set(id, Math.max(0, this.integrity.get(id)! - damage));
     }
     this.recalculateSupport();
     return this.snapshot();

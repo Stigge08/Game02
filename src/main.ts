@@ -1,18 +1,14 @@
 import * as THREE from "three";
 import "./style.css";
-import {
-  canOccupy,
-  moveHorizontally,
-  resolveVerticalMovement,
-  type BoxCollider,
-} from "./game/collision";
+import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
-import { targetShotDirection, traceTargetShot } from "./game/targetShot";
+import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { MAX_STRESS_BOXES } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
+import type { PhysicsDebris, DebrisSnapshot } from "./game/physicsDebris";
 import type {
   PhysicsCombat,
   PhysicsProjectile,
@@ -23,6 +19,7 @@ import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
 import { ARENA_BOXES } from "../shared/arena";
 import { StructuralIntegrity, type StructuralSnapshot } from "../shared/structuralIntegrity";
+import { structuralBlastHits } from "../shared/structuralBlast";
 import { TEST_STRUCTURE } from "../shared/structures";
 import { TARGET_RULES } from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
@@ -45,8 +42,6 @@ const TUNING = {
     maxPitch: Math.PI * 0.48,
   },
   targetShots: {
-    speed: 10,
-    range: 50,
     radius: 0.16,
     aimSpread: 1.6,
   },
@@ -98,10 +93,7 @@ const physicsReadout = getElement<HTMLElement>("#physics-readout");
 const networkReadout = getElement<HTMLElement>("#network-readout");
 let networkDetail: string | undefined;
 let networkText = "";
-// Physics is the default; `?physics=0` falls back to the lightweight legacy mode.
-const physicsMode =
-  new URLSearchParams(window.location.search).get("physics") !== "0";
-let physicsReady = !physicsMode;
+let physicsReady = false;
 const online = onlineSettings(window.location);
 let remotePlayers: RemotePlayers | undefined;
 const netConditions = conditionsFromSearch(window.location.search);
@@ -112,20 +104,31 @@ const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const localStructure = new StructuralIntegrity(TEST_STRUCTURE);
 const serverStructure = new Map<string, StructuralSnapshot>();
+const serverDebris = new Map<string, DebrisSnapshot>();
+let pendingLocalDebris: DebrisSnapshot[] = [];
 const structureDefinitions = new Map(TEST_STRUCTURE.components.map((component) => [component.id, component]));
 const structureVisuals = new Map<string, { mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>; base: THREE.Color }>();
-const structureMeshIds = new Map<THREE.Object3D, string>();
 const structureColliderIndexes = new Map<number, string>();
 const structureColliderHandles = new Map<number, string>();
+const structureHandlesById = new Map<string, number>();
 const onlineBullets = new WeakSet<PhysicsProjectile>();
 const damageColor = new THREE.Color(0x282421);
 const network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
+        if (status === "connecting") {
+          for (const id of [...debrisMeshes.keys()]) removeDebris(id);
+        }
         if (status === "offline" || status === "error") {
           serverTargets.clear();
           serverBoxes.clear();
+          if (physicsDebris) {
+            for (const id of serverDebris.keys()) physicsDebris.setLocal(id);
+          } else {
+            pendingLocalDebris = [...serverDebris.values()];
+          }
+          serverDebris.clear();
           if (serverStructure.size === structureDefinitions.size) {
             localStructure.restore([...serverStructure.values()]);
           } else if (serverStructure.size > 0) {
@@ -204,6 +207,17 @@ const network = online.enabled
         updateStructureVisual(snapshot);
       },
       onStructureHit: ({ id, integrity }) => showStructureHit(id, integrity),
+      onDebris: (snapshot) => {
+        if (network?.status === "offline" || network?.status === "error") return;
+        serverDebris.set(snapshot.id, snapshot);
+        if (physicsDebris) followDebris(snapshot);
+      },
+      onDebrisRemove: (id) => {
+        if (network?.status === "offline" || network?.status === "error") return;
+        serverDebris.delete(id);
+        removeDebris(id);
+      },
+      onCosmeticDebris: (id) => createCosmeticDebris(id),
       onHit: (hit) => {
         hitMarker.classList.add("is-visible");
         hitMarkerTimer = 0.16;
@@ -236,12 +250,13 @@ let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayer | undefined;
 let physicsGrab: PhysicsGrab | undefined;
 let physicsCombat: PhysicsCombat | undefined;
+let physicsDebris: PhysicsDebris | undefined;
+const debrisMeshes = new Map<string, THREE.Mesh>();
+const cosmeticDebris: { mesh: THREE.Mesh; velocity: number; remaining: number }[] = [];
 const physicsMeshes: THREE.Mesh[] = [];
-if (physicsMode) {
-  playButton.disabled = true;
-  physicsStatus.hidden = false;
-  physicsStatus.textContent = "LOADING PHYSICS SANDBOX...";
-}
+playButton.disabled = true;
+physicsStatus.hidden = false;
+physicsStatus.textContent = "LOADING PHYSICS SANDBOX...";
 const pauseBanner = getElement<HTMLElement>("#pause-banner");
 const hitMarker = getElement<HTMLElement>("#hit-marker");
 const weaponName = getElement<HTMLElement>("#weapon-name");
@@ -341,7 +356,6 @@ const WORLD_MATERIALS = {
 } as const;
 type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
-const colliders: BoxCollider[] = [];
 const allColliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
 const targets: TargetState[] = [];
@@ -353,12 +367,6 @@ const targetProjectileGeometry = new THREE.SphereGeometry(
 const targetProjectileMaterial = new THREE.MeshBasicMaterial({
   color: 0xff6633,
 });
-const targetProjectiles: {
-  mesh: THREE.Mesh;
-  direction: THREE.Vector3;
-  shooter: TargetState;
-  remaining: number;
-}[] = [];
 const tracers: {
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   timer: number;
@@ -381,8 +389,6 @@ const explosions: {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   timer: number;
 }[] = [];
-const raycaster = new THREE.Raycaster();
-const centerScreen = new THREE.Vector2(0, 0);
 
 const player = {
   position: new THREE.Vector3(0, 0, 11),
@@ -397,9 +403,7 @@ const player = {
 
 const keys = new Set();
 const playerHealth = new PlayerHealth(100, 2.5);
-const weaponSystem = new WeaponSystem(
-  physicsMode ? [...TUNING.weapons, GRENADE_LAUNCHER] : TUNING.weapons,
-);
+const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER]);
 
 let pointerLocked = false;
 let aimHeld = false;
@@ -482,7 +486,6 @@ function createBox(
       minZ: position[2] - size[2] / 2,
       maxZ: position[2] + size[2] / 2,
     };
-    colliders.push(bounds);
     allColliders.push(bounds);
   }
   if (blocksShots) shotBlockers.push(mesh);
@@ -566,7 +569,6 @@ function buildArena() {
     );
     if (component) {
       structureVisuals.set(component.id, { mesh, base: mesh.material.color.clone() });
-      structureMeshIds.set(mesh, component.id);
     }
   }
 
@@ -576,7 +578,7 @@ function buildArena() {
   createTarget("target-center", 0, 0, "material-target-red");
 }
 
-function updateStructureVisual(snapshot: StructuralSnapshot) {
+function updateStructureVisual(snapshot: StructuralSnapshot, createLocalDebris = false) {
   const visual = structureVisuals.get(snapshot.id);
   const definition = structureDefinitions.get(snapshot.id);
   if (!visual || !definition) {
@@ -592,17 +594,62 @@ function updateStructureVisual(snapshot: StructuralSnapshot) {
   else if (!snapshot.supported && blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
   for (const [index, id] of structureColliderIndexes) {
     if (id !== snapshot.id) continue;
-    const bounds = allColliders[index];
-    const activeIndex = colliders.indexOf(bounds);
-    if (snapshot.supported && activeIndex < 0) {
-      const insertionIndex = allColliders.slice(0, index).filter((box) => colliders.includes(box)).length;
-      colliders.splice(insertionIndex, 0, bounds);
-    } else if (!snapshot.supported && activeIndex >= 0) {
-      colliders.splice(activeIndex, 1);
-    }
     physicsSandbox?.setStaticColliderEnabled(index, snapshot.supported);
     break;
   }
+  if (!snapshot.supported && createLocalDebris && physicsDebris) {
+    if (physicsDebris.spawn(definition)) createDebrisMesh(snapshot.id, true);
+    else createCosmeticDebris(snapshot.id);
+  }
+}
+
+function createDebrisMesh(id: string, blocking: boolean): THREE.Mesh {
+  const visual = structureVisuals.get(id);
+  if (!visual) throw new Error(`Missing structure visual: ${id}`);
+  const mesh = new THREE.Mesh(visual.mesh.geometry, visual.mesh.material);
+  mesh.position.copy(visual.mesh.position);
+  mesh.quaternion.copy(visual.mesh.quaternion);
+  scene.add(mesh);
+  if (blocking) {
+    const definition = structureDefinitions.get(id);
+    if (!definition) throw new Error(`Unknown debris component: ${id}`);
+    worldInspector.register(mesh, {
+      objectId: `debris-${id}`,
+      materialId: definition.materialId,
+      clonedMaterial: true,
+    });
+    debrisMeshes.set(id, mesh);
+    shotBlockers.push(mesh);
+  }
+  return mesh;
+}
+
+function createCosmeticDebris(id: string) {
+  if (cosmeticDebris.length >= 64) return;
+  cosmeticDebris.push({ mesh: createDebrisMesh(id, false), velocity: 0, remaining: 2 });
+}
+
+function removeDebris(id: string) {
+  physicsDebris?.remove(id);
+  const mesh = debrisMeshes.get(id);
+  if (!mesh) return;
+  const index = shotBlockers.indexOf(mesh);
+  if (index >= 0) shotBlockers.splice(index, 1);
+  worldInspector.unregister(mesh);
+  scene.remove(mesh);
+  debrisMeshes.delete(id);
+}
+
+function followDebris(snapshot: DebrisSnapshot) {
+  if (!physicsDebris) return;
+  if (!physicsDebris.body(snapshot.id)) {
+    const component = structureDefinitions.get(snapshot.id);
+    if (!component) throw new Error(`Unknown debris component: ${snapshot.id}`);
+    if (!physicsDebris.spawn(component, true)) throw new Error("Server debris exceeds client body limit");
+    physicsDebris.snap(snapshot);
+    createDebrisMesh(snapshot.id, true);
+  }
+  physicsDebris.follow(snapshot);
 }
 
 function showStructureHit(id: string, integrity: number) {
@@ -613,7 +660,7 @@ function showStructureHit(id: string, integrity: number) {
 
 function damageStructure(id: string, damage: number) {
   const snapshots = localStructure.applyDamage(id, damage);
-  for (const snapshot of snapshots) updateStructureVisual(snapshot);
+  for (const snapshot of snapshots) updateStructureVisual(snapshot, true);
   const hit = snapshots.find((snapshot) => snapshot.id === id);
   if (!hit) throw new Error(`Missing structure state: ${id}`);
   showStructureHit(id, hit.integrity);
@@ -635,7 +682,7 @@ function createTarget(
     baseX: x,
     baseZ: z,
     motionAxis: targetIndex === 3 ? "z" : "x",
-    motionRange: targetIndex === 3 ? (physicsMode ? 0.65 : 1.15) : 1.8,
+    motionRange: targetIndex === 3 ? 0.65 : 1.8,
     motionSpeed: 0.9 + (targetIndex % 3) * 0.16,
     motionPhase: targetIndex * 1.7,
     health: 100,
@@ -781,7 +828,7 @@ function buildWeaponModels() {
 
   const models = [carbine, sidekick];
   const flashes = [flash, sidekickFlash];
-  if (physicsMode) {
+  {
     const launcher = new THREE.Group();
     const barrel = new THREE.Mesh(
       new THREE.CylinderGeometry(0.13, 0.13, 0.72, 10),
@@ -926,6 +973,28 @@ function showExplosion(position: { x: number; y: number; z: number }) {
 function handleExplosion(position: { x: number; y: number; z: number }) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   showExplosion(position);
+  if (network?.status !== "online" && physicsDebris) {
+    for (const snapshot of physicsDebris.snapshots()) {
+      const body = physicsDebris.body(snapshot.id);
+      if (!body) throw new Error(`Missing debris body: ${snapshot.id}`);
+      const point = body.translation();
+      const strength = physicsCombat.blastStrength(position, point, body);
+      if (strength <= 0) continue;
+      const x = point.x - position.x;
+      const y = point.y - position.y;
+      const z = point.z - position.z;
+      const length = Math.hypot(x, y, z);
+      const force = 6 * strength;
+      body.applyImpulse(length < 0.001 ? { x: 0, y: force, z: 0 } :
+        { x: x * force / length, y: y * force / length, z: z * force / length }, true);
+    }
+  }
+  const structuralHits = network?.status === "online" ? [] :
+    structuralBlastHits(position, TEST_STRUCTURE.components, localStructure.snapshot(), (id, point) => {
+      const handle = structureHandlesById.get(id);
+      if (handle === undefined) throw new Error(`Missing structure collider: ${id}`);
+      return physicsCombat!.blastStrength(position, point, undefined, handle) > 0;
+    });
   for (const target of targets) {
     if (!target.root.visible) continue;
     const point = target.root.position
@@ -943,6 +1012,9 @@ function handleExplosion(position: { x: number; y: number; z: number }) {
       z: body.z,
     });
     if (strength > 0) damagePlayer(Math.max(1, Math.round(100 * strength)));
+  }
+  if (structuralHits.length) {
+    for (const snapshot of localStructure.applyDamages(structuralHits)) updateStructureVisual(snapshot, true);
   }
 }
 
@@ -991,43 +1063,7 @@ function fireWeapon() {
     });
   }
 
-  if (physicsCombat) {
-    launchPhysicsProjectile(
-      isLauncher
-        ? "impactGrenade"
-        : "bullet",
-      weapon.damage,
-    );
-    updateHud();
-    return;
-  }
-
-  raycaster.setFromCamera(centerScreen, camera);
-  raycaster.far = 80;
-  const hits = raycaster.intersectObjects(shotBlockers, false);
-  const hit = hits.find((intersection) => {
-    const target = intersection.object.userData.target as
-      | TargetState
-      | undefined;
-    return !target || (target.respawnTimer <= 0 && target.root.visible);
-  });
-  const direction = new THREE.Vector3();
-  camera.getWorldDirection(direction);
-  const end = hit
-    ? hit.point.clone()
-    : camera.position.clone().addScaledVector(direction, 80);
-  createTracer(camera.position.clone(), end);
-
-  if (hit) {
-    const target = hit.object.userData.target as TargetState | undefined;
-    // While online the server applies target damage from the reported shot.
-    if (target && target.respawnTimer <= 0 && network?.status !== "online") {
-      damageTarget(target, weapon.damage);
-    }
-    const componentId = structureMeshIds.get(hit.object);
-    if (componentId && network?.status !== "online") damageStructure(componentId, weapon.damage);
-  }
-
+  launchPhysicsProjectile(isLauncher ? "impactGrenade" : "bullet", weapon.damage);
   updateHud();
 }
 
@@ -1064,28 +1100,13 @@ function fireAtPlayer(target: TargetState) {
     playerBody(),
     (Math.random() - 0.5) * TUNING.targetShots.aimSpread,
   );
-  if (physicsCombat) {
-    launchPhysicsProjectile(
-      "enemyBullet",
-      10 + Math.floor(Math.random() * 16),
-      startPos,
-      direction,
-      targets.indexOf(target),
-    );
-    return;
-  }
-  const mesh = new THREE.Mesh(
-    targetProjectileGeometry,
-    targetProjectileMaterial,
-  );
-  mesh.position.copy(startPos);
-  scene.add(mesh);
-  targetProjectiles.push({
-    mesh,
+  launchPhysicsProjectile(
+    "enemyBullet",
+    10 + Math.floor(Math.random() * 16),
+    startPos,
     direction,
-    shooter: target,
-    remaining: TUNING.targetShots.range,
-  });
+    targets.indexOf(target),
+  );
 }
 
 function playerBody() {
@@ -1098,45 +1119,6 @@ function playerBody() {
       ? TUNING.player.crouchHeight
       : TUNING.player.standingHeight,
   };
-}
-
-function clearTargetProjectiles() {
-  for (const projectile of targetProjectiles) scene.remove(projectile.mesh);
-  targetProjectiles.length = 0;
-}
-
-function updateTargetProjectiles(delta: number) {
-  for (let i = targetProjectiles.length - 1; i >= 0; i -= 1) {
-    const projectile = targetProjectiles[i];
-    const distance = Math.min(
-      TUNING.targetShots.speed * delta,
-      projectile.remaining,
-    );
-    const blockers = shotBlockers.filter((object) => {
-      const target = object.userData.target as TargetState | undefined;
-      return !target || (target !== projectile.shooter && target.root.visible);
-    });
-    const shot = traceTargetShot(
-      projectile.mesh.position,
-      projectile.direction,
-      playerBody(),
-      blockers,
-      distance,
-    );
-    projectile.mesh.position.copy(shot.end);
-    projectile.remaining -= distance;
-    if (shot.hitPlayer || shot.hitObstacle || projectile.remaining <= 0) {
-      scene.remove(projectile.mesh);
-      targetProjectiles.splice(i, 1);
-      if (shot.hitPlayer) {
-        damagePlayer(10 + Math.floor(Math.random() * 16));
-        if (playerHealth.dead) {
-          clearTargetProjectiles();
-          return;
-        }
-      }
-    }
-  }
 }
 
 function damagePlayer(damage: number, fromServer = false) {
@@ -1191,20 +1173,8 @@ function updatePlayer(delta: number) {
 
   const moving = forwardInput !== 0 || sideInput !== 0;
   const crouchRequested = keys.has("ControlLeft") || keys.has("ControlRight");
-  player.isCrouching =
-    crouchRequested ||
-    !canOccupy(
-      {
-        x: player.position.x,
-        y: player.position.y,
-        z: player.position.z,
-        radius: TUNING.player.radius,
-        height: TUNING.player.standingHeight,
-      },
-      colliders,
-    ) ||
-    (physicsPlayer !== undefined &&
-      !physicsPlayer.canStand(TUNING.player.standingHeight));
+  if (!physicsPlayer) throw new Error("Physics player is not initialized");
+  player.isCrouching = crouchRequested || !physicsPlayer.canStand(TUNING.player.standingHeight);
   const playerHeight = player.isCrouching
     ? TUNING.player.crouchHeight
     : TUNING.player.standingHeight;
@@ -1224,54 +1194,17 @@ function updatePlayer(delta: number) {
   player.velocity.x += (desiredX - player.velocity.x) * response;
   player.velocity.z += (desiredZ - player.velocity.z) * response;
   player.verticalVelocity -= TUNING.player.gravity * delta;
-  if (physicsPlayer) {
-    const movement = physicsPlayer.move(
-      {
-        x: player.velocity.x * delta,
-        y: player.verticalVelocity * delta,
-        z: player.velocity.z * delta,
-      },
-      playerHeight,
-    );
-    player.position.set(movement.feet.x, movement.feet.y, movement.feet.z);
-    player.grounded = movement.grounded;
-    if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
-  } else {
-    const horizontalPosition = moveHorizontally(
-      {
-        x: player.position.x,
-        y: player.position.y,
-        z: player.position.z,
-        radius: TUNING.player.radius,
-        height: playerHeight,
-      },
-      player.velocity.x * delta,
-      player.velocity.z * delta,
-      colliders,
-    );
-    player.position.x = horizontalPosition.x;
-    player.position.z = horizontalPosition.z;
-
-    const verticalState = resolveVerticalMovement(
-      {
-        x: player.position.x,
-        y: player.position.y,
-        z: player.position.z,
-        radius: TUNING.player.radius,
-        height: playerHeight,
-      },
-      {
-        y: player.position.y,
-        verticalVelocity: player.verticalVelocity,
-        grounded: player.grounded,
-      },
-      player.verticalVelocity * delta,
-      colliders,
-    );
-    player.position.y = verticalState.y;
-    player.verticalVelocity = verticalState.verticalVelocity;
-    player.grounded = verticalState.grounded;
-  }
+  const movement = physicsPlayer.move(
+    {
+      x: player.velocity.x * delta,
+      y: player.verticalVelocity * delta,
+      z: player.velocity.z * delta,
+    },
+    playerHeight,
+  );
+  player.position.set(movement.feet.x, movement.feet.y, movement.feet.z);
+  player.grounded = movement.grounded;
+  if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
 
   const targetHeight = playerHeight;
   const bob =
@@ -1368,6 +1301,17 @@ function updateTargets(delta: number) {
 }
 
 function updateTransientEffects(delta: number) {
+  for (let i = cosmeticDebris.length - 1; i >= 0; i -= 1) {
+    const debris = cosmeticDebris[i];
+    debris.remaining -= delta;
+    debris.velocity -= 9.81 * delta;
+    debris.mesh.position.y += debris.velocity * delta;
+    debris.mesh.rotation.x += delta;
+    if (debris.remaining <= 0) {
+      scene.remove(debris.mesh);
+      cosmeticDebris.splice(i, 1);
+    }
+  }
   if (flashTimer > 0) {
     flashTimer -= delta;
     if (flashTimer <= 0) flashes[flashWeaponIndex].visible = false;
@@ -1644,7 +1588,6 @@ void network?.connect();
 buildArena();
 resize();
 updateHud();
-updatePlayer(0);
 
 let previousTime = performance.now();
 function animate(now: number) {
@@ -1711,7 +1654,12 @@ function animate(now: number) {
               setToast("BOX OUT OF REACH");
           }
         },
-        () => physicsCombat?.afterStep(timestep),
+        () => {
+          physicsCombat?.afterStep(timestep);
+          if (!networked && physicsDebris) {
+            for (const id of physicsDebris.step(timestep)) removeDebris(id);
+          }
+        },
         physicsCombat?.events,
         physicsCombat?.hooks,
       );
@@ -1726,6 +1674,14 @@ function animate(now: number) {
           rotation.w,
         );
       });
+      for (const [id, mesh] of debrisMeshes) {
+        const body = physicsDebris?.body(id);
+        if (!body) throw new Error(`Missing debris body: ${id}`);
+        const position = body.translation();
+        const rotation = body.rotation();
+        mesh.position.set(position.x, position.y, position.z);
+        mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      }
       for (const [projectile, visual] of projectileVisuals) {
         const position = projectile.body.translation();
         visual.mesh.position.set(position.x, position.y, position.z);
@@ -1737,18 +1693,9 @@ function animate(now: number) {
         }
         visual.previous.copy(visual.mesh.position);
       }
-    } else if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
-      updatePlayer(delta);
     }
     if (!playerHealth.dead) updateWeapon(delta);
     updateTargets(delta);
-    if (
-      !physicsCombat &&
-      !performanceMonitor.isBenchmarking &&
-      !playerHealth.dead
-    ) {
-      updateTargetProjectiles(delta);
-    }
   }
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
@@ -1871,16 +1818,25 @@ function updatePhysicsReadout(delta: number) {
 }
 
 async function start() {
-  if (physicsMode) {
+  {
     const { createPhysicsSandbox } = await import("./game/physicsSandbox");
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
     const { PhysicsGrab } = await import("./game/physicsGrab");
     const { PhysicsCombat } = await import("./game/physicsCombat");
+    const { PhysicsDebris } = await import("./game/physicsDebris");
     physicsSandbox = await createPhysicsSandbox(allColliders);
+    physicsDebris = new PhysicsDebris(physicsSandbox.world);
+    for (const snapshot of serverDebris.values()) followDebris(snapshot);
+    for (const snapshot of pendingLocalDebris) {
+      followDebris(snapshot);
+      physicsDebris.setLocal(snapshot.id);
+    }
+    pendingLocalDebris = [];
     for (const [index, id] of structureColliderIndexes) {
       const collider = physicsSandbox.staticColliders[index];
       if (!collider) throw new Error(`Missing collider for structure component: ${id}`);
       structureColliderHandles.set(collider.handle, id);
+      structureHandlesById.set(id, collider.handle);
       const visual = structureVisuals.get(id);
       if (!visual) throw new Error(`Missing structure visual: ${id}`);
       physicsSandbox.setStaticColliderEnabled(index, visual.mesh.visible);
@@ -1936,6 +1892,7 @@ async function start() {
       },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
+    updatePlayer(0);
     for (const target of targets) physicsCombat.addTarget(target.root.position);
     for (let index = 0; index < physicsSandbox.bodies.length; index += 1) {
       addPhysicsMesh(index);

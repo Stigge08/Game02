@@ -14,7 +14,7 @@ describe("online settings", () => {
   it("is opt-in and builds the default or overridden server URL", () => {
     const base = { protocol: "http:", hostname: "127.0.0.1" };
     expect(onlineSettings({ ...base, search: "" }).enabled).toBe(false);
-    expect(onlineSettings({ ...base, search: "?physics=1" }).enabled).toBe(false);
+    expect(onlineSettings({ ...base, search: "?latency=120" }).enabled).toBe(false);
     expect(onlineSettings({ ...base, search: "?online=1" })).toEqual({
       enabled: true,
       url: "http://127.0.0.1:2567",
