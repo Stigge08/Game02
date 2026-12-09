@@ -198,6 +198,22 @@ Physics performance must be understood before introducing large-scale destructio
 
 See [destruction design](GAME_DESIGN.md#destruction-design).
 
+### Execution order
+
+Start with one separate, small test structure; do not convert the existing buildings yet. Develop offline and server-authoritative online behavior alongside each playable milestone. The structure must change real cover and collision, not just its appearance. Keep each milestone independently testable and review it before proceeding.
+
+1. **4.1 Preparation and baseline:** Review the remaining Step 3 multiplayer and performance gaps relevant to destruction. Record repeatable client and server measurements, choose a clear test area, and define the test scenarios and provisional resource budgets to measure. Resolve blockers before adding collision-heavy destruction.
+2. **4.2 Test structure and component data:** Define stable IDs, component types, geometry, material properties, integrity and connection data for a small structure with walls, supports and a roof. Render it intact with matching collisions offline and online; verify existing arena objects and combat are unchanged. Keep structural definitions independent of Three.js and Rapier.
+3. **4.3 Integrity and connections:** Implement a testable, data-driven structural model for component health and damage propagation through connections. Define anchors, supported connections, damage ordering and collapse rules explicitly; handle disconnected components and cycles predictably. Unit-test damage, propagation, support loss and repeated actions without rendering or networking.
+4. **4.4 Weapon damage and state synchronization:** Connect firearm and projectile hits to the structural model, with the server deciding online damage. Show damaged components and synchronize their current integrity/state so existing and late-joining players agree. Test impact ordering, cover, repeated hits, validation and offline/online parity.
+5. **4.5 Detachment and breaches:** Detach destroyed or unsupported components and create real openings. Update rendering, movement collision, player and AI shots, grab visibility, and explosion cover together, including Rapier and the supported `?physics=0` path. Test that openings allow movement and shots while intact cover still blocks them; synchronize the result for current and late joiners.
+6. **4.6 Supports and partial collapse:** Apply the connection and support rules to detach unsupported floors or roofs without automatically destroying supported parts. Test individual support loss, remaining support, cascades and repeatability; verify all online clients see the server's structural decisions.
+7. **4.7 Explosion damage:** Apply grenade and launcher blast damage to multiple exposed components using the existing explosion and cover systems. Define and test falloff, obstruction, simultaneous damage ordering and cascading collapse offline and online; avoid applying the same blast twice.
+8. **4.8 Physical debris and cleanup:** Turn a bounded number of detached components into gameplay-relevant Rapier bodies; use cosmetic-only overflow that cannot affect collision or damage. The server owns gameplay-relevant debris and its lifecycle online; synchronize only the state needed for consistent interaction and late joining, rather than continuously syncing every cosmetic fragment. Define measured body, lifetime and cleanup limits, and test player/box interactions, collision, cleanup and absence of ghost obstacles in both physics and legacy modes.
+9. **4.9 End-to-end and performance validation:** Exercise weapon breaches, blast damage, support failure, partial collapse, debris and changed routes in normal browsers, including multiplayer latency, late joining and a mixed physics/legacy room. Compare client frame time, physics cost and memory, plus server tick cost, active bodies and network traffic, against the recorded baseline and agreed limits. Stress repeated collapses and cleanup; fix regressions and document results and limitations before marking Step 4 complete.
+
+For online milestones, persistent structural and gameplay-relevant debris state must be sufficient to reconstruct an already damaged world for late joiners; transient effects may use compact events. Decide exact integrity values, budgets and cleanup behavior during their respective milestones based on tests and measurements rather than treating unmeasured numbers as requirements.
+
 ### Destruction foundations
 
 - [ ] Define destructible object types.
