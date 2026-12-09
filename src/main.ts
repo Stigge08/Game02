@@ -20,7 +20,7 @@ import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } 
 import { ARENA_BOXES } from "../shared/arena";
 import { StructuralIntegrity, type StructuralSnapshot } from "../shared/structuralIntegrity";
 import { structuralBlastHits } from "../shared/structuralBlast";
-import { TEST_STRUCTURE } from "../shared/structures";
+import { ARENA_STRUCTURE } from "../shared/structures";
 import { TARGET_RULES } from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
@@ -102,16 +102,14 @@ const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
-const localStructure = new StructuralIntegrity(TEST_STRUCTURE);
+const localStructure = new StructuralIntegrity(ARENA_STRUCTURE);
 const serverStructure = new Map<string, StructuralSnapshot>();
 const serverDebris = new Map<string, DebrisSnapshot>();
 let pendingLocalDebris: DebrisSnapshot[] = [];
-const structureDefinitions = new Map(TEST_STRUCTURE.components.map((component) => [component.id, component]));
+const structureDefinitions = new Map(ARENA_STRUCTURE.components.map((component) => [component.id, component]));
 const structureVisuals = new Map<string, { mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>; base: THREE.Color }>();
 const structureColliderIndexes = new Map<number, string>();
-const structureColliderHandles = new Map<number, string>();
 const structureHandlesById = new Map<string, number>();
-const onlineBullets = new WeakSet<PhysicsProjectile>();
 const damageColor = new THREE.Color(0x282421);
 const network = online.enabled
   ? new NetworkClient(online.url, {
@@ -206,7 +204,6 @@ const network = online.enabled
         serverStructure.set(id, snapshot);
         updateStructureVisual(snapshot);
       },
-      onStructureHit: ({ id, integrity }) => showStructureHit(id, integrity),
       onDebris: (snapshot) => {
         if (network?.status === "offline" || network?.status === "error") return;
         serverDebris.set(snapshot.id, snapshot);
@@ -652,20 +649,6 @@ function followDebris(snapshot: DebrisSnapshot) {
   physicsDebris.follow(snapshot);
 }
 
-function showStructureHit(id: string, integrity: number) {
-  hitMarker.classList.add("is-visible");
-  hitMarkerTimer = 0.16;
-  setToast("STRUCTURE HIT", 1.3, `${id} — INTEGRITY ${integrity.toFixed(1)}`);
-}
-
-function damageStructure(id: string, damage: number) {
-  const snapshots = localStructure.applyDamage(id, damage);
-  for (const snapshot of snapshots) updateStructureVisual(snapshot, true);
-  const hit = snapshots.find((snapshot) => snapshot.id === id);
-  if (!hit) throw new Error(`Missing structure state: ${id}`);
-  showStructureHit(id, hit.integrity);
-}
-
 function createTarget(
   id: string,
   x: number,
@@ -944,7 +927,6 @@ function launchPhysicsProjectile(
     setToast("PROJECTILE LIMIT REACHED");
     return false;
   }
-  if (kind === "bullet" && network?.status === "online") onlineBullets.add(projectile);
   const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[kind]);
   mesh.scale.setScalar(
     kind === "bullet" ? 0.045 : kind === "grenade" ? 0.18 : 0.16,
@@ -990,7 +972,7 @@ function handleExplosion(position: { x: number; y: number; z: number }) {
     }
   }
   const structuralHits = network?.status === "online" ? [] :
-    structuralBlastHits(position, TEST_STRUCTURE.components, localStructure.snapshot(), (id, point) => {
+    structuralBlastHits(position, ARENA_STRUCTURE.components, localStructure.snapshot(), (id, point) => {
       const handle = structureHandlesById.get(id);
       if (handle === undefined) throw new Error(`Missing structure collider: ${id}`);
       return physicsCombat!.blastStrength(position, point, undefined, handle) > 0;
@@ -1835,7 +1817,6 @@ async function start() {
     for (const [index, id] of structureColliderIndexes) {
       const collider = physicsSandbox.staticColliders[index];
       if (!collider) throw new Error(`Missing collider for structure component: ${id}`);
-      structureColliderHandles.set(collider.handle, id);
       structureHandlesById.set(id, collider.handle);
       const visual = structureVisuals.get(id);
       if (!visual) throw new Error(`Missing structure visual: ${id}`);
@@ -1884,12 +1865,7 @@ async function start() {
           `${physicsSandbox?.boxIds[index] ?? "BOX"} — IMPULSE ${impulse.toFixed(2)} N·s / +${speedChange.toFixed(1)} M/S`,
         );
       },
-      (handle, damage, projectile) => {
-        const id = structureColliderHandles.get(handle);
-        if (id && network?.status !== "online" && !onlineBullets.has(projectile)) {
-          damageStructure(id, damage);
-        }
-      },
+      undefined,
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
     updatePlayer(0);

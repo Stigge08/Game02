@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ARENA_BOXES, ARENA_COLLIDERS, SHOT_BLOCKERS, boxBounds } from "./arena.js";
 import { SPAWN_POINTS } from "./protocol.js";
-import { STRUCTURAL_MATERIALS, TEST_STRUCTURE } from "./structures.js";
+import { ARENA_STRUCTURE, SANDBOX_BUILDINGS, STRUCTURAL_MATERIALS, TEST_STRUCTURE } from "./structures.js";
+import { StructuralIntegrity } from "./structuralIntegrity.js";
 import { canOccupy } from "../src/game/collision.js";
 
 describe("test structure", () => {
@@ -36,5 +37,44 @@ describe("test structure", () => {
     }
     expect(canOccupy({ x: 8.5, y: 0, z: 3.9, radius: 0.34, height: 1.72 }, bounds)).toBe(true);
     expect(canOccupy({ x: 8.5, y: 0, z: 1.1, radius: 0.34, height: 1.72 }, bounds)).toBe(false);
+  });
+});
+
+describe("sandbox buildings", () => {
+  it("provides enterable interiors, intact walls and clear player spawns", () => {
+    for (const [x, z, front] of [[-12, -9, -5.15], [12, -11.2, -7.75]]) {
+      for (const point of [{ x, z }, { x, z: front }]) {
+        expect(canOccupy({ ...point, y: 0, radius: 0.34, height: 1.72 }, ARENA_COLLIDERS)).toBe(true);
+      }
+      expect(canOccupy({ x: x + 2, y: 0, z: front, radius: 0.34, height: 1.72 }, ARENA_COLLIDERS)).toBe(false);
+    }
+    for (const spawn of SPAWN_POINTS) {
+      expect(canOccupy({ ...spawn, radius: 0.34, height: 1.72 }, ARENA_COLLIDERS)).toBe(true);
+    }
+  });
+
+  it("keeps cover static and collapses each building independently when its anchors fail", () => {
+    const model = new StructuralIntegrity(ARENA_STRUCTURE);
+    const ids = new Set(ARENA_STRUCTURE.components.map((component) => component.id));
+    expect(ids.size).toBe(ARENA_STRUCTURE.components.length);
+    for (const id of ["cover-left", "cover-right", "cover-rust-left", "cover-rust-right", "central-barricade"]) {
+      expect(ids.has(id)).toBe(false);
+      const cover = ARENA_BOXES.find((box) => box.id === id);
+      expect(cover).toBeDefined();
+      expect(ARENA_COLLIDERS).toContainEqual(boxBounds(cover!));
+    }
+    for (const building of SANDBOX_BUILDINGS) {
+      for (const component of building.components) {
+        expect(STRUCTURAL_MATERIALS.some((material) => material.id === component.materialId)).toBe(true);
+        expect(ARENA_COLLIDERS).toContainEqual(boxBounds(component));
+        expect(SHOT_BLOCKERS).toContainEqual(boxBounds(component));
+      }
+      const anchors = building.components.filter((component) => component.anchored);
+      const state = model.applyDamages(anchors.map(({ id }) => ({ id, damage: 150 })));
+      for (const component of building.components) {
+        expect(state.find(({ id }) => id === component.id)?.supported).toBe(false);
+      }
+      expect(state.find(({ id }) => id === "test-roof")?.supported).toBe(true);
+    }
   });
 });

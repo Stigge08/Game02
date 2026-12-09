@@ -6,6 +6,7 @@ import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
 import type { StructuralSnapshot } from "../shared/structuralIntegrity.js";
 import type { DebrisSnapshot } from "../src/game/physicsDebris.js";
+import { ARENA_STRUCTURE } from "../shared/structures.js";
 
 const PORT = 2598;
 const URL = `http://localhost:${PORT}`;
@@ -177,13 +178,13 @@ describe("network client", () => {
       expect(structure.size).toBe(0);
       shooter.update(0.1, { ...pose, x: 8.5, z: 3.7 });
       await wait(350);
-      expect(structure.size).toBe(8);
-      shooter.sendShot({
-        weapon: 1, origin: { x: 8.5, y: 1.72, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
+      expect(structure.size).toBe(ARENA_STRUCTURE.components.length);
+      shooter.sendExplosive({
+        kind: "impactGrenade", origin: { x: 8.5, y: 1.72, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
       });
       await wait(300);
       expect(structure.get("test-wall-north")?.supported).toBe(true);
-      await wait(400);
+      await wait(550);
       expect(structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
       expect(debris.has("test-wall-north")).toBe(true);
       await late.connect();
@@ -227,7 +228,7 @@ describe("network client", () => {
       expect(snapshots).toHaveLength(0);
       expect(pending).toHaveLength(1);
       pending.shift()!();
-      expect(snapshots).toHaveLength(8);
+      expect(snapshots).toHaveLength(ARENA_STRUCTURE.components.length);
     } finally {
       await client.disconnect();
     }

@@ -3,7 +3,7 @@ import { PhysicsGrab } from "../../src/game/physicsGrab.js";
 import { PhysicsDebris } from "../../src/game/physicsDebris.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_BOXES, ARENA_COLLIDERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
-import { TEST_STRUCTURE } from "../../shared/structures.js";
+import { ARENA_STRUCTURE } from "../../shared/structures.js";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
@@ -91,7 +91,7 @@ export class BoxSim {
   }
 
   setStructureAttached(id: string, attached: boolean): boolean {
-    const component = TEST_STRUCTURE.components.find((item) => item.id === id);
+    const component = ARENA_STRUCTURE.components.find((item) => item.id === id);
     if (!component) {
       throw new Error(`Unknown structure component: ${id}`);
     }

@@ -1,4 +1,4 @@
-import { TEST_STRUCTURE } from "./structures.js";
+import { ARENA_STRUCTURE } from "./structures.js";
 
 export type ArenaBox = {
   id: string;
@@ -16,18 +16,6 @@ export const ARENA_BOXES: readonly ArenaBox[] = [
   { id: "arena-wall-right", position: [18.5, 1.5, 0], size: [1, 3, 38], materialId: "material-boundary" },
   { id: "arena-wall-back", position: [0, 1.5, -18.5], size: [38, 3, 1], materialId: "material-boundary" },
   { id: "arena-wall-front", position: [0, 1.5, 18.5], size: [38, 3, 1], materialId: "material-boundary" },
-  { id: "building-left", position: [-12, 1.3, -9], size: [6.5, 2.6, 8], materialId: "material-building-left" },
-  { id: "building-left-roof", position: [-12, 2.7, -9], size: [7, 0.22, 8.5], materialId: "material-building-roof" },
-  {
-    id: "building-left-trim",
-    position: [-12, 0.25, -4.85],
-    size: [4.1, 0.5, 0.08],
-    materialId: "material-building-trim",
-    collidable: false,
-    blocksShots: false,
-  },
-  { id: "building-right", position: [12, 1.45, -11.2], size: [6, 2.9, 7.2], materialId: "material-building-right" },
-  { id: "building-right-roof", position: [12, 3, -11.2], size: [6.5, 0.2, 7.7], materialId: "material-building-roof" },
   { id: "cover-left", position: [-7.8, 0.88, -3.4], size: [4.5, 1.76, 1.15], materialId: "material-cover-left" },
   { id: "cover-right", position: [7.4, 0.72, -6], size: [3.8, 1.44, 1.05], materialId: "material-cover-right" },
   { id: "cover-rust-left", position: [-3, 0.57, -10.5], size: [1.65, 1.14, 1.65], materialId: "material-cover-rust" },
@@ -42,7 +30,7 @@ export const ARENA_BOXES: readonly ArenaBox[] = [
     size: [1.1, 1.1, 0.7],
     materialId: "material-marker",
   })),
-  ...TEST_STRUCTURE.components,
+  ...ARENA_STRUCTURE.components,
 ];
 
 export type Aabb = {

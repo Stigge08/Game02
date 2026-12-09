@@ -4,10 +4,58 @@ import { PhysicsCombat } from "./physicsCombat";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
 import { targetShotDirection } from "./targetShot";
-import { boxBounds } from "../../shared/arena";
-import { TEST_STRUCTURE } from "../../shared/structures";
+import { ARENA_BOXES, ARENA_COLLIDERS, boxBounds } from "../../shared/arena";
+import { ARENA_STRUCTURE, TEST_STRUCTURE } from "../../shared/structures";
+import { StructuralIntegrity } from "../../shared/structuralIntegrity";
+import { structuralBlastHits } from "../../shared/structuralBlast";
 
 describe("physics combat", () => {
+  it("breaches both buildings with explosions while firearm impacts leave them intact", async () => {
+    const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
+    try {
+      const structure = new StructuralIntegrity(ARENA_STRUCTURE);
+      const indexes = new Map(ARENA_BOXES.filter((box) => box.collidable !== false).map((box, index) => [box.id, index]));
+      const combat = new PhysicsCombat(
+        sandbox.world, sandbox.bodies, () => {},
+        (position) => {
+          const hits = structuralBlastHits(position, ARENA_STRUCTURE.components, structure.snapshot(), (id, point) => {
+            const index = indexes.get(id);
+            if (index === undefined) throw new Error(`Missing collider: ${id}`);
+            return combat.blastStrength(position, point, undefined, sandbox.staticColliders[index].handle) > 0;
+          });
+          if (hits.length) {
+            for (const snapshot of structure.applyDamages(hits)) {
+              const index = indexes.get(snapshot.id);
+              if (index === undefined) throw new Error(`Missing collider: ${snapshot.id}`);
+              sandbox.setStaticColliderEnabled(index, snapshot.supported);
+            }
+          }
+        },
+        () => {}, () => {}, () => {}, undefined, undefined, (handle) => sandbox.isColliderEnabled(handle),
+      );
+      const advance = (steps: number) => {
+        for (let i = 0; i < steps; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+        }
+      };
+      for (const { id, origin } of [
+        { id: "building-left-wall-south-east", origin: { x: -10.7, y: 1.72, z: -2.5 } },
+        { id: "building-right-wall-south-east", origin: { x: 14, y: 1.72, z: -5.3 } },
+      ]) {
+        const direction = { x: 0, y: 0, z: -1 };
+        combat.launch("bullet", origin, direction, 100);
+        advance(15);
+        expect(structure.snapshot().find((state) => state.id === id)).toMatchObject({ integrity: 100, supported: true });
+        combat.launch("impactGrenade", origin, direction);
+        advance(30);
+        expect(structure.snapshot().find((state) => state.id === id)).toMatchObject({ integrity: 0, supported: false });
+        expect(sandbox.isColliderEnabled(sandbox.staticColliders[indexes.get(id)!].handle)).toBe(false);
+      }
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("removes detached cover from blast queries before the next physics step", async () => {
     const wall = TEST_STRUCTURE.components.find((part) => part.id === "test-wall-north")!;
     const sandbox = await createPhysicsSandbox([boxBounds(wall)]);
