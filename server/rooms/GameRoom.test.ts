@@ -18,6 +18,7 @@ import { GameRoom } from "./GameRoom.js";
 import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import type { DebrisSnapshot } from "../../src/game/physicsDebris.js";
 import { ARENA_STRUCTURE } from "../../shared/structures.js";
+import type { WeaponEffectMessage } from "../../shared/protocol.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -117,7 +118,11 @@ describe("game room", () => {
     const shooter = await client.create(GAME_ROOM);
     const victim = await client.joinById(shooter.roomId);
     const hits: unknown[] = [];
+    const effects: WeaponEffectMessage[] = [];
+    const ownEffects: WeaponEffectMessage[] = [];
     shooter.onMessage(MESSAGES.hit, (message) => hits.push(message));
+    shooter.onMessage(MESSAGES.weaponEffect, (message) => ownEffects.push(message));
+    victim.onMessage(MESSAGES.weaponEffect, (message) => effects.push(message));
     try {
       shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 2.2 });
@@ -132,6 +137,9 @@ describe("game room", () => {
       expect(hits).toHaveLength(1);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
       expect(victim.state.structure.get("test-wall-north")!.integrity).toBe(100);
+      expect(effects[0].kind).toBe("firearm");
+      if (effects[0].kind !== "firearm") throw new Error("Missing firearm effect");
+      expect(effects[0].end.z).toBeCloseTo(2.55);
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
       await wait(200);
       shooter.send(MESSAGES.shot, { ...shot, weapon: 1 });
@@ -139,6 +147,10 @@ describe("game room", () => {
       expect(hits).toHaveLength(1);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
       expect(victim.state.structure.get("test-wall-north")!.integrity).toBe(100);
+      expect(effects[1].kind).toBe("firearm");
+      if (effects[1].kind !== "firearm") throw new Error("Missing firearm effect");
+      expect(effects[1].end.z).toBeCloseTo(1.2);
+      expect(ownEffects).toEqual([]);
     } finally {
       await shooter.leave();
       await victim.leave();

@@ -13,6 +13,7 @@ import {
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
+  type WeaponEffectMessage,
 } from "../../shared/protocol.js";
 import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import type { DebrisSnapshot } from "../game/physicsDebris.js";
@@ -46,6 +47,7 @@ export type NetworkEvents = {
   onDebris?: (snapshot: DebrisSnapshot) => void;
   onDebrisRemove?: (id: string) => void;
   onCosmeticDebris?: (id: string) => void;
+  onWeaponEffect?: (effect: WeaponEffectMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
   onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
   onProjectileRemove?: (id: string) => void;
@@ -274,6 +276,7 @@ export class NetworkClient {
       if (this.room === room) this.events.onDebrisRemove?.(id);
     }));
     room.onMessage(MESSAGES.cosmeticDebris, (message: { id: string }) => this.events.onCosmeticDebris?.(message.id));
+    room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));
     callbacks.onAdd("projectiles", (projectile, id) => {
       this.events.onProjectile?.(id, projectile);
       callbacks.onChange(projectile, () => this.events.onProjectile?.(id, projectile));

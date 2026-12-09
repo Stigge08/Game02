@@ -314,7 +314,7 @@ The first multiplayer version should be simple. The important part is establishi
 
 ### Gameplay synchronization
 
-- [~] Synchronize weapon actions. Hitscan shots and explosive launches are sent to the server and validated; other players see explosives and explosions but not muzzle flashes or tracers.
+- [~] Synchronize weapon actions. Hitscan shots and explosive launches are sent to the server and validated; other players see firearm tracers, firearm and launcher muzzle flashes, explosives and explosions. Firearm tracers use the server's first hit, and the shooter receives no duplicate effect. Automated tests cover accepted and rejected shots and tracer endpoints; broader browser play testing and other weapon actions remain.
 
 - [x] Validate hits on the server. Server raycast against players, AI targets and arena cover with origin, fire-rate and damage checks (no lag compensation yet).
 - [x] Synchronize player health and damage. Server-owned health, damage from other players and server-owned AI target projectiles.

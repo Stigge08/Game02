@@ -146,6 +146,15 @@ const network = online.enabled
         remotePlayers?.pushPose(id, pose, performance.now() / 1000),
       onRemoteLeave: (id) => remotePlayers?.remove(id),
       onRemoteAlive: (id, alive) => remotePlayers?.setAlive(id, alive),
+      onWeaponEffect: (effect) => {
+        remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
+        if (effect.kind === "firearm") {
+          createTracer(
+            new THREE.Vector3(effect.origin.x, effect.origin.y, effect.origin.z),
+            new THREE.Vector3(effect.end.x, effect.end.y, effect.end.z),
+          );
+        }
+      },
       onTarget: (id, snapshot) => {
         const previous = serverTargets.get(id);
         serverTargets.set(id, snapshot);

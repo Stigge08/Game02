@@ -7,6 +7,7 @@ export const DEFAULT_SERVER_PORT = 2567;
 export const MESSAGES = {
   pose: "pose",
   shot: "shot",
+  weaponEffect: "weaponEffect",
   hit: "hit",
   died: "died",
   respawned: "respawned",
@@ -87,6 +88,10 @@ export type ShotMessage = {
   origin: { x: number; y: number; z: number };
   direction: { x: number; y: number; z: number };
 };
+
+export type WeaponEffectMessage =
+  | { kind: "firearm"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
+  | { kind: "launcher"; shooterId: string };
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);

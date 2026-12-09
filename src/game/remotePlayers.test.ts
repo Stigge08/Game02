@@ -42,6 +42,26 @@ describe("remote players", () => {
     expect(() => players.snap("missing", pose(1), 6)).not.toThrow();
   });
 
+  it("shows a brief muzzle flash and clears it when the avatar dies", () => {
+    const { scene, players } = create();
+    players.add("a", pose(0), 0);
+    const flash = scene.children[0].children[2].children[0];
+    expect(flash.visible).toBe(false);
+    players.flashWeapon("a", 1);
+    expect(flash.visible).toBe(true);
+    players.update(1.05);
+    expect(flash.visible).toBe(true);
+    players.update(1.08);
+    expect(flash.visible).toBe(false);
+    players.flashWeapon("a", 2);
+    players.setAlive("a", false);
+    expect(flash.visible).toBe(false);
+    players.flashWeapon("a", 2.01);
+    expect(flash.visible).toBe(false);
+    expect(() => players.flashWeapon("missing", 2)).not.toThrow();
+    players.remove("a");
+  });
+
   it("gives each id a stable color", () => {
     expect(avatarColor("abc")).toBe(avatarColor("abc"));
   });

@@ -23,6 +23,7 @@ import {
   type ShotMessage,
   type ThrowMessage,
   type GrabMessage,
+  type WeaponEffectMessage,
 } from "../../shared/protocol.js";
 import { ARENA_BOXES, boxBounds, type Aabb } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
@@ -125,6 +126,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       return;
     }
     this.lastExplosiveAt.set(client.sessionId, { ...last, [message.kind]: now });
+    if (message.kind === "impactGrenade") {
+      this.broadcast(MESSAGES.weaponEffect, {
+        kind: "launcher", shooterId: client.sessionId,
+      } satisfies WeaponEffectMessage, { except: client });
+    }
   }
 
   private handleShot(client: Client, message: ShotMessage) {
@@ -145,13 +151,24 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) {
       if (target.alive) candidates.push({ id: target.def.id, bounds: targetBounds(target.x, target.z) });
     }
+    const ray = prepareShot(message, shooter);
+    if (!ray) return;
     const hit = resolveShot(message, shooter, candidates, this.shotBlockers);
-    const ray = this.boxes && prepareShot(message, shooter);
-    if (this.boxes && ray) {
-      // A box in front of the first player, target, or static obstacle absorbs the shot.
-      const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, this.shotBlockers));
-      const boxHit = this.boxes.castBox(ray.origin, ray.direction, reach);
-      const debrisHit = this.boxes.castDebris(ray.origin, ray.direction, reach);
+    const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, this.shotBlockers));
+    const boxHit = this.boxes?.castBox(ray.origin, ray.direction, reach);
+    const debrisHit = this.boxes?.castDebris(ray.origin, ray.direction, reach);
+    const distance = Math.min(reach, boxHit?.distance ?? reach, debrisHit?.distance ?? reach);
+    this.broadcast(MESSAGES.weaponEffect, {
+      kind: "firearm",
+      shooterId: client.sessionId,
+      origin: ray.origin,
+      end: {
+        x: ray.origin.x + ray.direction.x * distance,
+        y: ray.origin.y + ray.direction.y * distance,
+        z: ray.origin.z + ray.direction.z * distance,
+      },
+    } satisfies WeaponEffectMessage, { except: client });
+    if (this.boxes) {
       if (debrisHit && (!boxHit || debrisHit.distance < boxHit.distance)) {
         this.boxes.hitDebris(debrisHit.id, ray.direction, rule.boxImpulse);
         return;
