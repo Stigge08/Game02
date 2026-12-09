@@ -142,7 +142,7 @@ The thin multiplayer slice, server-owned boxes and synchronized explosives are i
 2. **3.2 Player interaction:** ✅ Done. Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
 3. **3.3 Pickup and throwing:** ✅ Local interactions and server-owned box synchronization are implemented. Multiplayer grab, release and throw are server-handled and covered by simulation and two-client room tests; broader gameplay validation remains.
 4. **3.4 Projectiles and explosives:** ✅ Local and server-authoritative online explosives are implemented. Physics mode (default) has physical player and target projectiles, a grenade launcher with impact rounds, and timed hand grenades, including box impulses, cover and blast damage. Server-owned target projectiles also collide with boxes; broader multiplayer gameplay validation remains.
-5. **3.5 Performance and multiplayer validation:** ✅ Local stress-box and step-timing measurements are available. Server box interactions have automated tests; multiplayer latency, collision-heavy scenes and server performance still need validation.
+5. **3.5 Performance and multiplayer validation:** ✅ Local stress-box and step-timing measurements are available. Server box interactions have automated tests, and multiplayer combat has been checked under simulated latency; collision-heavy scenes and server performance still need validation.
 
 Measure performance and consider server authority throughout, and keep each implementation independently playable and testable. Do not begin large-scale destruction until the physics and multiplayer foundations are stable.
 
@@ -178,8 +178,11 @@ Measure performance and consider server authority throughout, and keep each impl
 - [x] Test collision-heavy situations. Stress batches drop into a pile; grenades and bullets hit them.
 - [x] Identify expensive physics operations. Step cost grows faster than linearly with pile size, and grenade blasts loop over every box.
 - [x] Establish practical limits for active physical objects. Headless Node measurements (settling pile, 60 Hz): 25 boxes 0.05 ms/step, 100 boxes 0.12, 250 boxes 0.35, 500 boxes 1.24 (max about 2 ms). The 500-box cap uses under 10% of a 16.7 ms frame; browser numbers may differ.
+- [~] Record a representative browser baseline. Preliminary offline 10-second fixed-view runs in VS Code's embedded Electron 43 / Chromium 150 browser, Apple M1 Metal renderer, 819 × 614 CSS pixels at 1.25 device-pixel ratio: 12 boxes, 29 and 53 average FPS (1% lows 20 and 29); 112 boxes, 30 average FPS (1% low 20). The physics HUD snapshots at completion were 0.12, 0.09 and 0.21 ms/step respectively, not full-run averages. Embedded results varied and do not meet the 60 FPS target consistently.
+- User-reported Mac browser runs, same offline fixed view: both default-box runs and a run after adding 100 stress boxes reported 60 average FPS, 16.7 ms and 56 FPS 1% low. Browser/version and viewport were not recorded; capture them for repeatable comparisons.
 
-- [~] Multiplayer validation (synchronized interactions, latency). Room tests cover box ownership, throws, shot impulses and explosive synchronization; testing interactions under latency and in collision-heavy browser sessions remains.
+- [~] Multiplayer validation (synchronized interactions, latency). Room tests cover box ownership, throws, shot impulses and explosive synchronization. Grenades, launcher rounds, AI shots against boxes and their synchronization have been checked in multiplayer, including simulated latency; collision-heavy browser sessions and server performance still need validation.
+- Browser movement smoke test: with simulated mouse capture, the standing player stopped at the training gate, crouched beneath it and cleared it after releasing crouch. A jump peaked at 1.22 m and landed near ground level; beneath the gate, jumping after releasing crouch stopped at 0.285 m and landed. These checks used observed server poses; broader normal-browser and object-height validation remains.
 
 ### Completion criteria
 
@@ -478,19 +481,19 @@ The game can be deployed, accessed through a browser and played reliably by mult
 
 The prototype uses TypeScript, Vite, Three.js and Rapier. Offline play includes movement, two firearms, moving targets, health and respawn, physical boxes, pickup and throwing, a grenade launcher and hand grenades. Physics is enabled by default; `?physics=0` selects the legacy mode.
 
-Online play uses a Colyseus server for player state, server-validated hits, health and respawns, AI targets and projectiles, and authoritative box and explosive simulation. Clients smooth remote player, box and explosive state. Server AI projectiles check static cover, dynamic boxes and players. A remote two-player connection has been exercised; broader online physics and latency validation remain.
+Online play uses a Colyseus server for player state, server-validated hits, health and respawns, AI targets and projectiles, and authoritative box and explosive simulation. Clients smooth remote player, box and explosive state. Server AI projectiles check static cover, dynamic boxes and players. A remote two-player connection has been exercised, and multiplayer explosive and AI-box interactions have been checked, including with simulated latency; broader collision-heavy physics and server performance validation remain.
 
 Known limitations include limited pose validation rather than server-authoritative player movement, and no server-side ammunition or reload validation.
 
-Unit and room integration tests cover the local systems and multiplayer slice. The FPS/frame-time monitor and 10-second benchmark are available, but a recorded target-browser baseline and broader browser tests remain outstanding. Structural destruction has not been implemented.
+Unit and room integration tests cover the local systems and multiplayer slice. Embedded-browser and user-reported Mac browser performance measurements and movement checks are recorded above, but complete target-browser baseline details and broader browser tests remain outstanding. Structural destruction has not been implemented.
 
 # 11. Current Development Focus
 
 The local physics sandbox, thin multiplayer slice and server-owned box and explosive synchronization are implemented. Continue strengthening the foundation before large-scale destruction, maps or more complex gameplay:
 
-1. Record repeatable target-browser performance baselines and validate movement, object-height and vertical collisions in the browser.
+1. Record browser/version and viewport for repeatable performance measurements, and validate movement, object-height and vertical collisions more broadly.
 2. Test synchronized box pushing, grabbing, throwing and shot interactions with multiple players under latency and in collision-heavy scenes; measure server performance.
-3. Validate synchronized grenades and launcher rounds in multiplayer browsers, including latency and cover interactions.
+3. Profile browser performance if representative measurements fall short of the target.
 4. Expand browser and integration coverage for combat, late joining and multiplayer gameplay; evaluate reconnection and local movement prediction.
 5. Continue extracting movement, weapon firing and UI logic from `main.ts` into testable modules.
 
