@@ -8,6 +8,7 @@
     "build": "npm run check && vite build",
     "check": "tsc --noEmit && tsc --noEmit -p server",
     "server": "tsx watch server/index.ts",
+    "online": "node scripts/online.mjs",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1?physics=1"
   },

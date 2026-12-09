@@ -45,7 +45,7 @@ Hold `I` and aim at a world object to see its object and material IDs. Search th
 
 ## Multiplayer (work in progress)
 
-`npm run server` starts a Colyseus game server on port 2567 (`PORT` overrides it) with a `game` room of up to 8 players. The server clamps reported positions to the arena, limits movement speed and syncs each player's position and yaw/pitch to the room.
+`npm run online` starts both the game server and the Vite dev server in one terminal (Ctrl+C stops both); then open the printed URL with `?online=1` in two tabs. `npm run server` alone starts a Colyseus game server on port 2567 (`PORT` overrides it) with a `game` room of up to 8 players. The server clamps reported positions to the arena, limits movement speed and syncs each player's position and yaw/pitch to the room.
 
 Open the game with `?online=1` (for example `http://127.0.0.1:5173/?online=1`) to connect; add `&server=http://host:port` to use another server. The client sends its pose at 20 Hz, and only when it changed. Other players appear as simple coloured blockout avatars (body, head and gun) that face where they look; their motion is smoothed by rendering about 0.1 s in the past. A small HUD line (right side) shows `ONLINE: N players` or `OFFLINE: ...`; the game stays playable offline if the server is unreachable or the connection drops. To try it, open the game in two browser tabs with `?online=1`.
 
