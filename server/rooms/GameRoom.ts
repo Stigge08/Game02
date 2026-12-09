@@ -1,24 +1,32 @@
 import { Client, CloseCode, Room } from "colyseus";
 import {
+  isGrabMessage,
   isPoseMessage,
   isShotMessage,
+  isThrowMessage,
   MAX_PLAYERS,
   MESSAGES,
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
+  SHOT_RANGE,
   SPAWN_POINTS,
   WEAPON_RULES,
+  type BoxHitMessage,
   type DiedMessage,
   type HitMessage,
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
+  type ThrowMessage,
+  type GrabMessage,
 } from "../../shared/protocol.js";
 import { SHOT_BLOCKERS } from "../../shared/arena.js";
-import { playerBounds, resolveShot, type ShotTarget } from "./hitscan.js";
+import { nearestBlocker, playerBounds, prepareShot, resolveShot, type ShotTarget } from "./hitscan.js";
+import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
 import {
+  BoxNetState,
   GameState,
   PlayerState,
   ProjectileNetState,
@@ -34,6 +42,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Server-wide switch for AI target fire; tests turn it off to keep fights deterministic. */
   static targetsFire = true;
   readonly sim = new TargetSim();
+  boxes?: BoxSim;
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
   // Shots closer together than this share of the weapon's interval are dropped.
@@ -58,6 +67,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.z = pose.z;
       player.yaw = pose.yaw;
       player.pitch = pose.pitch;
+      this.boxes?.setPose(client.sessionId, pose);
+    },
+    [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
+      if (isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
+    },
+    [MESSAGES.release]: (client: Client) => {
+      this.boxes?.release(client.sessionId);
+    },
+    [MESSAGES.throw]: (client: Client, message: ThrowMessage) => {
+      if (isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
   };
@@ -81,6 +100,20 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (target.alive) candidates.push({ id: target.def.id, bounds: targetBounds(target.x, target.z) });
     }
     const hit = resolveShot(message, shooter, candidates, SHOT_BLOCKERS);
+    const ray = this.boxes && prepareShot(message, shooter);
+    if (this.boxes && ray) {
+      // A box in front of the first player/target/wall takes the shot and absorbs it.
+      const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, SHOT_BLOCKERS));
+      const boxHit = this.boxes.castBox(ray.origin, ray.direction, reach);
+      if (boxHit) {
+        const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
+        client.send(MESSAGES.boxHit, {
+          id: this.boxes.boxId(boxHit.index),
+          ...result,
+        } satisfies BoxHitMessage);
+        return;
+      }
+    }
     if (!hit) return;
 
     const targetResult = this.sim.damage(hit.id, rule.damage);
@@ -112,6 +145,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (victim.health > 0) return false;
     victim.alive = false;
     victim.deaths += 1;
+    this.boxes?.setAlive(victim.id, false);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
     return true;
@@ -123,6 +157,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const victim = this.state.players.get(playerId);
       if (victim) this.damagePlayer(victim, damage, targetId);
     });
+    this.tickBoxes(deltaMs / 1000);
     for (const target of this.sim.targets) {
       const synced = this.state.targets.get(target.def.id);
       if (!synced) continue;
@@ -149,7 +184,36 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
   }
 
-  onCreate() {
+  private tickBoxes(delta: number) {
+    const boxes = this.boxes;
+    if (!boxes) return;
+    for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
+    boxes.step(delta, ({ targetId, damage, credit }) => {
+      const result = this.sim.damage(targetId, damage);
+      const client = credit ? this.clients.find((candidate) => candidate.sessionId === credit) : undefined;
+      if (result && client) {
+        client.send(MESSAGES.hit, {
+          victim: targetId,
+          damage,
+          health: result.health,
+          killed: result.killed,
+        } satisfies HitMessage);
+      }
+    });
+    for (let index = 0; index < boxes.boxCount; index += 1) {
+      const snapshot = boxes.snapshot(index);
+      const synced = this.state.boxes.get(snapshot.id);
+      if (synced) Object.assign(synced, snapshot);
+    }
+  }
+
+  async onCreate() {
+    this.boxes = await BoxSim.create();
+    for (let index = 0; index < this.boxes.boxCount; index += 1) {
+      const synced = new BoxNetState();
+      Object.assign(synced, this.boxes.snapshot(index));
+      this.state.boxes.set(synced.id, synced);
+    }
     this.sim.firing = GameRoom.targetsFire;
     for (const target of this.sim.targets) {
       const synced = new TargetNetState();
@@ -170,6 +234,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.z = spawn.z;
     player.health = PLAYER_MAX_HEALTH;
     player.alive = true;
+    this.boxes?.setAlive(id, true, spawn);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
     this.broadcast(MESSAGES.respawned, { id, ...spawn } satisfies RespawnedMessage);
@@ -179,10 +244,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     const player = new PlayerState();
     player.id = client.sessionId;
     this.state.players.set(client.sessionId, player);
+    this.boxes?.addPlayer(client.sessionId, player);
+  }
+
+  onDispose() {
+    this.boxes?.dispose();
   }
 
   onLeave(client: Client, _code: CloseCode) {
     this.state.players.delete(client.sessionId);
+    this.boxes?.removePlayer(client.sessionId);
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
   }

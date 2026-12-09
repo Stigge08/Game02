@@ -20,7 +20,7 @@ import type {
 } from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
 import { WorldInspector } from "./game/worldInspector";
-import { NetworkClient, onlineSettings, type TargetSnapshot } from "./net/networkClient";
+import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
 import { ARENA_BOXES } from "../shared/arena";
 import { TARGET_RULES } from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
@@ -104,6 +104,8 @@ const online = onlineSettings(window.location);
 let remotePlayers: RemotePlayers | undefined;
 const netConditions = conditionsFromSearch(window.location.search);
 const serverTargets = new Map<string, TargetSnapshot>();
+const serverBoxes = new Map<string, BoxSnapshot>();
+let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const network = online.enabled
   ? new NetworkClient(online.url, {
@@ -111,6 +113,7 @@ const network = online.enabled
         networkDetail = detail;
         if (status === "offline" || status === "error") {
           serverTargets.clear();
+          serverBoxes.clear();
           for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
         }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
@@ -142,6 +145,20 @@ const network = online.enabled
         projectile.goal.set(position.x, position.y, position.z);
       },
       onProjectileRemove: (id) => removeServerProjectile(id),
+      onBox: (id, snapshot) => {
+        const localId = network?.localId;
+        const wasHeld = localId !== undefined && serverBoxes.get(id)?.holder === localId;
+        serverBoxes.set(id, snapshot);
+        const isHeld = snapshot.holder !== "" && snapshot.holder === localId;
+        if (isHeld && !wasHeld) setToast("BOX HELD — E DROP / G THROW");
+        else if (!isHeld && wasHeld) setToast("BOX RELEASED");
+      },
+      onBoxHit: (hit) =>
+        setToast(
+          "BOX HIT",
+          1.3,
+          `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
+        ),
       onHit: (hit) => {
         hitMarker.classList.add("is-visible");
         hitMarkerTimer = 0.16;
@@ -913,6 +930,8 @@ function fireWeapon() {
 }
 
 function damageTarget(target: TargetState, damage: number) {
+  // Online, target health belongs to the server.
+  if (network?.status === "online") return;
   target.health -= damage;
   target.flashTimer = 0.12;
   target.parts.forEach((part) => {
@@ -1444,6 +1463,14 @@ document.addEventListener("keydown", (event) => {
   } else if (event.code === "Space" && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
+  } else if (event.code === "KeyE" && physicsGrab && network?.status === "online") {
+    if (heldServerBox() !== undefined) {
+      network.sendRelease();
+    } else {
+      const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
+      if (index === undefined || !physicsSandbox) setToast("NO BOX IN REACH");
+      else network.sendGrab(physicsSandbox.boxIds[index]);
+    }
   } else if (event.code === "KeyE" && physicsGrab) {
     if (physicsGrab.drop()) {
       setToast("BOX DROPPED");
@@ -1457,12 +1484,16 @@ document.addEventListener("keydown", (event) => {
       }
     }
   } else if (event.code === "KeyK" && physicsSandbox) {
-    spawnStressBatch();
+    if (network?.status === "online") setToast("STRESS BOXES ARE OFFLINE ONLY");
+    else spawnStressBatch();
   } else if (event.code === "KeyL" && physicsSandbox) {
     clearStressBoxes();
   } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    if (physicsGrab.throw(direction)) {
+    if (network?.status === "online" && heldServerBox() !== undefined) {
+      network.sendThrow(direction);
+      setToast("BOX THROWN");
+    } else if (physicsGrab.throw(direction)) {
       setToast("BOX THROWN");
     } else if (grenadeCooldown > 0) {
       setToast("GRENADE RECHARGING");
@@ -1541,6 +1572,13 @@ function animate(now: number) {
   if (pointerLocked) {
     if (physicsSandbox) {
       const timestep = physicsSandbox.world.timestep;
+      const networked = network?.status === "online";
+      if (networked !== boxesNetworked) {
+        boxesNetworked = networked;
+        physicsGrab?.drop();
+        physicsSandbox.setNetworked(networked);
+      }
+      if (networked) followServerBoxes(delta);
       physicsCombat?.setPaused(performanceMonitor.isBenchmarking);
       physicsSandbox.step(
         delta,
@@ -1626,6 +1664,33 @@ function animate(now: number) {
 const STRESS_BATCH_SIZE = 25;
 let stressBatches = 0;
 let physicsReadoutTimer = 0;
+
+const boxGoal = new THREE.Vector3();
+const boxGoalRotation = new THREE.Quaternion();
+
+/** Smooths box meshes toward server snapshots and moves the local obstacle bodies with them. */
+function followServerBoxes(delta: number) {
+  if (!physicsSandbox) return;
+  const follow = Math.min(1, delta * 18);
+  for (let index = 0; index < physicsSandbox.baseBoxCount; index += 1) {
+    const snapshot = serverBoxes.get(physicsSandbox.boxIds[index]);
+    if (!snapshot) continue;
+    const mesh = physicsMeshes[index];
+    mesh.position.lerp(boxGoal.set(snapshot.x, snapshot.y, snapshot.z), follow);
+    mesh.quaternion.slerp(boxGoalRotation.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw), follow);
+    const body = physicsSandbox.bodies[index];
+    body.setNextKinematicTranslation(mesh.position);
+    body.setNextKinematicRotation(mesh.quaternion);
+  }
+}
+
+/** Index of the box the local player holds on the server, if any. */
+function heldServerBox(): number | undefined {
+  const localId = network?.localId;
+  if (!physicsSandbox || !localId) return undefined;
+  const index = physicsSandbox.boxIds.findIndex((id) => serverBoxes.get(id)?.holder === localId);
+  return index < 0 ? undefined : index;
+}
 
 function addPhysicsMesh(index: number) {
   if (!physicsSandbox) throw new Error("Physics sandbox is not initialized");
@@ -1738,6 +1803,7 @@ async function start() {
           damagePlayer(damage);
       },
       ({ index, impulse, speedChange }) => {
+        if (network?.status === "online") return;
         setToast(
           "BOX HIT",
           1.3,

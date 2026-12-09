@@ -50,6 +50,38 @@ export function rayBoxDistance(origin: Vec3, direction: Vec3, box: Aabb): number
   return near;
 }
 
+/** Validated eye-origin ray of a shot, or undefined when the origin is implausible. */
+export function prepareShot(
+  shot: ShotMessage,
+  shooter: Vec3,
+): { origin: Vec3; direction: Vec3 } | undefined {
+  const eye = { x: shooter.x, y: shooter.y + EYE_HEIGHT, z: shooter.z };
+  const origin = shot.origin;
+  if (Math.hypot(origin.x - eye.x, origin.y - eye.y, origin.z - eye.z) > MAX_SHOT_ORIGIN_ERROR) {
+    return undefined;
+  }
+  const length = Math.hypot(shot.direction.x, shot.direction.y, shot.direction.z);
+  if (length < 1e-6) return undefined;
+  return {
+    origin,
+    direction: {
+      x: shot.direction.x / length,
+      y: shot.direction.y / length,
+      z: shot.direction.z / length,
+    },
+  };
+}
+
+/** Distance to the nearest blocker along the ray, capped at the shot range. */
+export function nearestBlocker(origin: Vec3, direction: Vec3, blockers: readonly Aabb[]): number {
+  let wall = SHOT_RANGE;
+  for (const blocker of blockers) {
+    const distance = rayBoxDistance(origin, direction, blocker);
+    if (distance !== undefined && distance < wall) wall = distance;
+  }
+  return wall;
+}
+
 /**
  * Resolves a shot against player hit boxes and static blockers. The reported
  * origin must be near the shooter's known eye position, so a client cannot
@@ -61,24 +93,10 @@ export function resolveShot(
   targets: readonly ShotTarget[],
   blockers: readonly Aabb[],
 ): { id: string; distance: number } | undefined {
-  const eye = { x: shooter.x, y: shooter.y + EYE_HEIGHT, z: shooter.z };
-  const origin = shot.origin;
-  if (Math.hypot(origin.x - eye.x, origin.y - eye.y, origin.z - eye.z) > MAX_SHOT_ORIGIN_ERROR) {
-    return undefined;
-  }
-  const length = Math.hypot(shot.direction.x, shot.direction.y, shot.direction.z);
-  if (length < 1e-6) return undefined;
-  const direction = {
-    x: shot.direction.x / length,
-    y: shot.direction.y / length,
-    z: shot.direction.z / length,
-  };
-
-  let wall = SHOT_RANGE;
-  for (const blocker of blockers) {
-    const distance = rayBoxDistance(origin, direction, blocker);
-    if (distance !== undefined && distance < wall) wall = distance;
-  }
+  const ray = prepareShot(shot, shooter);
+  if (!ray) return undefined;
+  const { origin, direction } = ray;
+  const wall = nearestBlocker(origin, direction, blockers);
 
   let best: { id: string; distance: number } | undefined;
   for (const target of targets) {

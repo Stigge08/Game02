@@ -67,3 +67,8 @@ export function boxBounds(box: Pick<ArenaBox, "position" | "size">): Aabb {
 export const SHOT_BLOCKERS: readonly Aabb[] = ARENA_BOXES.filter(
   (box) => box.blocksShots ?? box.collidable ?? true,
 ).map(boxBounds);
+
+/** Solid arena geometry, as used by the physics worlds. */
+export const ARENA_COLLIDERS: readonly Aabb[] = ARENA_BOXES.filter(
+  (box) => box.collidable !== false,
+).map(boxBounds);

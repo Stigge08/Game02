@@ -32,9 +32,24 @@ export const ProjectileNetState = schema({
 });
 export type ProjectileNetState = SchemaType<typeof ProjectileNetState>;
 
+export const BoxNetState = schema({
+  id: t.string(),
+  x: t.number().default(0),
+  y: t.number().default(0),
+  z: t.number().default(0),
+  qx: t.number().default(0),
+  qy: t.number().default(0),
+  qz: t.number().default(0),
+  qw: t.number().default(1),
+  /** Session id of the player holding the box, or an empty string. */
+  holder: t.string().default(""),
+});
+export type BoxNetState = SchemaType<typeof BoxNetState>;
+
 export const GameState = schema({
   players: t.map(PlayerState),
   targets: t.map(TargetNetState),
   projectiles: t.map(ProjectileNetState),
+  boxes: t.map(BoxNetState),
 });
 export type GameState = SchemaType<typeof GameState>;

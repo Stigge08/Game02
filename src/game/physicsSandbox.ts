@@ -1,98 +1,31 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { BoxCollider } from "./collision";
+import type { BoxCollider } from "./collision.js";
+import {
+  BOXES,
+  DEFAULT_BOX_FRICTION,
+  DEFAULT_BOX_MATERIAL,
+  DEFAULT_BOX_RESTITUTION,
+  GROUND_HALF_EXTENT,
+  MAX_STRESS_BOXES,
+  PHYSICS_GRAVITY,
+  PHYSICS_TIMESTEP,
+  STRESS_BOX_MASS,
+  STRESS_BOX_SIZE,
+} from "../../shared/physicsBoxes.js";
 
-export const PHYSICS_TIMESTEP = 1 / 60;
+export {
+  DEFAULT_BOX_FRICTION,
+  DEFAULT_BOX_MATERIAL,
+  DEFAULT_BOX_RESTITUTION,
+  MAX_STRESS_BOXES,
+  PHYSICS_TIMESTEP,
+  SANDBOX_BOX_SIZE,
+  STRESS_BOX_SIZE,
+} from "../../shared/physicsBoxes.js";
+
 const MAX_STEPS_PER_FRAME = 5;
 
-export const SANDBOX_BOX_SIZE = 1;
-export const MAX_STRESS_BOXES = 500;
-export const STRESS_BOX_SIZE = 0.5;
-const STRESS_BOX_MASS = 0.5;
-export const DEFAULT_BOX_MATERIAL = "material-physics-box";
-export const DEFAULT_BOX_FRICTION = 0.7;
-export const DEFAULT_BOX_RESTITUTION = 0.05;
 type BoxMaterial = { friction?: number; restitution?: number };
-const BOXES: {
-  id: string;
-  position: { x: number; y: number; z: number };
-  mass: number;
-  size: number;
-  friction?: number;
-  restitution?: number;
-  materialId?: string;
-}[] = [
-  {
-    id: "physics-stack-bottom",
-    position: { x: -4.5, y: 1, z: 4.5 },
-    mass: 1,
-    size: SANDBOX_BOX_SIZE,
-    friction: 0.9,
-    restitution: 0.02,
-  },
-  {
-    id: "physics-stack-middle",
-    position: { x: -4.5, y: 2.2, z: 4.5 },
-    mass: 1,
-    size: SANDBOX_BOX_SIZE,
-    friction: 0.9,
-    restitution: 0.02,
-  },
-  {
-    id: "physics-stack-top",
-    position: { x: -4.5, y: 3.4, z: 4.5 },
-    mass: 1,
-    size: SANDBOX_BOX_SIZE,
-    friction: 0.9,
-    restitution: 0.02,
-  },
-  {
-    id: "physics-target-box",
-    position: { x: 0, y: 2.1, z: 1.6 },
-    mass: 0.1,
-    size: SANDBOX_BOX_SIZE,
-  },
-  {
-    id: "physics-roof-left",
-    position: { x: -13.2, y: 3.1, z: -9 },
-    mass: 0.1,
-    size: 0.5,
-    friction: 0.4,
-    restitution: 0.3,
-  },
-  {
-    id: "physics-roof-middle",
-    position: { x: -12, y: 3.1, z: -9 },
-    mass: 0.1,
-    size: 0.5,
-    friction: 0.4,
-    restitution: 0.3,
-  },
-  {
-    id: "physics-roof-right",
-    position: { x: -10.8, y: 3.1, z: -9 },
-    mass: 0.1,
-    size: 0.5,
-    friction: 0.4,
-    restitution: 0.3,
-  },
-  ...[-1.8, -0.6, 0.6, 1.8].map((x, index) => ({
-    id: `physics-gate-box-${index + 1}`,
-    position: { x, y: 2.05, z: 7.2 },
-    mass: 0.1,
-    size: 0.5,
-    friction: 0.4,
-    restitution: 0.3,
-  })),
-  {
-    id: "physics-heavy-box",
-    position: { x: -9.2, y: 3.2, z: -12.4 },
-    mass: 8,
-    size: 0.6,
-    friction: 0.8,
-    restitution: 0,
-    materialId: "material-physics-heavy",
-  },
-];
 
 export class PhysicsSandbox {
   private accumulator = 0;
@@ -112,7 +45,7 @@ export class PhysicsSandbox {
   ) {
     world.timestep = PHYSICS_TIMESTEP;
     world.createCollider(
-      RAPIER.ColliderDesc.cuboid(19, 0.1, 19).setTranslation(0, -0.1, 0),
+      RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
     );
     for (const box of colliders) {
       world.createCollider(
@@ -130,6 +63,18 @@ export class PhysicsSandbox {
     this.bodies = BOXES.map(({ position, mass, size, friction, restitution }) =>
       this.createBox(position, mass, size, { friction, restitution }),
     );
+  }
+
+  /** Networked boxes are driven by server snapshots, so locally they only act as obstacles. */
+  setNetworked(on: boolean): void {
+    for (let i = 0; i < this.baseBoxCount; i += 1) {
+      const body = this.bodies[i];
+      body.setBodyType(on ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Dynamic, true);
+      if (!on) {
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+    }
   }
 
   get stressBoxCount(): number {
@@ -226,7 +171,7 @@ export async function createPhysicsSandbox(
 ): Promise<PhysicsSandbox> {
   await RAPIER.init();
   return new PhysicsSandbox(
-    new RAPIER.World({ x: 0, y: -21, z: 0 }),
+    new RAPIER.World({ x: 0, y: PHYSICS_GRAVITY, z: 0 }),
     colliders,
   );
 }

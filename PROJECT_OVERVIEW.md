@@ -254,10 +254,10 @@ Measure performance and consider server authority throughout, and keep each impl
 
 - Before physics becomes a major dependency, establish a thin multiplayer vertical slice covering connection, join/leave state, remote player presentation and authoritative basic hit handling.
 
-- [ ] Define which physics calculations run on the server.
-- [ ] Define which calculations can run locally.
-- [ ] Establish a strategy for synchronizing physical objects.
-- [ ] Avoid relying on identical physics results across different clients.
+- [x] Define which physics calculations run on the server. The server owns the box simulation (`server/rooms/boxSim.ts`): Rapier at 60 Hz, a kinematic body per player from validated poses, shot impulses, grab/throw and box-to-target damage.
+- [x] Define which calculations can run locally. Player movement, the local grenade/launcher sandbox and offline play run locally; online, local boxes are kinematic obstacles that follow the server.
+- [x] Establish a strategy for synchronizing physical objects. Box poses are patched from the server and clients smooth toward them; grabs and throws are request messages the server validates. Launcher rounds, grenades and prediction of pushes are still to do.
+- [x] Avoid relying on identical physics results across different clients. Only the server's results count; clients never send box state or damage.
 - [ ] Ensure important gameplay interactions can be validated by the server.
 
 ### Performance testing

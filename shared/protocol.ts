@@ -8,6 +8,10 @@ export const MESSAGES = {
   hit: "hit",
   died: "died",
   respawned: "respawned",
+  grab: "grab",
+  release: "release",
+  throw: "throw",
+  boxHit: "boxHit",
 } as const;
 
 export const PLAYER_MAX_HEALTH = 100;
@@ -16,8 +20,8 @@ export const RESPAWN_DELAY_SECONDS = 2.5;
 // Server-side weapon rules, indexed by the weapon slot the client reports. The
 // client never sends damage; the server looks it up here.
 export const WEAPON_RULES = [
-  { name: "ARC CARBINE", damage: 75, shotsPerSecond: 8.5 },
-  { name: "SIDEKICK", damage: 100, shotsPerSecond: 4.2 },
+  { name: "ARC CARBINE", damage: 75, shotsPerSecond: 8.5, boxImpulse: 1.5 },
+  { name: "SIDEKICK", damage: 100, shotsPerSecond: 4.2, boxImpulse: 2.2 },
 ] as const;
 export const SHOT_RANGE = 80;
 // Camera height above the feet, used as the ray origin check and for hit boxes.
@@ -105,3 +109,24 @@ export type HitMessage = { victim: string; damage: number; health: number; kille
 export type DiedMessage = { victim: string; killer: string };
 /** Sent to everyone when a player respawns. */
 export type RespawnedMessage = { id: string; x: number; y: number; z: number };
+
+/** Farthest a box centre may be from the player's eye when grabbing it. */
+export const GRAB_REACH = 3.5;
+
+export type GrabMessage = { boxId: string };
+export type ThrowMessage = { direction: { x: number; y: number; z: number } };
+/** Sent only to the shooter or thrower when a box was hit; impulse in N·s. */
+export type BoxHitMessage = { id: string; impulse: number; speedChange: number };
+
+export function isGrabMessage(message: unknown): message is GrabMessage {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    typeof (message as Record<string, unknown>).boxId === "string"
+  );
+}
+
+export function isThrowMessage(message: unknown): message is ThrowMessage {
+  if (typeof message !== "object" || message === null) return false;
+  return isVector((message as Record<string, unknown>).direction);
+}

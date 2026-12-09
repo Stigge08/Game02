@@ -5,6 +5,7 @@ import {
   GAME_ROOM,
   MESSAGES,
   POSE_SEND_RATE,
+  type BoxHitMessage,
   type DiedMessage,
   type HitMessage,
   type PoseMessage,
@@ -19,7 +20,20 @@ export type LocalPlayerState = { health: number; alive: boolean; kills: number; 
 
 export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean };
 
+export type BoxSnapshot = {
+  x: number;
+  y: number;
+  z: number;
+  qx: number;
+  qy: number;
+  qz: number;
+  qw: number;
+  holder: string;
+};
+
 export type NetworkEvents = {
+  onBox?: (id: string, box: BoxSnapshot) => void;
+  onBoxHit?: (hit: BoxHitMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
   onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
   onProjectileRemove?: (id: string) => void;
@@ -98,6 +112,24 @@ export class NetworkClient {
     if (this.statusValue !== "online") return;
     const room = this.room;
     this.simulator.run(() => room?.send(MESSAGES.shot, shot));
+  }
+
+  sendGrab(boxId: string): void {
+    this.sendReliable(MESSAGES.grab, { boxId });
+  }
+
+  sendRelease(): void {
+    this.sendReliable(MESSAGES.release, {});
+  }
+
+  sendThrow(direction: { x: number; y: number; z: number }): void {
+    this.sendReliable(MESSAGES.throw, { direction });
+  }
+
+  private sendReliable(type: string, message: unknown): void {
+    if (this.statusValue !== "online") return;
+    const room = this.room;
+    this.simulator.run(() => room?.send(type, message));
   }
 
   get remotePlayerCount(): number {
@@ -185,6 +217,22 @@ export class NetworkClient {
       callbacks.onChange(projectile, () => this.events.onProjectile?.(id, projectile));
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
+    const emitBox = (id: string, box: BoxSnapshot) =>
+      this.events.onBox?.(id, {
+        x: box.x,
+        y: box.y,
+        z: box.z,
+        qx: box.qx,
+        qy: box.qy,
+        qz: box.qz,
+        qw: box.qw,
+        holder: box.holder,
+      });
+    callbacks.onAdd("boxes", (box, id) => {
+      emitBox(id, box);
+      callbacks.onChange(box, () => emitBox(id, box));
+    });
+    room.onMessage(MESSAGES.boxHit, (message: BoxHitMessage) => this.events.onBoxHit?.(message));
     room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));
     room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
     room.onMessage(MESSAGES.respawned, (message: RespawnedMessage) =>

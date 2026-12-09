@@ -151,4 +151,53 @@ describe("game room", () => {
     await expect(client.joinById(roomId)).rejects.toThrow();
     await Promise.all(rooms.map((room) => room.leave()));
   });
+
+  it("syncs boxes to every client and applies grabs, throws and shot impulses", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const a = await client.create(GAME_ROOM);
+    const b = await client.joinById(a.roomId);
+    const boxHits: { id: string; impulse: number }[] = [];
+    a.onMessage(MESSAGES.boxHit, (message) => boxHits.push(message));
+    await wait(300);
+    expect(a.state.boxes.size).toBeGreaterThan(5);
+    expect(b.state.boxes.size).toBe(a.state.boxes.size);
+
+    // Stand south of the stack, facing -z (yaw 0), and grab the bottom box.
+    a.send(MESSAGES.pose, { ...pose, x: -4.5, z: 6.5 });
+    b.send(MESSAGES.pose, { ...pose, x: -4.5, z: 6.8 });
+    await wait(200);
+    b.send(MESSAGES.grab, { boxId: "physics-stack-bottom" });
+    a.send(MESSAGES.grab, { boxId: "physics-stack-bottom" });
+    a.send(MESSAGES.grab, "garbage");
+    await wait(400);
+    const box = b.state.boxes.get("physics-stack-bottom")!;
+    expect([a.sessionId, b.sessionId]).toContain(box.holder);
+
+    const holder = box.holder === a.sessionId ? a : b;
+    const other = holder === a ? b : a;
+    other.send(MESSAGES.release, {});
+    other.send(MESSAGES.throw, { direction: { x: 0, y: 0, z: -1 } });
+    await wait(200);
+    expect(box.holder).toBe(holder.sessionId);
+
+    holder.send(MESSAGES.throw, { direction: { x: 0, y: 0, z: -1 } });
+    await wait(500);
+    expect(box.holder).toBe("");
+    expect(box.z).toBeLessThan(4.5);
+
+    // Shooting a settled box applies an impulse and reports it to the shooter only.
+    const gate = a.state.boxes.get("physics-gate-box-1")!;
+    a.send(MESSAGES.pose, { ...pose, x: gate.x, z: 6 });
+    await wait(300);
+    a.send(MESSAGES.shot, {
+      weapon: 1,
+      origin: { x: gate.x, y: EYE_HEIGHT, z: 6 },
+      direction: { x: 0, y: gate.y - EYE_HEIGHT, z: gate.z - 6 },
+    });
+    await wait(300);
+    expect(boxHits.at(-1)).toMatchObject({ id: "physics-gate-box-1", impulse: 2.2 });
+
+    await a.leave();
+    await b.leave();
+  }, 10_000);
 });
