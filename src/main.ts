@@ -107,6 +107,7 @@ const serverTargets = new Map<string, TargetSnapshot>();
 const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
+const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
@@ -115,6 +116,8 @@ const network = online.enabled
           serverTargets.clear();
           serverBoxes.clear();
           for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
+          for (const projectile of serverExplosives.values()) scene.remove(projectile.mesh);
+          serverExplosives.clear();
         }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
       },
@@ -145,6 +148,25 @@ const network = online.enabled
         projectile.goal.set(position.x, position.y, position.z);
       },
       onProjectileRemove: (id) => removeServerProjectile(id),
+      onExplosive: (id, position) => {
+        let projectile = serverExplosives.get(id);
+        if (!projectile) {
+          const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[position.kind]);
+          mesh.scale.setScalar(position.kind === "grenade" ? 0.18 : 0.16);
+          mesh.position.set(position.x, position.y, position.z);
+          scene.add(mesh);
+          projectile = { mesh, goal: new THREE.Vector3() };
+          serverExplosives.set(id, projectile);
+        }
+        projectile.goal.set(position.x, position.y, position.z);
+      },
+      onExplosiveRemove: (id) => {
+        const projectile = serverExplosives.get(id);
+        if (projectile) scene.remove(projectile.mesh);
+        serverExplosives.delete(id);
+      },
+      onExplosion: (position) => showExplosion(position),
+      onExplosiveRejected: (reason) => setToast(reason),
       onBox: (id, snapshot) => {
         const localId = network?.localId;
         const wasHeld = localId !== undefined && serverBoxes.get(id)?.holder === localId;
@@ -844,7 +866,8 @@ function handleExplosion(position: { x: number; y: number; z: number }) {
 }
 
 function fireWeapon() {
-  if (physicsCombat && !physicsCombat.canLaunch) {
+  if (physicsCombat && !physicsCombat.canLaunch &&
+      !(network?.status === "online" && weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX)) {
     setToast("PROJECTILE LIMIT REACHED");
     return;
   }
@@ -870,6 +893,12 @@ function fireWeapon() {
   flashes[weaponSystem.getActiveIndex()].visible = true;
 
   const isLauncher = weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX;
+  if (network?.status === "online" && isLauncher) {
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    network.sendExplosive({ kind: "impactGrenade", origin: camera.position, direction });
+    updateHud();
+    return;
+  }
   // Online, the server resolves hitscan damage; the local projectile only pushes boxes.
   if (network?.status === "online" && !isLauncher) {
     const aim = new THREE.Vector3();
@@ -890,16 +919,6 @@ function fireWeapon() {
     );
     updateHud();
     return;
-  }
-
-  if (network?.status === "online") {
-    const aim = new THREE.Vector3();
-    camera.getWorldDirection(aim);
-    network.sendShot({
-      weapon: weaponSystem.getActiveIndex(),
-      origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
-      direction: { x: aim.x, y: aim.y, z: aim.z },
-    });
   }
 
   raycaster.setFromCamera(centerScreen, camera);
@@ -1216,6 +1235,9 @@ function updateServerTargets(delta: number) {
   for (const projectile of serverProjectiles.values()) {
     projectile.mesh.position.lerp(projectile.goal, Math.min(1, delta * 20));
   }
+  for (const projectile of serverExplosives.values()) {
+    projectile.mesh.position.lerp(projectile.goal, Math.min(1, delta * 20));
+  }
 }
 
 function updateTargets(delta: number) {
@@ -1497,6 +1519,10 @@ document.addEventListener("keydown", (event) => {
       setToast("BOX THROWN");
     } else if (grenadeCooldown > 0) {
       setToast("GRENADE RECHARGING");
+    } else if (network?.status === "online") {
+      network.sendExplosive({ kind: "grenade", origin: camera.position, direction });
+      grenadeCooldown = 1.2;
+      setToast("GRENADE THROWN");
     } else if (launchPhysicsProjectile("grenade")) {
       grenadeCooldown = 1.2;
       setToast("GRENADE THROWN");

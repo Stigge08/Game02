@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
+import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP } from "./physicsGroups";
 
 type Vector = { x: number; y: number; z: number };
@@ -16,11 +17,11 @@ export type BoxHit = { index: number; impulse: number; speedChange: number };
 
 const PROJECTILES = {
   bullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
-  impactGrenade: { radius: 0.16, mass: 0.08, speed: 25, lifetime: 5 },
-  grenade: { radius: 0.18, mass: 0.3, speed: 12, lifetime: 2.5 },
+  impactGrenade: EXPLOSIVE_RULES.impactGrenade,
+  grenade: EXPLOSIVE_RULES.grenade,
   enemyBullet: { radius: 0.16, mass: 0.015, speed: 10, lifetime: 5 },
 } as const;
-export const BLAST_RADIUS = 4;
+export { BLAST_RADIUS } from "../../shared/explosives.js";
 export const BOX_IMPACT_MIN_SPEED = 3;
 export const BOX_IMPACT_DAMAGE_PER_MOMENTUM = 4;
 export const BOX_IMPACT_MAX_DAMAGE = 100;

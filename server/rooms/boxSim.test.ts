@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { BoxSim, type TargetImpact } from "./boxSim.js";
+import { PlayerState } from "../../shared/gameState.js";
+import { TargetSim } from "./targetSim.js";
 
 const STEP = 1 / 60;
 const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => void = () => {}) => {
@@ -53,6 +55,113 @@ describe("server box simulation", () => {
       run(sim, 0.3);
       expect(position(sim, "physics-stack-bottom").x).toBeGreaterThan(before);
       expect(sim.castBox(origin, { x: -1, y: 0, z: 0 }, 20)).toBeUndefined();
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("sweeps the AI projectile radius against a moving box", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 1);
+      const box = sim.sandbox.bodies[sim.indexOf("physics-stack-bottom")];
+      const center = box.translation();
+      const origin = { x: center.x - 3, y: center.y, z: center.z + 0.6 };
+      const direction = { x: 1, y: 0, z: 0 };
+      expect(sim.castBox(origin, direction, 6)).toBeUndefined();
+      const hit = sim.castProjectileBox(origin, direction, 6, 0.16);
+      expect(hit?.index).toBe(sim.indexOf("physics-stack-bottom"));
+      expect(sim.castProjectileBox(origin, direction, 1, 0.16)).toBeUndefined();
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("stops an AI shot at a real box before it reaches a player", async () => {
+    const boxes = await BoxSim.create();
+    try {
+      run(boxes, 1);
+      const body = boxes.sandbox.bodies[boxes.indexOf("physics-stack-bottom")];
+      const center = body.translation();
+      const targets = new TargetSim();
+      targets.firing = false;
+      targets.projectiles.push({
+        id: "shot", shooter: "target", x: center.x - 3, y: center.y, z: center.z,
+        dx: 1, dy: 0, dz: 0, remaining: 20,
+      });
+      const hits: string[] = [];
+      const impacts: number[] = [];
+      targets.update(0.5, [{ id: "p", x: center.x + 2, y: 0, z: center.z, alive: true }],
+        (id) => hits.push(id), {
+          cast: (origin, direction, distance, radius) => boxes.castProjectileBox(origin, direction, distance, radius),
+          impact: (index) => impacts.push(index),
+        });
+      expect(impacts).toEqual([boxes.indexOf("physics-stack-bottom")]);
+      expect(hits).toEqual([]);
+      expect(targets.projectiles).toHaveLength(0);
+    } finally {
+      boxes.dispose();
+    }
+  });
+
+  it("simulates a timed grenade and detonates an impact round on cover", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.addPlayer("p", { x: 0, y: 0, z: 11 });
+      const explosions: { owner: string; position: { x: number; y: number; z: number } }[] = [];
+      expect(sim.launchExplosive("p", "grenade", { x: 0, y: 1.72, z: 11 }, { x: 1, y: 0, z: 0 })).toBe(true);
+      for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
+      expect(explosions).toHaveLength(0);
+      expect(sim.explosiveSnapshots()).toHaveLength(1);
+      for (let i = 0; i < 40; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
+      expect(explosions).toHaveLength(1);
+      expect(explosions[0].owner).toBe("p");
+      expect(sim.explosiveSnapshots()).toHaveLength(0);
+
+      expect(sim.launchExplosive("p", "impactGrenade", { x: 0, y: 1, z: 11 }, { x: 0, y: 0, z: -1 })).toBe(true);
+      for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
+      expect(explosions).toHaveLength(2);
+      expect(sim.explosiveSnapshots()).toHaveLength(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("detonates an impact round on another player", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.addPlayer("a", new PlayerState());
+      sim.addPlayer("b", new PlayerState());
+      run(sim, 0.4);
+      sim.setPose("a", { x: -10, y: 0, z: 12, yaw: 0, pitch: 0 });
+      sim.setPose("b", { x: -8, y: 0, z: 12, yaw: 0, pitch: 0 });
+      run(sim, 0.2);
+      const explosions: { owner: string; position: { x: number; y: number; z: number } }[] = [];
+      sim.launchExplosive("a", "impactGrenade", { x: -10, y: 1.72, z: 12 }, { x: 1, y: 0, z: 0 });
+      for (let i = 0; i < 80; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
+      expect(explosions).toHaveLength(1);
+      expect(explosions[0].position.x).toBeLessThan(-7);
+      expect(explosions[0].position.x).toBeGreaterThan(-8.8);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("blocks blasts behind walls and pushes exposed boxes", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 1);
+      expect(sim.blastStrength({ x: 0, y: 1, z: 3 }, { x: 0, y: 1, z: 0 })).toBe(0);
+      expect(sim.blastStrength({ x: -10, y: 1, z: 10 }, { x: -9, y: 1, z: 10 })).toBeGreaterThan(0);
+      const box = sim.sandbox.bodies[sim.indexOf("physics-stack-bottom")];
+      const position = box.translation();
+      expect(sim.launchExplosive("p", "impactGrenade",
+        { x: position.x - 2, y: position.y, z: position.z },
+        { x: 1, y: 0, z: 0 })).toBe(true);
+      let exploded = false;
+      for (let i = 0; i < 40; i += 1) sim.step(STEP, () => {}, () => { exploded = true; });
+      expect(exploded).toBe(true);
+      expect(box.translation().x).toBeGreaterThan(position.x);
     } finally {
       sim.dispose();
     }

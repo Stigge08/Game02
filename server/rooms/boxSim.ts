@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, SHOT_BLOCKERS } from "../../shared/arena.js";
+import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
 
@@ -30,6 +31,8 @@ export type BoxSnapshot = {
   holder: string;
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
+export type Explosion = { position: Vec3; owner: string };
+export type ExplosiveSnapshot = { id: string; kind: ExplosiveKind; x: number; y: number; z: number };
 
 type PlayerEntry = {
   body: RAPIER.RigidBody;
@@ -48,6 +51,25 @@ export class BoxSim {
   private readonly lastToucher: (string | undefined)[];
   private readonly impactAt = new Map<number, number>();
   private readonly events = new RAPIER.EventQueue(true);
+  private readonly explosives = new Map<number, {
+    id: string;
+    owner: string;
+    kind: ExplosiveKind;
+    body: RAPIER.RigidBody;
+    remaining: number;
+  }>();
+  private nextExplosiveId = 0;
+  private readonly hooks: RAPIER.PhysicsHooks = {
+    filterContactPair: (a, b) => {
+      const explosive = this.explosives.get(a) ?? this.explosives.get(b);
+      if (explosive) {
+        const other = this.explosives.has(a) ? b : a;
+        if (this.players.get(explosive.owner)?.collider.handle === other) return null;
+      }
+      return RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    },
+    filterIntersectionPair: () => true,
+  };
   private speeds: number[];
   private elapsed = 0;
 
@@ -90,7 +112,7 @@ export class BoxSim {
       body,
       collider,
       grab: new PhysicsGrab(this.sandbox.bodies),
-      pose: { ...feet, yaw: 0, pitch: 0 },
+      pose: { x: feet.x, y: feet.y, z: feet.z, yaw: 0, pitch: 0 },
       alive: true,
     });
   }
@@ -198,12 +220,109 @@ export class BoxSim {
     return index === undefined ? undefined : { index, distance: hit.timeOfImpact };
   }
 
+  castProjectileBox(origin: Vec3, direction: Vec3, maxDistance: number, radius: number): { index: number; distance: number } | undefined {
+    const hit = this.sandbox.world.castShape(
+      origin,
+      { x: 0, y: 0, z: 0, w: 1 },
+      direction,
+      new RAPIER.Ball(radius),
+      0,
+      maxDistance,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (collider) => this.boxByCollider.has(collider.handle),
+    );
+    if (!hit) return undefined;
+    const index = this.boxByCollider.get(hit.collider.handle);
+    return index === undefined ? undefined : { index, distance: hit.time_of_impact };
+  }
+
   /** Applies a shot impulse at the box centre and reports the impulse and speed change. */
   applyShotImpulse(index: number, direction: Vec3, impulse: number, shooter: string): { impulse: number; speedChange: number } {
     const body = this.sandbox.bodies[index];
     body.applyImpulse({ x: direction.x * impulse, y: direction.y * impulse, z: direction.z * impulse }, true);
     this.lastToucher[index] = shooter;
     return { impulse, speedChange: impulse / body.mass() };
+  }
+
+  launchExplosive(owner: string, kind: ExplosiveKind, origin: Vec3, direction: Vec3): boolean {
+    if (this.explosives.size >= 48) return false;
+    const config = EXPLOSIVE_RULES[kind];
+    const length = Math.hypot(direction.x, direction.y, direction.z);
+    if (!Number.isFinite(length) || length < 1e-6) return false;
+    const body = this.sandbox.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(origin.x, origin.y, origin.z)
+        .setLinvel(direction.x * config.speed / length, direction.y * config.speed / length, direction.z * config.speed / length)
+        .setCcdEnabled(true)
+        .setCanSleep(false),
+    );
+    const collider = this.sandbox.world.createCollider(
+      RAPIER.ColliderDesc.ball(config.radius)
+        .setMass(config.mass)
+        .setRestitution(kind === "grenade" ? 0.45 : 0)
+        .setCollisionGroups(0x0002fffc)
+        .setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+      body,
+    );
+    this.explosives.set(collider.handle, {
+      id: String(++this.nextExplosiveId),
+      owner,
+      kind,
+      body,
+      remaining: config.lifetime,
+    });
+    return true;
+  }
+
+  explosiveSnapshots(): ExplosiveSnapshot[] {
+    return [...this.explosives.values()].map(({ id, kind, body }) => ({
+      id, kind, ...body.translation(),
+    }));
+  }
+
+  blastStrength(origin: Vec3, point: Vec3, excludeBody?: RAPIER.RigidBody): number {
+    const x = point.x - origin.x;
+    const y = point.y - origin.y;
+    const z = point.z - origin.z;
+    const distance = Math.hypot(x, y, z);
+    if (distance >= BLAST_RADIUS) return 0;
+    if (distance > 0.001) {
+      const hit = this.sandbox.world.castRay(
+        new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance }),
+        distance - 0.001, true, undefined, undefined, undefined, excludeBody,
+        (collider) => !this.targetColliders.has(collider.handle) &&
+          !this.explosives.has(collider.handle) &&
+          ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
+      );
+      if (hit) return 0;
+    }
+    return 1 - distance / BLAST_RADIUS;
+  }
+
+  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
+    for (const [index, body] of this.sandbox.bodies.entries()) {
+      const point = body.translation();
+      const strength = this.blastStrength(position, point, body);
+      if (strength <= 0) continue;
+      for (const player of this.players.values()) {
+        if (player.grab.heldIndex === index) player.grab.drop();
+      }
+      const x = point.x - position.x;
+      const y = point.y - position.y;
+      const z = point.z - position.z;
+      const length = Math.hypot(x, y, z);
+      const force = 6 * strength;
+      body.applyImpulse(length < 0.001
+        ? { x: 0, y: force, z: 0 }
+        : { x: x * force / length, y: y * force / length, z: z * force / length }, true);
+      this.lastToucher[index] = owner;
+    }
+    onExplosion({ position, owner });
   }
 
   /** Keeps a kinematic body per AI target so boxes collide with them. */
@@ -229,13 +348,14 @@ export class BoxSim {
   }
 
   /** Advances the simulation; fast boxes that touch a target are reported through onImpact. */
-  step(delta: number, onImpact: (impact: TargetImpact) => void): void {
+  step(delta: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void = () => {}): void {
     const timestep = this.sandbox.world.timestep;
     this.sandbox.step(
       delta,
       () => this.beforeStep(),
-      () => this.afterStep(timestep, onImpact),
+      () => this.afterStep(timestep, onImpact, onExplosion),
       this.events,
+      this.hooks,
     );
   }
 
@@ -257,6 +377,7 @@ export class BoxSim {
   }
 
   dispose(): void {
+    this.events.free();
     this.sandbox.world.free();
   }
 
@@ -282,10 +403,13 @@ export class BoxSim {
     }
   }
 
-  private afterStep(timestep: number, onImpact: (impact: TargetImpact) => void): void {
+  private afterStep(timestep: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void): void {
     this.elapsed += timestep;
+    const impacts = new Set<number>();
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
+      if (this.explosives.get(a)?.kind === "impactGrenade") impacts.add(a);
+      if (this.explosives.get(b)?.kind === "impactGrenade") impacts.add(b);
       const index = this.boxByCollider.get(a) ?? this.boxByCollider.get(b);
       const targetId = this.targetColliders.get(a) ?? this.targetColliders.get(b);
       if (index === undefined || targetId === undefined) return;
@@ -302,6 +426,15 @@ export class BoxSim {
       );
       onImpact({ targetId, damage, boxId: this.boxId(index), credit: this.lastToucher[index] });
     });
+    for (const [handle, explosive] of this.explosives) {
+      explosive.remaining -= timestep;
+      const hit = impacts.has(handle);
+      if (!hit && explosive.remaining > 0) continue;
+      const position = explosive.body.translation();
+      this.explosives.delete(handle);
+      this.sandbox.world.removeRigidBody(explosive.body);
+      if (hit || explosive.kind === "grenade") this.explode(position, explosive.owner, onExplosion);
+    }
     this.speeds = this.sandbox.bodies.map((body) => {
       const velocity = body.linvel();
       return Math.hypot(velocity.x, velocity.y, velocity.z);

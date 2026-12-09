@@ -12,6 +12,7 @@ import {
   SPAWN_POINTS,
 } from "../../shared/protocol.js";
 import { server } from "../app.config.js";
+import { NetworkClient } from "../../src/net/networkClient.js";
 import { GameRoom } from "./GameRoom.js";
 
 const PORT = 2599;
@@ -199,5 +200,76 @@ describe("game room", () => {
 
     await a.leave();
     await b.leave();
+  }, 10_000);
+
+  it("synchronizes explosives and applies server blast damage", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const a = await client.create(GAME_ROOM);
+    const b = await client.joinById(a.roomId);
+    const explosionsA: { x: number; y: number; z: number }[] = [];
+    const explosionsB: { x: number; y: number; z: number }[] = [];
+    const lateExplosives: string[] = [];
+    const lateRemovals: string[] = [];
+    const lateExplosions: { x: number; y: number; z: number }[] = [];
+    const lateClient = new NetworkClient(`http://localhost:${PORT}`, {
+      onExplosive: (id) => lateExplosives.push(id),
+      onExplosiveRemove: (id) => lateRemovals.push(id),
+      onExplosion: (position) => lateExplosions.push(position),
+    });
+    const rejected: string[] = [];
+    a.onMessage(MESSAGES.explosion, (message) => explosionsA.push(message));
+    b.onMessage(MESSAGES.explosion, (message) => explosionsB.push(message));
+    a.onMessage(MESSAGES.explosiveRejected, (message) => rejected.push(message));
+    try {
+      await wait(200);
+      a.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
+      b.send(MESSAGES.pose, { ...pose, x: -8, z: 12 });
+      await wait(200);
+      const impact = {
+        kind: "impactGrenade",
+        origin: { x: -10, y: EYE_HEIGHT, z: 12 },
+        direction: { x: 1, y: 0, z: 0 },
+      };
+      a.send(MESSAGES.explosive, { ...impact, direction: { x: 0, y: 0, z: 0 } });
+      a.send(MESSAGES.explosive, { ...impact, direction: { x: Number.MAX_VALUE, y: Number.MAX_VALUE, z: 0 } });
+      a.send(MESSAGES.explosive, { ...impact, kind: "invalid" });
+      a.send(MESSAGES.explosive, { ...impact, origin: { x: -3, y: EYE_HEIGHT, z: 12 } });
+      await wait(150);
+      expect(rejected).toHaveLength(4);
+      a.send(MESSAGES.explosive, impact);
+      a.send(MESSAGES.explosive, impact);
+      await wait(450);
+      expect(rejected).toHaveLength(5);
+      expect(explosionsA).toHaveLength(1);
+      expect(explosionsB).toHaveLength(1);
+      expect(explosionsA[0].x).toBeGreaterThan(-9);
+      expect(explosionsA[0].x).toBeLessThan(-7);
+      expect(b.state.players.get(b.sessionId)!.health).toBeLessThan(PLAYER_MAX_HEALTH);
+      expect(a.state.players.get(a.sessionId)!.health).toBeLessThan(PLAYER_MAX_HEALTH);
+
+      a.send(MESSAGES.explosive, {
+        kind: "grenade",
+        origin: impact.origin,
+        direction: { x: 0, y: 0, z: 1 },
+      });
+      await wait(300);
+      expect(a.state.explosives.size).toBe(1);
+      expect(b.state.explosives.size).toBe(1);
+      expect([...b.state.explosives.values()][0].kind).toBe("grenade");
+      await lateClient.connect();
+      expect(lateClient.status).toBe("online");
+      await wait(200);
+      expect(lateExplosives.length).toBeGreaterThan(0);
+      await wait(2600);
+      expect(explosionsA).toHaveLength(2);
+      expect(explosionsB).toHaveLength(2);
+      expect(b.state.explosives.size).toBe(0);
+      expect(lateExplosions).toHaveLength(1);
+      expect(lateRemovals).toContain(lateExplosives[0]);
+    } finally {
+      await lateClient.disconnect();
+      await a.leave();
+      await b.leave();
+    }
   }, 10_000);
 });

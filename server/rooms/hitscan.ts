@@ -61,7 +61,7 @@ export function prepareShot(
     return undefined;
   }
   const length = Math.hypot(shot.direction.x, shot.direction.y, shot.direction.z);
-  if (length < 1e-6) return undefined;
+  if (!Number.isFinite(length) || length < 1e-6) return undefined;
   return {
     origin,
     direction: {

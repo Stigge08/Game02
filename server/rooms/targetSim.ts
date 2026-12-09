@@ -75,6 +75,10 @@ export class TargetSim {
     delta: number,
     players: readonly SimPlayer[],
     onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
+    boxes?: {
+      cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: number; distance: number } | undefined;
+      impact: (index: number, direction: Vec3) => void;
+    },
   ): void {
     this.time += delta;
     const living = players.filter((player) => player.alive);
@@ -96,7 +100,7 @@ export class TargetSim {
         target.fireCooldown = this.nextInterval();
       }
     }
-    this.moveProjectiles(delta, living, onPlayerHit);
+    this.moveProjectiles(delta, living, onPlayerHit, boxes);
   }
 
   private nextInterval(): number {
@@ -143,6 +147,10 @@ export class TargetSim {
     delta: number,
     players: readonly SimPlayer[],
     onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
+    boxes?: {
+      cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: number; distance: number } | undefined;
+      impact: (index: number, direction: Vec3) => void;
+    },
   ): void {
     for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
       const projectile = this.projectiles[index];
@@ -163,6 +171,13 @@ export class TargetSim {
           victimDistance = hit;
           victim = player;
         }
+      }
+
+      const box = boxes?.cast(origin, direction, distance, TARGET_RULES.projectileRadius);
+      if (box && box.distance <= distance && box.distance < blocked && box.distance < victimDistance) {
+        boxes?.impact(box.index, direction);
+        this.projectiles.splice(index, 1);
+        continue;
       }
 
       if (victim && victimDistance <= distance && victimDistance < blocked) {

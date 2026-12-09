@@ -136,12 +136,12 @@ The core damage and respawn loop works and player health is modular. Movement an
 
 ### Execution order
 
-The thin multiplayer slice and server-owned boxes are implemented. The physics sandbox is the default in all modes (`?physics=0` disables it); multiplayer physics validation and synchronized explosives remain.
+The thin multiplayer slice, server-owned boxes and synchronized explosives are implemented. The physics sandbox is the default in all modes (`?physics=0` disables it); broader multiplayer physics validation remains.
 
 1. **3.1 Physics foundation:** ✅ Done locally. Rapier uses a fixed timestep, static arena colliders and dynamic boxes; gravity, collisions and stacking have automated tests. The default physics mode uses a Rapier character controller.
 2. **3.2 Player interaction:** ✅ Done. Connect player movement to dynamic objects so they can be pushed while preserving movement, jumping and crouching.
 3. **3.3 Pickup and throwing:** ✅ Local interactions and server-owned box synchronization are implemented. Multiplayer grab, release and throw are server-handled and covered by simulation and two-client room tests; broader gameplay validation remains.
-4. **3.4 Projectiles and explosives:** ✅ Local part done. Physics mode (default) has physical player and target projectiles, a grenade launcher with impact rounds, and timed hand grenades, including box impulses, cover and blast damage. Server-owned target projectiles are implemented; multiplayer explosives remain future work.
+4. **3.4 Projectiles and explosives:** ✅ Local and server-authoritative online explosives are implemented. Physics mode (default) has physical player and target projectiles, a grenade launcher with impact rounds, and timed hand grenades, including box impulses, cover and blast damage. Server-owned target projectiles also collide with boxes; broader multiplayer gameplay validation remains.
 5. **3.5 Performance and multiplayer validation:** ✅ Local stress-box and step-timing measurements are available. Server box interactions have automated tests; multiplayer latency, collision-heavy scenes and server performance still need validation.
 
 Measure performance and consider server authority throughout, and keep each implementation independently playable and testable. Do not begin large-scale destruction until the physics and multiplayer foundations are stable.
@@ -154,11 +154,9 @@ Measure performance and consider server authority throughout, and keep each impl
 - [x] Add mass, friction and restitution. Each box has its own mass, friction and restitution (heavy stack is grippy and dead; light roof and gate boxes are slippery and bouncy), covered by tests.
 - [x] Add static and dynamic colliders. The sandbox mirrors arena box colliders and includes a ground collider.
 - [x] Add pushable objects. The player can push dynamic boxes locally; online, server-simulated boxes follow validated player poses and are synchronized to clients.
-
 - [x] Add objects that can be picked up and thrown. Local interactions and server-owned box grab, hold, drop and throw are implemented.
 - [x] Add physical projectiles. Player guns and targets use physical projectiles locally; online gun hits use server hitscan and target shots use server-owned projectiles.
-- [x] Add explosive objects. Launcher rounds and grenades create local blasts with cover, damage and impulses; online explosives are not synchronized or server-authoritative.
-
+- [x] Add explosive objects. Launcher rounds and grenades create blasts with cover, damage and impulses locally and through server-authoritative simulation online.
 - [x] Implement collision reactions. Projectiles impact targets and boxes, explosions push exposed boxes, and boxes moving faster than 3 m/s damage targets they hit (mass × speed × 4, capped at 100, 0.5 s cooldown per box). A black 8 kg box on the left roof kills a target (100 HP) when dropped or thrown onto it.
 - [x] Test stacking and object stability. A three-box stack, roof boxes, static wall collision and a 100-box dropped pile settling on the ground are unit-tested.
 
@@ -166,11 +164,12 @@ Measure performance and consider server authority throughout, and keep each impl
 
 - Before physics becomes a major dependency, establish a thin multiplayer vertical slice covering connection, join/leave state, remote player presentation and authoritative basic hit handling.
 
-- [x] Define which physics calculations run on the server. The server owns the box simulation (`server/rooms/boxSim.ts`): Rapier at 60 Hz, a kinematic body per player from validated poses, shot impulses, grab/throw and box-to-target damage.
-- [x] Define which calculations can run locally. Player movement, the local grenade/launcher sandbox and offline play run locally; online, local boxes are kinematic obstacles that follow the server.
-- [x] Establish a strategy for synchronizing physical objects. Box poses are patched from the server and clients smooth toward them; grabs and throws are request messages the server validates. Launcher rounds, grenades and prediction of pushes are still to do.
+- [x] Define which physics calculations run on the server. The server owns the box and explosive simulation (`server/rooms/boxSim.ts`): Rapier at 60 Hz, a kinematic body per player from validated poses, shot impulses, grab/throw, box-to-target damage and blast effects.
+- [x] Define which calculations can run locally. Player movement and offline play run locally; online, local boxes are kinematic obstacles that follow the server.
+- [x] Establish a strategy for synchronizing physical objects. Box and explosive poses are patched from the server and clients smooth toward them; grabs, throws and explosive launches are request messages the server validates. Prediction of pushes remains to do.
 - [x] Avoid relying on identical physics results across different clients. Only the server's results count; clients never send box state or damage.
-- [~] Ensure important gameplay interactions can be validated by the server. Shots and box grabs are checked on the server; grenade and launcher effects are not server-authoritative, and movement validation is limited.
+
+- [~] Ensure important gameplay interactions can be validated by the server. Shots, box grabs and explosive launches are checked on the server; movement validation is limited.
 
 ### Performance testing
 
@@ -179,7 +178,8 @@ Measure performance and consider server authority throughout, and keep each impl
 - [x] Test collision-heavy situations. Stress batches drop into a pile; grenades and bullets hit them.
 - [x] Identify expensive physics operations. Step cost grows faster than linearly with pile size, and grenade blasts loop over every box.
 - [x] Establish practical limits for active physical objects. Headless Node measurements (settling pile, 60 Hz): 25 boxes 0.05 ms/step, 100 boxes 0.12, 250 boxes 0.35, 500 boxes 1.24 (max about 2 ms). The 500-box cap uses under 10% of a 16.7 ms frame; browser numbers may differ.
-- [~] Multiplayer validation (synchronized interactions, latency). Two-client room tests cover box ownership, throws and shot impulses; testing box interactions under latency and in collision-heavy browser sessions remains.
+
+- [~] Multiplayer validation (synchronized interactions, latency). Room tests cover box ownership, throws, shot impulses and explosive synchronization; testing interactions under latency and in collision-heavy browser sessions remains.
 
 ### Completion criteria
 
@@ -254,20 +254,21 @@ The first multiplayer version should be simple. The important part is establishi
 - [x] Display other players in the world. Simple blockout avatars use snapshot interpolation and can be hit by server-validated shots; they have no movement animations.
 - [ ] Synchronize basic player animations.
 - [x] Implement a simple multiplayer test environment. `npm run online` starts the local server and client; `?online=1` joins the room with an on-screen status and player count. Two-client behaviour is covered by in-process tests, and a remote guest joined through a temporary tunnel.
-
 - [x] Add basic server-side state management. `GameRoom` holds players, targets, target projectiles and boxes; the server validates player poses and owns combat and box state, with unit and room tests.
 
 ### Gameplay synchronization
 
-- [~] Synchronize weapon actions. Hitscan shots are sent to the server and validated; other players do not yet see muzzle flashes or tracers, and grenades are not synced.
+- [~] Synchronize weapon actions. Hitscan shots and explosive launches are sent to the server and validated; other players see explosives and explosions but not muzzle flashes or tracers.
 
 - [x] Validate hits on the server. Server raycast against players, AI targets and arena cover with origin, fire-rate and damage checks (no lag compensation yet).
 - [x] Synchronize player health and damage. Server-owned health, damage from other players and server-owned AI target projectiles.
 - [x] Synchronize deaths and respawns. Server decides death, 2.5 s respawn at a random spawn point; dead avatars are hidden; kills and deaths are tracked.
-- [~] Synchronize important physical interactions. Server-owned boxes support pushing, shot impulses, grabbing and throwing; grenade and launcher effects are not synchronized.
+
+- [~] Synchronize important physical interactions. Server-owned boxes support pushing, shot impulses, grabbing and throwing; grenade and launcher effects are synchronized. Broader multiplayer validation remains.
+
 - [ ] Synchronize structural destruction.
 
-- [~] Handle players joining an already-running game. Late joiners see existing players (tested), and room state includes AI targets and boxes; reconstructing moved boxes and the full world for late joiners needs dedicated testing.
+- [~] Handle players joining an already-running game. Late joiners see existing players and live explosives (tested), and room state includes AI targets and boxes; reconstructing moved boxes and the full world for late joiners needs dedicated testing.
 
 ### Networking principles
 
@@ -291,19 +292,20 @@ The architecture must support future combat, physics and destruction synchroniza
 
 **Goal:** Turn the technical sandbox into an actual playable FPS.
 
+Read through reference: [soldier_classes_and_weapon_framework](soldier_classes_and_weapon_framework.md)
+
 ### Weapons and combat
 
 - [x] Add multiple weapon types.
 - [x] Implement weapon switching.
 
 - [~] Add different firing modes. Full-auto and semi-auto cooldown behavior exist, but there is no general firing-mode system.
+- [~] Add grenades and explosives. Timed hand grenades and impact launcher rounds work locally and are synchronized and server-authoritative online; broader gameplay validation remains.
 
-- [~] Add grenades and explosives. Timed hand grenades and impact launcher rounds work locally; their effects are not synchronized or authoritative online.
 - [x] Add weapon balancing parameters.
 
 - [~] Improve weapon animations and effects. Recoil and muzzle flashes exist, but a complete system does not.
 - [~] Improve hit feedback. Hit markers and transient target color changes exist, but combat feedback is not complete.
-
 - [~] Add damage indicators. Local damage produces a flash and toast; a fuller combat indicator system remains.
 
 ### Gameplay systems
@@ -312,8 +314,10 @@ The architecture must support future combat, physics and destruction synchroniza
 - [ ] Add objectives.
 - [ ] Add capture points.
 - [ ] Add basic game modes.
+
 - [~] Add score tracking. Online player kills and deaths are tracked; match and objective scoring remain.
 - [~] Add kill notifications. The shooter receives hit/kill feedback; a full kill feed is not implemented.
+
 - [ ] Add match start and end conditions.
 - [ ] Add a basic scoreboard.
 
@@ -388,8 +392,8 @@ See [visual identity](GAME_DESIGN.md#visual-identity).
 - [x] Muzzle flashes.
 
 - [~] Bullet impacts. Hit markers and tracers exist, but no impact particles or surface effects exist.
-
 - [~] Explosions. Local blasts have a simple temporary visual; synchronized and more developed effects remain.
+
 - [ ] Smoke.
 - [ ] Dust.
 - [ ] Sparks.
@@ -443,7 +447,9 @@ The game has a consistent visual identity, readable gameplay and an improved aud
 
 - [ ] Test long-running sessions.
 - [ ] Test repeated destruction events.
+
 - [~] Test multiple simultaneous players. Two-client room tests and a remote two-player connection have been exercised; broader player-count and long-session testing remain.
+
 - [ ] Test reconnecting after disconnection.
 - [ ] Test browser compatibility.
 - [ ] Test different hardware configurations.
@@ -472,21 +478,20 @@ The game can be deployed, accessed through a browser and played reliably by mult
 
 The prototype uses TypeScript, Vite, Three.js and Rapier. Offline play includes movement, two firearms, moving targets, health and respawn, physical boxes, pickup and throwing, a grenade launcher and hand grenades. Physics is enabled by default; `?physics=0` selects the legacy mode.
 
-Online play uses a Colyseus server for player state, server-validated hits, health and respawns, AI targets and projectiles, and authoritative box simulation and interactions. Clients smooth remote player and box state. Grenades and launcher rounds remain local and cannot apply authoritative online damage. Server AI projectiles check static cover and players, but not dynamic boxes. A remote two-player connection has been exercised; broader online physics and latency validation remain.
+Online play uses a Colyseus server for player state, server-validated hits, health and respawns, AI targets and projectiles, and authoritative box and explosive simulation. Clients smooth remote player, box and explosive state. Server AI projectiles check static cover, dynamic boxes and players. A remote two-player connection has been exercised; broader online physics and latency validation remain.
 
-Known limitations include the legacy `?physics=0` online firing path sending each shot twice, limited pose validation rather than server-authoritative player movement, and no server-side ammunition or reload validation.
+Known limitations include limited pose validation rather than server-authoritative player movement, and no server-side ammunition or reload validation.
 
 Unit and room integration tests cover the local systems and multiplayer slice. The FPS/frame-time monitor and 10-second benchmark are available, but a recorded target-browser baseline and broader browser tests remain outstanding. Structural destruction has not been implemented.
 
 # 11. Current Development Focus
 
-The local physics sandbox, thin multiplayer slice and server-owned box synchronization are implemented. Continue strengthening the foundation before large-scale destruction, maps or more complex gameplay:
+The local physics sandbox, thin multiplayer slice and server-owned box and explosive synchronization are implemented. Continue strengthening the foundation before large-scale destruction, maps or more complex gameplay:
 
 1. Record repeatable target-browser performance baselines and validate movement, object-height and vertical collisions in the browser.
 2. Test synchronized box pushing, grabbing, throwing and shot interactions with multiple players under latency and in collision-heavy scenes; measure server performance.
-3. Design and implement server-authoritative grenades and launcher rounds when the multiplayer physics slice is ready.
+3. Validate synchronized grenades and launcher rounds in multiplayer browsers, including latency and cover interactions.
 4. Expand browser and integration coverage for combat, late joining and multiplayer gameplay; evaluate reconnection and local movement prediction.
 5. Continue extracting movement, weapon firing and UI logic from `main.ts` into testable modules.
 
 ---
-

@@ -1,3 +1,5 @@
+import type { ExplosiveKind } from "./explosives.js";
+
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
 export const DEFAULT_SERVER_PORT = 2567;
@@ -12,6 +14,9 @@ export const MESSAGES = {
   release: "release",
   throw: "throw",
   boxHit: "boxHit",
+  explosive: "explosive",
+  explosion: "explosion",
+  explosiveRejected: "explosiveRejected",
 } as const;
 
 export const PLAYER_MAX_HEALTH = 100;
@@ -115,6 +120,12 @@ export const GRAB_REACH = 3.5;
 
 export type GrabMessage = { boxId: string };
 export type ThrowMessage = { direction: { x: number; y: number; z: number } };
+export type ExplosiveMessage = {
+  kind: ExplosiveKind;
+  origin: { x: number; y: number; z: number };
+  direction: { x: number; y: number; z: number };
+};
+export type ExplosionMessage = { x: number; y: number; z: number };
 /** Sent only to the shooter or thrower when a box was hit; impulse in N·s. */
 export type BoxHitMessage = { id: string; impulse: number; speedChange: number };
 
@@ -129,4 +140,11 @@ export function isGrabMessage(message: unknown): message is GrabMessage {
 export function isThrowMessage(message: unknown): message is ThrowMessage {
   if (typeof message !== "object" || message === null) return false;
   return isVector((message as Record<string, unknown>).direction);
+}
+
+export function isExplosiveMessage(message: unknown): message is ExplosiveMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const explosive = message as Record<string, unknown>;
+  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade") &&
+    isVector(explosive.origin) && isVector(explosive.direction);
 }

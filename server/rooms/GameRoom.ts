@@ -1,6 +1,7 @@
 import { Client, CloseCode, Room } from "colyseus";
 import {
   isGrabMessage,
+  isExplosiveMessage,
   isPoseMessage,
   isShotMessage,
   isThrowMessage,
@@ -14,6 +15,8 @@ import {
   WEAPON_RULES,
   type BoxHitMessage,
   type DiedMessage,
+  type ExplosiveMessage,
+  type ExplosionMessage,
   type HitMessage,
   type PoseMessage,
   type RespawnedMessage,
@@ -22,11 +25,13 @@ import {
   type GrabMessage,
 } from "../../shared/protocol.js";
 import { SHOT_BLOCKERS } from "../../shared/arena.js";
+import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import { nearestBlocker, playerBounds, prepareShot, resolveShot, type ShotTarget } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
 import {
   BoxNetState,
+  ExplosiveNetState,
   GameState,
   PlayerState,
   ProjectileNetState,
@@ -45,6 +50,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   boxes?: BoxSim;
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
+  private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
@@ -79,7 +85,29 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
+    [MESSAGES.explosive]: (client: Client, message: ExplosiveMessage) => this.handleExplosive(client, message),
   };
+
+  private handleExplosive(client: Client, message: ExplosiveMessage) {
+    const shooter = this.state.players.get(client.sessionId);
+    if (!shooter || !shooter.alive || !isExplosiveMessage(message) || !this.boxes) {
+      client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
+      return;
+    }
+    const ray = prepareShot({ weapon: 0, origin: message.origin, direction: message.direction }, shooter);
+    const now = Date.now();
+    const last = this.lastExplosiveAt.get(client.sessionId);
+    if (!ray || (last?.[message.kind] !== undefined &&
+      now - last[message.kind]! < EXPLOSIVE_RULES[message.kind].cooldown * 1000 * this.fireRateTolerance)) {
+      client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
+      return;
+    }
+    if (!this.boxes.launchExplosive(client.sessionId, message.kind, ray.origin, ray.direction)) {
+      client.send(MESSAGES.explosiveRejected, "PROJECTILE LIMIT REACHED");
+      return;
+    }
+    this.lastExplosiveAt.set(client.sessionId, { ...last, [message.kind]: now });
+  }
 
   private handleShot(client: Client, message: ShotMessage) {
     const shooter = this.state.players.get(client.sessionId);
@@ -153,10 +181,26 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private tick(deltaMs: number) {
     const players = [...this.state.players.values()];
-    this.sim.update(deltaMs / 1000, players, (playerId, damage, targetId) => {
-      const victim = this.state.players.get(playerId);
-      if (victim) this.damagePlayer(victim, damage, targetId);
-    });
+    const boxes = this.boxes;
+    this.sim.update(
+      deltaMs / 1000,
+      players,
+      (playerId, damage, targetId) => {
+        const victim = this.state.players.get(playerId);
+        if (victim) this.damagePlayer(victim, damage, targetId);
+      },
+      boxes && {
+        cast: (origin, direction, distance, radius) => boxes.castProjectileBox(origin, direction, distance, radius),
+        impact: (index, direction) => {
+          const impulse = 0.015 * 10;
+          boxes.sandbox.bodies[index].applyImpulse({
+            x: direction.x * impulse,
+            y: direction.y * impulse,
+            z: direction.z * impulse,
+          }, true);
+        },
+      },
+    );
     this.tickBoxes(deltaMs / 1000);
     for (const target of this.sim.targets) {
       const synced = this.state.targets.get(target.def.id);
@@ -199,7 +243,44 @@ export class GameRoom extends Room<{ state: GameState }> {
           killed: result.killed,
         } satisfies HitMessage);
       }
+    }, ({ position, owner }) => {
+      this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
+      const shooter = this.state.players.get(owner);
+      const client = this.clients.find((candidate) => candidate.sessionId === owner);
+      for (const target of this.sim.targets) {
+        if (!target.alive) continue;
+        const strength = boxes.blastStrength(position, { x: target.x, y: 1.2, z: target.z });
+        if (strength <= 0) continue;
+        const damage = Math.max(1, Math.round(100 * strength));
+        const result = this.sim.damage(target.def.id, damage);
+        if (result && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);
+      }
+      for (const player of this.state.players.values()) {
+        if (!player.alive) continue;
+        const strength = boxes.blastStrength(position, { x: player.x, y: player.y + 0.86, z: player.z });
+        if (strength <= 0) continue;
+        const damage = Math.max(1, Math.round(100 * strength));
+        const killed = this.damagePlayer(player, damage, owner);
+        if (killed && shooter && shooter.id !== player.id) shooter.kills += 1;
+        if (client && player.id !== owner) {
+          client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed } satisfies HitMessage);
+        }
+      }
     });
+    const liveExplosives = new Set<string>();
+    for (const snapshot of boxes.explosiveSnapshots()) {
+      liveExplosives.add(snapshot.id);
+      let synced = this.state.explosives.get(snapshot.id);
+      if (!synced) {
+        synced = new ExplosiveNetState();
+        synced.id = snapshot.id;
+        this.state.explosives.set(snapshot.id, synced);
+      }
+      Object.assign(synced, snapshot);
+    }
+    for (const id of this.state.explosives.keys()) {
+      if (!liveExplosives.has(id)) this.state.explosives.delete(id);
+    }
     for (let index = 0; index < boxes.boxCount; index += 1) {
       const snapshot = boxes.snapshot(index);
       const synced = this.state.boxes.get(snapshot.id);
@@ -256,5 +337,6 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.boxes?.removePlayer(client.sessionId);
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
+    this.lastExplosiveAt.delete(client.sessionId);
   }
 }

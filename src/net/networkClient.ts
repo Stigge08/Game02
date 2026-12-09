@@ -7,6 +7,8 @@ import {
   POSE_SEND_RATE,
   type BoxHitMessage,
   type DiedMessage,
+  type ExplosiveMessage,
+  type ExplosionMessage,
   type HitMessage,
   type PoseMessage,
   type RespawnedMessage,
@@ -32,6 +34,10 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"] }) => void;
+  onExplosiveRemove?: (id: string) => void;
+  onExplosion?: (position: ExplosionMessage) => void;
+  onExplosiveRejected?: (reason: string) => void;
   onBox?: (id: string, box: BoxSnapshot) => void;
   onBoxHit?: (hit: BoxHitMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
@@ -112,6 +118,14 @@ export class NetworkClient {
     if (this.statusValue !== "online") return;
     const room = this.room;
     this.simulator.run(() => room?.send(MESSAGES.shot, shot));
+  }
+
+  sendExplosive(message: ExplosiveMessage): void {
+    this.sendReliable(MESSAGES.explosive, {
+      kind: message.kind,
+      origin: { ...message.origin },
+      direction: { ...message.direction },
+    } satisfies ExplosiveMessage);
   }
 
   sendGrab(boxId: string): void {
@@ -217,6 +231,22 @@ export class NetworkClient {
       callbacks.onChange(projectile, () => this.events.onProjectile?.(id, projectile));
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
+    const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number }) => {
+      if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade") {
+        console.error(`Unknown server explosive kind: ${explosive.kind}`);
+        return;
+      }
+      this.events.onExplosive?.(id, {
+        kind: explosive.kind, x: explosive.x, y: explosive.y, z: explosive.z,
+      });
+    };
+    callbacks.onAdd("explosives", (explosive, id) => {
+      emitExplosive(id, explosive);
+      callbacks.onChange(explosive, () => emitExplosive(id, explosive));
+    });
+    callbacks.onRemove("explosives", (_explosive, id) => this.events.onExplosiveRemove?.(id));
+    room.onMessage(MESSAGES.explosion, (message: ExplosionMessage) => this.events.onExplosion?.(message));
+    room.onMessage(MESSAGES.explosiveRejected, (reason: string) => this.events.onExplosiveRejected?.(reason));
     const emitBox = (id: string, box: BoxSnapshot) =>
       this.events.onBox?.(id, {
         x: box.x,

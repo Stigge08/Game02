@@ -61,4 +61,32 @@ describe("target sim", () => {
     run(sim, TARGET_RULES.projectileRange / TARGET_RULES.projectileSpeed + 1, []);
     expect(sim.projectiles).toHaveLength(0);
   });
+
+  it("stops a projectile at a nearer box but not one behind the player", () => {
+    const sim = new TargetSim();
+    sim.firing = false;
+    const hits: string[] = [];
+    const impacts: number[] = [];
+    const addShot = () => sim.projectiles.push({
+      id: "shot", shooter: "target", x: 0, y: 1, z: 5,
+      dx: 1, dy: 0, dz: 0, remaining: 20,
+    });
+    const players = [player(2, 5)];
+    addShot();
+    sim.update(0.3, players, (id) => hits.push(id), {
+      cast: () => ({ index: 4, distance: 1 }),
+      impact: (index) => impacts.push(index),
+    });
+    expect(impacts).toEqual([4]);
+    expect(hits).toEqual([]);
+    expect(sim.projectiles).toHaveLength(0);
+
+    addShot();
+    sim.update(0.3, players, (id) => hits.push(id), {
+      cast: () => ({ index: 4, distance: 2.5 }),
+      impact: (index) => impacts.push(index),
+    });
+    expect(impacts).toEqual([4]);
+    expect(hits).toEqual(["p"]);
+  });
 });
