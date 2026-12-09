@@ -4,8 +4,39 @@ import { PhysicsCombat } from "./physicsCombat";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
 import { targetShotDirection } from "./targetShot";
+import { boxBounds } from "../../shared/arena";
+import { TEST_STRUCTURE } from "../../shared/structures";
 
 describe("physics combat", () => {
+  it("reports the struck static collider only for firearm bullets, respecting nearer cover", async () => {
+    const component = TEST_STRUCTURE.components.find((part) => part.id === "test-wall-north")!;
+    const wall = boxBounds(component);
+    for (const blocked of [false, true]) {
+      const cover = { minX: 8, maxX: 9, minY: 0, maxY: 3, minZ: 2, maxZ: 2.2 };
+      const sandbox = await createPhysicsSandbox(blocked ? [cover, wall] : [wall]);
+      try {
+        const impacts: { handle: number; damage: number }[] = [];
+        const combat = new PhysicsCombat(
+          sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {}, undefined,
+          (handle, damage) => impacts.push({ handle, damage }),
+        );
+        combat.launch("bullet", { x: 8.5, y: 1.72, z: 3.7 }, { x: 0, y: 0, z: -1 }, 75);
+        for (let i = 0; i < 10; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+        }
+        expect(impacts).toEqual([{ handle: sandbox.staticColliders[0].handle, damage: 75 }]);
+        if (blocked) expect(impacts[0].handle).not.toBe(sandbox.staticColliders[1].handle);
+        combat.launch("impactGrenade", { x: 8.5, y: 1.72, z: 3.7 }, { x: 0, y: 0, z: -1 });
+        for (let i = 0; i < 20; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events);
+        }
+        expect(impacts).toHaveLength(1);
+      } finally {
+        sandbox.world.free();
+      }
+    }
+  });
+
   it("uses a physical bullet to push a box and removes it on impact", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

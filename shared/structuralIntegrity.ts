@@ -1,0 +1,88 @@
+import type { StructuralComponent, StructuralConnection } from "./structures.js";
+
+export type StructuralSnapshot = {
+  id: string;
+  integrity: number;
+  supported: boolean;
+};
+
+const PROPAGATION_FACTOR = 0.2;
+
+export class StructuralIntegrity {
+  private readonly components = new Map<string, StructuralComponent>();
+  private readonly neighbors = new Map<string, string[]>();
+  private readonly integrity = new Map<string, number>();
+  private supported = new Set<string>();
+
+  constructor(definition: {
+    components: readonly StructuralComponent[];
+    connections: readonly StructuralConnection[];
+  }) {
+    for (const component of definition.components) {
+      if (!component.id || this.components.has(component.id) ||
+          !Number.isFinite(component.maxIntegrity) || component.maxIntegrity <= 0) {
+        throw new Error(`Invalid structural component: ${component.id}`);
+      }
+      this.components.set(component.id, component);
+      this.neighbors.set(component.id, []);
+      this.integrity.set(component.id, component.maxIntegrity);
+    }
+    for (const { a, b } of definition.connections) {
+      const aNeighbors = this.neighbors.get(a);
+      const bNeighbors = this.neighbors.get(b);
+      if (!aNeighbors || !bNeighbors || a === b || aNeighbors.includes(b)) {
+        throw new Error(`Invalid structural connection: ${a} - ${b}`);
+      }
+      aNeighbors.push(b);
+      bNeighbors.push(a);
+    }
+    for (const neighbors of this.neighbors.values()) neighbors.sort();
+    this.recalculateSupport();
+  }
+
+  has(id: string): boolean {
+    return this.components.has(id);
+  }
+
+  snapshot(): StructuralSnapshot[] {
+    return [...this.components.keys()].sort().map((id) => ({
+      id,
+      integrity: this.integrity.get(id)!,
+      supported: this.supported.has(id),
+    }));
+  }
+
+  applyDamage(id: string, damage: number): StructuralSnapshot[] {
+    const current = this.integrity.get(id);
+    if (current === undefined) throw new RangeError(`Unknown structural component: ${id}`);
+    if (!Number.isFinite(damage) || damage <= 0) throw new RangeError("Invalid structural damage");
+    if (current === 0) return this.snapshot();
+
+    this.integrity.set(id, Math.max(0, current - damage));
+    for (const neighbor of this.neighbors.get(id)!) {
+      this.integrity.set(neighbor, Math.max(0, this.integrity.get(neighbor)! - damage * PROPAGATION_FACTOR));
+    }
+    this.recalculateSupport();
+    return this.snapshot();
+  }
+
+  private recalculateSupport(): void {
+    const supported = new Set<string>();
+    const queue: string[] = [];
+    for (const [id, component] of this.components) {
+      if (component.anchored && this.integrity.get(id)! > 0) {
+        supported.add(id);
+        queue.push(id);
+      }
+    }
+    for (let index = 0; index < queue.length; index += 1) {
+      for (const neighbor of this.neighbors.get(queue[index])!) {
+        if (!supported.has(neighbor) && this.integrity.get(neighbor)! > 0) {
+          supported.add(neighbor);
+          queue.push(neighbor);
+        }
+      }
+    }
+    this.supported = supported;
+  }
+}

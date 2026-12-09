@@ -21,11 +21,14 @@ import {
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
+  type StructureHitMessage,
   type ThrowMessage,
   type GrabMessage,
 } from "../../shared/protocol.js";
-import { SHOT_BLOCKERS } from "../../shared/arena.js";
+import { boxBounds, SHOT_BLOCKERS } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
+import { StructuralIntegrity } from "../../shared/structuralIntegrity.js";
+import { TEST_STRUCTURE } from "../../shared/structures.js";
 import { nearestBlocker, playerBounds, prepareShot, resolveShot, type ShotTarget } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
@@ -35,10 +38,16 @@ import {
   GameState,
   PlayerState,
   ProjectileNetState,
+  StructuralNetState,
   TargetNetState,
 } from "../../shared/gameState.js";
 import { targetBounds } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
+
+const STRUCTURE_TARGETS: readonly ShotTarget[] = TEST_STRUCTURE.components.map((component) => ({
+  id: component.id,
+  bounds: boxBounds(component),
+}));
 
 export class GameRoom extends Room<{ state: GameState }> {
   maxClients = MAX_PLAYERS;
@@ -47,6 +56,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Server-wide switch for AI target fire; tests turn it off to keep fights deterministic. */
   static targetsFire = true;
   readonly sim = new TargetSim();
+  private readonly structure = new StructuralIntegrity(TEST_STRUCTURE);
   boxes?: BoxSim;
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
@@ -118,7 +128,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (last !== undefined && now - last < (1000 / rule.shotsPerSecond) * this.fireRateTolerance) return;
     this.lastShotAt.set(client.sessionId, now);
 
-    const candidates: ShotTarget[] = [];
+    const candidates: ShotTarget[] = [...STRUCTURE_TARGETS];
     for (const other of this.state.players.values()) {
       if (other.id !== shooter.id && other.alive) {
         candidates.push({ id: other.id, bounds: playerBounds(other) });
@@ -130,7 +140,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const hit = resolveShot(message, shooter, candidates, SHOT_BLOCKERS);
     const ray = this.boxes && prepareShot(message, shooter);
     if (this.boxes && ray) {
-      // A box in front of the first player/target/wall takes the shot and absorbs it.
+      // A box in front of the first player, target, or static obstacle absorbs the shot.
       const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, SHOT_BLOCKERS));
       const boxHit = this.boxes.castBox(ray.origin, ray.direction, reach);
       if (boxHit) {
@@ -143,6 +153,21 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }
     if (!hit) return;
+
+    if (this.structure.has(hit.id)) {
+      for (const snapshot of this.structure.applyDamage(hit.id, rule.damage)) {
+        const synced = this.state.structure.get(snapshot.id);
+        if (!synced) throw new Error(`Missing structure state: ${snapshot.id}`);
+        synced.integrity = snapshot.integrity;
+        synced.supported = snapshot.supported;
+      }
+      const component = this.state.structure.get(hit.id);
+      if (!component) throw new Error(`Missing structure state: ${hit.id}`);
+      client.send(MESSAGES.structureHit, {
+        id: hit.id, integrity: component.integrity,
+      } satisfies StructureHitMessage);
+      return;
+    }
 
     const targetResult = this.sim.damage(hit.id, rule.damage);
     if (targetResult) {
@@ -290,6 +315,11 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   async onCreate() {
     this.boxes = await BoxSim.create();
+    for (const snapshot of this.structure.snapshot()) {
+      const synced = new StructuralNetState();
+      Object.assign(synced, snapshot);
+      this.state.structure.set(snapshot.id, synced);
+    }
     for (let index = 0; index < this.boxes.boxCount; index += 1) {
       const synced = new BoxNetState();
       Object.assign(synced, this.boxes.snapshot(index));

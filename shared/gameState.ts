@@ -55,11 +55,19 @@ export const BoxNetState = schema({
 });
 export type BoxNetState = SchemaType<typeof BoxNetState>;
 
+export const StructuralNetState = schema({
+  id: t.string(),
+  integrity: t.number().default(0),
+  supported: t.boolean().default(false),
+});
+export type StructuralNetState = SchemaType<typeof StructuralNetState>;
+
 export const GameState = schema({
   players: t.map(PlayerState),
   targets: t.map(TargetNetState),
   projectiles: t.map(ProjectileNetState),
   explosives: t.map(ExplosiveNetState),
   boxes: t.map(BoxNetState),
+  structure: t.map(StructuralNetState),
 });
 export type GameState = SchemaType<typeof GameState>;

@@ -13,7 +13,9 @@ import {
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
+  type StructureHitMessage,
 } from "../../shared/protocol.js";
+import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import { NetSimulator } from "./netConditions.js";
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
@@ -40,6 +42,8 @@ export type NetworkEvents = {
   onExplosiveRejected?: (reason: string) => void;
   onBox?: (id: string, box: BoxSnapshot) => void;
   onBoxHit?: (hit: BoxHitMessage) => void;
+  onStructure?: (id: string, snapshot: StructuralSnapshot) => void;
+  onStructureHit?: (hit: StructureHitMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
   onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
   onProjectileRemove?: (id: string) => void;
@@ -226,6 +230,13 @@ export class NetworkClient {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
     });
+    const emitStructure = (id: string, state: StructuralSnapshot) =>
+      this.events.onStructure?.(id, { id, integrity: state.integrity, supported: state.supported });
+    callbacks.onAdd("structure", (component, id) => {
+      emitStructure(id, component);
+      callbacks.onChange(component, () => emitStructure(id, component));
+    });
+    room.onMessage(MESSAGES.structureHit, (hit: StructureHitMessage) => this.events.onStructureHit?.(hit));
     callbacks.onAdd("projectiles", (projectile, id) => {
       this.events.onProjectile?.(id, projectile);
       callbacks.onChange(projectile, () => this.events.onProjectile?.(id, projectile));

@@ -14,6 +14,7 @@ export const MESSAGES = {
   release: "release",
   throw: "throw",
   boxHit: "boxHit",
+  structureHit: "structureHit",
   explosive: "explosive",
   explosion: "explosion",
   explosiveRejected: "explosiveRejected",
@@ -110,6 +111,7 @@ export function isShotMessage(message: unknown): message is ShotMessage {
 
 /** Sent only to the shooter after the server confirms a hit. */
 export type HitMessage = { victim: string; damage: number; health: number; killed: boolean };
+export type StructureHitMessage = { id: string; integrity: number };
 /** Sent to everyone when a player dies. */
 export type DiedMessage = { victim: string; killer: string };
 /** Sent to everyone when a player respawns. */

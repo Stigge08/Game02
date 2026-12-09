@@ -62,6 +62,7 @@ export class PhysicsCombat {
     private readonly onBoxBlast: (index: number) => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
     private readonly onBoxHit?: (hit: BoxHit) => void,
+    private readonly onBulletImpact?: (colliderHandle: number, damage: number, projectile: PhysicsProjectile) => void,
   ) {
     boxes.forEach((box, index) => this.boxHandles.set(box.collider(0).handle, index));
   }
@@ -175,6 +176,7 @@ export class PhysicsCombat {
       if (projectile.kind === "impactGrenade") this.explode(position);
       else if (projectile.kind === "enemyBullet") this.onEnemyImpact(other, projectile.damage);
       else if (target !== undefined) this.onTargetHit(target, projectile.damage);
+      else this.onBulletImpact?.(other, projectile.damage, projectile);
     }
     this.boxSpeeds = this.boxes.map((box) => {
       const velocity = box.linvel();

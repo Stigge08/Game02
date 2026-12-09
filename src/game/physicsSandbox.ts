@@ -30,6 +30,7 @@ type BoxMaterial = { friction?: number; restitution?: number };
 export class PhysicsSandbox {
   private accumulator = 0;
   readonly bodies: RAPIER.RigidBody[];
+  readonly staticColliders: RAPIER.Collider[] = [];
   readonly boxSizes: number[] = BOXES.map((box) => box.size);
   readonly boxIds: string[] = BOXES.map((box) => box.id);
   readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
@@ -48,7 +49,7 @@ export class PhysicsSandbox {
       RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
     );
     for (const box of colliders) {
-      world.createCollider(
+      this.staticColliders.push(world.createCollider(
         RAPIER.ColliderDesc.cuboid(
           (box.maxX - box.minX) / 2,
           (box.maxY - box.minY) / 2,
@@ -58,7 +59,7 @@ export class PhysicsSandbox {
           (box.minY + box.maxY) / 2,
           (box.minZ + box.maxZ) / 2,
         ),
-      );
+      ));
     }
     this.bodies = BOXES.map(({ position, mass, size, friction, restitution }) =>
       this.createBox(position, mass, size, { friction, restitution }),

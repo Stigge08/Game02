@@ -14,6 +14,7 @@ import {
 import { server } from "../app.config.js";
 import { NetworkClient } from "../../src/net/networkClient.js";
 import { GameRoom } from "./GameRoom.js";
+import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,15 +128,122 @@ describe("game room", () => {
       await wait(350);
       expect(hits).toHaveLength(1);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
+      expect(victim.state.structure.get("test-wall-north")!.integrity).toBe(100);
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
       await wait(200);
       shooter.send(MESSAGES.shot, { ...shot, weapon: 1 });
       await wait(200);
       expect(hits).toHaveLength(1);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
+      expect(victim.state.structure.get("test-wall-north")!.integrity).toBe(0);
     } finally {
       await shooter.leave();
       await victim.leave();
+    }
+  });
+
+  it("syncs validated structural hits and reconstructs snapshots for late clients", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create(GAME_ROOM);
+    const observer = await client.joinById(shooter.roomId);
+    const updates = new Map<string, StructuralSnapshot>();
+    const late = new NetworkClient(`http://localhost:${PORT}`, {
+      onStructure: (id, snapshot) => updates.set(id, snapshot),
+    });
+    const hitMessages: { id: string; integrity: number }[] = [];
+    shooter.onMessage(MESSAGES.structureHit, (message) => hitMessages.push(message));
+    try {
+      shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      await wait(200);
+      const shot = {
+        weapon: 0, origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
+      };
+      shooter.send(MESSAGES.shot, { ...shot, origin: { ...shot.origin, z: 2 } });
+      await wait(150);
+      shooter.send(MESSAGES.shot, { ...shot, direction: { x: 0, y: 0, z: 0 } });
+      await wait(150);
+      expect(observer.state.structure.get("test-wall-north")!.integrity).toBe(100);
+      shooter.send(MESSAGES.shot, { ...shot, damage: 9999, victim: "test-roof" });
+      shooter.send(MESSAGES.shot, shot);
+      await wait(250);
+      expect(hitMessages).toEqual([{ id: "test-wall-north", integrity: 25 }]);
+      for (const room of [shooter, observer]) {
+        expect(room.state.structure.get("test-wall-north")).toMatchObject({ integrity: 25, supported: true });
+        expect(room.state.structure.get("test-support-nw")!.integrity).toBe(135);
+        expect(room.state.structure.get("test-roof")!.integrity).toBe(200);
+      }
+      await late.connect();
+      await wait(200);
+      expect(updates.size).toBe(8);
+      expect(updates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 25, supported: true });
+      shooter.send(MESSAGES.shot, { ...shot, weapon: 1 });
+      await wait(250);
+      expect(updates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 0, supported: false });
+      expect(updates.get("test-support-nw")!.integrity).toBe(115);
+      shooter.send(MESSAGES.shot, shot);
+      await wait(200);
+      expect(observer.state.structure.get("test-support-nw")!.integrity).toBe(115);
+      expect(observer.state.structure.get("test-wall-north")!.integrity).toBe(0);
+    } finally {
+      await late.disconnect();
+      await shooter.leave();
+      await observer.leave();
+    }
+  });
+
+  it("does not apply explosive damage to the structure yet", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.create(GAME_ROOM);
+    const explosions: unknown[] = [];
+    room.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
+    try {
+      room.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      await wait(200);
+      room.send(MESSAGES.explosive, {
+        kind: "impactGrenade",
+        origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
+        direction: { x: 0, y: 0, z: -1 },
+      });
+      await wait(600);
+      expect(explosions).toHaveLength(1);
+      expect(room.state.structure.get("test-wall-north")!.integrity).toBe(100);
+      expect(room.state.structure.get("test-support-nw")!.integrity).toBe(150);
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it("does not damage structure behind static cover or a dynamic box", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create(GAME_ROOM);
+    const boxHits: string[] = [];
+    shooter.onMessage(MESSAGES.boxHit, (hit: { id: string }) => boxHits.push(hit.id));
+    try {
+      shooter.send(MESSAGES.pose, { ...pose, x: -4, z: 1.8 });
+      await wait(200);
+      shooter.send(MESSAGES.shot, {
+        weapon: 0, origin: { x: -4, y: EYE_HEIGHT, z: 1.8 }, direction: { x: 1, y: 0, z: 0 },
+      });
+      await wait(200);
+      expect(shooter.state.structure.get("test-wall-west")!.integrity).toBe(100);
+      await shooter.leave();
+
+      const second = await client.create(GAME_ROOM);
+      second.onMessage(MESSAGES.boxHit, (hit: { id: string }) => boxHits.push(hit.id));
+      try {
+        second.send(MESSAGES.pose, { ...pose, x: -8, z: 4.5 });
+        await wait(400);
+        second.send(MESSAGES.shot, {
+          weapon: 0, origin: { x: -8, y: EYE_HEIGHT, z: 4.5 }, direction: { x: 15.1, y: 0, z: -0.6 },
+        });
+        await wait(250);
+        expect(boxHits.length).toBeGreaterThan(0);
+        expect(second.state.structure.get("test-support-sw")!.integrity).toBe(150);
+      } finally {
+        await second.leave();
+      }
+    } finally {
+      if (shooter.connection.isOpen) await shooter.leave();
     }
   });
 

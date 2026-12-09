@@ -17,7 +17,7 @@ export type StructuralComponent = {
 
 export type StructuralConnection = { a: string; b: string };
 
-// Density is kg/m³; values are provisional and have no gameplay effect yet.
+// Density is kg/m³; material physics values are provisional.
 export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
   { id: "material-structure-support", density: 800, friction: 0.7, restitution: 0.05 },
   { id: "material-structure-wall", density: 600, friction: 0.7, restitution: 0.05 },
