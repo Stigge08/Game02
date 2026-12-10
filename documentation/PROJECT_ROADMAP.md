@@ -196,6 +196,8 @@ Physics performance must be understood before introducing large-scale destructio
 
 **Goal:** Create a destruction system where buildings and other structures can be damaged and physically collapse.
 
+RE-Do step 4: Consider to rethink this implemenation we have for this and use the physics section we already have in place. Create a whole standalone physics engine with Structural Destruction and physical object and ragdoll that might even replace step 3. see: [STEP_4_BROWSER_PHYSICS_ENGINE.md](STEP_4_BROWSER_PHYSICS_ENGINE.md).
+
 See [destruction design](GAME_DESIGN.md#destruction-design).
 
 ### Execution order
@@ -401,7 +403,9 @@ Map scale should increase gradually. Large maps should only be introduced when t
 - [x] Add cover and obstacles.
 - [x] Add simple buildings.
 - [ ] Add indoor and outdoor spaces.
+
 - [~] Add destructible structures. Both sandbox buildings and the test structure support destruction; broader map work remains.
+
 - [ ] Add different terrain types.
 
 ### Expanded environments

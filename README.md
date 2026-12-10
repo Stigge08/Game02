@@ -1,6 +1,6 @@
 # Blockout — FPS Prototype
 
-A small, single-player first-person shooter sandbox that runs in a desktop browser. It uses **TypeScript**, **Three.js** for WebGL rendering, and **Vite** for a lightweight local development server and production build.
+First-person shooter sandbox that runs in a desktop browser. It uses **TypeScript**, **Three.js** for WebGL rendering, and **Vite** for a lightweight local development server and production build.
 
 ## Run locally
 
@@ -23,23 +23,23 @@ Run `npm test` for gameplay and collision unit tests, `npm run check` for TypeSc
 
 ## Controls
 
-| Input              | Action                                                       |
-| ------------------ | ------------------------------------------------------------ |
-| `W A S D`          | Move                                                         |
-| `Shift`            | Sprint                                                       |
-| `Ctrl`             | Crouch                                                       |
-| `Space`            | Jump                                                         |
-| Mouse              | Look                                                         |
-| Right mouse button | Aim                                                          |
-| Left mouse button  | Fire                                                         |
-| `R`                | Reload                                                       |
-| `1` / `2`          | Switch weapons                                               |
-| `E`                | Pick up / drop a nearby box (physics mode)           |
-| `G`                | Throw a held box, or a grenade if not holding one (physics mode)  |
-| `3`                | Select grenade launcher (physics mode)               |
-| Hold `I`           | Inspect the world object under the crosshair                |
-| `B`                | Start or cancel a 10-second fixed-view performance benchmark |
-| `Esc`              | Release mouse / pause                                        |
+| Input              | Action                                                           |
+| ------------------ | ---------------------------------------------------------------- |
+| `W A S D`          | Move                                                             |
+| `Shift`            | Sprint                                                           |
+| `Ctrl`             | Crouch                                                           |
+| `Space`            | Jump                                                             |
+| Mouse              | Look                                                             |
+| Right mouse button | Aim                                                              |
+| Left mouse button  | Fire                                                             |
+| `R`                | Reload                                                           |
+| `1` / `2`          | Switch weapons                                                   |
+| `E`                | Pick up / drop a nearby box (physics mode)                       |
+| `G`                | Throw a held box, or a grenade if not holding one (physics mode) |
+| `3`                | Select grenade launcher (physics mode)                           |
+| Hold `I`           | Inspect the world object under the crosshair                     |
+| `B`                | Start or cancel a 10-second fixed-view performance benchmark     |
+| `Esc`              | Release mouse / pause                                            |
 
 Movement and weapon tuning values are grouped in `TUNING` near the top of `src/main.ts`.
 
