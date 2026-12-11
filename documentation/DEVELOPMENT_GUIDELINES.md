@@ -1,221 +1,67 @@
 # Development Guidelines
 
-## Document navigation
-
-- [Project overview](PROJECT_OVERVIEW.md)
-- [Game design](GAME_DESIGN.md)
-- [Technical architecture](TECHNICAL_ARCHITECTURE.md)
-- [Project roadmap](PROJECT_ROADMAP.md)
-
-# 4. Mandatory Development Guidelines
-
-These guidelines apply to every major implementation.
-
-GitHub Copilot must read and follow this document before planning or implementing a major feature.
-
-If a requested implementation conflicts with these guidelines, Copilot must identify the conflict and propose a solution before proceeding.
-
-## 4.1 Before every major implementation
-
-Copilot must:
-
-1. Read this project overview.
-2. Inspect the existing project structure and relevant source files.
-3. Understand how the proposed feature fits into the current architecture.
-4. Identify systems, dependencies and existing features that may be affected.
-5. Define the implementation goal and expected result.
-6. Identify potential performance implications.
-7. Identify multiplayer and synchronization implications.
-8. Define how the feature will be tested.
-9. Check whether an existing system can be reused or extended.
-10. Present a short implementation plan before making significant changes.
-
-Do not start rewriting or replacing existing systems without first understanding why they exist and what depends on them.
-
-## 4.2 During implementation
-
-Copilot must:
-
-- Keep systems modular and maintainable.
-- Prefer small, focused changes.
-- Avoid unnecessary dependencies.
-- Avoid duplicated logic.
-- Avoid premature complexity.
-- Use clear naming and consistent coding conventions.
-- Add comments where they explain important decisions or non-obvious behaviour.
-- Avoid putting unrelated functionality into the same class or module.
-- Avoid expensive operations inside the rendering loop.
-- Avoid unnecessary memory allocation during frequent updates.
-- Avoid unnecessary physics calculations.
-- Avoid unnecessary network traffic.
-- Keep gameplay logic independent from rendering where practical.
-- Design new gameplay systems to support multiplayer.
-- Preserve existing functionality unless a change is explicitly intended.
-
-Do not implement large features as one uncontrolled code change. Divide them into smaller steps that can be tested independently.
-
-## 4.3 After implementation
-
-Copilot must:
-
-1. Verify that the feature works as intended.
-2. Run relevant tests.
-3. Check for regressions in existing features.
-4. Check browser console errors and warnings.
-5. Measure performance where relevant.
-6. Compare performance against the existing baseline.
-7. Check memory usage and object cleanup where relevant.
-8. Check networking behaviour where relevant.
-9. Update documentation if architecture or behaviour has changed.
-10. Report what was implemented, what was tested and any known limitations.
-
-Do not consider a feature complete merely because the code compiles.
-
-## 4.4 Performance is mandatory
-
-Performance must be considered during planning, implementation and testing.
-
-Every major feature must be evaluated for its impact on:
-
-- Frame rate.
-- Frame time.
-- CPU usage.
-- GPU usage.
-- Memory usage.
-- Physics simulation time.
-- Network traffic.
-- Server performance.
-
-If a feature causes a significant performance regression, investigate and address the cause before continuing to add complexity.
-
-Do not sacrifice performance for visual or technical complexity without understanding the trade-off.
-
----
-
-# 8. Copilot Implementation Workflow
-
-Every major feature must follow this workflow:
+These rules apply to AI-assisted and human development. Read [INDEX](INDEX.md), [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md), and the relevant feature spec before a substantial change.
 
 ## PLAN → REVIEW → IMPLEMENT → TEST → DOCUMENT
 
-### 1. PLAN
+### Plan
+- Inspect working tree, branch and commit; preserve user changes.
+- Read relevant docs/source; trace callers, dependencies and tests.
+- State outcome, affected modules, risks, performance and multiplayer implications.
+- Reuse systems where suitable and define verification.
 
-Copilot reads this document and inspects the existing code.
+### Review
+- Check boundaries and canonical documentation ownership.
+- Call out unresolved choices and alternatives.
+- Do not silently expand scope or replace technologies.
 
-It identifies:
+### Implement
+- Prefer small, responsibility-focused changes.
+- Avoid duplicate logic, premature abstractions, unnecessary dependencies and unrelated refactors.
+- Keep domain/gameplay separate from rendering and transport where practical.
+- Avoid expensive work/allocations in per-frame and per-tick paths.
+- Bound physics, debris, particles and network updates.
+- Preserve behavior unless explicitly changing it.
 
-- What needs to be built.
-- Which existing systems are affected.
-- Consider using prebuilt feature from other libraries
-- How the feature should be implemented.
-- Performance considerations.
-- Multiplayer considerations.
-- How the result will be tested.
+### Test
+- Run relevant unit/integration tests, type checks and production build.
+- Exercise browser behavior and online two-client scenarios when affected.
+- Inspect console/server errors and cleanup/lifecycle.
+- Measure performance for significant physics, rendering, networking or scale changes.
+- Distinguish passed tests, tests not run and manual checks. Compilation alone is not feature verification.
 
-### 2. REVIEW
+### Document
+- Update canonical system specification when requirements change.
+- Update root [IMPLEMENTATION](../IMPLEMENTATION.md) with evidence-backed status.
+- Update [PROJECT_ROADMAP](PROJECT_ROADMAP.md) only for priority, dependency or milestone changes.
+- Report changed files, behavior, checks, limitations and follow-up.
 
-Present the proposed implementation plan before making significant changes.
+## Performance and stability
 
-Identify architectural risks, missing requirements and potential alternatives.
+Evaluate relevant effects on frame time, CPU/GPU, memory, physics step cost, network traffic and server load. Establish baselines, test busy/worst-case scenarios, and do not claim acceptable performance without measurements. Clean up inactive bodies, listeners, timers, effects and network state.
 
-### 3. IMPLEMENT
+## Multiplayer rules
 
-Implement the agreed feature in small, controlled steps.
+- Important shared outcomes are server-authoritative.
+- Validate client-originated actions and bounds.
+- Never trust client-provided damage, victims or physical state.
+- Consider latency, late joiners, disconnects and cleanup.
+- Keep prediction/presentation distinct from authoritative simulation.
 
-Do not introduce unrelated changes.
+## Documentation ownership
 
-### 4. TEST
+- Vision/scope: [PROJECT_OVERVIEW](PROJECT_OVERVIEW.md)
+- Gameplay intent: [GAME_DESIGN](GAME_DESIGN.md) and system specs
+- Current technical truth: [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md) plus source
+- Implementation/test status: root [IMPLEMENTATION](../IMPLEMENTATION.md)
+- Milestones: [PROJECT_ROADMAP](PROJECT_ROADMAP.md)
+- Commands/controls: root [README](../README.md)
+- Assets/licenses: [asset register](production/assets-and-licenses.md)
 
-Verify the feature, test existing functionality and evaluate performance.
+Do not maintain duplicate completion checklists. Specs state requirements; tracker states implementation and verification.
 
-Fix issues before moving forward.
+## Definition of done
 
-### 5. DOCUMENT
+A feature is complete only when requirements are met and integrated, relevant tests pass with evidence, regressions are checked, performance and multiplayer implications are assessed, limitations documented, and implementation reviewed.
 
-Update relevant documentation and this roadmap if necessary.
-
-Report:
-
-- What changed.
-- Which files were affected.
-- What tests were performed.
-- Performance impact.
-- Known limitations.
-- Suggested next step.
-
-Only proceed to the next major feature once the current implementation has been reviewed and accepted.
-
----
-
-# 9. Rules for Scope and Feature Prioritization
-
-The long-term ambition is a Battlefield-inspired multiplayer game, but the project must not attempt to build everything at once.
-
-Prioritize features according to their importance to the underlying architecture.
-
-### High priority
-
-- Reliable player movement.
-- Stable rendering.
-- Physics foundation.
-- Multiplayer architecture.
-- Structural destruction foundation.
-- Performance monitoring.
-
-### Medium priority
-
-- Weapons and combat.
-- More advanced destruction.
-- Larger environments.
-- Visual effects.
-- Game modes.
-
-### Later priority
-
-- Vehicles.
-- Large-scale maps.
-- Advanced AI.
-- Complex environmental simulation.
-- Advanced visual effects.
-- Large player counts.
-
-Do not introduce large-scale features simply to make the game look more complete. The technical foundation must be ready first.
-
----
-
-# 10. Definition of Done
-
-A major feature is only considered complete when:
-
-- [ ] It meets the agreed requirements.
-- [ ] It integrates with the existing architecture.
-- [ ] It does not break existing functionality.
-- [ ] Relevant tests pass.
-- [ ] Performance has been evaluated.
-- [ ] Multiplayer implications have been addressed.
-- [ ] Known limitations are documented.
-- [ ] The implementation has been reviewed.
-
-A feature that works in isolation but breaks the wider game is not complete.
-
----
-
-# 12. Final Instruction to GitHub Copilot
-
-This document defines the project's overall direction and development rules.
-
-Before every major implementation:
-
-- Read this document.
-- Inspect the existing code.
-- Follow the architecture and performance principles.
-- Consider multiplayer compatibility.
-- Plan before implementing.
-- Test after implementing.
-- Document significant changes.
-
-Do not blindly follow a feature request if it introduces architectural problems, unnecessary complexity or unacceptable performance costs.
-
-If a requested feature conflicts with the project direction, explain the issue and suggest a better approach.
-
-**The objective is not simply to make a game that works today. It is to build a solid technical foundation that can gradually evolve into a performant, multiplayer FPS with physics-driven structural destruction and a distinctive semi-realistic cel-shaded visual style.**
+If a request conflicts with architectural, security, performance or project constraints, explain the trade-off and propose a safe alternative before proceeding.
