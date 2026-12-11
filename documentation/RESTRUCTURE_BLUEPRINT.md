@@ -26,122 +26,109 @@ The main maintainability issue is **not a lack of folders**: the server and shar
 
 ```text
 /
-├── README.md
-├── index.html
+├── README.md                         # concise setup, controls, commands and doc links
+├── IMPLEMENTATION.md                 # canonical evidence-backed status
 ├── package.json / package-lock.json
-├── tsconfig.json
+├── index.html / tsconfig.json
 ├── src/
-│   ├── main.ts                  # large browser entry/orchestrator
-│   ├── style.css
-│   ├── performanceMonitor.ts
-│   ├── performanceMonitor.test.ts
-│   ├── game/                    # gameplay/physics helpers + tests
-│   └── net/                     # client networking + tests
+│   ├── main.ts                      # client composition/orchestration hotspot
+│   ├── game/                        # focused gameplay/physics helpers + tests
+│   ├── net/                         # browser networking helpers + tests
+│   └── performanceMonitor.ts
 ├── server/
-│   ├── index.ts
-│   ├── app.config.ts
-│   ├── rooms/GameRoom.ts
-│   ├── rooms/*Sim.ts and validation/hitscan modules
-│   ├── benchmarks/
-│   └── tests beside modules
-├── shared/
-│   ├── protocol.ts, gameState.ts
-│   ├── arena.ts, targets.ts
-│   ├── physicsBoxes.ts, explosives.ts
-│   ├── structures.ts
-│   ├── structuralIntegrity.ts, structuralBlast.ts
-│   └── tests beside modules
-├── scripts/                      # local online launcher/share helper
-├── public/assets/kenney/...      # licensed asset bundle
+│   ├── index.ts / app.config.ts
+│   ├── rooms/GameRoom.ts             # room lifecycle/orchestration
+│   ├── rooms/*                      # validation and server simulation modules
+│   └── benchmarks/ + colocated tests
+├── shared/                            # protocol, state, arena, targets, structures, physics data
+├── scripts/                            # local online/share helpers
+├── public/assets/kenney/               # bundled asset pack + license
 └── documentation/
     ├── INDEX.md
-    ├── DEVELOPMENT_GUIDELINES.md
-    ├── GAME_DESIGN.md
     ├── PROJECT_OVERVIEW.md
+    ├── GAME_DESIGN.md
+    ├── TECHNICAL_ARCHITECTURE.md
+    ├── DEVELOPMENT_GUIDELINES.md
     ├── PROJECT_ROADMAP.md
     ├── RESTRUCTURE_BLUEPRINT.md
-    ├── TECHNICAL_ARCHITECTURE.md
-    ├── archive/physics-engine-implementation-brief.md
-    ├── modes/potion-brawler.md
-    ├── production/assets-and-licenses.md
-    └── systems/{ai-system,physics-destruction,soldier-classes-weapons,vehicles}.md
+    ├── systems/                        # AI, classes/weapons, vehicles, physics, networking
+    ├── modes/                          # optional mode concepts
+    ├── production/                     # asset provenance/licenses
+    └── archive/                        # retained historical implementation brief
 ```
 
-This tree shows existing source boundaries. It does **not** imply that every planned feature in documentation is implemented.
+This is the present tracked layout. Source directories remain as-is; the architecture target below is intentionally staged and does not imply a source migration has occurred.
 
-## 3. Documentation audit: overlaps and ownership
+## 3. Documentation audit: duplication and ownership
 
-There are few exact duplicate files; the problem is repeated/competing explanations and status checklists.
+The audit found **overlapping subject/status narratives rather than byte-identical duplicate manuals**. Phase A consolidated them into a single-owner model:
 
-| Existing document | Current issue | Recommended action |
+| Subject | Canonical owner | Removed overlap |
 |---|---|---|
-| `README.md` | Very detailed live controls and implementation notes; overlaps roadmap status and physics details. | Keep as concise user/developer quick start, controls, online run instructions, commands, links to docs. Move evolving deep implementation notes to the appropriate technical/system doc. |
-| `PROJECT_OVERVIEW.md` | Vision/principles mixed with navigation and some architecture-level framing. | Keep vision, target experience, high-level scope and constraints only. |
-| `GAME_DESIGN.md` | Contains destruction/map/visual principles that also appear in overview, roadmap and architecture. | Make it gameplay design principles and cross-system rules; point to dedicated feature specs for details. |
-| `TECHNICAL_ARCHITECTURE.md` | Describes desired client/server/shared architecture, technology choices and a suggested tree that differs from actual repo; overlaps development guidelines. | Rewrite as actual current architecture + target modular boundaries + ADR links. Clearly label CURRENT vs TARGET. |
-| `PROJECT_ROADMAP.md` | Large phase checklist is also the status ledger; README repeats implementation detail. | Keep phases, dependencies, priority and exit criteria. Link to the canonical implementation tracker; avoid duplicated per-feature checked lists. |
-| `DEVELOPMENT_GUIDELINES.md` | Strong workflow/performance rules, but numbering/navigation gaps and some duplication with architecture. | Keep AI/developer process, safety rules, review/test/definition-of-done. Remove technology architecture exposition. |
-| `STEP_4_BROWSER_PHYSICS_ENGINE.md` | Historical implementation brief overlapped roadmap and current code; some criteria (including ragdolls) remain aspirational. | Preserved as `archive/physics-engine-implementation-brief.md`; active implementation behavior and next panel prototype are consolidated in `systems/physics-destruction.md`. |
-| `AI_SYSTEM.md` | Detailed planned AI system; tactical bots are not implemented. | Moved to `systems/ai-system.md`, marked planned, with status owned by root tracker. |
-| `soldier_classes_and_weapon_framework.md` | Feature design/checklist overlapped roadmap. | Moved to `systems/soldier-classes-weapons.md`; tracker states implementation status. |
-| `vehicle_roster_and_design_goals.md` | Future roster spec overlapped roadmap placeholders. | Moved to `systems/vehicles.md`; roadmap owns sequencing, tracker owns status. |
-| `OPTIONAL_GAME_MODE_POTION_BRAWLER.md` | Isolated third-person/melee concept, not core FPS scope. | Moved to `modes/potion-brawler.md` and marked optional/deferred. |
-| `ASSETS.md` | Standalone asset/license source notes. | Moved to `production/assets-and-licenses.md`; expand entries as assets are adopted. |
+| Setup, commands, controls | `README.md` | Prototype deep-dive and repeated status prose |
+| Vision and scope | `PROJECT_OVERVIEW.md` | Technical architecture and progress claims |
+| Gameplay pillars | `GAME_DESIGN.md` | Implementation checklists and architecture detail |
+| Current/target code boundaries | `TECHNICAL_ARCHITECTURE.md` | Repeated technical stack exposition |
+| AI/developer workflow | `DEVELOPMENT_GUIDELINES.md` | Architecture-specific rules duplicated elsewhere |
+| Feature status/evidence | Root `IMPLEMENTATION.md` | Multiple per-document progress ledgers |
+| Sequence and gates | `PROJECT_ROADMAP.md` | Full feature-status inventory |
+| Physics/destruction requirements | `systems/physics-destruction.md` | Active spec separated from archived original brief |
+| Multiplayer authority/replication | `systems/multiplayer-networking.md` | Networking detail extracted from README |
+| AI, class/weapon, vehicles | Corresponding files in `systems/` | Root-level duplicate copies removed |
+| Optional mode and asset provenance | `modes/` and `production/` | Duplicate root documentation paths removed |
 
-### Canonical information rule
+Canonical ownership rule:
+- **Vision/scope:** PROJECT_OVERVIEW
+- **Gameplay intent:** GAME_DESIGN and system specs
+- **Current architecture:** TECHNICAL_ARCHITECTURE plus source
+- **Implementation/test evidence:** root IMPLEMENTATION.md
+- **Milestone order:** PROJECT_ROADMAP
+- **Developer process:** DEVELOPMENT_GUIDELINES
+- **Quick start:** README
+- **Asset provenance:** production/assets-and-licenses.md
 
-Every fact/checklist has one owner:
-- **Vision and scope:** PROJECT_OVERVIEW
-- **Gameplay rules/design intent:** GAME_DESIGN and system feature specs
-- **Current technical truth:** TECHNICAL_ARCHITECTURE + source code
-- **Feature implementation/test status:** IMPLEMENTATION
-- **Milestone order and gates:** PROJECT_ROADMAP
-- **How contributors/AI must work:** DEVELOPMENT_GUIDELINES
-- **Run/use instructions:** README
-- **Asset origins/licenses:** `documentation/production/assets-and-licenses.md`
+The roadmap retains milestone tasks and exit criteria, but no longer acts as a second feature-by-feature implementation inventory. The implementation tracker explicitly distinguishes source evidence from executed test results.
 
-Other documents link to the owner rather than restating it.
+## 4. Consolidated documentation layout
 
-## 4. Proposed documentation layout
-
-Prefer a small navigable set, not a document per tiny subsystem:
+The migration is now applied. Keep this structure lean; add a file only when it has a distinct canonical responsibility.
 
 ```text
-README.md                          # Quick start, commands, controls, links
-IMPLEMENTATION.md                  # Canonical evidence-based implementation status
+README.md
+IMPLEMENTATION.md
 documentation/
-├── INDEX.md                       # Documentation map and canonical owners
-├── PROJECT_OVERVIEW.md             # Vision, target player experience, scope/non-goals
-├── GAME_DESIGN.md                 # Core gameplay pillars, combat/map/destruction principles
-├── TECHNICAL_ARCHITECTURE.md       # Current architecture, boundaries, dependency direction
-├── DEVELOPMENT_GUIDELINES.md       # AI/developer workflow, quality/performance gates
-├── PROJECT_ROADMAP.md              # Milestones, sequencing, dependencies, exit criteria
+├── INDEX.md
+├── PROJECT_OVERVIEW.md
+├── GAME_DESIGN.md
+├── TECHNICAL_ARCHITECTURE.md
+├── DEVELOPMENT_GUIDELINES.md
+├── PROJECT_ROADMAP.md
+├── RESTRUCTURE_BLUEPRINT.md
 ├── systems/
-│   ├── physics-destruction.md      # Active physics/destruction behavior and planned panel work
-│   ├── ai-system.md               # Soldier AI spec (planned)
-│   ├── soldier-classes-weapons.md  # Class roles and weapon framework design
-│   └── vehicles.md                # Vehicle roster/constraints (planned)
-├── archive/
-│   └── physics-engine-implementation-brief.md # Historical detailed brief
+│   ├── ai-system.md
+│   ├── soldier-classes-weapons.md
+│   ├── vehicles.md
+│   ├── physics-destruction.md
+│   └── multiplayer-networking.md
 ├── modes/
-│   └── potion-brawler.md           # Optional isolated mode concept
-└── production/
-    └── assets-and-licenses.md      # Asset catalog and license/attribution
+│   └── potion-brawler.md
+├── production/
+│   └── assets-and-licenses.md
+└── archive/
+    └── physics-engine-implementation-brief.md
 ```
 
-Avoid creating `models/`, `engine/`, `AI/` etc. as documentation directories unless the project has meaningful content for them. The **source code** should embody the modular separation; docs should describe it.
+Root-level duplicate feature documents were removed after their content was retained in the canonical moved copies. The historical physics brief remains archived, while its active requirements/current status are summarized in the systems specification.
 
-### Consolidation/migration proposal
+### Migration actions completed
 
-1. Create `documentation/INDEX.md` and `IMPLEMENTATION.md` as canonical navigation/status.
-2. Rewrite README to quick start and links, preserving useful controls/run commands.
-3. Rewrite overview/design/architecture/guidelines/roadmap to remove repeated passages and make their scope explicit.
-4. Preserve the physics implementation brief in `archive/` and maintain a concise active `systems/physics-destruction.md` specification that separates current behavior from planned wall-panel work.
-5. Move AI, class/weapon, vehicle, mode and asset docs into their canonical directories; update references.
-6. Delete old paths only after content has been preserved and path references updated.
-7. Make INDEX the post-migration entry point; retain this blueprint as the audit and staged architecture record.
-
-Do not merge all documentation into one mega-file. Separate canonical concerns, use short cross-links, and keep each document readable.
+1. Added INDEX and the root IMPLEMENTATION tracker.
+2. Simplified README to quick start, commands, controls, multiplayer smoke test and documentation links.
+3. Clarified ownership and reduced duplication in overview, game design, technical architecture and developer guidelines.
+4. Moved/normalized AI, class/weapon, vehicle, mode, assets and physics brief documents.
+5. Added canonical physics/destruction and multiplayer/networking system specifications.
+6. Removed superseded old-path copies and repaired relative links.
+7. Preserved unique feature design and the physics implementation brief in archive.
 
 ## 5. Implementation tracker policy
 
@@ -268,17 +255,24 @@ Audio and UI consume gameplay events/state; they do not decide hits, health, or 
 
 **Phase A documentation-only status: COMPLETED (documentation commit sequence).** The canonical index and implementation inventory are in place; overlapping core docs have been narrowed to their ownership; feature specs have been relocated; README is now a quick-start reference. Test/check/build execution was not performed during this remote documentation pass.
 
-### Phase A — documentation-only (safe) — COMPLETED
+### Phase A — documentation-only (implemented; verification gate remains)
 
-Completed actions: canonical index and status ledger created; README shortened to setup/commands/controls; overview/design/architecture/guidelines/roadmap rewritten with explicit ownership; AI, class/weapon, vehicle, mode, assets and historical physics brief relocated; active physics/destruction spec added; links and document ownership updated. Test commands remain unexecuted and are explicitly marked in IMPLEMENTATION.
-- Audit all markdown and links.
-- Establish INDEX and IMPLEMENTATION ownership.
-- Consolidate repeated status and stale claims.
-- Rename/move docs and repair links.
-- Verify every “implemented/tested” assertion against source, tests, and reproducible commands.
-- Run `npm test`, `npm run check`, `npm run build`; record outcomes (do not claim success before running).
+Completed on the repository default branch:
+- Audited tracked Markdown and current source layout.
+- Established INDEX and root IMPLEMENTATION as canonical entry/status files.
+- Consolidated README to quick-start scope and redirected deep details to system specs.
+- Clarified document ownership and rewrote overview, design, architecture and developer workflow to reduce duplicated material.
+- Added canonical physics/destruction and multiplayer/networking specifications.
+- Normalized/moved AI, soldier classes/weapons, vehicles, optional mode and asset documentation into subject folders.
+- Archived the prior physics implementation brief rather than discarding it.
+- Removed superseded root-level duplicate document paths and updated internal links.
+- Ran a repository-relative Markdown-link existence audit; after repair, no broken file targets were found.
 
-**Gate:** no lost unique requirements; no broken relative links; one owner per status/design statement.
+Still outstanding (not claimed complete):
+- Execute `npm test`, `npm run check` and `npm run build` on a checkout.
+- Browser/two-client smoke tests; these cannot be inferred from GitHub file inspection.
+
+**Gate:** documentation ownership and link cleanup are applied; runtime/test verification remains open until commands are executed and recorded in IMPLEMENTATION.md.
 
 ### Phase B — extract the client composition root
 - Inventory `src/main.ts` regions by responsibility and import graph.
