@@ -61,7 +61,7 @@
 | Capability | Status | Evidence / limits |
 |---|---|---|
 | Four server-owned moving/shooting training targets | Implemented | README and shared target/server simulation modules. These are target dummies, not tactical bots. |
-| Perception/FOV, memory, hearing, cover, squad coordination, navigation AI | Planned | [AI system specification](systems/ai-system.md); no tactical AI verified. |
+| Perception/FOV, memory, hearing, cover, squad coordination, navigation AI | Planned | [AI system specification](documentation/systems/ai-system.md); no tactical AI verified. |
 | Vehicles and vehicle physics/damage | Planned | [Vehicle roster](documentation/systems/vehicles.md) and roadmap. |
 | Larger maps, terrain variety, modular buildings and streaming | Planned | Roadmap Steps 7–8. |
 | Optional Potion Brawler third-person PvE mode | Concept only | [Mode specification](documentation/modes/potion-brawler.md); not part of core prototype. |
