@@ -1,4 +1,5 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
+import type { PhysicsGrabPort } from "../application/ports/physics.js";
 
 type Vector = { x: number; y: number; z: number };
 
@@ -7,7 +8,7 @@ const HOLD_RESPONSE = 10;
 const MAX_HOLD_DISTANCE = 4.5;
 const THROW_SPEED = 10;
 
-export class PhysicsGrab {
+export class PhysicsGrab implements PhysicsGrabPort {
   private held:
     | { index: number; body: RAPIER.RigidBody; gravity: number; ccd: boolean }
     | undefined;

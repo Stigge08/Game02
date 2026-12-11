@@ -32,6 +32,14 @@ import {
   createThreeWorld,
   resizeThreeViewport,
 } from "./adapters/rendering/three/world";
+import type { NetworkPort } from "./application/ports/network";
+import type {
+  PhysicsSandboxPort,
+  PhysicsPlayerPort,
+  PhysicsGrabPort,
+  PhysicsCombatPort,
+  PhysicsDebrisPort,
+} from "./application/ports/physics";
 
 const TUNING = {
   player: {
@@ -117,7 +125,7 @@ const structureVisuals = new Map<string, { mesh: THREE.Mesh<THREE.BoxGeometry, T
 const structureColliderIndexes = new Map<number, string>();
 const structureHandlesById = new Map<string, number>();
 const damageColor = new THREE.Color(0x282421);
-const network = online.enabled
+const network: NetworkPort | undefined = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
@@ -259,8 +267,8 @@ const network = online.enabled
     }, new NetSimulator(netConditions))
   : undefined;
 let physicsSandbox: PhysicsSandbox | undefined;
-let physicsPlayer: PhysicsPlayer | undefined;
-let physicsGrab: PhysicsGrab | undefined;
+let physicsPlayer: PhysicsPlayerPort | undefined;
+let physicsGrab: PhysicsGrabPort | undefined;
 let physicsCombat: PhysicsCombat | undefined;
 let physicsDebris: PhysicsDebris | undefined;
 const debrisMeshes = new Map<string, THREE.Mesh>();

@@ -1,9 +1,10 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PLAYER_GROUP, PLAYER_QUERY_GROUP } from "./physicsGroups";
+import type { PhysicsPlayerPort } from "../application/ports/physics.js";
 
 type Position = { x: number; y: number; z: number };
 
-export class PhysicsPlayer {
+export class PhysicsPlayer implements PhysicsPlayerPort {
   private readonly body: RAPIER.RigidBody;
   private readonly collider: RAPIER.Collider;
   private readonly controller: RAPIER.KinematicCharacterController;

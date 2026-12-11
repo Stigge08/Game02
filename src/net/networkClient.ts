@@ -18,6 +18,7 @@ import {
 import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import type { DebrisSnapshot } from "../game/physicsDebris.js";
 import { NetSimulator } from "./netConditions.js";
+import type { NetworkPort } from "../application/ports/network.js";
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
@@ -90,7 +91,7 @@ function samePose(a: PoseMessage, b: PoseMessage): boolean {
   );
 }
 
-export class NetworkClient {
+export class NetworkClient implements NetworkPort {
   private room?: Room<GameState>;
   private statusValue: NetworkStatus = "offline";
   private sinceSend = 0;

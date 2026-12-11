@@ -50,6 +50,10 @@ import {
   damagePlayerState,
   respawnPlayerState,
 } from "../application/playerLifecycle.js";
+import {
+  acceptExplosiveRequest,
+  acceptFireRequest,
+} from "../application/combatRules.js";
 
 const STRUCTURE_TARGETS: readonly ShotTarget[] = ARENA_STRUCTURE.components.map((component) => ({
   id: component.id,
@@ -120,8 +124,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     const ray = prepareShot({ weapon: 0, origin: message.origin, direction: message.direction }, shooter);
     const now = Date.now();
     const last = this.lastExplosiveAt.get(client.sessionId);
-    if (!ray || (last?.[message.kind] !== undefined &&
-      now - last[message.kind]! < EXPLOSIVE_RULES[message.kind].cooldown * 1000 * this.fireRateTolerance)) {
+    if (!ray || !acceptExplosiveRequest(
+      last?.[message.kind],
+      now,
+      EXPLOSIVE_RULES[message.kind].cooldown,
+      this.fireRateTolerance,
+    )) {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
       return;
     }
@@ -143,7 +151,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const rule = WEAPON_RULES[message.weapon];
     const now = Date.now();
     const last = this.lastShotAt.get(client.sessionId);
-    if (last !== undefined && now - last < (1000 / rule.shotsPerSecond) * this.fireRateTolerance) return;
+    if (!acceptFireRequest(last, now, rule.shotsPerSecond, this.fireRateTolerance)) return;
     this.lastShotAt.set(client.sessionId, now);
 
     const candidates: ShotTarget[] = [];

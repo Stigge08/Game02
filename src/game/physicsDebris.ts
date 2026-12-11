@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { STRUCTURAL_MATERIALS, type StructuralComponent } from "../../shared/structures.js";
+import type { PhysicsDebrisPort } from "../application/ports/physics.js";
 
 export const MAX_GAMEPLAY_DEBRIS = 32;
 export const DEBRIS_LIFETIME = 30;
@@ -18,7 +19,7 @@ export type DebrisSnapshot = {
 
 type DebrisEntry = { body: RAPIER.RigidBody; remaining: number };
 
-export class PhysicsDebris {
+export class PhysicsDebris implements PhysicsDebrisPort {
   private readonly entries = new Map<string, DebrisEntry>();
   private readonly handles = new Map<number, string>();
 

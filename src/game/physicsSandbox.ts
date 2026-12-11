@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { BoxCollider } from "./collision.js";
+import type { PhysicsSandboxPort } from "../application/ports/physics.js";
 import {
   BOXES,
   DEFAULT_BOX_FRICTION,
@@ -27,7 +28,7 @@ const MAX_STEPS_PER_FRAME = 5;
 
 type BoxMaterial = { friction?: number; restitution?: number };
 
-export class PhysicsSandbox {
+export class PhysicsSandbox implements PhysicsSandboxPort {
   private accumulator = 0;
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
@@ -40,6 +41,10 @@ export class PhysicsSandbox {
   private stepTotalMs = 0;
   private stepMaxMs = 0;
   private stepCount = 0;
+
+  get timestep(): number {
+    return this.world.timestep;
+  }
 
   constructor(
     readonly world: RAPIER.World,
