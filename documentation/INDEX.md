@@ -21,6 +21,7 @@ This is the entry point for contributors and AI coding agents. Each topic has on
 | AI developer workflow and quality rules | [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md) |
 | Milestone order and acceptance gates | [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) |
 | Current feature implementation/testing status | [../IMPLEMENTATION.md](../IMPLEMENTATION.md) |
+| Multiplayer topology, authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
 | Physics and structural destruction specification | [systems/physics-destruction.md](systems/physics-destruction.md) |
 | Soldier/bot AI design | [systems/ai-system.md](systems/ai-system.md) |
 | Soldier class and weapon-role design | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
