@@ -85,6 +85,7 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 ### Latest verification
 
 - Documentation/source review: completed during documentation Phase A.
+- Relative Markdown file-target audit: **17 Markdown files checked; 0 broken local file targets** (anchor fragments were not validated).
 - `npm test`: **Not run in this pass**.
 - `npm run check`: **Not run in this pass**.
 - `npm run build`: **Not run in this pass**.
