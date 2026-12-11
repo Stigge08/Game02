@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { TARGET_DEFS, TARGET_RULES, targetPosition } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
-import { ARENA_BOXES, SHOT_BLOCKERS } from "../../shared/arena.js";
+import { SHOT_BLOCKERS } from "../../shared/arena.js";
+import { ARENA_BRICKS, brickBounds } from "../../shared/fracture.js";
 
 const STEP = 1 / 30;
 const run = (
@@ -26,11 +27,9 @@ describe("target sim", () => {
     sim.update(0.5, [player(8.5, 0)], (id) => hits.push(id));
     expect(hits).toEqual([]);
     expect(sim.projectiles).toHaveLength(0);
-    const blockers = [...SHOT_BLOCKERS];
-    const filtered = ARENA_BOXES.filter((box) => box.blocksShots ?? box.collidable ?? true);
-    for (let index = blockers.length - 1; index >= 0; index -= 1) {
-      if (filtered[index]?.id.startsWith("test-wall-north-panel-")) blockers.splice(index, 1);
-    }
+    const intact = ARENA_BRICKS.filter((brick) => !(brick.componentId === "test-wall-north" &&
+      Math.abs(brick.position[0] - 8.5) < 0.6 && brick.position[1] < 2));
+    const blockers = [...SHOT_BLOCKERS, ...intact.map(brickBounds)];
     sim.projectiles.push({
       id: "shot-2", shooter: "target", x: 8.5, y: 1.2, z: 3.7,
       dx: 0, dy: 0, dz: -1, remaining: 20,

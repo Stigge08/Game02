@@ -3,26 +3,32 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RagdollSystem } from "./ragdoll.js";
-import { RAGDOLL_BUDGET } from "../../shared/ragdolls.js";
+import { RAGDOLL_BUDGET, RAGDOLL_PARTS } from "../../shared/ragdolls.js";
 
 describe("client ragdoll presentation", () => {
-  it("creates bounded rigs and cleans up duplicates and expired rigs", async () => {
+  it("creates one mesh per rig part, follows the bodies and disposes evicted rigs", async () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     const scene = new THREE.Scene();
     const ragdolls = new RagdollSystem(world, scene);
 
-    expect(ragdolls.spawn("player-1", "player", { x: 0, y: 0, z: 0 })).toBe(true);
-    expect(ragdolls.spawn("player-1", "player", { x: 0, y: 0, z: 0 })).toBe(true);
-    expect(ragdolls.size).toBe(1);
+    expect(ragdolls.spawn("player-1", "player", { position: { x: 0, y: 0, z: 0 } })).toBe(true);
+    expect(ragdolls.spawn("player-1", "player", { position: { x: 0, y: 0, z: 0 } })).toBe(true);
+    expect(scene.children).toHaveLength(RAGDOLL_PARTS.length);
 
-    for (let i = 0; i < RAGDOLL_BUDGET - 1; i += 1) {
-      expect(ragdolls.spawn(`target-${i}`, "target", { x: i, y: 0, z: 0 })).toBe(true);
-    }
+    for (let i = 1; i < RAGDOLL_BUDGET; i += 1) ragdolls.spawn(`target-${i}`, "target", { position: { x: i * 2, y: 0, z: 0 } }, 2);
+    ragdolls.spawn("overflow", "target", { position: { x: 30, y: 0, z: 0 } });
     expect(ragdolls.size).toBe(RAGDOLL_BUDGET);
-    expect(ragdolls.spawn("overflow", "target", { x: 20, y: 0, z: 0 })).toBe(false);
+    expect(ragdolls.has("player-1")).toBe(false);
+    expect(scene.children).toHaveLength(RAGDOLL_BUDGET * RAGDOLL_PARTS.length);
 
-    ragdolls.remove("player-1");
-    expect(ragdolls.size).toBe(RAGDOLL_BUDGET - 1);
+    for (let i = 0; i < 30; i += 1) world.step();
+    ragdolls.update(1 / 60);
+    const head = ragdolls.physics.parts("overflow")!.find((part) => part.name === "head")!.body.translation();
+    expect(scene.children.some((child) => child.position.distanceTo(new THREE.Vector3(head.x, head.y, head.z)) < 1e-6)).toBe(true);
+
+    for (const id of ragdolls.physics.ids()) ragdolls.remove(id);
+    expect(scene.children).toHaveLength(0);
+    expect(world.bodies.len()).toBe(0);
   });
 });

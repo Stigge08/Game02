@@ -1,0 +1,89 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it } from "vitest";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { FractureDebris, MAX_FRACTURE_PIECES, chipParts } from "./fractureDebris.js";
+import { DEBRIS_GROUP, PLAYER_GROUP } from "./physicsGroups.js";
+import { fractureComponent, type Brick } from "../../shared/fracture.js";
+
+const column: Brick[] = fractureComponent({
+  id: "column", kind: "wall", position: [0, 6, 0], size: [0.5, 2, 0.5],
+  materialId: "material-structure-wall", maxIntegrity: 100, anchored: false,
+});
+
+function world(): RAPIER.World {
+  const created = new RAPIER.World({ x: 0, y: -21, z: 0 });
+  created.createCollider(RAPIER.ColliderDesc.cuboid(30, 0.1, 30).setTranslation(0, -0.1, 0));
+  return created;
+}
+
+describe("fracture debris", () => {
+  beforeAll(async () => {
+    await RAPIER.init();
+  });
+
+  it("splits a brick into deterministic primitive chips that stay inside it", () => {
+    const brick = column[0];
+    const chips = chipParts(brick, 8);
+    expect(chips).toHaveLength(8);
+    expect(chipParts(brick, 8)).toEqual(chips);
+    for (const { center } of chips) {
+      for (let axis = 0; axis < 3; axis += 1) {
+        expect(Math.abs(center[axis] - brick.position[axis])).toBeLessThan(brick.size[axis] / 2);
+      }
+    }
+    expect(new Set(chipParts(column[1], 8).concat(chipParts(column[2], 8)).map((chip) => chip.part.shape.kind)).size).toBeGreaterThan(1);
+  });
+
+  it("launches CCD chips away from the impact in the debris collision group", () => {
+    const physics = world();
+    const debris = new FractureDebris(physics, column);
+    expect(debris.spawnDestroyed([0], { origin: { x: 0, y: 5.1, z: -2 }, strength: 6 })).toBe(4);
+    for (const piece of debris.values()) {
+      expect(piece.body.isCcdEnabled()).toBe(true);
+      expect(piece.body.collider(0).collisionGroups()).toBe(DEBRIS_GROUP);
+      expect(piece.body.linvel().z).toBeGreaterThan(0);
+    }
+  });
+
+  it("drops detached islands as one compound body and shatters them on a hard landing", () => {
+    const physics = world();
+    const events = new RAPIER.EventQueue(true);
+    const debris = new FractureDebris(physics, column);
+    debris.spawnIsland([0, 1, 2, 3]);
+    expect(debris.size).toBe(1);
+    expect([...debris.values()][0].body.numColliders()).toBe(4);
+    for (let i = 0; i < 120 && debris.size === 1; i += 1) {
+      physics.step(events);
+      debris.afterStep(events, physics.timestep);
+    }
+    expect(debris.size).toBe(4);
+  });
+
+  it("does not collide with player bodies", () => {
+    const physics = world();
+    physics.createCollider(RAPIER.ColliderDesc.cuboid(3, 0.05, 3).setTranslation(0, 3, 0).setCollisionGroups(PLAYER_GROUP));
+    const debris = new FractureDebris(physics, column);
+    debris.spawnDestroyed([0]);
+    for (let i = 0; i < 120; i += 1) physics.step();
+    for (const piece of debris.values()) expect(piece.body.translation().y).toBeLessThan(1);
+  });
+
+  it("enforces the piece budget, lifetime and full cleanup", () => {
+    const physics = world();
+    const bodies = physics.bodies.len();
+    const colliders = physics.colliders.len();
+    const bricks = Array.from({ length: 80 }, (_, i) => fractureComponent({
+      id: `b${i}`, kind: "wall", position: [(i % 10) - 5, 1 + Math.floor(i / 10), 0], size: [0.5, 0.5, 0.5],
+      materialId: "material-structure-wall", maxIntegrity: 100, anchored: false,
+    }, i)[0]);
+    const debris = new FractureDebris(physics, bricks);
+    for (let i = 0; i < 80; i += 8) debris.spawnDestroyed(bricks.slice(i, i + 8).map((brick) => brick.index));
+    expect(debris.size).toBe(MAX_FRACTURE_PIECES);
+    debris.step(5);
+    expect(debris.size).toBe(MAX_FRACTURE_PIECES);
+    debris.step(30);
+    expect(debris.size).toBe(0);
+    expect(physics.bodies.len()).toBe(bodies);
+    expect(physics.colliders.len()).toBe(colliders);
+  });
+});

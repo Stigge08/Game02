@@ -12,6 +12,7 @@
     "online": "node scripts/online.mjs",
     "online:share": "tsx scripts/onlineShare.ts",
     "benchmark:m4": "tsx server/benchmarks/roomTick.ts",
+    "benchmark:fracture": "tsx server/benchmarks/clientFracture.ts",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1"
   },

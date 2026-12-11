@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
-import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP } from "./physicsGroups";
+import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP, isCosmeticGroup } from "./physicsGroups";
 
 type Vector = { x: number; y: number; z: number };
 export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "enemyBullet";
@@ -238,7 +238,8 @@ export class PhysicsCombat {
         ray, distance - 0.001, true, undefined, undefined, undefined, excludeBody,
         (collider) => collider.handle !== excludeCollider && (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
           !this.projectiles.has(collider.handle) &&
-          collider.collisionGroups() !== PLAYER_GROUP,
+          collider.collisionGroups() !== PLAYER_GROUP &&
+          !isCosmeticGroup(collider.collisionGroups()),
       );
       if (hit) return 0;
     }

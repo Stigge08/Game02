@@ -1,18 +1,7 @@
-import type { StructuralComponent } from "../../../shared/structures.js";
-
 export type PhysicsVector = {
   x: number;
   y: number;
   z: number;
-};
-
-export type PhysicsTransform = PhysicsVector & {
-  id: string;
-  qx: number;
-  qy: number;
-  qz: number;
-  qw: number;
-  remaining: number;
 };
 
 export interface PhysicsBodyPort {
@@ -62,16 +51,16 @@ export interface PhysicsGrabPort {
   throw(direction: PhysicsVector): boolean;
 }
 
-export interface PhysicsDebrisPort {
+export type FractureImpactPort = { origin: PhysicsVector; strength: number };
+
+/** Client-local fracture pieces: presentation physics that never blocks gameplay. */
+export interface FractureDebrisPort {
   readonly size: number;
-  spawn(component: StructuralComponent, kinematic?: boolean): boolean;
-  body(id: string): PhysicsBodyPort | undefined;
-  snapshots(): readonly PhysicsTransform[];
-  follow(snapshot: PhysicsTransform): void;
-  snap(snapshot: PhysicsTransform): void;
-  setLocal(id: string): void;
-  step(delta: number): readonly string[];
-  remove(id: string): void;
+  spawnDestroyed(brickIndexes: readonly number[], impact?: FractureImpactPort): number;
+  spawnIsland(brickIndexes: readonly number[], impact?: FractureImpactPort): void;
+  applyBlast(origin: PhysicsVector, radius: number, maxSpeedChange: number): void;
+  step(delta: number): readonly number[];
+  clear(): void;
 }
 
 export interface PhysicsCombatPort {

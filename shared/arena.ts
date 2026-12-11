@@ -1,5 +1,4 @@
-import { ARENA_STRUCTURE } from "./structures.js";
-import { wallPanelDefinitions } from "./wallPanels.js";
+import { ARENA_BRICKS, brickBounds } from "./fracture.js";
 
 export type ArenaBox = {
   id: string;
@@ -10,8 +9,8 @@ export type ArenaBox = {
   blocksShots?: boolean;
 };
 
-// Static arena geometry shared by the client (rendering, collision) and the
-// server (line-of-sight checks for shots).
+// Static, indestructible arena geometry shared by the client (rendering, collision) and the
+// server (line-of-sight checks for shots). Destructible structures are brick grids in fracture.ts.
 export const ARENA_BOXES: readonly ArenaBox[] = [
   { id: "arena-wall-left", position: [-18.5, 1.5, 0], size: [1, 3, 38], materialId: "material-boundary" },
   { id: "arena-wall-right", position: [18.5, 1.5, 0], size: [1, 3, 38], materialId: "material-boundary" },
@@ -31,28 +30,6 @@ export const ARENA_BOXES: readonly ArenaBox[] = [
     size: [1.1, 1.1, 0.7],
     materialId: "material-marker",
   })),
-  ...ARENA_STRUCTURE.components.flatMap((component): ArenaBox[] => {
-    if (component.kind !== "wall") return [{ ...component, collidable: true, blocksShots: true }];
-    if (component.id !== "test-wall-north") return [{ ...component, collidable: true, blocksShots: true }];
-    return wallPanelDefinitions(component).map((panel): ArenaBox => {
-      const [cx, cy, cz] = component.position;
-      const [sx, sy, sz] = component.size;
-      const panelWidth = sx / 3;
-      const panelHeight = sy / 2;
-      return {
-        id: panel.id,
-        position: [
-          cx + (panel.column - 1) * panelWidth,
-          cy + (0.5 - panel.row) * panelHeight,
-          cz,
-        ],
-        size: [panelWidth, panelHeight, sz],
-        materialId: component.materialId,
-        collidable: true,
-        blocksShots: true,
-      };
-    });
-  }),
 ];
 
 export type Aabb = {
@@ -81,7 +58,13 @@ export const SHOT_BLOCKERS: readonly Aabb[] = ARENA_BOXES.filter(
   (box) => box.blocksShots ?? box.collidable ?? true,
 ).map(boxBounds);
 
-/** Solid arena geometry, as used by the physics worlds. */
+/** Solid indestructible arena geometry, as used by the physics worlds. */
 export const ARENA_COLLIDERS: readonly Aabb[] = ARENA_BOXES.filter(
   (box) => box.collidable !== false,
 ).map(boxBounds);
+
+/** One static collider per structural brick, indexed like ARENA_BRICKS. */
+export const BRICK_COLLIDERS: readonly Aabb[] = ARENA_BRICKS.map(brickBounds);
+
+/** Shot blockers with every structure intact; rooms replace bricks as they break. */
+export const PRISTINE_SHOT_BLOCKERS: readonly Aabb[] = [...SHOT_BLOCKERS, ...BRICK_COLLIDERS];

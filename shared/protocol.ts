@@ -15,7 +15,7 @@ export const MESSAGES = {
   release: "release",
   throw: "throw",
   boxHit: "boxHit",
-  cosmeticDebris: "cosmeticDebris",
+  fracture: "fracture",
   explosive: "explosive",
   explosion: "explosion",
   explosiveRejected: "explosiveRejected",
@@ -132,6 +132,11 @@ export type ExplosiveMessage = {
   direction: { x: number; y: number; z: number };
 };
 export type ExplosionMessage = { x: number; y: number; z: number };
+/**
+ * Broadcast when bricks take authoritative damage, so clients can throw their local fracture
+ * pieces away from the impact. `strength` is a launch speed in m/s.
+ */
+export type FractureMessage = { x: number; y: number; z: number; strength: number };
 /** Sent only to the shooter or thrower when a box was hit; impulse in N·s. */
 export type BoxHitMessage = { id: string; impulse: number; speedChange: number };
 

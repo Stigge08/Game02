@@ -17,6 +17,7 @@ import {
   type DiedMessage,
   type ExplosiveMessage,
   type ExplosionMessage,
+  type FractureMessage,
   type HitMessage,
   type PoseMessage,
   type RespawnedMessage,
@@ -25,26 +26,28 @@ import {
   type GrabMessage,
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
-import { ARENA_BOXES, boxBounds, type Aabb } from "../../shared/arena.js";
+import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
-import { StructuralIntegrity } from "../../shared/structuralIntegrity.js";
-import { structuralBlastHits } from "../../shared/structuralBlast.js";
-import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
-import { ARENA_STRUCTURE } from "../../shared/structures.js";
-import { nearestBlocker, playerBounds, prepareShot, resolveShot, type ShotTarget } from "./hitscan.js";
+import {
+  ARENA_BRICKS,
+  BrickIntegrity,
+  brickBlastHits,
+  firearmBrickDamage,
+  type BrickChange,
+  type BrickHit,
+} from "../../shared/fracture.js";
+import { RagdollRegistry, type RagdollKind } from "../../shared/ragdolls.js";
+import { nearestBlocker, playerBounds, prepareShot, rayBoxDistance, resolveShot, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
 import {
   BoxNetState,
-  DebrisNetState,
   ExplosiveNetState,
   GameState,
   PlayerState,
   ProjectileNetState,
-  StructuralNetState,
   TargetNetState,
   RagdollNetState,
-  WallPanelNetState,
 } from "../../shared/gameState.js";
 import { targetBounds } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
@@ -56,18 +59,15 @@ import {
   acceptExplosiveRequest,
   acceptFireRequest,
 } from "../application/combatRules.js";
-import { WallPanelIntegrity, type WallPanelSnapshot } from "../../shared/wallPanels.js";
 
-const STRUCTURE_TARGETS: readonly ShotTarget[] = ARENA_STRUCTURE.components.map((component) => ({
-  id: component.id,
-  bounds: boxBounds(component),
-}));
-const STRUCTURE_IDS = new Set(ARENA_STRUCTURE.components.map((component) => component.id));
-const OTHER_BLOCKERS = ARENA_BOXES.filter((box) =>
-  !STRUCTURE_IDS.has(box.id) &&
-  !box.id.startsWith("test-wall-north-panel-") &&
-  (box.blocksShots ?? box.collidable ?? true),
-).map(boxBounds);
+// Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
+const BULLET_FRACTURE_STRENGTH = 3;
+const BLAST_FRACTURE_STRENGTH = 7;
+// Death impulses handed to client-simulated ragdolls (N·s).
+const SHOT_RAGDOLL_IMPULSE = 14;
+const BLAST_RAGDOLL_IMPULSE = 45;
+// Targets face the spawn area (+Z); yaw follows the player convention.
+const TARGET_RAGDOLL_YAW = Math.PI;
 
 export class GameRoom extends Room<{ state: GameState }> {
   maxClients = MAX_PLAYERS;
@@ -76,10 +76,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Server-wide switch for AI target fire; tests turn it off to keep fights deterministic. */
   static targetsFire = true;
   readonly sim = new TargetSim();
-  private readonly structure = new StructuralIntegrity(ARENA_STRUCTURE);
-  private readonly wallPanels = new WallPanelIntegrity(ARENA_STRUCTURE.components);
-  private readonly shotBlockers: Aabb[] = [...OTHER_BLOCKERS, ...STRUCTURE_TARGETS.map((target) => target.bounds)];
-  private structureTargets = [...STRUCTURE_TARGETS];
+  readonly bricks = new BrickIntegrity();
+  readonly ragdolls = new RagdollRegistry();
+  private readonly shotBlockers: Aabb[] = [...PRISTINE_SHOT_BLOCKERS];
   boxes?: BoxSim;
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
@@ -174,8 +173,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const hit = resolveShot(message, shooter, candidates, this.shotBlockers);
     const reach = Math.min(hit?.distance ?? SHOT_RANGE, nearestBlocker(ray.origin, ray.direction, this.shotBlockers));
     const boxHit = this.boxes?.castBox(ray.origin, ray.direction, reach);
-    const debrisHit = this.boxes?.castDebris(ray.origin, ray.direction, reach);
-    const distance = Math.min(reach, boxHit?.distance ?? reach, debrisHit?.distance ?? reach);
+    const distance = Math.min(reach, boxHit?.distance ?? reach);
     this.broadcast(MESSAGES.weaponEffect, {
       kind: "firearm",
       shooterId: client.sessionId,
@@ -186,34 +184,34 @@ export class GameRoom extends Room<{ state: GameState }> {
         z: ray.origin.z + ray.direction.z * distance,
       },
     } satisfies WeaponEffectMessage, { except: client });
-    if (this.boxes) {
-      if (debrisHit && (!boxHit || debrisHit.distance < boxHit.distance)) {
-        this.boxes.hitDebris(debrisHit.id, ray.direction, rule.boxImpulse);
-        return;
-      }
-      if (boxHit) {
-        const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
-        client.send(MESSAGES.boxHit, {
-          id: this.boxes.boxId(boxHit.index),
-          ...result,
-        } satisfies BoxHitMessage);
-        return;
-      }
+    if (this.boxes && boxHit) {
+      const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
+      client.send(MESSAGES.boxHit, {
+        id: this.boxes.boxId(boxHit.index),
+        ...result,
+      } satisfies BoxHitMessage);
+      return;
     }
-    if (!hit) return;
+    if (!hit) {
+      const brick = this.firstBrickOnRay(ray.origin, ray.direction, reach);
+      if (brick) {
+        this.damageBricks([{ index: brick.index, damage: firearmBrickDamage(rule.damage) }], {
+          x: ray.origin.x + ray.direction.x * brick.distance,
+          y: ray.origin.y + ray.direction.y * brick.distance,
+          z: ray.origin.z + ray.direction.z * brick.distance,
+        }, BULLET_FRACTURE_STRENGTH);
+      }
+      return;
+    }
 
+    const shotImpulse = {
+      x: ray.direction.x * SHOT_RAGDOLL_IMPULSE,
+      y: ray.direction.y * SHOT_RAGDOLL_IMPULSE + 2,
+      z: ray.direction.z * SHOT_RAGDOLL_IMPULSE,
+    };
     const targetResult = this.sim.damage(hit.id, rule.damage);
     if (targetResult) {
-      if (targetResult.killed) {
-        const target = this.sim.targets.find((candidate) => candidate.def.id === hit.id);
-        if (target) this.boxes?.spawnRagdoll(
-          hit.id,
-          "target",
-          { x: target.x, y: 0, z: target.z },
-          { x: 0, y: 0, z: 0 },
-          target.def.weaponSlot,
-        );
-      }
+      if (targetResult.killed) this.spawnTargetRagdoll(hit.id, shotImpulse);
       client.send(MESSAGES.hit, {
         victim: hit.id,
         damage: rule.damage,
@@ -224,7 +222,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const victim = this.state.players.get(hit.id);
     if (!victim) return;
-    const killed = this.damagePlayer(victim, rule.damage, shooter.id);
+    const killed = this.damagePlayer(victim, rule.damage, shooter.id, shotImpulse);
     if (killed) shooter.kills += 1;
     client.send(MESSAGES.hit, {
       victim: victim.id,
@@ -234,50 +232,51 @@ export class GameRoom extends Room<{ state: GameState }> {
     } satisfies HitMessage);
   }
 
-  private syncWallPanels(): void {
-    for (const snapshot of this.wallPanels.snapshot()) {
-      const component = this.state.structure.get(snapshot.componentId);
-      this.boxes?.setWallPanelAttached(
-        snapshot.id,
-        snapshot.supported && (component?.supported ?? true),
-      );
-      let synced = this.state.wallPanels.get(snapshot.id);
-      if (!synced) {
-        synced = new WallPanelNetState();
-        synced.id = snapshot.id;
-        this.state.wallPanels.set(snapshot.id, synced);
-      }
-      Object.assign(synced, snapshot);
+  private firstBrickOnRay(origin: Vec3, direction: Vec3, reach: number): { index: number; distance: number } | undefined {
+    let nearest: { index: number; distance: number } | undefined;
+    for (const brick of ARENA_BRICKS) {
+      if (!this.bricks.isIntact(brick.index)) continue;
+      const distance = rayBoxDistance(origin, direction, BRICK_COLLIDERS[brick.index]);
+      if (distance === undefined || distance > reach + 1e-6) continue;
+      if (!nearest || distance < nearest.distance) nearest = { index: brick.index, distance };
     }
+    return nearest;
   }
 
-  private syncStructure(snapshots: readonly StructuralSnapshot[]): void {
-    for (const snapshot of snapshots) {
-      const synced = this.state.structure.get(snapshot.id);
-      if (!synced) throw new Error(`Missing structure state: ${snapshot.id}`);
-      if (synced.supported !== snapshot.supported && this.boxes &&
-          !this.boxes.setStructureAttached(snapshot.id, snapshot.supported)) {
-        this.broadcast(MESSAGES.cosmeticDebris, { id: snapshot.id });
-      }
-      synced.integrity = snapshot.integrity;
-      synced.supported = snapshot.supported;
+  /** Applies authoritative brick damage, tells clients where it came from and replicates the result. */
+  damageBricks(hits: readonly BrickHit[], impact: Vec3, strength: number): BrickChange[] {
+    const changes = this.bricks.applyDamages(hits);
+    if (changes.length === 0) return changes;
+    this.broadcast(MESSAGES.fracture, { x: impact.x, y: impact.y, z: impact.z, strength } satisfies FractureMessage);
+    for (const change of changes) {
+      this.state.bricks.set(String(change.index), change.value);
+      this.boxes?.setBrickIntact(change.index, change.value > 0);
     }
-    const attached = new Set(snapshots.filter((snapshot) => snapshot.supported).map((snapshot) => snapshot.id));
-    this.structureTargets = STRUCTURE_TARGETS.filter((target) => attached.has(target.id));
-    this.shotBlockers.splice(0, this.shotBlockers.length, ...OTHER_BLOCKERS, ...this.structureTargets.map((target) => target.bounds));
+    if (changes.some((change) => change.value <= 0)) {
+      const intact = ARENA_BRICKS.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => BRICK_COLLIDERS[brick.index]);
+      this.shotBlockers.splice(0, this.shotBlockers.length, ...SHOT_BLOCKERS, ...intact);
+    }
+    return changes;
+  }
+
+  private spawnRagdoll(id: string, kind: RagdollKind, feet: Vec3, yaw: number, impulse: Vec3, weaponSlot: 0 | 1 | 2 = 0): void {
+    this.ragdolls.spawn(id, kind, {
+      weaponSlot, x: feet.x, y: feet.y, z: feet.z, yaw,
+      vx: 0, vy: 0, vz: 0, ix: impulse.x, iy: impulse.y, iz: impulse.z,
+    });
+  }
+
+  private spawnTargetRagdoll(id: string, impulse: Vec3): void {
+    const target = this.sim.targets.find((candidate) => candidate.def.id === id);
+    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_RAGDOLL_YAW, impulse, target.def.weaponSlot);
   }
 
   /** Applies damage to a player and handles death. Returns true when this damage killed them. */
-  private damagePlayer(victim: PlayerState, damage: number, killerId: string): boolean {
+  private damagePlayer(victim: PlayerState, damage: number, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }): boolean {
     const killed = damagePlayerState(victim, damage);
     if (!killed) return false;
     this.boxes?.setAlive(victim.id, false);
-    this.boxes?.spawnRagdoll(
-      victim.id,
-      "player",
-      { x: victim.x, y: victim.y, z: victim.z },
-      { x: 0, y: 0, z: 0 },
-    );
+    this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
     return true;
@@ -286,7 +285,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private tick(deltaMs: number) {
     const players = [...this.state.players.values()];
     const boxes = this.boxes;
-    this.sim.update<number | string>(
+    this.sim.update(
       deltaMs / 1000,
       players,
       (playerId, damage, targetId) => {
@@ -294,18 +293,9 @@ export class GameRoom extends Room<{ state: GameState }> {
         if (victim) this.damagePlayer(victim, damage, targetId);
       },
       boxes && {
-        cast: (origin, direction, distance, radius) => {
-          const box = boxes.castProjectileBox(origin, direction, distance, radius);
-          const debris = boxes.castDebris(origin, direction, distance, radius);
-          return debris && (!box || debris.distance < box.distance)
-            ? { index: debris.id, distance: debris.distance } : box;
-        },
+        cast: (origin, direction, distance, radius) => boxes.castProjectileBox(origin, direction, distance, radius),
         impact: (index, direction) => {
           const impulse = 0.015 * 10;
-          if (typeof index === "string") {
-            boxes.hitDebris(index, direction, impulse);
-            return;
-          }
           boxes.sandbox.bodies[index].applyImpulse({
             x: direction.x * impulse,
             y: direction.y * impulse,
@@ -319,7 +309,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) {
       const synced = this.state.targets.get(target.def.id);
       if (!synced) continue;
-      if (target.alive) this.boxes?.removeRagdoll(target.def.id);
+      if (target.alive) this.ragdolls.remove(target.def.id);
       synced.x = target.x;
       synced.z = target.z;
       synced.weaponSlot = target.def.weaponSlot;
@@ -348,17 +338,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     const boxes = this.boxes;
     if (!boxes) return;
     for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
-    boxes.step(delta, ({ targetId, damage, credit }) => {
+    boxes.step(delta, ({ targetId, damage, credit, boxId }) => {
       const result = this.sim.damage(targetId, damage);
       if (result?.killed) {
-        const target = this.sim.targets.find((candidate) => candidate.def.id === targetId);
-        if (target) this.boxes?.spawnRagdoll(
-          targetId,
-          "target",
-          { x: target.x, y: 0, z: target.z },
-          { x: 0, y: 0, z: 0 },
-          target.def.weaponSlot,
-        );
+        const box = boxes.sandbox.bodies[boxes.indexOf(boxId)]?.linvel();
+        this.spawnTargetRagdoll(targetId, box ? { x: box.x * 2, y: box.y * 2 + 2, z: box.z * 2 } : { x: 0, y: 0, z: 0 });
       }
       const client = credit ? this.clients.find((candidate) => candidate.sessionId === credit) : undefined;
       if (result && client) {
@@ -371,52 +355,39 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }, ({ position, owner }) => {
       this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
-      const structuralHits = structuralBlastHits(position, ARENA_STRUCTURE.components, this.structure.snapshot(),
-        (id, point) => boxes.structureBlastExposed(position, id, point));
+      const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point));
       const shooter = this.state.players.get(owner);
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
+      const blastImpulse = (point: Vec3, strength: number): Vec3 => {
+        const x = point.x - position.x;
+        const z = point.z - position.z;
+        const length = Math.hypot(x, z) || 1;
+        const force = BLAST_RAGDOLL_IMPULSE * strength;
+        return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
+      };
       for (const target of this.sim.targets) {
         if (!target.alive) continue;
-        const strength = boxes.blastStrength(position, { x: target.x, y: 1.2, z: target.z });
+        const point = { x: target.x, y: 1.2, z: target.z };
+        const strength = boxes.blastStrength(position, point);
         if (strength <= 0) continue;
         const damage = Math.max(1, Math.round(100 * strength));
         const result = this.sim.damage(target.def.id, damage);
-        if (result?.killed) this.boxes?.spawnRagdoll(
-          target.def.id,
-          "target",
-          { x: target.x, y: 0, z: target.z },
-          { x: 0, y: 0, z: 0 },
-          target.def.weaponSlot,
-        );
+        if (result?.killed) this.spawnTargetRagdoll(target.def.id, blastImpulse(point, strength));
         if (result && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);
       }
       for (const player of this.state.players.values()) {
         if (!player.alive) continue;
-        const strength = boxes.blastStrength(position, { x: player.x, y: player.y + 0.86, z: player.z });
+        const point = { x: player.x, y: player.y + 0.86, z: player.z };
+        const strength = boxes.blastStrength(position, point);
         if (strength <= 0) continue;
         const damage = Math.max(1, Math.round(100 * strength));
-        const killed = this.damagePlayer(player, damage, owner);
+        const killed = this.damagePlayer(player, damage, owner, blastImpulse(point, strength));
         if (killed && shooter && shooter.id !== player.id) shooter.kills += 1;
         if (client && player.id !== owner) {
           client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed } satisfies HitMessage);
         }
       }
-      if (structuralHits.length) {
-        this.syncStructure(this.structure.applyDamages(structuralHits));
-        for (const hit of structuralHits) {
-          const component = ARENA_STRUCTURE.components.find((candidate) => candidate.id === hit.id);
-          if (!component) continue;
-          const [x, y, z] = component.position;
-          const [sx, sy, sz] = component.size;
-          const point = {
-            x: Math.max(x - sx / 2, Math.min(position.x, x + sx / 2)),
-            y: Math.max(y - sy / 2, Math.min(position.y, y + sy / 2)),
-            z: Math.max(z - sz / 2, Math.min(position.z, z + sz / 2)),
-          };
-          this.wallPanels.applyBlast(hit.id, point, hit.damage);
-        }
-        this.syncWallPanels();
-      }
+      if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH);
     });
     const liveExplosives = new Set<string>();
     for (const snapshot of boxes.explosiveSnapshots()) {
@@ -432,33 +403,19 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const id of this.state.explosives.keys()) {
       if (!liveExplosives.has(id)) this.state.explosives.delete(id);
     }
-    const liveDebris = new Set<string>();
-    for (const snapshot of boxes.debris.snapshots()) {
-      liveDebris.add(snapshot.id);
-      let synced = this.state.debris.get(snapshot.id);
-      if (!synced) {
-        synced = new DebrisNetState();
-        synced.id = snapshot.id;
-        this.state.debris.set(snapshot.id, synced);
-      }
-      Object.assign(synced, { ...snapshot, remaining: Math.ceil(snapshot.remaining) });
-    }
-    for (const id of this.state.debris.keys()) {
-      if (!liveDebris.has(id)) this.state.debris.delete(id);
-    }
+    this.ragdolls.step(delta);
     const liveRagdolls = new Set<string>();
-    for (const snapshot of boxes.ragdollSnapshots()) {
+    for (const snapshot of this.ragdolls.snapshots()) {
       liveRagdolls.add(snapshot.id);
       let synced = this.state.ragdolls.get(snapshot.id);
       if (!synced) {
         synced = new RagdollNetState();
         synced.id = snapshot.id;
+        Object.assign(synced, snapshot);
         this.state.ragdolls.set(snapshot.id, synced);
       }
-      Object.assign(synced, {
-        ...snapshot,
-        remaining: Math.ceil(snapshot.remaining),
-      });
+      // Clients simulate ragdolls; only the coarse remaining lifetime keeps changing.
+      synced.remaining = Math.ceil(snapshot.remaining);
     }
     for (const id of this.state.ragdolls.keys()) {
       if (!liveRagdolls.has(id)) this.state.ragdolls.delete(id);
@@ -472,12 +429,6 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   async onCreate() {
     this.boxes = await BoxSim.create(this.shotBlockers);
-    this.syncWallPanels();
-    for (const snapshot of this.structure.snapshot()) {
-      const synced = new StructuralNetState();
-      Object.assign(synced, snapshot);
-      this.state.structure.set(snapshot.id, synced);
-    }
     for (let index = 0; index < this.boxes.boxCount; index += 1) {
       const synced = new BoxNetState();
       Object.assign(synced, this.boxes.snapshot(index));
@@ -500,7 +451,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!player) return;
     const spawn = this.pickSpawn();
     if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
-    this.boxes?.removeRagdoll(id);
+    this.ragdolls.remove(id);
     this.boxes?.setAlive(id, true, spawn);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
@@ -521,7 +472,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   onLeave(client: Client, _code: CloseCode) {
     this.state.players.delete(client.sessionId);
     this.boxes?.removePlayer(client.sessionId);
-    this.boxes?.removeRagdoll(client.sessionId);
+    this.ragdolls.remove(client.sessionId);
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
     this.lastExplosiveAt.delete(client.sessionId);

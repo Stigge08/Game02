@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
-import { ARENA_BOXES, ARENA_COLLIDERS } from "../../shared/arena";
+import { ARENA_COLLIDERS, BRICK_COLLIDERS } from "../../shared/arena";
+import { ARENA_BRICKS } from "../../shared/fracture";
+
+const STRUCTURED = [...ARENA_COLLIDERS, ...BRICK_COLLIDERS];
 
 describe("physics player", () => {
-  it("allows passage through a detached wall while intact cover blocks movement", async () => {
-    const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
+  it("allows passage through a player-sized brick breach while intact bricks block movement", async () => {
+    const sandbox = await createPhysicsSandbox(STRUCTURED);
     try {
       const character = new PhysicsPlayer(sandbox.world, { x: 8.5, y: 0.01, z: 4.8 }, 0.34, 1.72,
         (handle) => sandbox.isColliderEnabled(handle));
@@ -18,10 +21,11 @@ describe("physics player", () => {
       }
       expect(feet.z).toBeGreaterThan(1.53);
       expect(feet.z).toBeLessThan(1.65);
-      const wallIndex = ARENA_BOXES.filter((box) => box.collidable !== false)
-        .map((box, index) => box.id.startsWith("test-wall-north-panel-") ? index : -1)
-        .filter((index) => index >= 0);
-      for (const index of wallIndex) sandbox.setStaticColliderEnabled(index, false);
+      // Knock out a 3-brick-wide, 4-brick-tall hole in the middle of the north wall.
+      const breach = ARENA_BRICKS.filter((brick) => brick.componentId === "test-wall-north" &&
+        Math.abs(brick.position[0] - 8.5) < 0.6 && brick.position[1] < 2);
+      expect(breach).toHaveLength(12);
+      for (const brick of breach) sandbox.setStaticColliderEnabled(ARENA_COLLIDERS.length + brick.index, false);
       feet = character.move({ x: 0, y: -0.01, z: -0.2 }, 1.72).feet;
       expect(feet.z).toBeLessThan(1.4);
       sandbox.step(PHYSICS_TIMESTEP);
@@ -37,7 +41,7 @@ describe("physics player", () => {
   });
 
   it("stops a jumping player at the test structure's roof", async () => {
-    const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
+    const sandbox = await createPhysicsSandbox(STRUCTURED);
     try {
       const character = new PhysicsPlayer(sandbox.world, { x: 8.5, y: 0.01, z: 2.5 }, 0.34, 1.72);
       sandbox.step(PHYSICS_TIMESTEP);

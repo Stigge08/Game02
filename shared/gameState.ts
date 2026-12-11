@@ -56,35 +56,6 @@ export const BoxNetState = schema({
 });
 export type BoxNetState = SchemaType<typeof BoxNetState>;
 
-export const DebrisNetState = schema({
-  id: t.string(),
-  x: t.number().default(0),
-  y: t.number().default(0),
-  z: t.number().default(0),
-  qx: t.number().default(0),
-  qy: t.number().default(0),
-  qz: t.number().default(0),
-  qw: t.number().default(1),
-  remaining: t.number().default(0),
-});
-export type DebrisNetState = SchemaType<typeof DebrisNetState>;
-
-export const StructuralNetState = schema({
-  id: t.string(),
-  integrity: t.number().default(0),
-  supported: t.boolean().default(false),
-});
-export type StructuralNetState = SchemaType<typeof StructuralNetState>;
-
-export const WallPanelNetState = schema({
-  id: t.string(),
-  componentId: t.string(),
-  integrity: t.number().default(0),
-  maxIntegrity: t.number().default(0),
-  supported: t.boolean().default(false),
-});
-export type WallPanelNetState = SchemaType<typeof WallPanelNetState>;
-
 export const RagdollNetState = schema({
   id: t.string(),
   kind: t.string(),
@@ -92,10 +63,13 @@ export const RagdollNetState = schema({
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
-  qx: t.number().default(0),
-  qy: t.number().default(0),
-  qz: t.number().default(0),
-  qw: t.number().default(1),
+  yaw: t.number().default(0),
+  vx: t.number().default(0),
+  vy: t.number().default(0),
+  vz: t.number().default(0),
+  ix: t.number().default(0),
+  iy: t.number().default(0),
+  iz: t.number().default(0),
   remaining: t.number().default(0),
 });
 export type RagdollNetState = SchemaType<typeof RagdollNetState>;
@@ -106,9 +80,11 @@ export const GameState = schema({
   projectiles: t.map(ProjectileNetState),
   explosives: t.map(ExplosiveNetState),
   boxes: t.map(BoxNetState),
-  debris: t.map(DebrisNetState),
-  structure: t.map(StructuralNetState),
+  /**
+   * Only bricks that differ from pristine, keyed by brick index. Values use the
+   * shared/fracture.ts encoding: integrity > 0, 0 destroyed, -1 detached.
+   */
+  bricks: t.map("int16"),
   ragdolls: t.map(RagdollNetState),
-  wallPanels: t.map(WallPanelNetState),
 });
 export type GameState = SchemaType<typeof GameState>;

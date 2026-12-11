@@ -4,9 +4,7 @@ import { NetworkClient, onlineSettings, type NetworkStatus } from "../src/net/ne
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
-import type { StructuralSnapshot } from "../shared/structuralIntegrity.js";
-import type { DebrisSnapshot } from "../src/game/physicsDebris.js";
-import { ARENA_STRUCTURE } from "../shared/structures.js";
+import { BRICK_DESTROYED } from "../shared/fracture.js";
 import type { WeaponEffectMessage } from "../shared/protocol.js";
 
 const PORT = 2598;
@@ -228,42 +226,45 @@ describe("network client", () => {
     await watcher.disconnect();
   });
 
-  it("delays structural and debris snapshots while preserving late-join state", async () => {
-    const structure = new Map<string, StructuralSnapshot>();
-    const debris = new Map<string, DebrisSnapshot>();
+  it("delays fracture impacts and brick batches while preserving late-join state", async () => {
+    const bricks = new Map<number, number>();
+    const events: string[] = [];
     const observer = new NetworkClient(URL, {
-      onStructure: (id, snapshot) => structure.set(id, snapshot),
-      onDebris: (snapshot) => debris.set(snapshot.id, snapshot),
+      onBricks: (updates) => {
+        events.push("bricks");
+        for (const { index, value } of updates) bricks.set(index, value);
+      },
+      onFracture: () => events.push("fracture"),
     }, new NetSimulator({ latencyMs: 250, jitterMs: 0, loss: 0 }));
     const shooter = new NetworkClient(URL, {}, new NetSimulator({ latencyMs: 250, jitterMs: 0, loss: 0 }));
-    const lateStructure = new Map<string, StructuralSnapshot>();
-    const lateDebris = new Map<string, DebrisSnapshot>();
+    const lateBricks = new Map<number, number>();
+    const lateFractures: unknown[] = [];
     const late = new NetworkClient(URL, {
-      onStructure: (id, snapshot) => lateStructure.set(id, snapshot),
-      onDebris: (snapshot) => lateDebris.set(snapshot.id, snapshot),
+      onBricks: (updates) => {
+        for (const { index, value } of updates) lateBricks.set(index, value);
+      },
+      onFracture: (impact) => lateFractures.push(impact),
     }, new NetSimulator({ latencyMs: 250, jitterMs: 0, loss: 0 }));
     try {
       await observer.connect();
       await shooter.connect();
-      await wait(100);
-      expect(structure.size).toBe(0);
       shooter.update(0.1, { ...pose, x: 8.5, z: 3.7 });
       await wait(350);
-      expect(structure.size).toBe(ARENA_STRUCTURE.components.length);
+      expect(bricks.size).toBe(0);
       shooter.sendExplosive({
         kind: "impactGrenade", origin: { x: 8.5, y: 1.72, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
       });
       await wait(300);
-      expect(structure.get("test-wall-north")?.supported).toBe(true);
+      expect(bricks.size).toBe(0);
       await wait(550);
-      expect(structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
-      expect(debris.has("test-wall-north")).toBe(true);
+      expect([...bricks.values()]).toContain(BRICK_DESTROYED);
+      expect(events.slice(0, 2)).toEqual(["fracture", "bricks"]);
       await late.connect();
       await wait(100);
-      expect(lateStructure.size).toBe(0);
+      expect(lateBricks.size).toBe(0);
       await wait(350);
-      expect(lateStructure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
-      expect(lateDebris.has("test-wall-north")).toBe(true);
+      expect(lateBricks).toEqual(bricks);
+      expect(lateFractures).toEqual([]);
     } finally {
       await late.disconnect();
       await shooter.disconnect();
@@ -271,36 +272,56 @@ describe("network client", () => {
     }
   });
 
-  it("does not deliver delayed structural state after disconnecting", async () => {
-    const snapshots: StructuralSnapshot[] = [];
+  it("does not deliver delayed brick state after disconnecting", async () => {
+    const updates: unknown[] = [];
     const client = new NetworkClient(URL, {
-      onStructure: (_id, snapshot) => snapshots.push(snapshot),
-    }, new NetSimulator({ latencyMs: 300, jitterMs: 0, loss: 0 }));
-    await client.connect();
-    await wait(100);
-    await client.disconnect();
-    await wait(350);
-    expect(snapshots).toEqual([]);
+      onBricks: (batch) => updates.push(batch),
+      onFracture: (impact) => updates.push(impact),
+    }, new NetSimulator({ latencyMs: 400, jitterMs: 0, loss: 0 }));
+    const shooter = new NetworkClient(URL);
+    try {
+      await client.connect();
+      await shooter.connect();
+      shooter.update(0.1, { ...pose, x: 8.5, z: 3.7 });
+      await wait(150);
+      shooter.sendExplosive({
+        kind: "impactGrenade", origin: { x: 8.5, y: 1.72, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
+      });
+      await wait(250);
+      await client.disconnect();
+      await wait(500);
+      expect(updates).toEqual([]);
+    } finally {
+      await shooter.disconnect();
+    }
   });
 
-  it("delivers a structure patch together when latency is simulated", async () => {
+  it("delivers one brick batch per patch when latency is simulated", async () => {
     const pending: (() => void)[] = [];
-    const snapshots: StructuralSnapshot[] = [];
+    const batches: { index: number; value: number }[][] = [];
     const simulator = new NetSimulator(
       { latencyMs: 100, jitterMs: 0, loss: 0 }, () => 0, () => 0,
       (work) => pending.push(work),
     );
     const client = new NetworkClient(URL, {
-      onStructure: (_id, snapshot) => snapshots.push(snapshot),
+      onBricks: (batch) => batches.push(batch),
     }, simulator);
+    const shooter = new NetworkClient(URL);
     try {
       await client.connect();
-      await wait(100);
-      expect(snapshots).toHaveLength(0);
-      expect(pending).toHaveLength(1);
-      pending.shift()!();
-      expect(snapshots).toHaveLength(ARENA_STRUCTURE.components.length);
+      await shooter.connect();
+      shooter.update(0.1, { ...pose, x: 8.5, z: 3.7 });
+      await wait(150);
+      shooter.sendExplosive({
+        kind: "impactGrenade", origin: { x: 8.5, y: 1.72, z: 3.7 }, direction: { x: 0, y: 0, z: -1 },
+      });
+      await wait(500);
+      expect(batches).toHaveLength(0);
+      while (pending.length) pending.shift()!();
+      expect(batches).toHaveLength(1);
+      expect(batches[0].length).toBeGreaterThan(1);
     } finally {
+      await shooter.disconnect();
       await client.disconnect();
     }
   });

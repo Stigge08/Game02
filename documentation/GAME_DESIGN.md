@@ -17,7 +17,7 @@ A desktop-browser FPS prototype that combines readable gunplay, physical interac
 
 ## Structural destruction
 
-Core behaviour includes damaged walls, weakened supports, partial collapse, debris, ragdolls and new routes. Panel-level breach sizing and integrated ragdoll behavior are M4 physics work. They must share the existing fixed-step simulation, collision model and server authority rather than becoming separate visual or gameplay systems. See [physics and destruction](systems/physics-destruction.md).
+Core behaviour includes damaged walls, weakened supports, partial collapse, debris, ragdolls and new routes. Every structure breaks brick by brick into small physical pieces, and ragdolls react to the killing hit; both are M4 physics work. They must share the existing fixed-step simulation, collision model and server authority rather than becoming separate visual or gameplay systems. See [physics and destruction](systems/physics-destruction.md).
 
 ## Map principles
 

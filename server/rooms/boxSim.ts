@@ -1,14 +1,10 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
-import { PhysicsDebris } from "../../src/game/physicsDebris.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
-import { ARENA_BOXES, ARENA_COLLIDERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
-import { ARENA_STRUCTURE } from "../../shared/structures.js";
+import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
-import { RagdollSim } from "./ragdollSim.js";
-import type { RagdollKind, RagdollSnapshot } from "../../shared/ragdolls.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -21,17 +17,8 @@ const HOLD_DISTANCE = 2;
 // so a 20 Hz pose stream does not turn into velocity spikes that kick boxes.
 const PLAYER_FOLLOW = 0.35;
 const PLAYER_TELEPORT_DISTANCE = 1.5;
-const STRUCTURE_COLLIDER_INDEXES = new Map<string, number[]>();
-for (const [index, box] of ARENA_BOXES.filter((item) => item.collidable !== false).entries()) {
-  const indexes = STRUCTURE_COLLIDER_INDEXES.get(box.id) ?? [];
-  indexes.push(index);
-  STRUCTURE_COLLIDER_INDEXES.set(box.id, indexes);
-  if (box.id.startsWith("test-wall-north-panel-")) {
-    const parentIndexes = STRUCTURE_COLLIDER_INDEXES.get("test-wall-north") ?? [];
-    parentIndexes.push(index);
-    STRUCTURE_COLLIDER_INDEXES.set("test-wall-north", parentIndexes);
-  }
-}
+// Brick colliders are appended after the indestructible arena colliders.
+const BRICK_COLLIDER_BASE = ARENA_COLLIDERS.length;
 
 export type PlayerPose = { x: number; y: number; z: number; yaw: number; pitch: number };
 export type BoxSnapshot = {
@@ -59,8 +46,6 @@ type PlayerEntry = {
 
 /** Server-owned rigid boxes: players push them through kinematic bodies, shots and grabs act on them. */
 export class BoxSim {
-  readonly debris: PhysicsDebris;
-  readonly ragdolls: RagdollSim;
   private readonly players = new Map<string, PlayerEntry>();
   private readonly boxByCollider = new Map<number, number>();
   private readonly targetColliders = new Map<number, string>();
@@ -91,48 +76,33 @@ export class BoxSim {
   private elapsed = 0;
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[]) {
-    this.debris = new PhysicsDebris(sandbox.world);
-    this.ragdolls = new RagdollSim(sandbox.world);
     sandbox.bodies.forEach((body, index) => this.boxByCollider.set(body.collider(0).handle, index));
     this.lastToucher = sandbox.bodies.map(() => undefined);
     this.speeds = sandbox.bodies.map(() => 0);
   }
 
-  static async create(blockers: readonly Aabb[] = SHOT_BLOCKERS): Promise<BoxSim> {
-    return new BoxSim(await createPhysicsSandbox(ARENA_COLLIDERS), blockers);
+  static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS): Promise<BoxSim> {
+    return new BoxSim(await createPhysicsSandbox([...ARENA_COLLIDERS, ...BRICK_COLLIDERS]), blockers);
   }
 
-  setStructureAttached(id: string, attached: boolean): boolean {
-    const component = ARENA_STRUCTURE.components.find((item) => item.id === id);
-    if (!component) {
-      throw new Error(`Unknown structure component: ${id}`);
+  /** Enables or removes the static collision of one structural brick. */
+  setBrickIntact(index: number, intact: boolean): void {
+    if (!Number.isInteger(index) || index < 0 || index >= BRICK_COLLIDERS.length) {
+      throw new RangeError(`Unknown brick: ${index}`);
     }
-    const indexes = STRUCTURE_COLLIDER_INDEXES.get(id);
-    if (indexes === undefined || indexes.length === 0) {
-      throw new Error(`Missing structure collider index: ${id}`);
-    }
-    for (const index of indexes) {
-      const collider = this.sandbox.staticColliders[index];
-      if (!collider) throw new Error(`Missing structure collider: ${id}`);
-      this.sandbox.setStaticColliderEnabled(index, attached);
-    }
-    return attached || this.debris.spawn(component);
+    this.sandbox.setStaticColliderEnabled(BRICK_COLLIDER_BASE + index, intact);
   }
 
-  setWallPanelAttached(id: string, attached: boolean): boolean {
-    const indexes = STRUCTURE_COLLIDER_INDEXES.get(id);
-    if (indexes === undefined || indexes.length === 0) {
-      return true;
-    }
-    for (const index of indexes) this.sandbox.setStaticColliderEnabled(index, attached);
-    return true;
+  isBrickIntact(index: number): boolean {
+    const collider = this.sandbox.staticColliders[BRICK_COLLIDER_BASE + index];
+    if (!collider) throw new RangeError(`Unknown brick: ${index}`);
+    return this.sandbox.isColliderEnabled(collider.handle);
   }
 
-  structureBlastExposed(origin: Vec3, id: string, point: Vec3): boolean {
-    const indexes = STRUCTURE_COLLIDER_INDEXES.get(id);
-    const index = indexes?.[0];
-    const collider = index === undefined ? undefined : this.sandbox.staticColliders[index];
-    if (!collider) throw new Error(`Missing structure collider: ${id}`);
+  /** True when nothing but the brick itself lies between the blast and `point`. */
+  brickBlastExposed(origin: Vec3, index: number, point: Vec3): boolean {
+    const collider = this.sandbox.staticColliders[BRICK_COLLIDER_BASE + index];
+    if (!collider) throw new RangeError(`Unknown brick: ${index}`);
     return this.blastStrength(origin, point, undefined, collider.handle) > 0;
   }
 
@@ -181,24 +151,6 @@ export class BoxSim {
   setPose(id: string, pose: PlayerPose): void {
     const player = this.players.get(id);
     if (player) player.pose = pose;
-  }
-
-  spawnRagdoll(
-    id: string,
-    kind: RagdollKind,
-    position: Vec3,
-    velocity: Vec3 = { x: 0, y: 0, z: 0 },
-    weaponSlot: 0 | 1 | 2 = 0,
-  ): boolean {
-    return this.ragdolls.spawn(id, kind, position, velocity, weaponSlot);
-  }
-
-  removeRagdoll(id: string): void {
-    this.ragdolls.remove(id);
-  }
-
-  ragdollSnapshots(): readonly RagdollSnapshot[] {
-    return this.ragdolls.snapshots();
   }
 
   /** A dead player drops what they hold and stops blocking or pushing boxes. */
@@ -256,8 +208,6 @@ export class BoxSim {
     if (distance > 1e-6) {
       const wall = nearestBlocker(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, this.blockers);
       if (wall < distance - this.sandbox.boxSizes[index]) return false;
-      const debris = this.castDebris(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, distance);
-      if (debris && debris.distance < distance - this.sandbox.boxSizes[index]) return false;
     }
     player.grab.pickup(index);
     this.lastToucher[index] = id;
@@ -291,32 +241,6 @@ export class BoxSim {
     if (!hit) return undefined;
     const index = this.boxByCollider.get(hit.collider.handle);
     return index === undefined ? undefined : { index, distance: hit.timeOfImpact };
-  }
-
-  castDebris(origin: Vec3, direction: Vec3, maxDistance: number, radius = 0): { id: string; distance: number } | undefined {
-    const predicate = (collider: RAPIER.Collider) => this.debris.idForCollider(collider.handle) !== undefined;
-    if (radius > 0) {
-      const hit = this.sandbox.world.castShape(
-        origin, { x: 0, y: 0, z: 0, w: 1 }, direction, new RAPIER.Ball(radius),
-        0, maxDistance, true, undefined, undefined, undefined, undefined, predicate,
-      );
-      if (!hit) return undefined;
-      const id = this.debris.idForCollider(hit.collider.handle);
-      return id === undefined ? undefined : { id, distance: hit.time_of_impact };
-    }
-    const hit = this.sandbox.world.castRay(
-      new RAPIER.Ray(origin, direction), maxDistance, true,
-      undefined, undefined, undefined, undefined, predicate,
-    );
-    if (!hit) return undefined;
-    const id = this.debris.idForCollider(hit.collider.handle);
-    return id === undefined ? undefined : { id, distance: hit.timeOfImpact };
-  }
-
-  hitDebris(id: string, direction: Vec3, impulse: number): void {
-    const body = this.debris.body(id);
-    if (!body) throw new Error(`Unknown debris: ${id}`);
-    body.applyImpulse({ x: direction.x * impulse, y: direction.y * impulse, z: direction.z * impulse }, true);
   }
 
   castProjectileBox(origin: Vec3, direction: Vec3, maxDistance: number, radius: number): { index: number; distance: number } | undefined {
@@ -421,20 +345,6 @@ export class BoxSim {
         : { x: x * force / length, y: y * force / length, z: z * force / length }, true);
       this.lastToucher[index] = owner;
     }
-    for (const snapshot of this.debris.snapshots()) {
-      const body = this.debris.body(snapshot.id);
-      if (!body) throw new Error(`Missing debris body: ${snapshot.id}`);
-      const point = body.translation();
-      const strength = this.blastStrength(position, point, body);
-      if (strength <= 0) continue;
-      const x = point.x - position.x;
-      const y = point.y - position.y;
-      const z = point.z - position.z;
-      const length = Math.hypot(x, y, z);
-      const force = 6 * strength;
-      body.applyImpulse(length < 0.001 ? { x: 0, y: force, z: 0 } :
-        { x: x * force / length, y: y * force / length, z: z * force / length }, true);
-    }
     onExplosion({ position, owner });
   }
 
@@ -470,7 +380,6 @@ export class BoxSim {
       this.events,
       this.hooks,
     );
-    this.ragdolls.step(delta);
   }
 
   snapshot(index: number): BoxSnapshot {
@@ -519,7 +428,6 @@ export class BoxSim {
 
   private afterStep(timestep: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void): void {
     this.elapsed += timestep;
-    this.debris.step(timestep);
     const impacts = new Set<number>();
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;

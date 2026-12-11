@@ -1,0 +1,174 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it } from "vitest";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { RagdollPhysics } from "./ragdollPhysics.js";
+import { PLAYER_GROUP } from "./physicsGroups.js";
+import {
+  RAGDOLL_BUDGET,
+  RAGDOLL_JOINTS,
+  RAGDOLL_LIFETIME_SECONDS,
+  ragdollJointAnchors,
+  ragdollPart,
+} from "../../shared/ragdolls.js";
+
+type Vector = { x: number; y: number; z: number };
+
+function world(): RAPIER.World {
+  const created = new RAPIER.World({ x: 0, y: -21, z: 0 });
+  created.createCollider(RAPIER.ColliderDesc.cuboid(30, 0.1, 30).setTranslation(0, -0.1, 0));
+  return created;
+}
+
+function rotate(q: { x: number; y: number; z: number; w: number }, v: Vector): Vector {
+  const tx = 2 * (q.y * v.z - q.z * v.y);
+  const ty = 2 * (q.z * v.x - q.x * v.z);
+  const tz = 2 * (q.x * v.y - q.y * v.x);
+  return {
+    x: v.x + q.w * tx + (q.y * tz - q.z * ty),
+    y: v.y + q.w * ty + (q.z * tx - q.x * tz),
+    z: v.z + q.w * tz + (q.x * ty - q.y * tx),
+  };
+}
+
+function worldPoint(body: RAPIER.RigidBody, local: Vector): Vector {
+  const offset = rotate(body.rotation(), local);
+  const position = body.translation();
+  return { x: position.x + offset.x, y: position.y + offset.y, z: position.z + offset.z };
+}
+
+/** Largest gap between the two world-space anchor points of any joint in a rig. */
+function maxJointGap(ragdolls: RagdollPhysics, id: string): number {
+  const parts = new Map(ragdolls.parts(id)!.map((part) => [part.name, part.body]));
+  return Math.max(...RAGDOLL_JOINTS.map((joint) => {
+    const anchors = ragdollJointAnchors(joint);
+    const a = worldPoint(parts.get(joint.parent)!, anchors.parent);
+    const b = worldPoint(parts.get(joint.child)!, anchors.child);
+    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }));
+}
+
+function simulate(target: RAPIER.World, seconds: number): void {
+  for (let i = 0; i < Math.round(seconds * 60); i += 1) target.step();
+}
+
+describe("ragdoll physics", () => {
+  beforeAll(async () => {
+    await RAPIER.init();
+  });
+
+  it("defines joint anchors that meet at the same rest-pose point", () => {
+    for (const joint of RAGDOLL_JOINTS) {
+      const anchors = ragdollJointAnchors(joint);
+      const parent = ragdollPart(joint.parent).center;
+      const child = ragdollPart(joint.child).center;
+      expect(parent[0] + anchors.parent.x).toBeCloseTo(child[0] + anchors.child.x, 9);
+      expect(parent[1] + anchors.parent.y).toBeCloseTo(child[1] + anchors.child.y, 9);
+      expect(parent[2] + anchors.parent.z).toBeCloseTo(child[2] + anchors.child.z, 9);
+    }
+  });
+
+  it("collapses and settles on the ground with joints intact", () => {
+    const physics = world();
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("victim", { position: { x: 0, y: 0, z: 0 }, yaw: 0.7, impulse: { x: 0, y: 0, z: 8 } });
+    expect(maxJointGap(ragdolls, "victim")).toBeLessThan(1e-4);
+    simulate(physics, 4);
+    for (const part of ragdolls.parts("victim")!) {
+      const position = part.body.translation();
+      expect(Number.isFinite(position.x + position.y + position.z)).toBe(true);
+      expect(position.y).toBeGreaterThan(-0.05);
+      expect(position.y).toBeLessThan(0.6);
+      const velocity = part.body.linvel();
+      expect(Math.hypot(velocity.x, velocity.y, velocity.z)).toBeLessThan(0.5);
+    }
+    expect(maxJointGap(ragdolls, "victim")).toBeLessThan(0.05);
+  });
+
+  it("stays connected under a maximum blast impulse and fast spawn velocity", () => {
+    const physics = world();
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("blasted", {
+      position: { x: 0, y: 0, z: 0 },
+      velocity: { x: 3, y: 2, z: 0 },
+      impulse: { x: 200, y: 120, z: 0 },
+    });
+    let worst = 0;
+    for (let i = 0; i < 180; i += 1) {
+      physics.step();
+      worst = Math.max(worst, maxJointGap(ragdolls, "blasted"));
+    }
+    expect(worst).toBeLessThan(0.12);
+    const pelvis = ragdolls.parts("blasted")![0].body.translation();
+    expect(Number.isFinite(pelvis.x)).toBe(true);
+    expect(pelvis.y).toBeGreaterThan(-0.05);
+  });
+
+  it("limits knees so shins cannot hyperextend forward", () => {
+    const physics = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("knee", { position: { x: 0, y: 5, z: 0 } });
+    const parts = new Map(ragdolls.parts("knee")!.map((part) => [part.name, part.body]));
+    const thigh = parts.get("upper-leg-left")!;
+    const shin = parts.get("lower-leg-left")!;
+    for (const part of ragdolls.parts("knee")!) {
+      if (part.name !== "lower-leg-left" && part.name !== "foot-left") part.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+    }
+    // Positive rotation about +X would swing the shin forward (toward -Z): blocked by the [-2.3, 0] limit.
+    shin.setAngvel({ x: 12, y: 0, z: 0 }, true);
+    simulate(physics, 1);
+    const kneeLocal = ragdollJointAnchors(RAGDOLL_JOINTS.find((joint) => joint.child === "lower-leg-left")!).child;
+    const knee = worldPoint(shin, kneeLocal);
+    const center = shin.translation();
+    expect(center.z - knee.z).toBeGreaterThan(-0.03);
+    expect(thigh.translation().y).toBeCloseTo(5 + 0.63 + 0.02, 5);
+  });
+
+  it("limits spherical joints so the head cannot spin freely", () => {
+    const physics = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("neck", { position: { x: 0, y: 5, z: 0 } });
+    for (const part of ragdolls.parts("neck")!) {
+      if (part.name !== "head") part.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+    }
+    const head = ragdolls.parts("neck")!.find((part) => part.name === "head")!.body;
+    head.setAngvel({ x: 0, y: 0, z: 25 }, true);
+    simulate(physics, 1);
+    const rotation = head.rotation();
+    const roll = Math.abs(2 * Math.atan2(rotation.z, rotation.w));
+    expect(roll).toBeLessThan(0.6);
+  });
+
+  it("passes through player colliders and evicts the oldest rig at the budget", () => {
+    const physics = world();
+    physics.createCollider(
+      RAPIER.ColliderDesc.cuboid(2, 0.05, 2).setTranslation(20, 1.5, 0).setCollisionGroups(PLAYER_GROUP),
+    );
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("drop", { position: { x: 20, y: 2, z: 0 } });
+    simulate(physics, 2);
+    expect(ragdolls.parts("drop")![0].body.translation().y).toBeLessThan(0.6);
+
+    for (let i = 1; i < RAGDOLL_BUDGET; i += 1) ragdolls.spawn(`r${i}`, { position: { x: -10 + i * 2, y: 0, z: 5 } });
+    expect(ragdolls.size).toBe(RAGDOLL_BUDGET);
+    expect(ragdolls.spawn("overflow", { position: { x: 0, y: 0, z: -5 } })).toEqual(["drop"]);
+    expect(ragdolls.size).toBe(RAGDOLL_BUDGET);
+  });
+
+  it("removes joints, bodies and colliders on cleanup and expiry", () => {
+    const physics = world();
+    const bodies = physics.bodies.len();
+    const colliders = physics.colliders.len();
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("a", { position: { x: 0, y: 0, z: 0 } });
+    ragdolls.spawn("b", { position: { x: 3, y: 0, z: 0 }, remaining: 1 });
+    const handle = ragdolls.parts("a")![0].collider.handle;
+    expect(ragdolls.ownerOf(handle)).toBe("a");
+    expect(ragdolls.step(1.01)).toEqual(["b"]);
+    ragdolls.remove("a");
+    expect(ragdolls.ownerOf(handle)).toBeUndefined();
+    expect(physics.bodies.len()).toBe(bodies);
+    expect(physics.colliders.len()).toBe(colliders);
+    expect(physics.impulseJoints.len()).toBe(0);
+    expect(RAGDOLL_LIFETIME_SECONDS).toBeGreaterThan(1);
+  });
+});

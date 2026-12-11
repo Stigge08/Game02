@@ -1,4 +1,4 @@
-import { SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
+import { PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import {
   TARGET_DEFS,
   TARGET_RULES,
@@ -79,7 +79,7 @@ export class TargetSim {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
       impact: (index: T, direction: Vec3) => void;
     },
-    blockers: readonly Aabb[] = SHOT_BLOCKERS,
+    blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
   ): void {
     this.time += delta;
     const living = players.filter((player) => player.alive);
@@ -152,7 +152,7 @@ export class TargetSim {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
       impact: (index: T, direction: Vec3) => void;
     },
-    blockers: readonly Aabb[] = SHOT_BLOCKERS,
+    blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
   ): void {
     for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
       const projectile = this.projectiles[index];

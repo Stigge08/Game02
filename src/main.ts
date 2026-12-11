@@ -8,7 +8,7 @@ import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { MAX_STRESS_BOXES } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
-import type { PhysicsDebris, DebrisSnapshot } from "./game/physicsDebris";
+import type { FractureDebris } from "./game/fractureDebris";
 import type {
   PhysicsCombat,
   PhysicsProjectile,
@@ -17,13 +17,20 @@ import type {
 import { findPickupTarget } from "./game/pickupTarget";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
-import { ARENA_BOXES } from "../shared/arena";
-import { StructuralIntegrity, type StructuralSnapshot } from "../shared/structuralIntegrity";
-import { structuralBlastHits } from "../shared/structuralBlast";
-import { ARENA_STRUCTURE } from "../shared/structures";
+import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
+import {
+  ARENA_BRICKS,
+  BrickIntegrity,
+  brickBlastHits,
+  connectedGroups,
+  firearmBrickDamage,
+  MAX_FRACTURE_PIECES,
+  type BrickChange,
+} from "../shared/fracture";
+import { BLAST_RADIUS } from "../shared/explosives";
+import { RAGDOLL_LIFETIME_SECONDS, RAGDOLL_REPLAY_WINDOW_SECONDS } from "../shared/ragdolls";
 import { TARGET_RULES } from "../shared/targets";
 import { TARGET_DEFS } from "../shared/targets";
-import { WallPanelIntegrity, type WallPanelSnapshot } from "../shared/wallPanels";
 import { TargetRig, type TargetWeaponSlot } from "./game/targetRig";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
@@ -37,13 +44,15 @@ import {
   createThreeWorld,
   resizeThreeViewport,
 } from "./adapters/rendering/three/world";
+import { BrickRenderer, FracturePieceRenderer } from "./adapters/rendering/three/fractureRenderer";
 import type { NetworkPort } from "./application/ports/network";
 import type {
   PhysicsSandboxPort,
   PhysicsPlayerPort,
   PhysicsGrabPort,
   PhysicsCombatPort,
-  PhysicsDebrisPort,
+  FractureDebrisPort,
+  FractureImpactPort,
 } from "./application/ports/physics";
 
 const TUNING = {
@@ -121,42 +130,31 @@ const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
-const localStructure = new StructuralIntegrity(ARENA_STRUCTURE);
-const localWallPanels = new WallPanelIntegrity(ARENA_STRUCTURE.components);
-const serverWallPanels = new Map<string, WallPanelSnapshot>();
-const serverStructure = new Map<string, StructuralSnapshot>();
-const serverDebris = new Map<string, DebrisSnapshot>();
-let pendingLocalDebris: DebrisSnapshot[] = [];
-const structureDefinitions = new Map(ARENA_STRUCTURE.components.map((component) => [component.id, component]));
-const structureVisuals = new Map<string, { mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>; base: THREE.Color }>();
-const wallPanelVisuals = new Map<string, THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>>();
-const structureColliderIndexes = new Map<number, string>();
-const wallPanelColliderIndexes = new Map<string, number>();
-const structureHandlesById = new Map<string, number>();
-const damageColor = new THREE.Color(0x282421);
+// One brick model: authoritative offline, a mirror of server state while online.
+const bricks = new BrickIntegrity();
+const brickByCollider = new Map<number, number>();
+let brickColliderBase = -1;
+// Fracture impacts from the server, used to throw local pieces away from the hit.
+const recentFractureImpacts: (FractureImpactPort & { at: number })[] = [];
+const FRACTURE_IMPACT_WINDOW_MS = 600;
+const BULLET_FRACTURE_STRENGTH = 3;
+const BLAST_FRACTURE_STRENGTH = 7;
+const SHOT_RAGDOLL_IMPULSE = 14;
+const BLAST_RAGDOLL_IMPULSE = 45;
+const TARGET_RAGDOLL_YAW = Math.PI;
 const network: NetworkPort | undefined = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status === "connecting") {
-          for (const id of [...debrisMeshes.keys()]) removeDebris(id);
+          // The server replicates only damaged bricks, so start from a pristine structure.
+          fractureDebris?.clear();
+          applyBrickChanges(bricks.restore([]));
         }
         if (status === "offline" || status === "error") {
+          // The mirrored server brick state simply becomes the local offline state.
           serverTargets.clear();
           serverBoxes.clear();
-          if (physicsDebris) {
-            for (const id of serverDebris.keys()) physicsDebris.setLocal(id);
-          } else {
-            pendingLocalDebris = [...serverDebris.values()];
-          }
-          serverDebris.clear();
-          if (serverStructure.size === structureDefinitions.size) {
-            localStructure.restore([...serverStructure.values()]);
-          } else if (serverStructure.size > 0) {
-            console.warn("Incomplete server structure snapshot; retaining local structure state");
-          }
-          serverStructure.clear();
-          for (const snapshot of localStructure.snapshot()) updateStructureVisual(snapshot);
           for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
           for (const projectile of serverExplosives.values()) scene.remove(projectile.mesh);
           serverExplosives.clear();
@@ -221,7 +219,10 @@ const network: NetworkPort | undefined = online.enabled
         if (projectile) scene.remove(projectile.mesh);
         serverExplosives.delete(id);
       },
-      onExplosion: (position) => showExplosion(position),
+      onExplosion: (position) => {
+        showExplosion(position);
+        pushCosmeticsFromBlast(position);
+      },
       onExplosiveRejected: (reason) => setToast(reason),
       onBox: (id, snapshot) => {
         const localId = network?.localId;
@@ -237,25 +238,16 @@ const network: NetworkPort | undefined = online.enabled
           1.3,
           `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
         ),
-      onStructure: (id, snapshot) => {
-        serverStructure.set(id, snapshot);
-        updateStructureVisual(snapshot);
+      onFracture: (impact) => {
+        recentFractureImpacts.push({ origin: { x: impact.x, y: impact.y, z: impact.z }, strength: impact.strength, at: performance.now() });
+        if (recentFractureImpacts.length > 8) recentFractureImpacts.shift();
       },
-      onWallPanel: (snapshot) => {
-        serverWallPanels.set(snapshot.id, snapshot);
-        updateWallPanelVisual(snapshot);
+      onBricks: (updates) => {
+        // Late-join state arrives without a fracture impact, so it hides bricks without spawning pieces.
+        const now = performance.now();
+        const impact = [...recentFractureImpacts].reverse().find((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
+        applyBrickChanges(bricks.assign(updates), impact, impact !== undefined);
       },
-      onDebris: (snapshot) => {
-        if (network?.status === "offline" || network?.status === "error") return;
-        serverDebris.set(snapshot.id, snapshot);
-        if (physicsDebris) followDebris(snapshot);
-      },
-      onDebrisRemove: (id) => {
-        if (network?.status === "offline" || network?.status === "error") return;
-        serverDebris.delete(id);
-        removeDebris(id);
-      },
-      onCosmeticDebris: (id) => createCosmeticDebris(id),
       onHit: (hit) => {
         hitMarker.classList.add("is-visible");
         hitMarkerTimer = 0.16;
@@ -288,27 +280,31 @@ const network: NetworkPort | undefined = online.enabled
       },
       onRagdoll: (snapshot) => {
         if (!ragdollSystem) return;
-        if (ragdollSystem.snapshot(snapshot.id) === undefined) {
-          ragdollSystem.spawn(
-            snapshot.id,
-            snapshot.kind,
-            { x: snapshot.x, y: snapshot.y, z: snapshot.z },
-            { x: 0, y: 0, z: 0 },
-            snapshot.weaponSlot,
-          );
-        }
+        // The server decides the death and impulse; this client simulates the body.
+        const local = snapshot.id === network?.localId;
+        const replay = snapshot.remaining >= RAGDOLL_LIFETIME_SECONDS - RAGDOLL_REPLAY_WINDOW_SECONDS;
+        ragdollSystem.spawn(local ? LOCAL_RAGDOLL_ID : snapshot.id, snapshot.kind, {
+          position: { x: snapshot.x, y: snapshot.y, z: snapshot.z },
+          yaw: snapshot.yaw,
+          velocity: local ? localPlayerVelocity() : replay ? { x: snapshot.vx, y: snapshot.vy, z: snapshot.vz } : undefined,
+          impulse: replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined,
+          remaining: snapshot.remaining,
+        }, snapshot.weaponSlot);
       },
-      onRagdollRemove: (id) => ragdollSystem?.remove(id),
+      onRagdollRemove: (id) => ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id),
     }, new NetSimulator(netConditions))
   : undefined;
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
 let physicsGrab: PhysicsGrabPort | undefined;
 let physicsCombat: PhysicsCombat | undefined;
-let physicsDebris: PhysicsDebris | undefined;
+let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep">) | undefined;
 let ragdollSystem: RagdollSystem | undefined;
-const debrisMeshes = new Map<string, THREE.Mesh>();
-const cosmeticDebris: { mesh: THREE.Mesh; velocity: number; remaining: number }[] = [];
+let brickRenderer: BrickRenderer | undefined;
+let pieceRenderer: FracturePieceRenderer | undefined;
+const LOCAL_RAGDOLL_ID = "local-player";
+// Set while applying a blast so the local death ragdoll inherits its impulse.
+let pendingDeathImpulse: { x: number; y: number; z: number } | undefined;
 const physicsMeshes: THREE.Mesh[] = [];
 playButton.disabled = true;
 physicsStatus.hidden = false;
@@ -696,31 +692,34 @@ function buildArena() {
   }
 
   for (const box of ARENA_BOXES) {
-    const component = structureDefinitions.get(box.id);
-    if (box.id.startsWith("test-wall-north-panel-")) {
-      wallPanelColliderIndexes.set(box.id, allColliders.length);
-    }
-    if (component && box.collidable !== false) structureColliderIndexes.set(allColliders.length, box.id);
-    const mesh = createBox(
+    createBox(
       box.id,
       box.position,
       box.size,
       box.materialId as WorldMaterialId,
-      { collidable: box.collidable, blocksShots: box.blocksShots, clonedMaterial: !!component },
+      { collidable: box.collidable, blocksShots: box.blocksShots },
     );
-    if (component) {
-      structureVisuals.set(component.id, { mesh, base: mesh.material.color.clone() });
-    }
-    if (box.id.startsWith("test-wall-north-panel-")) {
-      wallPanelVisuals.set(box.id, mesh);
-      if (box.id === "test-wall-north-panel-0") {
-        structureVisuals.set("test-wall-north", {
-          mesh,
-          base: mesh.material.color.clone(),
-        });
-      }
-    }
   }
+
+  // Every structural component is a grid of breakable bricks: one static collider each, drawn instanced.
+  brickColliderBase = allColliders.length;
+  allColliders.push(...BRICK_COLLIDERS);
+  const brickColor = (materialId: string) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295;
+  brickRenderer = new BrickRenderer(scene, ARENA_BRICKS, brickColor, toonMaterial(0xffffff));
+  shotBlockers.push(brickRenderer.mesh);
+  worldInspector.register(brickRenderer.mesh, {
+    objectId: "structure-bricks",
+    materialId: "material-structure-wall",
+    clonedMaterial: false,
+  });
+  pieceRenderer = new FracturePieceRenderer(
+    scene,
+    brickColor,
+    toonMaterial(0xffffff),
+    ARENA_BRICKS.length + MAX_FRACTURE_PIECES,
+    MAX_FRACTURE_PIECES,
+  );
+  for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
 
   for (const definition of TARGET_DEFS) {
     createTarget(
@@ -735,95 +734,33 @@ function buildArena() {
   }
 }
 
-function updateWallPanelVisual(snapshot: WallPanelSnapshot) {
-  const mesh = wallPanelVisuals.get(snapshot.id);
-  const colliderIndex = wallPanelColliderIndexes.get(snapshot.id);
-  if (colliderIndex !== undefined) {
-    physicsSandbox?.setStaticColliderEnabled(colliderIndex, snapshot.supported);
+/**
+ * Applies brick transitions to collision and rendering. Bricks that break spawn local fracture
+ * pieces: destroyed bricks become primitive chips, detached groups fall as compound islands.
+ */
+function applyBrickChanges(changes: readonly BrickChange[], impact?: FractureImpactPort, spawnPieces = true) {
+  const destroyed: number[] = [];
+  const detached: number[] = [];
+  for (const change of changes) {
+    brickRenderer?.setBrick(change.index, change.value);
+    if (physicsSandbox && brickColliderBase >= 0) {
+      physicsSandbox.setStaticColliderEnabled(brickColliderBase + change.index, change.value > 0);
+    }
+    if (change.previous <= 0 || change.value > 0) continue;
+    (change.value === 0 ? destroyed : detached).push(change.index);
   }
-  if (!mesh) return;
-  const damage = 1 - snapshot.integrity / snapshot.maxIntegrity;
-  mesh.material.color.setHex(
-    snapshot.supported ? 0xc3b295 : 0x282421,
-  );
-  mesh.visible = snapshot.supported;
-  if (damage > 0 && snapshot.supported) {
-    mesh.material.color.lerp(damageColor, damage * 0.75);
-  }
+  if (!spawnPieces || !fractureDebris) return;
+  if (destroyed.length) fractureDebris.spawnDestroyed(destroyed, impact);
+  for (const island of connectedGroups(detached, bricks.adjacency)) fractureDebris.spawnIsland(island, impact);
 }
 
-function updateStructureVisual(snapshot: StructuralSnapshot, createLocalDebris = false) {
-  const visual = structureVisuals.get(snapshot.id);
-  const definition = structureDefinitions.get(snapshot.id);
-  if (!visual || !definition) {
-    console.error(`Unknown structure component: ${snapshot.id}`);
-    return;
-  }
-  const damage = 1 - snapshot.integrity / definition.maxIntegrity;
-  visual.mesh.material.color.copy(visual.base).lerp(damageColor, damage * 0.75);
-  if (visual.mesh.visible === snapshot.supported) return;
-  visual.mesh.visible = snapshot.supported;
-  const blockerIndex = shotBlockers.indexOf(visual.mesh);
-  if (snapshot.supported && blockerIndex < 0) shotBlockers.push(visual.mesh);
-  else if (!snapshot.supported && blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
-  for (const [index, id] of structureColliderIndexes) {
-    if (id !== snapshot.id) continue;
-    physicsSandbox?.setStaticColliderEnabled(index, snapshot.supported);
-    break;
-  }
-  if (!snapshot.supported && createLocalDebris && physicsDebris) {
-    if (physicsDebris.spawn(definition)) createDebrisMesh(snapshot.id, true);
-    else createCosmeticDebris(snapshot.id);
-  }
+function damageBricksLocally(hits: { index: number; damage: number }[], impact: FractureImpactPort) {
+  if (network?.status === "online" || hits.length === 0) return;
+  applyBrickChanges(bricks.applyDamages(hits), impact);
 }
 
-function createDebrisMesh(id: string, blocking: boolean): THREE.Mesh {
-  const visual = structureVisuals.get(id);
-  if (!visual) throw new Error(`Missing structure visual: ${id}`);
-  const mesh = new THREE.Mesh(visual.mesh.geometry, visual.mesh.material);
-  mesh.position.copy(visual.mesh.position);
-  mesh.quaternion.copy(visual.mesh.quaternion);
-  scene.add(mesh);
-  if (blocking) {
-    const definition = structureDefinitions.get(id);
-    if (!definition) throw new Error(`Unknown debris component: ${id}`);
-    worldInspector.register(mesh, {
-      objectId: `debris-${id}`,
-      materialId: definition.materialId,
-      clonedMaterial: true,
-    });
-    debrisMeshes.set(id, mesh);
-    shotBlockers.push(mesh);
-  }
-  return mesh;
-}
-
-function createCosmeticDebris(id: string) {
-  if (cosmeticDebris.length >= 64) return;
-  cosmeticDebris.push({ mesh: createDebrisMesh(id, false), velocity: 0, remaining: 2 });
-}
-
-function removeDebris(id: string) {
-  physicsDebris?.remove(id);
-  const mesh = debrisMeshes.get(id);
-  if (!mesh) return;
-  const index = shotBlockers.indexOf(mesh);
-  if (index >= 0) shotBlockers.splice(index, 1);
-  worldInspector.unregister(mesh);
-  scene.remove(mesh);
-  debrisMeshes.delete(id);
-}
-
-function followDebris(snapshot: DebrisSnapshot) {
-  if (!physicsDebris) return;
-  if (!physicsDebris.body(snapshot.id)) {
-    const component = structureDefinitions.get(snapshot.id);
-    if (!component) throw new Error(`Unknown debris component: ${snapshot.id}`);
-    if (!physicsDebris.spawn(component, true)) throw new Error("Server debris exceeds client body limit");
-    physicsDebris.snap(snapshot);
-    createDebrisMesh(snapshot.id, true);
-  }
-  physicsDebris.follow(snapshot);
+function localPlayerVelocity() {
+  return { x: player.velocity.x, y: player.verticalVelocity, z: player.velocity.z };
 }
 
 function createTarget(
@@ -1091,66 +1028,55 @@ function showExplosion(position: { x: number; y: number; z: number }) {
   explosions.push({ mesh, timer: 0.35 });
 }
 
+/** Local, presentation-only blast response shared by offline and server explosions. */
+function pushCosmeticsFromBlast(position: { x: number; y: number; z: number }) {
+  fractureDebris?.applyBlast(position, BLAST_RADIUS, 9);
+  ragdollSystem?.applyBlast(position, BLAST_RADIUS, 6);
+}
+
+function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point: { x: number; y: number; z: number }, strength: number) {
+  const x = point.x - origin.x;
+  const z = point.z - origin.z;
+  const length = Math.hypot(x, z) || 1;
+  const force = BLAST_RAGDOLL_IMPULSE * strength;
+  return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
+}
+
 function handleExplosion(position: { x: number; y: number; z: number }) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
+  const combat = physicsCombat;
   showExplosion(position);
-  if (network?.status !== "online" && physicsDebris) {
-    for (const snapshot of physicsDebris.snapshots()) {
-      const body = physicsDebris.body(snapshot.id);
-      if (!body) throw new Error(`Missing debris body: ${snapshot.id}`);
-      const point = body.translation();
-      const strength = physicsCombat.blastStrength(position, point, body);
-      if (strength <= 0) continue;
-      const x = point.x - position.x;
-      const y = point.y - position.y;
-      const z = point.z - position.z;
-      const length = Math.hypot(x, y, z);
-      const force = 6 * strength;
-      body.applyImpulse(length < 0.001 ? { x: 0, y: force, z: 0 } :
-        { x: x * force / length, y: y * force / length, z: z * force / length }, true);
-    }
-  }
-  const structuralHits = network?.status === "online" ? [] :
-    structuralBlastHits(position, ARENA_STRUCTURE.components, localStructure.snapshot(), (id, point) => {
-      const handle = structureHandlesById.get(id);
-      if (handle === undefined) throw new Error(`Missing structure collider: ${id}`);
-      return physicsCombat!.blastStrength(position, point, undefined, handle) > 0;
-    });
+  // Cover checks run before anything breaks so bricks shield each other within one blast.
+  const brickHits = network?.status === "online" ? [] : brickBlastHits(position, bricks, (index, point) => {
+    const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
+    if (!collider) throw new Error(`Missing brick collider: ${index}`);
+    return combat.blastStrength(position, point, undefined, collider.handle) > 0;
+  });
+  pushCosmeticsFromBlast(position);
   for (const target of targets) {
     if (!target.root.visible) continue;
     const point = target.root.position
       .clone()
       .add(new THREE.Vector3(0, 1.2, 0));
-    const strength = physicsCombat.blastStrength(position, point);
-    if (strength > 0)
-      damageTarget(target, Math.max(1, Math.round(100 * strength)));
+    const strength = combat.blastStrength(position, point);
+    if (strength > 0) {
+      damageTarget(target, Math.max(1, Math.round(100 * strength)), undefined, blastRagdollImpulse(position, point, strength));
+    }
   }
   if (!playerHealth.dead) {
     const body = playerBody();
-    const strength = physicsCombat.blastStrength(position, {
+    const strength = combat.blastStrength(position, {
       x: body.x,
       y: body.y + body.height / 2,
       z: body.z,
     });
-    if (strength > 0) damagePlayer(Math.max(1, Math.round(100 * strength)));
-  }
-  if (structuralHits.length) {
-    for (const snapshot of localStructure.applyDamages(structuralHits)) updateStructureVisual(snapshot, true);
-    for (const hit of structuralHits) {
-      const component = ARENA_STRUCTURE.components.find((candidate) => candidate.id === hit.id);
-      if (!component) continue;
-      const [x, y, z] = component.position;
-      const [sx, sy, sz] = component.size;
-      const point = {
-        x: Math.max(x - sx / 2, Math.min(position.x, x + sx / 2)),
-        y: Math.max(y - sy / 2, Math.min(position.y, y + sy / 2)),
-        z: Math.max(z - sz / 2, Math.min(position.z, z + sz / 2)),
-      };
-      for (const panel of localWallPanels.applyBlast(hit.id, point, hit.damage)) {
-        updateWallPanelVisual(panel);
-      }
+    if (strength > 0) {
+      pendingDeathImpulse = blastRagdollImpulse(position, body, strength);
+      damagePlayer(Math.max(1, Math.round(100 * strength)));
+      pendingDeathImpulse = undefined;
     }
   }
+  damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
 }
 
 function fireWeapon() {
@@ -1206,6 +1132,7 @@ function damageTarget(
   target: TargetState,
   damage: number,
   hitDirection: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
+  ragdollImpulse?: { x: number; y: number; z: number },
 ) {
   // Online, target health belongs to the server.
   if (network?.status === "online") return;
@@ -1232,13 +1159,16 @@ function damageTarget(
   );
 
   if (target.health <= 0) {
-    ragdollSystem?.spawn(
-      target.id,
-      "target",
-      { x: target.root.position.x, y: 0, z: target.root.position.z },
-      { x: 0, y: 0, z: 0 },
-      target.weaponSlot,
-    );
+    const impulse = ragdollImpulse ?? (directionLength > 0.001 ? {
+      x: (hitDirection.x / directionLength) * SHOT_RAGDOLL_IMPULSE,
+      y: (hitDirection.y / directionLength) * SHOT_RAGDOLL_IMPULSE + 2,
+      z: (hitDirection.z / directionLength) * SHOT_RAGDOLL_IMPULSE,
+    } : undefined);
+    ragdollSystem?.spawn(target.id, "target", {
+      position: { x: target.root.position.x, y: 0, z: target.root.position.z },
+      yaw: TARGET_RAGDOLL_YAW,
+      impulse,
+    }, target.weaponSlot);
     target.health = 100;
     target.respawnTimer = TARGET_RULES.respawnSeconds;
     target.root.visible = false;
@@ -1292,12 +1222,15 @@ function killPlayer() {
   browserInput.keys.clear();
   fireHeld = false;
   aimHeld = false;
-  ragdollSystem?.spawn(
-    "local-player",
-    "player",
-    { x: player.position.x, y: player.position.y, z: player.position.z },
-    { x: 0, y: 0, z: 0 },
-  );
+  // Online, the server's ragdoll trigger spawns the body (see onRagdoll) with this velocity.
+  if (network?.status !== "online") {
+    ragdollSystem?.spawn(LOCAL_RAGDOLL_ID, "player", {
+      position: { x: player.position.x, y: player.position.y, z: player.position.z },
+      yaw: player.yaw,
+      velocity: localPlayerVelocity(),
+      impulse: pendingDeathImpulse,
+    });
+  }
   physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
   physicsPlayer?.setEnabled(false);
@@ -1307,7 +1240,7 @@ function killPlayer() {
 function respawnPlayer(
   position: { x: number; y: number; z: number } = player.spawnPoint,
 ) {
-  ragdollSystem?.remove("local-player");
+  ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
   player.position.set(position.x, position.y, position.z);
   player.velocity.set(0, 0, 0);
   player.verticalVelocity = 0;
@@ -1480,17 +1413,6 @@ function updateTargets(delta: number) {
 }
 
 function updateTransientEffects(delta: number) {
-  for (let i = cosmeticDebris.length - 1; i >= 0; i -= 1) {
-    const debris = cosmeticDebris[i];
-    debris.remaining -= delta;
-    debris.velocity -= 9.81 * delta;
-    debris.mesh.position.y += debris.velocity * delta;
-    debris.mesh.rotation.x += delta;
-    if (debris.remaining <= 0) {
-      scene.remove(debris.mesh);
-      cosmeticDebris.splice(i, 1);
-    }
-  }
   if (flashTimer > 0) {
     flashTimer -= delta;
     if (flashTimer <= 0) flashes[flashWeaponIndex].visible = false;
@@ -1827,8 +1749,9 @@ function animate(now: number) {
         },
         () => {
           physicsCombat?.afterStep(timestep);
-          if (!networked && physicsDebris) {
-            for (const id of physicsDebris.step(timestep)) removeDebris(id);
+          if (fractureDebris && physicsCombat) {
+            fractureDebris.afterStep(physicsCombat.events, timestep);
+            fractureDebris.step(timestep);
           }
         },
         physicsCombat?.events,
@@ -1845,14 +1768,7 @@ function animate(now: number) {
           rotation.w,
         );
       });
-      for (const [id, mesh] of debrisMeshes) {
-        const body = physicsDebris?.body(id);
-        if (!body) throw new Error(`Missing debris body: ${id}`);
-        const position = body.translation();
-        const rotation = body.rotation();
-        mesh.position.set(position.x, position.y, position.z);
-        mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
-      }
+      if (fractureDebris) pieceRenderer?.update(fractureDebris.values());
       for (const [projectile, visual] of projectileVisuals) {
         const position = projectile.body.translation();
         visual.mesh.position.set(position.x, position.y, position.z);
@@ -1999,24 +1915,17 @@ async function start() {
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
     const { PhysicsGrab } = await import("./game/physicsGrab");
     const { PhysicsCombat } = await import("./game/physicsCombat");
-    const { PhysicsDebris } = await import("./game/physicsDebris");
+    const { FractureDebris } = await import("./game/fractureDebris");
     const { RagdollSystem } = await import("./game/ragdoll");
     physicsSandbox = await createPhysicsSandbox(allColliders);
-    physicsDebris = new PhysicsDebris(physicsSandbox.world);
+    fractureDebris = new FractureDebris(physicsSandbox.world);
     ragdollSystem = new RagdollSystem(physicsSandbox.world, scene);
-    for (const snapshot of serverDebris.values()) followDebris(snapshot);
-    for (const snapshot of pendingLocalDebris) {
-      followDebris(snapshot);
-      physicsDebris.setLocal(snapshot.id);
-    }
-    pendingLocalDebris = [];
-    for (const [index, id] of structureColliderIndexes) {
+    for (const brick of ARENA_BRICKS) {
+      const index = brickColliderBase + brick.index;
       const collider = physicsSandbox.staticColliders[index];
-      if (!collider) throw new Error(`Missing collider for structure component: ${id}`);
-      structureHandlesById.set(id, collider.handle);
-      const visual = structureVisuals.get(id);
-      if (!visual) throw new Error(`Missing structure visual: ${id}`);
-      physicsSandbox.setStaticColliderEnabled(index, visual.mesh.visible);
+      if (!collider) throw new Error(`Missing brick collider: ${brick.index}`);
+      brickByCollider.set(collider.handle, brick.index);
+      physicsSandbox.setStaticColliderEnabled(index, bricks.isIntact(brick.index));
     }
     physicsGrab = new PhysicsGrab(physicsSandbox.bodies);
     physicsPlayer = new PhysicsPlayer(
@@ -2061,7 +1970,23 @@ async function start() {
           `${physicsSandbox?.boxIds[index] ?? "BOX"} — IMPULSE ${impulse.toFixed(2)} N·s / +${speedChange.toFixed(1)} M/S`,
         );
       },
-      undefined,
+      (colliderHandle, damage, projectile) => {
+        const index = brickByCollider.get(colliderHandle);
+        if (index === undefined || network?.status === "online") return;
+        const brick = ARENA_BRICKS[index];
+        const velocity = projectile.previousVelocity;
+        const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 1;
+        const structural = firearmBrickDamage(damage);
+        damageBricksLocally([{ index, damage: structural }], {
+          origin: {
+            x: brick.position[0] - (velocity.x / speed) * 0.5,
+            y: brick.position[1] - (velocity.y / speed) * 0.5,
+            z: brick.position[2] - (velocity.z / speed) * 0.5,
+          },
+          strength: BULLET_FRACTURE_STRENGTH,
+        });
+        setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
+      },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
     updatePlayer(0);

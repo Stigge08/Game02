@@ -9,18 +9,18 @@ import {
   type DiedMessage,
   type ExplosiveMessage,
   type ExplosionMessage,
+  type FractureMessage,
   type HitMessage,
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
-import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
-import type { DebrisSnapshot } from "../game/physicsDebris.js";
 import { NetSimulator } from "./netConditions.js";
 import type { NetworkPort } from "../application/ports/network.js";
 import type { RagdollSnapshot } from "../../shared/ragdolls.js";
-import type { WallPanelSnapshot } from "../../shared/wallPanels.js";
+
+export type BrickUpdate = { index: number; value: number };
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
@@ -46,10 +46,9 @@ export type NetworkEvents = {
   onExplosiveRejected?: (reason: string) => void;
   onBox?: (id: string, box: BoxSnapshot) => void;
   onBoxHit?: (hit: BoxHitMessage) => void;
-  onStructure?: (id: string, snapshot: StructuralSnapshot) => void;
-  onDebris?: (snapshot: DebrisSnapshot) => void;
-  onDebrisRemove?: (id: string) => void;
-  onCosmeticDebris?: (id: string) => void;
+  /** Authoritative brick values changed in one state patch (encoding in shared/fracture.ts). */
+  onBricks?: (updates: BrickUpdate[]) => void;
+  onFracture?: (impact: FractureMessage) => void;
   onWeaponEffect?: (effect: WeaponEffectMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
   onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
@@ -58,7 +57,6 @@ export type NetworkEvents = {
   onDied?: (died: DiedMessage) => void;
   onRagdoll?: (snapshot: RagdollSnapshot) => void;
   onRagdollRemove?: (id: string) => void;
-  onWallPanel?: (snapshot: WallPanelSnapshot) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
@@ -240,94 +238,48 @@ export class NetworkClient implements NetworkPort {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
     });
-    const pendingStructure = new Map<string, StructuralSnapshot>();
-    let structureFlushScheduled = false;
-    const emitStructure = (id: string, state: StructuralSnapshot) => {
-      const snapshot = { id, integrity: state.integrity, supported: state.supported };
-      if (!this.simulator.active) {
-        this.events.onStructure?.(id, snapshot);
-        return;
-      }
-      pendingStructure.set(id, snapshot);
-      if (structureFlushScheduled) return;
-      structureFlushScheduled = true;
+    // Brick changes are batched per patch so the client can group detached bricks into islands.
+    const pendingBricks = new Map<number, number>();
+    let bricksFlushScheduled = false;
+    callbacks.onChange("bricks", (key, value) => {
+      const index = Number(key);
+      if (!Number.isInteger(index) || typeof value !== "number") return;
+      pendingBricks.set(index, value);
+      if (bricksFlushScheduled) return;
+      bricksFlushScheduled = true;
       queueMicrotask(() => {
-        structureFlushScheduled = false;
-        const batch = [...pendingStructure];
-        pendingStructure.clear();
+        bricksFlushScheduled = false;
+        const batch = [...pendingBricks].map(([brick, brickValue]) => ({ index: brick, value: brickValue }));
+        pendingBricks.clear();
         this.simulator.run(() => {
-          if (this.room !== room) return;
-          for (const [componentId, component] of batch) this.events.onStructure?.(componentId, component);
+          if (this.room === room) this.events.onBricks?.(batch);
         });
       });
-    };
-    callbacks.onAdd("structure", (component, id) => {
-      emitStructure(id, component);
-      callbacks.onChange(component, () => emitStructure(id, component));
     });
-    const emitDebris = (id: string, debris: DebrisSnapshot) => {
-      const snapshot = {
-        id, x: debris.x, y: debris.y, z: debris.z,
-        qx: debris.qx, qy: debris.qy, qz: debris.qz, qw: debris.qw, remaining: debris.remaining,
-      };
-      this.simulator.run(() => {
-        if (this.room === room) this.events.onDebris?.(snapshot);
-      });
-    };
-    callbacks.onAdd("debris", (debris, id) => {
-      emitDebris(id, debris);
-      callbacks.onChange(debris, () => emitDebris(id, debris));
-    });
-    callbacks.onRemove("debris", (_debris, id) => this.simulator.run(() => {
-      if (this.room === room) this.events.onDebrisRemove?.(id);
+    room.onMessage(MESSAGES.fracture, (impact: FractureMessage) => this.simulator.run(() => {
+      if (this.room === room) this.events.onFracture?.(impact);
     }));
     callbacks.onAdd("ragdolls", (ragdoll, id) => {
-      const snapshot: RagdollSnapshot = {
+      this.events.onRagdoll?.({
         id,
         kind: ragdoll.kind === "target" ? "target" : "player",
         weaponSlot: ragdoll.weaponSlot === 1 ? 1 : ragdoll.weaponSlot === 2 ? 2 : 0,
         x: ragdoll.x,
         y: ragdoll.y,
         z: ragdoll.z,
-        qx: ragdoll.qx,
-        qy: ragdoll.qy,
-        qz: ragdoll.qz,
-        qw: ragdoll.qw,
+        yaw: ragdoll.yaw,
+        vx: ragdoll.vx,
+        vy: ragdoll.vy,
+        vz: ragdoll.vz,
+        ix: ragdoll.ix,
+        iy: ragdoll.iy,
+        iz: ragdoll.iz,
         remaining: ragdoll.remaining,
-      };
-      this.events.onRagdoll?.(snapshot);
-      callbacks.onChange(ragdoll, () => this.events.onRagdoll?.({
-        ...snapshot,
-        x: ragdoll.x,
-        y: ragdoll.y,
-        z: ragdoll.z,
-        qx: ragdoll.qx,
-        qy: ragdoll.qy,
-        qz: ragdoll.qz,
-        qw: ragdoll.qw,
-        remaining: ragdoll.remaining,
-      }));
+      });
     });
     callbacks.onRemove("ragdolls", (_ragdoll, id) => {
       this.events.onRagdollRemove?.(id);
     });
-    callbacks.onAdd("wallPanels", (panel, id) => {
-      const snapshot: WallPanelSnapshot = {
-        id,
-        componentId: panel.componentId,
-        integrity: panel.integrity,
-        maxIntegrity: panel.maxIntegrity,
-        supported: panel.supported,
-      };
-      this.events.onWallPanel?.(snapshot);
-      callbacks.onChange(panel, () => this.events.onWallPanel?.({
-        ...snapshot,
-        integrity: panel.integrity,
-        maxIntegrity: panel.maxIntegrity,
-        supported: panel.supported,
-      }));
-    });
-    room.onMessage(MESSAGES.cosmeticDebris, (message: { id: string }) => this.events.onCosmeticDebris?.(message.id));
     room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));
     callbacks.onAdd("projectiles", (projectile, id) => {
       this.events.onProjectile?.(id, projectile);

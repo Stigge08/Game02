@@ -15,14 +15,25 @@ import { server } from "../app.config.js";
 import { NetworkClient } from "../../src/net/networkClient.js";
 import { NetSimulator } from "../../src/net/netConditions.js";
 import { GameRoom } from "./GameRoom.js";
-import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
-import type { DebrisSnapshot } from "../../src/game/physicsDebris.js";
-import { ARENA_STRUCTURE } from "../../shared/structures.js";
-import type { WeaponEffectMessage } from "../../shared/protocol.js";
+import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "../../shared/protocol.js";
+import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+
+function brickAt(componentId: string, x: number, y: number) {
+  const brick = ARENA_BRICKS.find((candidate) => candidate.componentId === componentId &&
+    Math.abs(candidate.position[0] - x) <= candidate.size[0] / 2 &&
+    Math.abs(candidate.position[1] - y) <= candidate.size[1] / 2);
+  if (!brick) throw new Error(`No brick of ${componentId} at ${x}, ${y}`);
+  return brick;
+}
+
+/** Replicated brick value; absent keys are pristine. */
+function brickValue(room: { state: { bricks: { get(key: string): number | undefined } } }, index: number): number {
+  return room.state.bricks.get(String(index)) ?? ARENA_BRICKS[index].maxIntegrity;
+}
 
 describe("game room", () => {
   beforeAll(async () => {
@@ -113,16 +124,18 @@ describe("game room", () => {
     await victim.leave();
   });
 
-  it("blocks online shots through the intact test structure", async () => {
+  it("blocks online shots through the intact test structure and chips the brick it hits", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);
     const victim = await client.joinById(shooter.roomId);
     const hits: unknown[] = [];
     const effects: WeaponEffectMessage[] = [];
     const ownEffects: WeaponEffectMessage[] = [];
+    const fractures: FractureMessage[] = [];
     shooter.onMessage(MESSAGES.hit, (message) => hits.push(message));
     shooter.onMessage(MESSAGES.weaponEffect, (message) => ownEffects.push(message));
     victim.onMessage(MESSAGES.weaponEffect, (message) => effects.push(message));
+    victim.onMessage(MESSAGES.fracture, (message) => fractures.push(message));
     try {
       shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 2.2 });
@@ -136,7 +149,7 @@ describe("game room", () => {
       await wait(350);
       expect(hits).toHaveLength(1);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
-      expect(victim.state.structure.get("test-wall-north")!.integrity).toBe(100);
+      expect(victim.state.bricks.size).toBe(0);
       expect(effects[0].kind).toBe("firearm");
       if (effects[0].kind !== "firearm") throw new Error("Missing firearm effect");
       expect(effects[0].end.z).toBeCloseTo(2.55);
@@ -146,7 +159,11 @@ describe("game room", () => {
       await wait(200);
       expect(hits).toHaveLength(1);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(25);
-      expect(victim.state.structure.get("test-wall-north")!.integrity).toBe(100);
+      const brick = brickAt("test-wall-north", 8.5, EYE_HEIGHT);
+      expect(brickValue(victim, brick.index)).toBe(brick.maxIntegrity - firearmBrickDamage(WEAPON_RULES[1].damage));
+      expect(victim.state.bricks.size).toBe(1);
+      expect(fractures).toHaveLength(1);
+      expect(fractures[0].z).toBeCloseTo(1.2);
       expect(effects[1].kind).toBe("firearm");
       if (effects[1].kind !== "firearm") throw new Error("Missing firearm effect");
       expect(effects[1].end.z).toBeCloseTo(1.2);
@@ -157,16 +174,20 @@ describe("game room", () => {
     }
   });
 
-  it("synchronizes debris for late joiners and removes its cover on cleanup", async () => {
+  it("blasts a breach that observers and late joiners see and shots pass through", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);
     const victim = await client.joinById(shooter.roomId);
-    const lateStates = new Map<string, StructuralSnapshot>();
-    const debris = new Map<string, DebrisSnapshot>();
+    const fractures: FractureMessage[] = [];
+    victim.onMessage(MESSAGES.fracture, (message) => fractures.push(message));
+    victim.onMessage(MESSAGES.explosion, () => {});
+    const lateBricks = new Map<number, number>();
+    const lateFractures: FractureMessage[] = [];
     const late = new NetworkClient(`http://localhost:${PORT}`, {
-      onStructure: (id, snapshot) => lateStates.set(id, snapshot),
-      onDebris: (snapshot) => debris.set(snapshot.id, snapshot),
-      onDebrisRemove: (id) => debris.delete(id),
+      onBricks: (updates) => {
+        for (const { index, value } of updates) lateBricks.set(index, value);
+      },
+      onFracture: (impact) => lateFractures.push(impact),
     }, new NetSimulator({ latencyMs: 200, jitterMs: 0, loss: 0 }));
     try {
       shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
@@ -180,23 +201,16 @@ describe("game room", () => {
       });
       await wait(600);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(100);
-      expect(shooter.state.structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
-      expect(victim.state.structure.get("test-wall-north")).toMatchObject({ integrity: 0, supported: false });
+      const hole = brickAt("test-wall-north", 8.5, EYE_HEIGHT);
+      expect(brickValue(victim, hole.index)).toBe(BRICK_DESTROYED);
+      const wall = ARENA_BRICKS.filter((brick) => brick.componentId === "test-wall-north");
+      expect(wall.some((brick) => brickValue(victim, brick.index) > 0)).toBe(true);
+      expect(fractures).toHaveLength(1);
+      expect(fractures[0].strength).toBeGreaterThan(0);
       await late.connect();
-      await wait(350);
-      expect(lateStates.get("test-wall-north")).toEqual({ id: "test-wall-north", integrity: 0, supported: false });
-      expect(debris.get("test-wall-north")).toMatchObject({ id: "test-wall-north" });
-      expect(debris.get("test-wall-north")!.remaining).toBeGreaterThan(0);
-      expect(debris.get("test-wall-north")!.y).toBeGreaterThan(0);
-      expect(shooter.state.debris.get("test-wall-north")).toBeDefined();
-      const localRoom = matchMaker.getLocalRoomById(shooter.roomId);
-      if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
-      localRoom.boxes.debris.step(31);
-      await wait(100);
-      expect(debris.has("test-wall-north")).toBe(true);
-      await wait(300);
-      expect(debris.has("test-wall-north")).toBe(false);
-      expect(shooter.state.debris.has("test-wall-north")).toBe(false);
+      await wait(450);
+      expect(lateBricks).toEqual(new Map([...shooter.state.bricks].map(([key, value]) => [Number(key), value])));
+      expect(lateFractures).toEqual([]);
       shooter.send(MESSAGES.shot, shot);
       await wait(250);
       expect(victim.state.players.get(victim.sessionId)!.health).toBe(0);
@@ -207,16 +221,18 @@ describe("game room", () => {
     }
   });
 
-  it("synchronizes explosive breaches in both buildings for observers and late joiners", async () => {
+  it("synchronizes brick damage in both buildings for observers and late joiners", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const first = await client.create(GAME_ROOM);
     const second = await client.joinById(first.roomId);
     const explosions: { x: number; z: number }[] = [];
     first.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
     second.onMessage(MESSAGES.explosion, () => {});
-    const lateStates = new Map<string, StructuralSnapshot>();
+    const lateBricks = new Map<number, number>();
     const late = new NetworkClient(`http://localhost:${PORT}`, {
-      onStructure: (id, snapshot) => lateStates.set(id, snapshot),
+      onBricks: (updates) => {
+        for (const { index, value } of updates) lateBricks.set(index, value);
+      },
     });
 
     try {
@@ -224,6 +240,8 @@ describe("game room", () => {
         { room: first, x: -10.7, z: -2.5, id: "building-left-wall-south-east" },
         { room: second, x: 14, z: -5.3, id: "building-right-wall-south-east" },
       ];
+      const damaged = (room: typeof first, id: string) =>
+        ARENA_BRICKS.filter((brick) => brick.componentId === id && brickValue(room, brick.index) < brick.maxIntegrity);
       for (const { room, x, z } of locations) room.send(MESSAGES.pose, { ...pose, x, z });
       await wait(250);
       for (const { room, x, z } of locations) {
@@ -232,7 +250,7 @@ describe("game room", () => {
         });
       }
       await wait(250);
-      for (const { id } of locations) expect(first.state.structure.get(id).integrity).toBe(100);
+      for (const { id } of locations) expect(damaged(first, id)).toHaveLength(1);
       for (const { room, x, z } of locations) {
         room.send(MESSAGES.explosive, {
           kind: "impactGrenade", origin: { x, y: EYE_HEIGHT, z }, direction: { x: 0, y: 0, z: -1 },
@@ -241,13 +259,15 @@ describe("game room", () => {
       await wait(700);
       expect(explosions).toHaveLength(2);
       for (const { id } of locations) {
-        expect(first.state.structure.get(id), id).toMatchObject({ integrity: 0, supported: false });
-        expect(second.state.structure.get(id), id).toMatchObject({ integrity: 0, supported: false });
+        const destroyed = damaged(first, id).filter((brick) => brickValue(first, brick.index) === BRICK_DESTROYED);
+        expect(destroyed.length, id).toBeGreaterThan(2);
+        expect(damaged(second, id).map((brick) => brickValue(second, brick.index)))
+          .toEqual(damaged(first, id).map((brick) => brickValue(first, brick.index)));
       }
       await late.connect();
-      await wait(200);
-      expect(lateStates.size).toBe(ARENA_STRUCTURE.components.length);
-      for (const { id } of locations) expect(lateStates.get(id)).toEqual({ id, integrity: 0, supported: false });
+      await wait(250);
+      expect(lateBricks.size).toBe(first.state.bricks.size);
+      for (const [key, value] of first.state.bricks) expect(lateBricks.get(Number(key))).toBe(value);
     } finally {
       await late.disconnect();
       await first.leave();
@@ -255,66 +275,46 @@ describe("game room", () => {
     }
   });
 
-  it("synchronizes a building collapse and its debris for a late joiner", async () => {
+  it("collapses a building whose ground bricks are gone and replicates it to a late joiner", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create(GAME_ROOM);
-    const lateStates = new Map<string, StructuralSnapshot>();
-    const lateDebris = new Map<string, DebrisSnapshot>();
+    const lateBricks = new Map<number, number>();
     const late = new NetworkClient(`http://localhost:${PORT}`, {
-      onStructure: (id, snapshot) => lateStates.set(id, snapshot),
-      onDebris: (snapshot) => lateDebris.set(snapshot.id, snapshot),
+      onBricks: (updates) => {
+        for (const { index, value } of updates) lateBricks.set(index, value);
+      },
     });
-    room.onMessage(MESSAGES.explosion, () => {});
+    room.onMessage(MESSAGES.fracture, () => {});
     try {
       const local = matchMaker.getLocalRoomById(room.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local room");
-      for (const [x, z, direction] of [
-        [-17, -12.85, 1], [-7, -12.85, -1],
-        [-17, -5.15, 1], [-7, -5.15, -1],
-      ]) {
-        expect(local.boxes.launchExplosive("test", "impactGrenade", { x, y: 1.72, z }, { x: direction, y: 0, z: 0 })).toBe(true);
-      }
-      await wait(800);
-      expect(room.state.structure.get("building-left-roof").supported).toBe(false);
-      expect(room.state.structure.get("building-right-roof").supported).toBe(true);
-      expect(room.state.debris.has("building-left-roof")).toBe(true);
+      const building = ARENA_BRICKS.filter((brick) => brick.componentId.startsWith("building-left"));
+      const grounded = building.filter((brick) => brick.grounded);
+      local.damageBricks(grounded.map((brick) => ({ index: brick.index, damage: 999 })), { x: -12, y: 1, z: -9 }, 7);
+      await wait(150);
+      const roof = building.filter((brick) => brick.componentId === "building-left-roof");
+      expect(roof.every((brick) => brickValue(room, brick.index) === BRICK_DETACHED)).toBe(true);
+      expect(roof.every((brick) => !local.boxes!.isBrickIntact(brick.index))).toBe(true);
+      const otherRoof = ARENA_BRICKS.filter((brick) => brick.componentId === "building-right-roof");
+      expect(otherRoof.every((brick) => room.state.bricks.get(String(brick.index)) === undefined)).toBe(true);
       await late.connect();
       await wait(250);
-      expect(lateStates.get("building-left-roof")?.supported).toBe(false);
-      expect(lateDebris.has("building-left-roof")).toBe(true);
+      expect(roof.every((brick) => lateBricks.get(brick.index) === BRICK_DETACHED)).toBe(true);
     } finally {
       await late.disconnect();
       await room.leave();
     }
   });
 
-  it("applies authoritative explosive damage to exposed structure", async () => {
-    const client = new Client(`http://localhost:${PORT}`);
-    const room = await client.create(GAME_ROOM);
-    const explosions: unknown[] = [];
-    room.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
-    try {
-      room.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
-      await wait(200);
-      room.send(MESSAGES.explosive, {
-        kind: "impactGrenade",
-        origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
-        direction: { x: 0, y: 0, z: -1 },
-      });
-      await wait(600);
-      expect(explosions).toHaveLength(1);
-      expect(room.state.structure.get("test-wall-north")!.integrity).toBeLessThan(100);
-      expect(room.state.structure.get("test-support-nw")!.integrity).toBeLessThan(150);
-    } finally {
-      await room.leave();
-    }
-  });
-
-  it("applies one structural blast regardless of the number of nearby players", async () => {
+  it("applies one authoritative brick blast regardless of the number of nearby players", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const single = await client.create(GAME_ROOM);
     const multiple = await client.create(GAME_ROOM);
     const observer = await client.joinById(multiple.roomId);
+    for (const room of [single, multiple, observer]) {
+      room.onMessage(MESSAGES.explosion, () => {});
+      room.onMessage(MESSAGES.fracture, () => {});
+    }
     try {
       for (const shooter of [single, multiple]) {
         shooter.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
@@ -329,10 +329,9 @@ describe("game room", () => {
         });
       }
       await wait(600);
-      const state = (room: typeof single) => [...room.state.structure.values()]
-        .map((item) => ({ id: item.id, integrity: item.integrity, supported: item.supported }))
-        .sort((a, b) => a.id.localeCompare(b.id));
-      expect(single.state.structure.get("test-wall-north").integrity).toBe(0);
+      const state = (room: typeof single) => [...room.state.bricks].sort(([a], [b]) => Number(a) - Number(b));
+      expect(brickValue(single, brickAt("test-wall-north", 8.5, EYE_HEIGHT).index)).toBe(BRICK_DESTROYED);
+      expect(state(single).length).toBeGreaterThan(3);
       expect(state(multiple)).toEqual(state(single));
     } finally {
       await single.leave();
@@ -341,30 +340,26 @@ describe("game room", () => {
     }
   });
 
-  it("stops online AI projectiles on detached debris", async () => {
+  it("stops online AI projectiles at intact bricks and lets them through a breach", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create(GAME_ROOM);
+    room.onMessage(MESSAGES.fracture, () => {});
     try {
-      room.send(MESSAGES.pose, { ...pose, x: -12, z: 5 });
+      room.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
       await wait(200);
       const localRoom = matchMaker.getLocalRoomById(room.roomId);
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
-      localRoom.boxes.setStructureAttached("test-wall-north", false);
-      const body = localRoom.boxes.debris.body("test-wall-north")!;
-      body.setTranslation({ x: -12, y: 1.2, z: 8 }, true);
-      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      await wait(150);
       const shoot = (id: string) => localRoom.sim.projectiles.push({
-        id, shooter: "target", x: -12, y: 1.2, z: 9,
+        id, shooter: "target", x: 8.5, y: 1.2, z: 3.7,
         dx: 0, dy: 0, dz: -1, remaining: 20,
       });
       shoot("blocked");
       await wait(600);
       expect(localRoom.sim.projectiles.find((projectile) => projectile.id === "blocked")).toBeUndefined();
       expect(room.state.players.get(room.sessionId).health).toBe(100);
-      localRoom.boxes.debris.remove("test-wall-north");
-      await wait(100);
+      const breach = ARENA_BRICKS.filter((brick) => brick.componentId === "test-wall-north" &&
+        Math.abs(brick.position[0] - 8.5) < 0.6 && brick.position[1] < 2);
+      localRoom.damageBricks(breach.map((brick) => ({ index: brick.index, damage: 999 })), { x: 8.5, y: 1, z: 2 }, 3);
       shoot("clear");
       await wait(600);
       expect(room.state.players.get(room.sessionId).health).toBeLessThan(100);
@@ -385,7 +380,7 @@ describe("game room", () => {
         weapon: 0, origin: { x: -4, y: EYE_HEIGHT, z: 1.8 }, direction: { x: 1, y: 0, z: 0 },
       });
       await wait(200);
-      expect(shooter.state.structure.get("test-wall-west")!.integrity).toBe(100);
+      expect(shooter.state.bricks.size).toBe(0);
       await shooter.leave();
 
       const second = await client.create(GAME_ROOM);
@@ -398,7 +393,7 @@ describe("game room", () => {
         });
         await wait(250);
         expect(boxHits.length).toBeGreaterThan(0);
-        expect(second.state.structure.get("test-support-sw")!.integrity).toBe(150);
+        expect(second.state.bricks.size).toBe(0);
       } finally {
         await second.leave();
       }

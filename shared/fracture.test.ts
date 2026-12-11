@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  ARENA_BRICKS,
+  BRICK_DESTROYED,
+  BRICK_DETACHED,
+  BrickIntegrity,
+  arenaBrickAdjacency,
+  brickBlastHits,
+  connectedGroups,
+  fractureComponent,
+  fractureStructure,
+} from "./fracture.js";
+import { ARENA_STRUCTURE, TEST_STRUCTURE, type StructuralComponent } from "./structures.js";
+
+const wall: StructuralComponent = {
+  id: "wall", kind: "wall", position: [0, 1, 0], size: [2, 2, 0.2],
+  materialId: "material-structure-wall", maxIntegrity: 100, anchored: false,
+};
+
+describe("brick fracture grid", () => {
+  it("splits every structural component into ~0.5 m bricks that tile it exactly", () => {
+    const bricks = fractureComponent(wall);
+    expect(bricks).toHaveLength(16);
+    expect(bricks.every((brick) => brick.size[0] === 0.5 && brick.size[1] === 0.5 && brick.size[2] === 0.2)).toBe(true);
+    const volume = bricks.reduce((sum, brick) => sum + brick.size[0] * brick.size[1] * brick.size[2], 0);
+    expect(volume).toBeCloseTo(2 * 2 * 0.2, 9);
+    expect(bricks.filter((brick) => brick.grounded)).toHaveLength(4);
+
+    const componentIds = new Set(ARENA_BRICKS.map((brick) => brick.componentId));
+    expect(componentIds).toEqual(new Set(ARENA_STRUCTURE.components.map((component) => component.id)));
+    expect(ARENA_BRICKS.every((brick, index) => brick.index === index)).toBe(true);
+  });
+
+  it("connects each building into one face-connected structure with no orphan bricks", () => {
+    const adjacency = arenaBrickAdjacency();
+    expect(adjacency.every((neighbors) => neighbors.length > 0)).toBe(true);
+    expect(connectedGroups(ARENA_BRICKS.map((brick) => brick.index), adjacency)).toHaveLength(3);
+  });
+});
+
+describe("brick integrity", () => {
+  it("accumulates damage, destroys bricks and keeps neighbours that still reach the ground", () => {
+    const bricks = fractureStructure([wall]);
+    const integrity = new BrickIntegrity(bricks);
+    expect(integrity.applyDamages([{ index: 5, damage: 30 }])).toEqual([{ index: 5, value: 50, previous: 80 }]);
+    const changes = integrity.applyDamages([{ index: 5, damage: 60 }]);
+    expect(changes).toEqual([{ index: 5, value: BRICK_DESTROYED, previous: 50 }]);
+    expect(integrity.intactCount).toBe(15);
+  });
+
+  it("detaches everything above a severed column base as one island", () => {
+    const bricks = fractureStructure([{ ...wall, size: [0.5, 2, 0.2], position: [0, 1, 0] }]);
+    const integrity = new BrickIntegrity(bricks);
+    const changes = integrity.applyDamages([{ index: 0, damage: 500 }]);
+    expect(changes.map((change) => [change.index, change.value])).toEqual([
+      [0, BRICK_DESTROYED], [1, BRICK_DETACHED], [2, BRICK_DETACHED], [3, BRICK_DETACHED],
+    ]);
+    expect(integrity.applyDamages([{ index: 2, damage: 10 }])).toEqual([]);
+  });
+
+  it("collapses the test hut roof only after every supporting path is gone", () => {
+    const bricks = fractureStructure(TEST_STRUCTURE.components);
+    const integrity = new BrickIntegrity(bricks);
+    const roof = bricks.filter((brick) => brick.kind === "roof").map((brick) => brick.index);
+    const holders = bricks.filter((brick) => brick.kind !== "roof" && brick.grounded).map((brick) => brick.index);
+    const allButOne = holders.slice(1).map((index) => ({ index, damage: 999 }));
+    expect(integrity.applyDamages(allButOne).filter((change) => roof.includes(change.index))).toEqual([]);
+    const final = integrity.applyDamages([{ index: holders[0], damage: 999 }]);
+    expect(roof.every((index) => final.some((change) => change.index === index && change.value === BRICK_DETACHED))).toBe(true);
+  });
+
+  it("round-trips snapshots and reports transitions when restoring authoritative state", () => {
+    const server = new BrickIntegrity(fractureStructure([wall]));
+    server.applyDamages([{ index: 0, damage: 20 }, { index: 1, damage: 500 }]);
+    const client = new BrickIntegrity(fractureStructure([wall]));
+    client.applyDamages([{ index: 7, damage: 500 }]);
+    const changes = client.restore(server.snapshot());
+    expect(changes).toEqual(expect.arrayContaining([
+      { index: 0, value: 60, previous: 80 },
+      { index: 1, value: BRICK_DESTROYED, previous: 80 },
+      { index: 7, value: 80, previous: BRICK_DESTROYED },
+    ]));
+    expect(client.snapshot()).toEqual(server.snapshot());
+    expect(() => client.restore([{ index: 0, value: 999 }])).toThrow();
+  });
+
+  it("applies blast falloff only to exposed intact bricks within the radius", () => {
+    const integrity = new BrickIntegrity(fractureStructure([wall]));
+    const origin = { x: 0, y: 1, z: -0.6 };
+    const hits = brickBlastHits(origin, integrity, (index) => index !== 6);
+    expect(hits.some((hit) => hit.index === 6)).toBe(false);
+    const near = hits.find((hit) => hit.index === 5)!;
+    const far = hits.find((hit) => hit.index === 15)!;
+    expect(near.damage).toBeGreaterThan(far.damage);
+    expect(brickBlastHits({ x: 0, y: 1, z: -10 }, integrity, () => true)).toEqual([]);
+  });
+});

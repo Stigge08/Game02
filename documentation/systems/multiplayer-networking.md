@@ -8,7 +8,7 @@
 - `server/rooms/GameRoom.ts` orchestrates room lifecycle, state and messages.
 - Server modules separate pose validation, hitscan, target simulation and box simulation.
 - Client pose updates are sent at up to 20 Hz and only when changed; remote players are smoothed/interpolated.
-- Server validates pose/movement and online weapon requests; owns online damage, target state, physical boxes/explosives, structural state and gameplay debris.
+- Server validates pose/movement and online weapon requests; owns online damage, target state, physical boxes/explosives, structural brick state and ragdoll triggers.
 - Client can continue offline if the server is unavailable or connection drops; automatic reconnect/session recovery is not implemented.
 - Remote avatars are blockout forms; movement animation synchronization is not implemented.
 - There is no authentication/production security model. Temporary tunnel links are trusted testing only.
@@ -17,7 +17,7 @@
 
 **Client responsibilities:** input collection, local presentation, interpolation, requests, offline simulation and cosmetic effects.
 
-**Server-authoritative online decisions:** accepted pose bounds/rates, shot validation and hits, health/death/respawn, target behavior/state, box/explosive outcomes, blast effects, structural integrity/support and gameplay debris.
+**Server-authoritative online decisions:** accepted pose bounds/rates, shot validation and hits, health/death/respawn, target behavior/state, box/explosive outcomes, blast effects, structural brick integrity/support and ragdoll triggers (death, impulse, lifetime).
 
 Never trust client-declared damage, victim IDs or final physical state. Validate origin/reach, rate, ownership, line of sight and action preconditions server-side.
 
@@ -35,7 +35,8 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 
 - Replicate authoritative state/events; clients smooth presentation only.
 - Online local boxes are kinematic/presentation obstacles following server snapshots; server simulation is canonical.
-- Structure and active gameplay debris state must support late-join reconstruction.
+- Structural brick state must support late-join reconstruction: only changed bricks are replicated (`state.bricks`), and a `fracture` impact message lets clients launch local pieces. See [physics-destruction.md](physics-destruction.md).
+- Falling fracture pieces and ragdoll bodies are simulated on each client from server-decided triggers; they never block gameplay.
 - Cosmetic effects may be client-local when nonblocking and nonauthoritative.
 - Introduce sequence/reconciliation/compatibility mechanisms only with concrete needs and documented semantics.
 

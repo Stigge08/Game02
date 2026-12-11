@@ -46,7 +46,7 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | B           | Start/cancel fixed-view 10-second benchmark  |
 | Esc         | Release mouse / pause                        |
 
-Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and an explosive-damage structural prototype. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
+Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and structural destruction: every hut and building wall, support and roof is a grid of ~0.5 m bricks that firearms chip and explosives blast apart into small physical pieces, and sections that lose every path to the ground fall. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
 
 ## Multiplayer prototype
 
@@ -64,7 +64,7 @@ To share outside your network, `npm run online:share` uses temporary Cloudflare 
 - No tactical soldier AI (moving/shooting training targets are not tactical bots).
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
-- Damage-dependent wall-panel grids and verified player/target ragdolls are core M4 physics work; destruction, debris and character reactions must share the existing Rapier simulation and authority.
+- Brick-level destruction of all structures and constrained player/target ragdolls are core M4 physics work; see [physics and destruction](documentation/systems/physics-destruction.md). `npm run benchmark:m4 -- --breach --ragdolls` and `npm run benchmark:fracture` measure server and client physics cost.
 - Training targets are full procedural rigs with body, head, limbs, hands and feet; their right hands hold one of the existing carbine, sidekick or launcher weapon visuals.
 - No complete audio/presentation layer.
 

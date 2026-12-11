@@ -32,7 +32,8 @@ shared/
   protocol.ts, gameState.ts # cross-runtime protocol/state
   arena.ts, targets.ts
   physicsBoxes.ts, explosives.ts
-  structures.ts, structuralIntegrity.ts, structuralBlast.ts
+  structures.ts, fracture.ts  # structure definitions; brick grid, support and blast rules
+  ragdolls.ts                # shared ragdoll rig, triggers and server registry
 ```
 
 The client/server/shared split is already useful. Keep pure cross-runtime logic in `shared/`; it must not import DOM, Three.js, browser-only APIs or server framework objects.

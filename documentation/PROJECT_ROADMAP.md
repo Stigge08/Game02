@@ -50,7 +50,7 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 
 ### M4 — Core physics and structural destruction refinement
 - Benchmark the complete physics section and define scenarios for bodies, player collision, projectiles, near/far/shielded/repeated blasts, support loss, ragdolls, cleanup and late join.
-- Integrate damageable wall panels, stable IDs, bounded gameplay debris and ragdolls into the existing Rapier fixed-step simulation.
+- Integrate stable-ID brick grids on all structures, bounded client-local fracture pieces and ragdolls into the existing Rapier fixed-step simulation (falling pieces became client-local presentation by owner decision on 2026-12-11; see the physics spec).
 - Review damage propagation and support graph amplification.
 - Validate offline and online state consistency; add cosmetic fragments only within measured budgets.
 - Implement constrained player/target ragdolls with controlled animated-to-ragdoll transitions, velocity transfer, self-collision filtering, recovery and bounded cleanup.
@@ -58,7 +58,7 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 - Replace target and player temporary death visuals only after ragdoll stability and cleanup budgets pass.
 - Expand from one wall only after metrics and gameplay tests justify it.
 
-**Exit gate:** destruction changes collision/routes correctly, ragdolls transition and recover or settle without instability, authoritative structure/debris/ragdoll state converges for existing/late clients, cleanup is bounded, and browser/server measurements meet agreed budgets.
+**Exit gate:** destruction changes collision/routes correctly, ragdolls transition and recover or settle without instability, authoritative brick state and ragdoll triggers converge for existing/late clients (falling pieces and ragdoll poses are client-local presentation), cleanup is bounded, and browser/server measurements meet agreed budgets.
 
 ### M5 — Gameplay loop
 - Decide and implement teams, objectives/capture, match start/end, scoreboard and respawn rules.

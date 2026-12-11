@@ -4,23 +4,43 @@
 
 ## Current implementation
 
-- Rapier is used for browser/offline physics and server-owned online physical simulations.
-- Fixed-step simulation is used (documented prototype cadence: 60 Hz).
+- Rapier (`@dimforge/rapier3d-compat` 0.21) is used for browser/offline physics and server-owned online physical simulations, with a 60 Hz fixed step and bounded catch-up in [physicsSandbox.ts](../../src/game/physicsSandbox.ts).
 - Dynamic boxes support stacking, mass, friction/restitution, pushing, grabbing/holding, dropping and throwing.
 - Local player weapons use physical projectiles; online firearm hits and damage are server validated. Explosives and server-owned boxes are simulated authoritatively online.
-- Structural definitions, integrity, connections and support-path calculations are shared modules.
-- Explosions apply falloff/cover and structural damage; failed or unsupported components can detach into bounded gameplay debris.
-- Online server owns structure/debris state and supplies state for late joiners. Client presentation follows authoritative state.
+- **Every structural component is a brick grid.** [shared/fracture.ts](../../shared/fracture.ts) splits all supports, walls and roofs of the test hut and both sandbox buildings into ~0.5 m bricks (1,128 bricks, stable indexes). Each intact brick is one static Rapier cuboid collider; the client draws all of them with one instanced mesh.
+- **Support is per brick.** Bricks are face-connected (also across components); a brick touching the ground is grounded. When bricks are destroyed, every intact brick that lost its face-connected path to the ground becomes *detached*. Holes do not collapse a building; cutting every path to the ground does.
+- **Damage.** Firearm hits damage the first intact brick on the shot path by 40% of weapon damage (carbine 30, sidekick 40). Explosions damage every exposed intact brick within 2.5 m with linear falloff (140 at the centre, destroying bricks within ~1.07 m). Exposure is a Rapier ray that ignores the brick itself, so bricks, cover and boxes shield bricks behind them.
+- **Small-piece fracture (client-local, Rapier-demo style).** Destroyed bricks break into deterministic primitive chips (cuboids, balls, cylinders and cones); large batches use fewer, larger chips. Detached groups fall as one compound rigid body that shatters into individual bricks when a contact force exceeds 12× a brick's weight (Rapier contact-force events). Pieces use CCD, a dedicated collision group, a 256-piece budget (oldest evicted), sleep, a 20-second lifetime with a 1-second shrink-out, and blast impulses from later explosions.
+- **Online authority.** The server owns brick integrity: it validates hits, applies damage and support loss, disables brick colliders, rebuilds shot blockers and replicates only changed bricks (`state.bricks`, `int16`: integrity > 0, `0` destroyed, `-1` detached). A `fracture` message with the impact point and launch strength precedes each change so clients throw their local pieces away from the hit. Late joiners receive the brick map without an impact and simply hide broken bricks.
 
-Physics, character collision, projectiles, explosives, debris, ragdolls and destruction are one core gameplay system. Destruction must not be isolated as a visual-only add-on: it uses the same bodies, colliders, impulses, fixed-step simulation and server authority as the rest of the physics section.
+Physics, character collision, projectiles, explosives, fracture pieces, ragdolls and destruction are one core gameplay system. Structural collision, cover and routes come from authoritative brick state in the same fixed-step worlds; only falling pieces are presentation physics.
+
+### Decision: falling pieces are client-local presentation
+
+Chosen by the project owner on 2026-12-11 in place of server-simulated gameplay debris. The server owns which bricks exist (collision, cover, line of sight, routes); falling chips and islands are simulated per client and never block players, shots, grenades or blast exposure. This keeps bandwidth bounded (one `int16` per changed brick) and allows hundreds of small pieces. Piece positions may differ slightly between clients.
+
+## Collision groups
+
+Defined in [physicsGroups.ts](../../src/game/physicsGroups.ts) (membership in the upper 16 bits, filter in the lower 16):
+
+| Group | Membership | Interacts with |
+|---|---|---|
+| Player | bit 0 | World, boxes, enemy shots (not own projectiles) |
+| Projectile | bit 1 | World, boxes, targets (not players) |
+| Target | bit 2 | Projectiles, enemy projectiles |
+| Enemy projectile | bit 3 | World, boxes, player |
+| Fracture debris | bit 5 | World, bricks, boxes, other debris, ragdolls — **not** players or projectiles |
+| Ragdoll | bit 6 | World, bricks, boxes, debris, other ragdolls — **not** players or projectiles |
+
+Blast cover rays skip debris and ragdoll colliders (`isCosmeticGroup`).
 
 ## Ownership and boundary
 
-- **Shared/domain:** structural component IDs/data, integrity/support rules and cross-runtime event/protocol shapes.
-- **Physics runtime:** Rapier bodies, colliders, stepping, contact/query details and lifecycle.
-- **Gameplay/application:** requests damage/impulses and maps outcomes to game events.
-- **Server authority:** validates online requests and owns accepted damage, box/explosive simulation and structural outcomes.
-- **Presentation:** meshes, damage tint, transient fragments and debug overlays; cosmetic particles must not become authoritative blockers.
+- **Shared/domain:** brick grid, adjacency, integrity/support rules, blast falloff, ragdoll rig definition, network encodings ([fracture.ts](../../shared/fracture.ts), [ragdolls.ts](../../shared/ragdolls.ts)).
+- **Physics runtime:** Rapier bodies, colliders, joints, stepping and queries ([fractureDebris.ts](../../src/game/fractureDebris.ts), [ragdollPhysics.ts](../../src/game/ragdollPhysics.ts), [boxSim.ts](../../server/rooms/boxSim.ts)).
+- **Gameplay/application:** requests damage/impulses and maps outcomes to game events ([GameRoom.ts](../../server/rooms/GameRoom.ts), [main.ts](../../src/main.ts)).
+- **Server authority:** validates online requests; owns brick integrity, box/explosive simulation and ragdoll triggers.
+- **Presentation:** instanced bricks/pieces ([fractureRenderer.ts](../../src/adapters/rendering/three/fractureRenderer.ts)) and ragdoll meshes ([ragdoll.ts](../../src/game/ragdoll.ts)); presentation never becomes a gameplay blocker.
 
 ## Rapier documentation verification
 
@@ -33,6 +53,12 @@ Every new or changed physics implementation must be checked against the official
 - [Advanced collision detection](https://rapier.rs/docs/user_guides/javascript/advanced_collision_detection/)
 
 Before implementation or API adaptation, verify the installed Rapier version and actual TypeScript declarations. Do not assume API names or behavior from examples, memory or older documentation. When an implementation departs from current documentation or an API warning, record the reason and tested behavior.
+
+### Recorded deviations and runtime findings (Rapier 0.21.0)
+
+- **Spherical joint limits/motors.** `createImpulseJoint` returns spherical joints as the base `ImpulseJoint` class at runtime, so the declared `SphericalImpulseJoint.configureMotorVelocity` does not exist and no spherical limit API is exposed. The previous rig's spherical damping therefore never ran. [ragdollPhysics.ts](../../src/game/ragdollPhysics.ts) uses the raw impulse-joint set (`jointSetLimits`, `jointConfigureMotorVelocity`) behind a checked helper; [ragdollPhysics.test.ts](../../src/game/ragdollPhysics.test.ts) verifies the limits against the real runtime so an upgrade that changes this fails loudly.
+- **Revolute limit sign.** With axis +X, negative angles swing the child toward +Z (verified empirically): knees use `[-2.3, 0]`, elbows `[0, 2.4]`.
+- **Disabled colliders** are excluded from ray casts immediately; re-enabled colliders rejoin scene queries after the next step.
 
 Physics review must confirm:
 
@@ -47,48 +73,41 @@ Physics review must confirm:
 
 Avoid multiple fixed-step owners or client-authoritative damage. Keep Rapier handles and Three.js meshes out of engine-neutral shared state.
 
-## Boun­ded prototype rules
+## Bounded prototype rules
 
-- Gameplay debris budget: 32 active bodies.
-- Gameplay debris lifetime: up to 30 seconds of simulation.
-- Overflow is cosmetic-only, not a gameplay collider.
-- Firearms currently do not damage structural components; explosions do.
-- Standalone cover remains indestructible in the prototype.
-- Current propagation sends 20% of direct blast damage to directly connected attached components without recursive propagation.
+- Fracture pieces: at most 256 per client, 20-second lifetime, oldest evicted first; islands only shatter when the budget allows.
+- Ragdolls: at most 8 per client and in server bookkeeping, 12-second lifetime, oldest evicted first.
+- Firearms and explosives both damage structural bricks; standalone cover, arena walls and markers remain indestructible.
+- Destroyed bricks do not repair during a room's lifetime; reconnecting clients start from pristine and apply the server's brick map.
 
 These are current prototype rules, not necessarily final balancing values.
 
-## M4 core physics refinement: damage-dependent panel breaches and ragdolls
+## M4 core physics refinement status
 
-1. Record baseline client/server timing, body/collider counts, memory and network traffic.
-2. Build one test wall from stable-ID connected panels; dimensions remain experimental.
-3. Accumulate panel integrity and apply blast distance/cover attenuation. Test repeated and shielded hits.
-4. Validate support loss, roof collapse and propagation so connections do not amplify damage unexpectedly.
-5. Remove intact collision on failed panels and spawn bounded gameplay debris.
-6. Add optional short-lived cosmetic fragments with a separately measured budget.
-7. Replicate authoritative panel integrity/support/debris and verify late-join reconstruction.
-8. Test normal browsers, busy scenes, cleanup and multiplayer latency before expanding to additional walls.
+1. Baseline and worst-case timing: `npm run benchmark:m4 -- --breach --ragdolls` (server) and `npm run benchmark:fracture` (client physics). Results are recorded in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
+2. ~~One test wall of panels~~ — replaced by brick grids on **all** structures.
+3. Integrity accumulates per brick with blast distance/cover attenuation; repeated and shielded hits are tested.
+4. Support loss is per brick; holes do not collapse buildings; roof collapse requires losing every ground path. No damage propagation between bricks, so connections cannot amplify damage.
+5. Failed bricks lose collision immediately and spawn bounded client-local pieces.
+6. Cosmetic chips are the client-local pieces above (measured budget).
+7. Authoritative brick state replicates with late-join reconstruction.
+8. Remaining: interactive multi-player browser play-testing with real pointer lock, and tuning brick size/damage from playtests.
 
-Ragdolls are a core requirement of this physics implementation, not a later cosmetic or optional effect. M4 includes them alongside structural destruction.
+## Ragdoll requirements and status
 
-## Ragdoll requirements
+Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/docs/user_guides/javascript/joints/). One rig definition in [shared/ragdolls.ts](../../shared/ragdolls.ts) drives both offline and online ragdolls:
 
-Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/docs/user_guides/javascript/joints/):
+- 15 parts: box pelvis/chest/hands/feet, capsule limbs, ball head; masses total ~57 kg.
+- Joint anchors are derived from one shared rest-pose point per joint, so both anchors coincide by construction (the previous rig's chest/pelvis anchors were ~1 m apart).
+- Spherical joints (spine, neck, shoulders, wrists, hips, ankles) with per-axis angular limits; revolute elbows/knees with one-directional limits.
+- Zero-target velocity motors on every joint as mass-scaled damping, plus body angular damping, so limbs settle instead of spinning.
+- Contacts disabled between jointed pairs; parts start separated by small gaps; non-adjacent parts still collide to avoid limb interpenetration.
+- CCD on all parts; `RAGDOLL_GROUP` so ragdolls never push players or stop shots.
+- Spawn transfers the victim's yaw and velocity (local player) and applies the killing impulse to the chest (shot direction or radial blast). Later blasts push existing ragdolls.
+- Online: the server decides deaths and records only trigger data (position, yaw, velocity, impulse, weapon slot, lifetime) in `state.ragdolls`; every client simulates the rig. Late joiners older than 1 second spawn without replaying the impulse. The local player's own ragdoll uses local velocity.
+- Settle/sleep is used for inactive ragdolls; recovery into an animated state is not implemented (bodies are removed on respawn or after 12 seconds).
 
-- Spherical joints for shoulders, hips, pelvis/chest and head connections.
-- Revolute joints for elbows and knees, with limited hinge motion.
-- Damped joint motors on constrained joints to reduce spinning and settle limbs.
-
-1. Build constrained connected rigid-body player and target rigs using Rapier joints.
-2. Separate animated/kinematic gameplay control from the physics-driven ragdoll state.
-3. Transfer position and velocity at death or impact transitions so switching state does not visibly snap.
-4. Filter self-collision and self-contact combinations that cause instability.
-5. Apply server-owned online trigger outcomes; synchronize only permitted ragdoll state and bounded presentation snapshots.
-6. Support recovery into a safe animated/gameplay state or settle/sleep behavior for inactive ragdolls.
-7. Remove ragdolls after a bounded lifetime and enforce an active-ragdoll budget.
-8. Keep ragdoll joints and state out of engine-neutral structural/domain calculations.
-9. Active targets must use complete standing rigs with a body, head, pelvis, arms, hands, legs and feet.
-10. Every target hand/weapon presentation must clearly identify the target's configured weapon slot.
+Remaining requirements: recovery/get-up animation, and ragdolls driving the dead player's camera.
 
 ## Test scenarios
 
