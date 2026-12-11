@@ -1,6 +1,6 @@
 # PROJECT OVERVIEW
 
-## Browser-Based Multiplayer FPS
+## Browser-Based Multiplayer FPS/third person brawler
 
 **Project status:** Planning
 **Document purpose:** Master project plan, technical direction and mandatory development guidelines. Keep track of progress
