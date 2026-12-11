@@ -1,5 +1,7 @@
 # Project Roadmap
 
+See the [Documentation Index](INDEX.md) for canonical document ownership.
+
 This document owns **sequence, dependencies and milestone exit gates**. Detailed current feature status is maintained once in [IMPLEMENTATION.md](../IMPLEMENTATION.md); feature requirements live in the relevant system spec.
 
 ## Current phase
@@ -13,7 +15,7 @@ This document owns **sequence, dependencies and milestone exit gates**. Detailed
 - [x] Consolidate repeated documentation and introduce a single implementation inventory.
 - [x] Distinguish existing functionality from planned specifications.
 - [ ] Run the complete test/check/build set and record reproducible results.
-- [ ] Establish a maintained documentation index and link audit.
+- [x] Establish a maintained documentation index and audit all relative Markdown file links (0 broken file targets found; anchor fragments were not separately checked).
 
 **Exit gate:** each subject has one canonical owner; claims are evidence-backed; project commands and relative links are correct.
 
