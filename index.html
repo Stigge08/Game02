@@ -161,12 +161,41 @@
         <strong>DEV DIAGNOSTICS</strong>
         <span id="dev-performance">FPS -- · -- ms</span>
         <span id="dev-physics">PHYSICS --</span>
+        <label class="dev-toggle">
+          <input id="dev-invincible" type="checkbox" />
+          Invincible (offline)
+        </label>
+        <label for="dev-weapon">Weapon</label>
+        <select id="dev-weapon">
+          <option value="0">ARC CARBINE</option>
+          <option value="1">SIDEKICK</option>
+        </select>
+        <div class="dev-fields">
+          <label>Damage <input id="dev-damage" type="number" min="0" max="1000" step="1" value="75" /></label>
+          <label>Fire rate <input id="dev-fire-rate" type="number" min="0.1" max="50" step="0.1" value="8.5" /></label>
+          <label>Reload <input id="dev-reload" type="number" min="0" max="20" step="0.05" value="1.35" /></label>
+        </div>
+        <button id="dev-weapon-apply" type="button">APPLY WEAPON TUNE</button>
+        <span id="dev-mode-status">OFFLINE TUNING ONLY</span>
       </aside>
 
       <div class="pause-banner" id="pause-banner" aria-hidden="true">
         <span>RANGE PAUSED</span>
         <small>Click to resume</small>
       </div>
+      <section
+        class="pause-menu"
+        id="pause-menu"
+        aria-label="Game menu"
+        role="dialog"
+        aria-modal="true"
+        hidden
+      >
+        <strong>RANGE MENU</strong>
+        <button id="resume-button" type="button">RESUME</button>
+        <button id="pause-settings-button" type="button">SETTINGS</button>
+        <button id="reset-scene-button" type="button">RESET SCENE</button>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -323,20 +323,78 @@ const devDiagnostics = getElement<
 >("#dev-diagnostics");
 const devPerformance = getElement<HTMLElement>("#dev-performance");
 const devPhysics = getElement<HTMLElement>("#dev-physics");
+const pauseMenu = getElement<HTMLElement & { hidden: boolean }>("#pause-menu");
+const resumeButton = getElement<HTMLButtonElement>("#resume-button");
+const pauseSettingsButton =
+  getElement<HTMLButtonElement>("#pause-settings-button");
+const resetSceneButton =
+  getElement<HTMLButtonElement>("#reset-scene-button");
+const invincibleInput =
+  getElement<HTMLInputElement>("#dev-invincible");
+const weaponSelect =
+  getElement<HTMLSelectElement>("#dev-weapon");
+const weaponDamageInput =
+  getElement<HTMLInputElement>("#dev-damage");
+const weaponFireRateInput =
+  getElement<HTMLInputElement>("#dev-fire-rate");
+const weaponReloadInput =
+  getElement<HTMLInputElement>("#dev-reload");
+const weaponApplyButton =
+  getElement<HTMLButtonElement>("#dev-weapon-apply");
+const devModeStatus =
+  getElement<HTMLElement>("#dev-mode-status");
+let devInvincible = false;
 const gameMenu = new GameMenu(
   {
     settingsPanel,
     settingsButton,
     settingsCloseButton,
+    pauseMenu,
+    resumeButton,
+    pauseSettingsButton,
+    resetSceneButton,
     sensitivityInput: mouseSensitivity,
     sensitivityOutput: mouseSensitivityOutput,
     devModeButton,
     devDiagnostics,
     devPerformance,
     devPhysics,
+    invincibleInput,
+    weaponSelect,
+    weaponDamageInput,
+    weaponFireRateInput,
+    weaponReloadInput,
+    weaponApplyButton,
+    devModeStatus,
   },
   (value) => {
     TUNING.player.mouseSensitivity = value;
+  },
+  () => requestPointerLock(),
+  () => window.location.reload(),
+  (enabled) => {
+    devInvincible = enabled;
+    devModeStatus.textContent = network?.status === "online"
+      ? "INVINCIBILITY IGNORED ONLINE"
+      : enabled
+        ? "INVINCIBLE ENABLED"
+        : "OFFLINE TUNING ONLY";
+  },
+  (tune) => {
+    if (network?.status === "online") {
+      devModeStatus.textContent = "WEAPON TUNING DISABLED ONLINE";
+      setToast("WEAPON TUNING DISABLED ONLINE");
+      return;
+    }
+    if (weaponSystem.configure(tune.weaponIndex, {
+      damage: tune.damage,
+      fireRate: tune.fireRate,
+      reloadTime: tune.reloadTime,
+    })) {
+      devModeStatus.textContent = "WEAPON TUNING APPLIED";
+      updateHud();
+      setToast("WEAPON TUNING APPLIED");
+    }
   },
 );
 if (import.meta.env.DEV) devModeButton.hidden = false;
@@ -1136,6 +1194,7 @@ function playerBody() {
 function damagePlayer(damage: number, fromServer = false) {
   // While connected, only the server decides damage to the player.
   if (network?.status === "online" && !fromServer) return;
+  if (devInvincible && network?.status !== "online") return;
   if (!playerHealth.damage(damage)) return;
   playerDamageFlashTimer = 0.15;
   setToast(`DAMAGE TAKEN — ${damage} HP`);
@@ -1450,6 +1509,7 @@ browserInput = new BrowserInputAdapter(
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
+        gameMenu.openPauseMenu();
       }
       updateHud();
     },
@@ -1485,6 +1545,11 @@ browserInput = new BrowserInputAdapter(
       }
     },
     onKeyDown: (event) => {
+  if (event.code === "Escape") {
+    gameMenu.openPauseMenu();
+    if (pointerLocked) document.exitPointerLock();
+    return;
+  }
   if (!pointerLocked) return;
   if (playerHealth.dead) return;
   if (event.code === "KeyB" && !event.repeat) {

@@ -20,7 +20,9 @@ Build a small, responsive UI foundation with:
 
 Add a development-mode switch that is available only in local development builds or through an explicitly enabled development configuration. It must not be a normal player-facing gameplay option in release builds.
 
-When enabled, the switch may expose a small developer panel for existing diagnostics, such as frame timing, physics metrics, AI perception diagnostics, and relevant debug overlays. Each diagnostic should be individually toggleable where practical. The panel and overlays must be read-only and must not change simulation results, bot knowledge, network authority, or player-visible information in shipping play.
+When enabled, the switch may expose a small developer panel for existing diagnostics, such as frame timing, physics metrics, AI perception diagnostics, and relevant debug overlays. Each diagnostic should be individually toggleable where practical. Diagnostics must remain read-only and must not change bot knowledge, network authority or player-visible information in shipping play.
+
+Development tuning may provide offline-only invincibility and offline-only weapon damage, fire-rate and reload tuning. A scene reset may reload the current client scene. These controls must be unavailable or disabled in online rooms, must never be sent as player combat or health authority, and must not persist across a scene reset.
 
 Requirements:
 
@@ -57,7 +59,8 @@ Requirements:
 - [ ] Focus, contrast, and interaction states are visible and consistent.
 - [ ] Settings shown in the UI have working underlying controls.
 - [ ] Development mode is gated by development build/configuration and defaults off otherwise.
-- [ ] Developer diagnostics are read-only, optional, and excluded or disabled in release builds.
+- [ ] Developer diagnostics are optional and excluded or disabled in release builds.
+- [ ] Invincibility and weapon tuning are offline-only and disabled in multiplayer rooms.
 - [ ] Debug information is not exposed through normal multiplayer/player presentation.
 - [ ] UI and diagnostics do not create a second owner for gameplay or simulation state.
 - [ ] Relevant behavior, performance impact, and known limitations are documented.

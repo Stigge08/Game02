@@ -13,6 +13,18 @@ function createElements(): MenuElements {
       addEventListener: vi.fn(),
       setAttribute: vi.fn(),
     } as unknown as HTMLButtonElement,
+    pauseMenu: {
+      hidden: true,
+    } as unknown as HTMLElement & { hidden: boolean },
+    resumeButton: {
+      addEventListener: vi.fn(),
+    } as unknown as HTMLButtonElement,
+    pauseSettingsButton: {
+      addEventListener: vi.fn(),
+    } as unknown as HTMLButtonElement,
+    resetSceneButton: {
+      addEventListener: vi.fn(),
+    } as unknown as HTMLButtonElement,
     settingsCloseButton: {
       addEventListener: vi.fn(),
     } as unknown as HTMLButtonElement,
@@ -36,6 +48,28 @@ function createElements(): MenuElements {
       textContent: "",
     } as HTMLElement,
     devPhysics: {
+      textContent: "",
+    } as HTMLElement,
+    invincibleInput: {
+      checked: false,
+      addEventListener: vi.fn(),
+    } as unknown as HTMLInputElement,
+    weaponSelect: {
+      value: "0",
+    } as unknown as HTMLSelectElement,
+    weaponDamageInput: {
+      value: "75",
+    } as unknown as HTMLInputElement,
+    weaponFireRateInput: {
+      value: "8.5",
+    } as unknown as HTMLInputElement,
+    weaponReloadInput: {
+      value: "1.35",
+    } as unknown as HTMLInputElement,
+    weaponApplyButton: {
+      addEventListener: vi.fn(),
+    } as unknown as HTMLButtonElement,
+    devModeStatus: {
       textContent: "",
     } as HTMLElement,
   } as unknown as MenuElements;
@@ -66,5 +100,17 @@ describe("GameMenu", () => {
     expect(elements.devDiagnostics.hidden).toBe(false);
     expect(elements.devPerformance.textContent).toBe("FPS 60");
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
+  });
+
+  it("opens and closes the escape pause menu", () => {
+    const elements = createElements();
+    const resume = vi.fn();
+    const menu = new GameMenu(elements, vi.fn(), resume);
+
+    menu.openPauseMenu();
+    expect(elements.pauseMenu.hidden).toBe(false);
+
+    menu.closePauseMenu();
+    expect(elements.pauseMenu.hidden).toBe(true);
   });
 });

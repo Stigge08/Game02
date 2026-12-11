@@ -16,6 +16,10 @@ export type WeaponState = WeaponConfig & {
   reloadTimer: number;
 };
 
+export type WeaponTune = Partial<Pick<WeaponConfig,
+  "magazineSize" | "reserve" | "fireRate" | "reloadTime" | "damage"
+>>;
+
 /**
  * WeaponSystem manages weapon state and logic for a player.
  * This module is designed to be multiplayer-ready: all state is serializable,
@@ -54,6 +58,32 @@ export class WeaponSystem {
    */
   getActiveIndex(): number {
     return this.activeIndex;
+  }
+
+  configure(index: number, tune: WeaponTune): boolean {
+    if (!Number.isInteger(index) || index < 0 || index >= this.weapons.length) {
+      return false;
+    }
+    const weapon = this.weapons[index];
+    if (tune.fireRate !== undefined &&
+        (!Number.isFinite(tune.fireRate) || tune.fireRate <= 0)) return false;
+    if (tune.reloadTime !== undefined &&
+        (!Number.isFinite(tune.reloadTime) || tune.reloadTime < 0)) return false;
+    if (tune.damage !== undefined &&
+        (!Number.isFinite(tune.damage) || tune.damage < 0)) return false;
+    if (tune.magazineSize !== undefined &&
+        (!Number.isInteger(tune.magazineSize) || tune.magazineSize <= 0)) return false;
+    if (tune.reserve !== undefined &&
+        (!Number.isInteger(tune.reserve) || tune.reserve < 0)) return false;
+
+    Object.assign(weapon, tune);
+    weapon.ammo = tune.magazineSize === undefined
+      ? weapon.ammo
+      : Math.min(weapon.ammo, weapon.magazineSize);
+    weapon.reserveAmmo = tune.reserve === undefined
+      ? weapon.reserveAmmo
+      : tune.reserve;
+    return true;
   }
 
   /**

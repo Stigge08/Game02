@@ -23,6 +23,24 @@ const testWeapons: WeaponConfig[] = [
 ];
 
 describe("WeaponSystem", () => {
+  it("applies validated development tuning", () => {
+    const system = new WeaponSystem(testWeapons);
+    expect(system.configure(0, {
+      damage: 125,
+      fireRate: 12,
+      reloadTime: 1,
+      magazineSize: 30,
+      reserve: 120,
+    })).toBe(true);
+    expect(system.getActive()).toMatchObject({
+      damage: 125,
+      fireRate: 12,
+      reloadTime: 1,
+      magazineSize: 30,
+      reserveAmmo: 120,
+    });
+  });
+
   it("fires unlimited-ammo weapons with a cooldown but no reload", () => {
     const system = new WeaponSystem([{
       name: "Launcher",

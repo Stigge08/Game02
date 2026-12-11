@@ -2,12 +2,30 @@ export type MenuElements = {
   settingsPanel: HTMLElement & { hidden: boolean };
   settingsButton: HTMLButtonElement;
   settingsCloseButton: HTMLButtonElement;
+  pauseMenu: HTMLElement & { hidden: boolean };
+  resumeButton: HTMLButtonElement;
+  pauseSettingsButton: HTMLButtonElement;
+  resetSceneButton: HTMLButtonElement;
   sensitivityInput: HTMLInputElement;
   sensitivityOutput: HTMLOutputElement;
   devModeButton: HTMLButtonElement;
   devDiagnostics: HTMLElement & { hidden: boolean };
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
+  invincibleInput: HTMLInputElement;
+  weaponSelect: HTMLSelectElement;
+  weaponDamageInput: HTMLInputElement;
+  weaponFireRateInput: HTMLInputElement;
+  weaponReloadInput: HTMLInputElement;
+  weaponApplyButton: HTMLButtonElement;
+  devModeStatus: HTMLElement;
+};
+
+export type WeaponTune = {
+  weaponIndex: number;
+  damage: number;
+  fireRate: number;
+  reloadTime: number;
 };
 
 export class GameMenu {
@@ -16,6 +34,10 @@ export class GameMenu {
   constructor(
     private readonly elements: MenuElements,
     private readonly onSensitivityChange: (value: number) => void,
+    private readonly onResume: () => void = () => {},
+    private readonly onResetScene: () => void = () => {},
+    private readonly onInvincibleChange: (enabled: boolean) => void = () => {},
+    private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
   ) {
     this.bind();
   }
@@ -28,6 +50,19 @@ export class GameMenu {
   closeSettings(): void {
     this.elements.settingsPanel.hidden = true;
     this.elements.settingsButton.focus();
+  }
+
+  openPauseMenu(): void {
+    this.elements.pauseMenu.hidden = false;
+  }
+
+  closePauseMenu(): void {
+    this.elements.pauseMenu.hidden = true;
+  }
+
+  openSettingsFromPauseMenu(): void {
+    this.closePauseMenu();
+    this.openSettings();
   }
 
   setDevDiagnosticsVisible(visible: boolean): void {
@@ -51,6 +86,16 @@ export class GameMenu {
     this.elements.settingsButton.addEventListener("click", () =>
       this.openSettings(),
     );
+    this.elements.pauseSettingsButton.addEventListener("click", () =>
+      this.openSettingsFromPauseMenu(),
+    );
+    this.elements.resumeButton.addEventListener("click", () => {
+      this.closePauseMenu();
+      this.onResume();
+    });
+    this.elements.resetSceneButton.addEventListener("click", () =>
+      this.onResetScene(),
+    );
     this.elements.settingsCloseButton.addEventListener("click", () =>
       this.closeSettings(),
     );
@@ -61,6 +106,18 @@ export class GameMenu {
     });
     this.elements.devModeButton.addEventListener("click", () => {
       this.setDevDiagnosticsVisible(!this.devMode);
+    });
+    this.elements.invincibleInput.addEventListener("change", () => {
+      this.onInvincibleChange(this.elements.invincibleInput.checked);
+    });
+    this.elements.weaponApplyButton.addEventListener("click", () => {
+      const tune: WeaponTune = {
+        weaponIndex: Number(this.elements.weaponSelect.value),
+        damage: Number(this.elements.weaponDamageInput.value),
+        fireRate: Number(this.elements.weaponFireRateInput.value),
+        reloadTime: Number(this.elements.weaponReloadInput.value),
+      };
+      this.onWeaponTune(tune);
     });
   }
 }
