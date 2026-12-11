@@ -35,6 +35,11 @@ This document owns **sequence, dependencies and milestone exit gates**. Detailed
 
 **Exit gate:** no behavior regression, stable public seams, checks pass, and no measurable frame-time regression in comparable runs.
 
+### M2 follow-up — Menu, UI, and development mode
+After M2 modularization, implement the player-facing menu/UI foundation and build-gated developer diagnostics defined in the [menu, UI, and development-mode specification](systems/menu-ui-development-mode.md). Reuse the extracted scene, input, HUD/presentation and configuration seams.
+
+**Exit gate:** available game flows and working settings are represented honestly; responsive keyboard/pointer UI and HUD use existing gameplay sources; developer diagnostics are read-only and unavailable in release builds.
+
 ### M3 — Architecture adapters and authority cleanup
 - Isolate renderer-specific, physics-specific and transport-specific types where concrete coupling exists.
 - Clarify server application/use-case responsibilities versus Colyseus room lifecycle.
@@ -85,7 +90,7 @@ This document owns **sequence, dependencies and milestone exit gates**. Detailed
 
 ## Dependency order
 
-Documentation baseline → core validation → client extraction → explicit adapter seams → destruction refinement/game loop → tactical AI/content → release hardening.
+Documentation baseline → core validation → client extraction → menu/UI and development mode → explicit adapter seams → destruction refinement/game loop → tactical AI/content → release hardening.
 
 Vehicles, large maps and optional modes should not block stabilization of core FPS and multiplayer foundations unless priorities are deliberately changed.
 
