@@ -23,6 +23,7 @@ This is the entry point for contributors and AI coding agents. Each topic has on
 | Current feature implementation/testing status | [../IMPLEMENTATION.md](../IMPLEMENTATION.md) |
 | Multiplayer topology, authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
 | Physics and structural destruction specification | [systems/physics-destruction.md](systems/physics-destruction.md) |
+| Menu, UI and development-mode specification | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | Soldier/bot AI design | [systems/ai-system.md](systems/ai-system.md) |
 | Soldier class and weapon-role design | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
 | Vehicle design (future) | [systems/vehicles.md](systems/vehicles.md) |
