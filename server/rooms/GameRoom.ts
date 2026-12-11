@@ -46,6 +46,10 @@ import {
 } from "../../shared/gameState.js";
 import { targetBounds } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
+import {
+  damagePlayerState,
+  respawnPlayerState,
+} from "../application/playerLifecycle.js";
 
 const STRUCTURE_TARGETS: readonly ShotTarget[] = ARENA_STRUCTURE.components.map((component) => ({
   id: component.id,
@@ -224,11 +228,8 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   /** Applies damage to a player and handles death. Returns true when this damage killed them. */
   private damagePlayer(victim: PlayerState, damage: number, killerId: string): boolean {
-    if (!victim.alive) return false;
-    victim.health = Math.max(0, victim.health - damage);
-    if (victim.health > 0) return false;
-    victim.alive = false;
-    victim.deaths += 1;
+    const killed = damagePlayerState(victim, damage);
+    if (!killed) return false;
     this.boxes?.setAlive(victim.id, false);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
@@ -396,13 +397,9 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private respawn(id: string) {
     const player = this.state.players.get(id);
-    if (!player || player.alive) return;
+    if (!player) return;
     const spawn = this.pickSpawn();
-    player.x = spawn.x;
-    player.y = spawn.y;
-    player.z = spawn.z;
-    player.health = PLAYER_MAX_HEALTH;
-    player.alive = true;
+    if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
     this.boxes?.setAlive(id, true, spawn);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
