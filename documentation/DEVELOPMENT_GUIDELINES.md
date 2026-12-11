@@ -1,67 +1,78 @@
 # Development Guidelines
 
-These rules apply to AI-assisted and human development. Read [INDEX](INDEX.md), [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md), and the relevant feature spec before a substantial change.
+These rules apply to human contributors and AI coding agents. Keep changes incremental, testable and aligned with current architecture.
 
-## PLAN → REVIEW → IMPLEMENT → TEST → DOCUMENT
+## Required workflow: PLAN → REVIEW → IMPLEMENT → TEST → DOCUMENT
 
-### Plan
-- Inspect working tree, branch and commit; preserve user changes.
-- Read relevant docs/source; trace callers, dependencies and tests.
-- State outcome, affected modules, risks, performance and multiplayer implications.
-- Reuse systems where suitable and define verification.
+### 1. Plan
+- Restate the requested outcome, scope, acceptance criteria and explicit non-goals.
+- Identify affected files, dependencies, risks, multiplayer authority and performance implications.
+- For broad work, propose stages and pause for approval where architectural or destructive choices are involved.
 
-### Review
-- Check boundaries and canonical documentation ownership.
-- Call out unresolved choices and alternatives.
-- Do not silently expand scope or replace technologies.
+### 2. Review
+- Read the canonical docs and inspect actual code before assuming a system exists.
+- Search for reusable helpers/tests; do not create duplicate paths.
+- Separate current implementation from aspirational requirements.
+- Preserve unrelated user changes and existing behavior.
 
-### Implement
-- Prefer small, responsibility-focused changes.
-- Avoid duplicate logic, premature abstractions, unnecessary dependencies and unrelated refactors.
-- Keep domain/gameplay separate from rendering and transport where practical.
-- Avoid expensive work/allocations in per-frame and per-tick paths.
-- Bound physics, debris, particles and network updates.
-- Preserve behavior unless explicitly changing it.
+### 3. Implement
+- Prefer the smallest cohesive change.
+- Keep responsibilities separated and interfaces explicit.
+- Avoid unrelated refactors, dependencies and speculative abstractions.
+- Keep client-provided values untrusted online; server validates and owns authoritative outcomes.
+- Bound physics, debris, timers, allocations and network updates.
+- Do not put Three.js/DOM/Colyseus/Rapier-specific objects into engine-neutral shared domain models.
 
-### Test
-- Run relevant unit/integration tests, type checks and production build.
-- Exercise browser behavior and online two-client scenarios when affected.
-- Inspect console/server errors and cleanup/lifecycle.
-- Measure performance for significant physics, rendering, networking or scale changes.
-- Distinguish passed tests, tests not run and manual checks. Compilation alone is not feature verification.
+### 4. Test
+Run the relevant focused tests, then as appropriate:
 
-### Document
-- Update canonical system specification when requirements change.
-- Update root [IMPLEMENTATION](../IMPLEMENTATION.md) with evidence-backed status.
-- Update [PROJECT_ROADMAP](PROJECT_ROADMAP.md) only for priority, dependency or milestone changes.
-- Report changed files, behavior, checks, limitations and follow-up.
+```sh
+npm test
+npm run check
+npm run build
+```
+
+Also perform browser and two-client smoke tests for changes that affect input, rendering, networking or multiplayer. Measure performance for physics/destruction/network changes. Never report a test as passing unless it was actually run; include command and result.
+
+### 5. Document
+- Update [IMPLEMENTATION.md](../IMPLEMENTATION.md) only with evidence-backed status.
+- Update [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) only when sequence, dependencies or gates change.
+- Update the owning feature spec for design/requirements changes.
+- Record limitations, test results and any follow-up work.
 
 ## Performance and stability
 
-Evaluate relevant effects on frame time, CPU/GPU, memory, physics step cost, network traffic and server load. Establish baselines, test busy/worst-case scenarios, and do not claim acceptable performance without measurements. Clean up inactive bodies, listeners, timers, effects and network state.
+- Establish a baseline before optimizing.
+- Separate CPU/gameplay, physics, rendering and network costs when possible.
+- Use fixed-step simulation with bounded catch-up where required.
+- Set active-object and lifetime limits; clean up listeners, bodies, timers and temporary effects.
+- Avoid expensive work on every frame unless necessary.
+- Do not trade correctness or authority for a benchmark improvement without documenting it.
 
-## Multiplayer rules
+## Architecture and replacement safety
 
-- Important shared outcomes are server-authoritative.
-- Validate client-originated actions and bounds.
-- Never trust client-provided damage, victims or physical state.
-- Consider latency, late joiners, disconnects and cleanup.
-- Keep prediction/presentation distinct from authoritative simulation.
+- Keep client, server and shared responsibilities explicit.
+- Shared modules should be cross-runtime and framework-neutral.
+- Rendering, physics and transport are replaceable adapters in the target design; do not leak concrete engine types into domain rules.
+- Introduce interfaces only when they isolate a real coupling or enable a defined replacement/test seam.
+- Extract `src/main.ts` in small slices; preserve existing tested module boundaries.
 
-## Documentation ownership
+## Scope and prioritization
 
-- Vision/scope: [PROJECT_OVERVIEW](PROJECT_OVERVIEW.md)
-- Gameplay intent: [GAME_DESIGN](GAME_DESIGN.md) and system specs
-- Current technical truth: [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md) plus source
-- Implementation/test status: root [IMPLEMENTATION](../IMPLEMENTATION.md)
-- Milestones: [PROJECT_ROADMAP](PROJECT_ROADMAP.md)
-- Commands/controls: root [README](../README.md)
-- Assets/licenses: [asset register](production/assets-and-licenses.md)
-
-Do not maintain duplicate completion checklists. Specs state requirements; tracker states implementation and verification.
+- **High:** stability, correctness, server authority, core movement/combat, physics/destruction correctness and measurable performance.
+- **Medium:** gameplay variety, map improvements, presentation and tools that enable validated core features.
+- **Later:** vehicles, tactical AI, large worlds, advanced ragdolls, optional modes and production services unless explicitly reprioritized.
 
 ## Definition of done
 
-A feature is complete only when requirements are met and integrated, relevant tests pass with evidence, regressions are checked, performance and multiplayer implications are assessed, limitations documented, and implementation reviewed.
+A change is done when:
+- acceptance criteria are met and behavior is integrated;
+- relevant automated tests pass and results are reported;
+- typecheck/build and affected browser/multiplayer smoke tests pass;
+- performance/authority implications have been evaluated;
+- limitations and docs/status are updated;
+- no unrelated regressions or unexplained dependencies are introduced.
 
-If a request conflicts with architectural, security, performance or project constraints, explain the trade-off and propose a safe alternative before proceeding.
+## AI coding-agent instruction
+
+Inspect first, state assumptions, plan changes, reuse existing systems, implement narrowly, run tests, and report files changed plus evidence. Do not invent completed features, silently delete unique requirements, or perform a large architecture rewrite without explicit approval.
