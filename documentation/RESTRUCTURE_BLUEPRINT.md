@@ -54,17 +54,17 @@ The main maintainability issue is **not a lack of folders**: the server and shar
 ├── scripts/                      # local online launcher/share helper
 ├── public/assets/kenney/...      # licensed asset bundle
 └── documentation/
-    ├── AI_SYSTEM.md
-    ├── ASSETS.md
+    ├── INDEX.md
     ├── DEVELOPMENT_GUIDELINES.md
     ├── GAME_DESIGN.md
-    ├── OPTIONAL_GAME_MODE_POTION_BRAWLER.md
     ├── PROJECT_OVERVIEW.md
     ├── PROJECT_ROADMAP.md
-    ├── STEP_4_BROWSER_PHYSICS_ENGINE.md
+    ├── RESTRUCTURE_BLUEPRINT.md
     ├── TECHNICAL_ARCHITECTURE.md
-    ├── soldier_classes_and_weapon_framework.md
-    └── vehicle_roster_and_design_goals.md
+    ├── archive/physics-engine-implementation-brief.md
+    ├── modes/potion-brawler.md
+    ├── production/assets-and-licenses.md
+    └── systems/{ai-system,physics-destruction,soldier-classes-weapons,vehicles}.md
 ```
 
 This tree shows existing source boundaries. It does **not** imply that every planned feature in documentation is implemented.
@@ -81,12 +81,12 @@ There are few exact duplicate files; the problem is repeated/competing explanati
 | `TECHNICAL_ARCHITECTURE.md` | Describes desired client/server/shared architecture, technology choices and a suggested tree that differs from actual repo; overlaps development guidelines. | Rewrite as actual current architecture + target modular boundaries + ADR links. Clearly label CURRENT vs TARGET. |
 | `PROJECT_ROADMAP.md` | Large phase checklist is also the status ledger; README repeats implementation detail. | Keep phases, dependencies, priority and exit criteria. Link to the canonical implementation tracker; avoid duplicated per-feature checked lists. |
 | `DEVELOPMENT_GUIDELINES.md` | Strong workflow/performance rules, but numbering/navigation gaps and some duplication with architecture. | Keep AI/developer process, safety rules, review/test/definition-of-done. Remove technology architecture exposition. |
-| `STEP_4_BROWSER_PHYSICS_ENGINE.md` | Historical implementation brief overlaps completed Step 3/4 roadmap and current physics/destruction code. Some criteria (including ragdolls) remain aspirational. | Archive as historical brief or split still-valid requirements into `systems/physics-destruction.md`; label unimplemented items. Do not leave it as an apparent current implementation specification. |
-| `AI_SYSTEM.md` | Detailed planned AI system; roadmap says AI-controlled characters are later/unimplemented. | Retain as canonical AI feature spec; add clear status and interfaces/dependencies. Do not copy its checklist into roadmap/tracker. |
-| `soldier_classes_and_weapon_framework.md` | Feature design and implementation checklist; overlaps general game design and roadmap combat section. | Retain as canonical class/weapon design spec; normalize filename to `soldier-classes-weapons.md` when links are updated. |
-| `vehicle_roster_and_design_goals.md` | Future roster spec; roadmap has vehicle placeholder checklist. | Retain as canonical vehicle design spec; roadmap only tracks milestone/dependency. Normalize filename. |
-| `OPTIONAL_GAME_MODE_POTION_BRAWLER.md` | Isolated optional mode with third-person, melee, ragdoll and destruction ambitions; not part of core FPS scope. | Keep under optional modes, explicitly experimental/deferred and isolated from core architecture. |
-| `ASSETS.md` | Relevant standalone inventory/licensing document. | Keep as canonical asset source/license registry; add actual asset entries and attribution when adding assets. |
+| `STEP_4_BROWSER_PHYSICS_ENGINE.md` | Historical implementation brief overlapped roadmap and current code; some criteria (including ragdolls) remain aspirational. | Preserved as `archive/physics-engine-implementation-brief.md`; active implementation behavior and next panel prototype are consolidated in `systems/physics-destruction.md`. |
+| `AI_SYSTEM.md` | Detailed planned AI system; tactical bots are not implemented. | Moved to `systems/ai-system.md`, marked planned, with status owned by root tracker. |
+| `soldier_classes_and_weapon_framework.md` | Feature design/checklist overlapped roadmap. | Moved to `systems/soldier-classes-weapons.md`; tracker states implementation status. |
+| `vehicle_roster_and_design_goals.md` | Future roster spec overlapped roadmap placeholders. | Moved to `systems/vehicles.md`; roadmap owns sequencing, tracker owns status. |
+| `OPTIONAL_GAME_MODE_POTION_BRAWLER.md` | Isolated third-person/melee concept, not core FPS scope. | Moved to `modes/potion-brawler.md` and marked optional/deferred. |
+| `ASSETS.md` | Standalone asset/license source notes. | Moved to `production/assets-and-licenses.md`; expand entries as assets are adopted. |
 
 ### Canonical information rule
 
@@ -117,12 +117,12 @@ documentation/
 ├── DEVELOPMENT_GUIDELINES.md       # AI/developer workflow, quality/performance gates
 ├── PROJECT_ROADMAP.md              # Milestones, sequencing, dependencies, exit criteria
 ├── systems/
-│   ├── physics-destruction.md      # Rapier, structural integrity, debris, limits, authority
-│   ├── multiplayer-networking.md   # Colyseus, protocol, authority, interpolation/validation
-│   ├── ai-system.md               # Soldier AI spec (planned until implemented)
-│   ├── weapons-combat.md           # Weapon framework and combat rules
-│   ├── soldier-classes.md          # Class roles/loadout intent (if enough unique content)
-│   └── vehicles.md                 # Vehicle roster/constraints (planned)
+│   ├── physics-destruction.md      # Active physics/destruction behavior and planned panel work
+│   ├── ai-system.md               # Soldier AI spec (planned)
+│   ├── soldier-classes-weapons.md  # Class roles and weapon framework design
+│   └── vehicles.md                # Vehicle roster/constraints (planned)
+├── archive/
+│   └── physics-engine-implementation-brief.md # Historical detailed brief
 ├── modes/
 │   └── potion-brawler.md           # Optional isolated mode concept
 └── production/
@@ -136,10 +136,10 @@ Avoid creating `models/`, `engine/`, `AI/` etc. as documentation directories unl
 1. Create `documentation/INDEX.md` and `IMPLEMENTATION.md` as canonical navigation/status.
 2. Rewrite README to quick start and links, preserving useful controls/run commands.
 3. Rewrite overview/design/architecture/guidelines/roadmap to remove repeated passages and make their scope explicit.
-4. Move and rename the physics brief into the systems spec, preserving valid requirements and marking obsolete/fulfilled items as history rather than silently deleting them.
-5. Move AI, weapons/classes, vehicle, mode and assets docs into the proposed directories; update every relative link in one pass.
-6. Delete old paths only after link audit and content comparison confirms nothing unique was lost.
-7. Keep this blueprint as a one-time migration guide; after completion, INDEX becomes the entry point.
+4. Preserve the physics implementation brief in `archive/` and maintain a concise active `systems/physics-destruction.md` specification that separates current behavior from planned wall-panel work.
+5. Move AI, class/weapon, vehicle, mode and asset docs into their canonical directories; update references.
+6. Delete old paths only after content has been preserved and path references updated.
+7. Make INDEX the post-migration entry point; retain this blueprint as the audit and staged architecture record.
 
 Do not merge all documentation into one mega-file. Separate canonical concerns, use short cross-links, and keep each document readable.
 
@@ -342,3 +342,15 @@ Phase A is complete. **Next: validate the documentation and run the test/check/b
 - Added the active physics/destruction system document; the historical brief is no longer treated as current implementation truth.
 - No source-code files or runtime behavior were intentionally changed.
 - Validation still required: run `npm test`, `npm run check`, `npm run build`, verify relative Markdown links, and perform browser/two-client smoke tests. These were not run by this remote docs-only operation.
+
+
+## 13. Phase A execution record
+
+- Created `documentation/INDEX.md` as entry point and canonical ownership map.
+- Consolidated the existing implementation ledger at root `IMPLEMENTATION.md` and corrected its AI-spec link.
+- Reworked README into a quick-start/control/commands/limitations guide.
+- Simplified overview, game design, technical architecture, development guidelines and roadmap so each has a distinct responsibility.
+- Relocated AI, class/weapon, vehicle, mode and asset specs into `systems/`, `modes/` and `production/`; preserved the original physics brief in `archive/` and retained a current active physics/destruction spec.
+- Removed superseded old document paths after new canonical copies were created.
+- No runtime/source-code files were intentionally modified.
+- Not run: `npm test`, `npm run check`, `npm run build`, browser smoke tests or multiplayer tests. Link audit is to be reported separately after checking current tree.
