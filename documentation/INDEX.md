@@ -1,22 +1,38 @@
 # Documentation Index
 
-This is the documentation entry point. Each subject has one canonical home; other documents link rather than duplicate.
+This is the entry point for contributors and AI coding agents. Each topic has one canonical document; avoid duplicating its status or requirements elsewhere.
 
-## Project direction
-- [Project overview](PROJECT_OVERVIEW.md) — vision, scope and constraints.
-- [Game design](GAME_DESIGN.md) — player-facing gameplay principles.
-- [Technical architecture](TECHNICAL_ARCHITECTURE.md) — current code boundaries and target replaceability.
-- [Development guidelines](DEVELOPMENT_GUIDELINES.md) — workflow, testing and completion gates.
-- [Project roadmap](PROJECT_ROADMAP.md) — sequencing and milestone exit criteria.
-- [Implementation tracker](../IMPLEMENTATION.md) — one status ledger with evidence and gaps.
+## Start here
 
-## System specifications
-- [Physics/destruction brief](archive/physics-engine-implementation-brief.md) — retained original brief; not a claim that every criterion is implemented.
-- [AI system](systems/ai-system.md) — planned soldier/bot requirements.
-- [Soldier classes and weapons](systems/soldier-classes-weapons.md) — class and weapon design.
-- [Vehicles](systems/vehicles.md) — planned roster and constraints.
-- [Potion Brawler](modes/potion-brawler.md) — optional deferred mode.
-- [Assets and licenses](production/assets-and-licenses.md) — source/license record.
+1. [README](../README.md) — setup, commands, controls and multiplayer smoke-test instructions.
+2. [Project overview](PROJECT_OVERVIEW.md) — vision, intended experience and scope.
+3. [Technical architecture](TECHNICAL_ARCHITECTURE.md) — current code boundaries and modularization direction.
+4. [Development guidelines](DEVELOPMENT_GUIDELINES.md) — required plan/review/implement/test/document workflow.
+5. [Implementation status](../IMPLEMENTATION.md) — one evidence-based inventory of implemented, partial, tested and planned work.
+6. [Roadmap](PROJECT_ROADMAP.md) — sequencing, dependencies and milestone gates.
 
-## Maintenance rule
-Update IMPLEMENTATION when code status changes, ROADMAP when priority/dependencies change, and the relevant specification when requirements change. Do not copy one checklist into all three.
+## Canonical documents
+
+| Subject | Owner |
+|---|---|
+| Vision and scope | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
+| Game pillars, destruction/map/visual intent | [GAME_DESIGN.md](GAME_DESIGN.md) |
+| Current architecture and replaceable seams | [TECHNICAL_ARCHITECTURE.md](TECHNICAL_ARCHITECTURE.md) |
+| AI developer workflow and quality rules | [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md) |
+| Milestone order and acceptance gates | [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) |
+| Current feature implementation/testing status | [../IMPLEMENTATION.md](../IMPLEMENTATION.md) |
+| Physics and structural destruction specification | [systems/physics-destruction.md](systems/physics-destruction.md) |
+| Soldier/bot AI design | [systems/ai-system.md](systems/ai-system.md) |
+| Soldier class and weapon-role design | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
+| Vehicle design (future) | [systems/vehicles.md](systems/vehicles.md) |
+| Optional Potion Brawler mode | [modes/potion-brawler.md](modes/potion-brawler.md) |
+| Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
+| Historical physics-engine brief | [archive/physics-engine-implementation-brief.md](archive/physics-engine-implementation-brief.md) |
+
+## Maintenance rules
+
+- Update **IMPLEMENTATION.md** when code or test evidence changes.
+- Update **PROJECT_ROADMAP.md** only when sequencing, dependencies or milestone gates change.
+- Feature specifications describe desired behaviour; they are not proof that the feature exists.
+- Architecture documentation distinguishes **Current** from **Target**.
+- Do not mark tests as passing unless they were run and the command/result is recorded.
