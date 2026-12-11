@@ -1,6 +1,6 @@
 # Soldier and Bot AI System
 
-> **Status:** Planned specification. The current prototype's target dummies are not a tactical bot implementation. Canonical feature requirements live here; progress is tracked in `/IMPLEMENTATION.md`.
+> **Status:** Planned specification. The current prototype's target dummies are not a tactical bot implementation. Canonical feature requirements live here; progress is tracked in [`IMPLEMENTATION.md`](../../IMPLEMENTATION.md).
 
 ## Purpose and scope
 
@@ -70,7 +70,7 @@ The tactical layer may select behaviors such as hold, advance, defend, retreat, 
 - **Search:** after losing sight, move toward a last known position or investigate a sound cue, then search plausible nearby positions. Do not follow hidden enemies with exact tracking.
 - **Retreat and regroup:** disengage when local threat, health, ammunition, or squad orders make continued engagement unreasonable.
 - **Objective awareness:** prioritize objectives and match orders over unrelated combat when appropriate; preserve a clear interrupt policy for immediate danger.
-- **Class roles:** where soldier classes exist, role preferences may shape choices (for example, Support favoring suppression, Recon favoring observation, Medic supporting injured allies, and Engineer handling applicable tasks), while keeping every bot capable of basic combat. Class and weapon context should align with the project's [Soldier Classes and Weapon Framework](soldier_classes_and_weapon_framework.md).
+- **Class roles:** where soldier classes exist, role preferences may shape choices (for example, Support favoring suppression, Recon favoring observation, Medic supporting injured allies, and Engineer handling applicable tasks), while keeping every bot capable of basic combat. Class and weapon context should align with the project's [Soldier Classes and Weapon Framework](soldier-classes-weapons.md).
 
 ### Squad coordination
 
