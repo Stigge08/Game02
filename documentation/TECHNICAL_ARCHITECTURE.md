@@ -1,106 +1,116 @@
 # Technical Architecture
 
-This document distinguishes **current repository reality** from the **target direction**. Do not treat target folders/interfaces as implemented until code exists. Source is implementation truth; [IMPLEMENTATION](../IMPLEMENTATION.md) records status.
+This document records the repository's **current** architecture and a conservative **target** direction. The current source tree is authoritative; target diagrams are not claims that those layers already exist.
 
 ## Current technology
 
-| Concern | Current technology/location |
+| Technology | Current responsibility |
 |---|---|
-| Browser build/dev | Vite; root `index.html`, `src/main.ts` |
-| Language | TypeScript |
-| Rendering | Three.js |
-| Physics | Rapier 3D compat |
-| Client multiplayer | Colyseus SDK/WebSocket integration in `src/net/` |
-| Server runtime | Node.js + Colyseus, `server/` |
-| Shared cross-runtime logic/contracts | `shared/` |
-| Tests | Vitest; tests colocated with modules |
-| Assets | `public/assets/` |
+| TypeScript | Client, server and shared source |
+| Vite | Browser development server and build |
+| Three.js | Browser rendering/scene |
+| Rapier | Client/offline and server-owned rigid-body simulation |
+| Node.js | Multiplayer server runtime |
+| Colyseus | Room lifecycle and realtime transport |
+| Vitest (project scripts) | Unit/module tests |
 
-Root `package.json` declares `dev`, `online`, `server`, `online:share`, `test`, `check`, `build`, and `preview`. Playwright is not listed as a package dependency.
-
-## Actual source boundaries
+## Current repository boundaries
 
 ```text
 src/
-  main.ts              Browser composition/orchestration hotspot (large)
-  game/                Tested gameplay, collision, physics and combat helpers
-  net/                 Client connection/status and network helpers
+  main.ts                  # browser composition/orchestration hotspot
+  game/                    # gameplay, physics and domain helpers with colocated tests
+  net/                     # client networking and connection-state helpers
   performanceMonitor.ts
-
+  style.css
 server/
-  index.ts              Server entry point
-  app.config.ts
-  rooms/GameRoom.ts     Room lifecycle/messages/authoritative room state
-  rooms/                Simulation, hitscan and pose validation modules
-  benchmarks/           Room tick benchmark
-
+  index.ts, app.config.ts   # server bootstrap/config
+  rooms/GameRoom.ts         # room lifecycle/orchestration
+  rooms/*                  # focused simulation, validation and hitscan modules
+  benchmarks/
 shared/
-  protocol.ts           Wire protocol and shared network types
-  gameState.ts          Shared state
-  arena.ts, targets.ts  Arena and target definitions
+  protocol.ts, gameState.ts # cross-runtime protocol/state
+  arena.ts, targets.ts
   physicsBoxes.ts, explosives.ts
   structures.ts, structuralIntegrity.ts, structuralBlast.ts
 ```
 
-The client/server/shared split is valuable. Preserve it. `src/main.ts` is the primary client coupling hotspot; decompose incrementally, not via wholesale rewrite.
+The client/server/shared split is already useful. Keep pure cross-runtime logic in `shared/`; it must not import DOM, Three.js, browser-only APIs or server framework objects.
 
-## Authority and runtime boundaries
+## Current coupling and constraints
 
-- **Offline client:** local gameplay simulation and presentation.
-- **Online client:** input, rendering and presentation; submits requests and pose updates.
-- **Online server:** authoritative player health/death, hit decisions, targets, boxes and explosives within the implemented slice.
-- **Shared:** protocol, data and calculations needed by both runtimes. No DOM, Three.js or server-only APIs.
-- **Rendering:** Three.js owns meshes/materials/camera presentation, not authoritative outcomes.
-- **Physics:** isolate Rapier implementation details progressively; keep one explicit fixed-step owner per simulation.
-- **Networking:** Colyseus is transport/room integration; move reusable authoritative rules toward services independent of room lifecycle.
+- `src/main.ts` is the primary client responsibility hotspot and should be extracted incrementally.
+- `src/game/` and `server/rooms/` already contain separately testable modules; do not duplicate them during restructuring.
+- Colyseus room code is the online lifecycle/authority boundary. Server simulations validate gameplay and own online combat/physical state.
+- Offline gameplay remains local; online physics/gameplay is not deterministic lockstep. Server outcomes are authoritative and clients render/interpolate snapshots.
+- The four training targets are not a tactical AI subsystem.
 
 ## Target dependency direction
 
 ```text
-Client composition root
-  ├─ presentation (HUD, camera, effects)
-  ├─ renderer adapter (Three.js)
-  ├─ application/gameplay use cases
-  ├─ physics adapter (Rapier)
-  └─ network adapter (Colyseus SDK)
-         ↓ contracts/domain types
+Browser composition root
+  -> application/use cases and engine-neutral domain
+  -> ports/contracts
+  -> Three.js renderer | Rapier physics | browser input | Colyseus client adapters
 
-Server composition root
-  ├─ Colyseus transport/room adapter
-  ├─ authoritative application services
-  ├─ simulation/physics adapter
-  └─ shared contracts/domain
+Node composition root
+  -> authoritative application services/domain
+  -> ports/contracts
+  -> Colyseus room/transport adapter | Rapier server simulation
+
+shared/
+  -> protocol DTOs, pure rules and data genuinely used by both runtimes
 ```
 
-Dependencies point toward engine-neutral rules/contracts. Domain state should not store `THREE.Mesh`, `THREE.Vector3`, Rapier body types or Colyseus schema objects as core representation. Convert at boundaries.
+Dependencies should point toward engine-neutral rules/contracts. Renderer, physics and transport details should be contained at boundaries. Do not let gameplay state depend on `THREE.Mesh`, `THREE.Vector3`, Colyseus schema objects or DOM types.
 
-## Replaceability strategy
+## Replaceability contracts (target)
 
-### Renderer
-Keep gameplay state engine-neutral. Define presentation operations for scene entities, camera, materials, animation and effects. Three.js-specific construction, resource lifecycle and conversions live in its adapter. A renderer swap should primarily affect presentation/composition.
+- **Rendering:** Three.js owns scene objects/materials/camera implementation. Gameplay publishes transforms, render descriptions or events; rendering converts them to meshes.
+- **Physics:** a physics adapter owns Rapier body/collider handles and stepping. Gameplay requests semantic operations and consumes queries/events. One explicit fixed-step owner per simulation; no competing loops.
+- **AI:** future AI should consume perception snapshots and emit intents/action requests. It must not read meshes or directly bypass server authority.
+- **Models:** separate engine-neutral entity/domain state from network DTOs, render objects and physics bodies. Use IDs and conversion/mapping at adapters.
+- **Networking/server:** Colyseus should handle room lifecycle, transport, validation/dispatch and replication. Authoritative use cases decide combat outcomes; transport replacement should not rewrite domain rules.
+- **Assets/audio/UI:** asset loading and presentation effects remain adapters/services. UI and audio consume state/events; they do not decide health, hits or authoritative world outcomes.
 
-### Physics
-Expose semantic capabilities (step, body/collider lifecycle, queries, forces, character movement) through a narrow port only where coupling warrants it. Rapier handles/types remain adapter-owned. Keep domain calculations independently testable and adapter integration-tested. Do not introduce generic abstraction prematurely.
+## Suggested future organization (incremental)
 
-### AI
-Model AI as perception facts → decision/intent → action request. It must not inspect renderer meshes or bypass server authority. Navigation, perception and action execution are separable. This is target design; tactical bot AI is not currently implemented.
+Do not create empty folders or move every file to fit a diagram. Introduce seams when extracting a concrete responsibility from `src/main.ts` or another proven hotspot.
 
-### Models/entities
-Separate domain entity data (stable IDs, transform, health, team, equipment, structural state) from network DTOs, render meshes and physics bodies. Adapters map these representations.
+```text
+src/
+  app/                 # bootstrap and session composition
+  application/          # use cases and ports
+  domain/               # engine-neutral rules/data
+  adapters/
+    rendering/three/
+    physics/rapier/
+    networking/colyseus/
+    input/browser/
+    audio/browser/
+  presentation/          # HUD, camera, effects
+  game/                 # migrate existing tested modules by responsibility
+  net/                  # keep or fold into adapter only when justified
+server/
+  app/
+  transport/colyseus/
+  rooms/                # thin lifecycle/dispatch
+  application/
+  simulation/
+  adapters/physics/rapier/
+shared/
+  contracts/
+  domain/
+  config/
+```
 
-### Server/transport
-Keep room code focused on lifecycle, message validation/dispatch and replication. Move reusable authoritative rules into tested services gradually. A future transport replacement should not require rewriting combat rules.
+## Architecture decision rule
 
-### Assets/audio/UI
-Centralize asset loading/caching and keep license records. UI/input translates user intent into commands; audio and effects consume state/events rather than deciding hits or damage.
+Before introducing an abstraction, identify the concrete dependency it isolates, the replacement/use case, and the tests that prove behavior is preserved. Avoid generalized plugin systems, ECS, workers or engine-agnostic abstractions without a demonstrated need.
 
-## Migration guardrails
+## Related documents
 
-1. Extract responsibilities from `src/main.ts` in small slices, preserving behavior/tests.
-2. Do not create empty target directories or move files solely to match a diagram.
-3. Add ports/adapters at real seams and avoid parallel competing systems.
-4. Keep server authority explicit; clients never become authoritative by convenience.
-5. Run checks/tests/build and targeted browser/multiplayer smoke tests; report what actually ran.
-6. Do not replace renderer, physics, server or protocol during documentation cleanup/modularization.
-
-See [development workflow](DEVELOPMENT_GUIDELINES.md), [roadmap](PROJECT_ROADMAP.md), and [tracker](../IMPLEMENTATION.md).
+- [Implementation status](../IMPLEMENTATION.md)
+- [Development workflow](DEVELOPMENT_GUIDELINES.md)
+- [Roadmap](PROJECT_ROADMAP.md)
+- [Physics/destruction system](systems/physics-destruction.md)
