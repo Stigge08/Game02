@@ -98,7 +98,7 @@ Every fact/checklist has one owner:
 - **Milestone order and gates:** PROJECT_ROADMAP
 - **How contributors/AI must work:** DEVELOPMENT_GUIDELINES
 - **Run/use instructions:** README
-- **Asset origins/licenses:** ASSETS
+- **Asset origins/licenses:** `documentation/production/assets-and-licenses.md`
 
 Other documents link to the owner rather than restating it.
 
@@ -108,7 +108,7 @@ Prefer a small navigable set, not a document per tiny subsystem:
 
 ```text
 README.md                          # Quick start, commands, controls, links
-IMPLEMENTATION.md                  # Canonical verified status: implemented/tested/partial/planned
+IMPLEMENTATION.md                  # Canonical evidence-based implementation status
 documentation/
 ├── INDEX.md                       # Documentation map and canonical owners
 ├── PROJECT_OVERVIEW.md             # Vision, target player experience, scope/non-goals
