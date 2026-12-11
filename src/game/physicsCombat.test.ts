@@ -14,7 +14,10 @@ describe("physics combat", () => {
     const sandbox = await createPhysicsSandbox(ARENA_COLLIDERS);
     try {
       const structure = new StructuralIntegrity(ARENA_STRUCTURE);
-      const indexes = new Map(ARENA_BOXES.filter((box) => box.collidable !== false).map((box, index) => [box.id, index]));
+      const collidable = ARENA_BOXES.filter((box) => box.collidable !== false);
+      const indexes = new Map(collidable.map((box, index) => [box.id, index]));
+      const northPanelIndex = collidable.findIndex((box) => box.id.startsWith("test-wall-north-panel-"));
+      if (northPanelIndex >= 0) indexes.set("test-wall-north", northPanelIndex);
       const combat = new PhysicsCombat(
         sandbox.world, sandbox.bodies, () => {},
         (position) => {

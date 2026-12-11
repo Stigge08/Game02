@@ -21,9 +21,17 @@ const HOLD_DISTANCE = 2;
 // so a 20 Hz pose stream does not turn into velocity spikes that kick boxes.
 const PLAYER_FOLLOW = 0.35;
 const PLAYER_TELEPORT_DISTANCE = 1.5;
-const STRUCTURE_COLLIDER_INDEXES = new Map(
-  ARENA_BOXES.filter((box) => box.collidable !== false).map((box, index) => [box.id, index]),
-);
+const STRUCTURE_COLLIDER_INDEXES = new Map<string, number[]>();
+for (const [index, box] of ARENA_BOXES.filter((item) => item.collidable !== false).entries()) {
+  const indexes = STRUCTURE_COLLIDER_INDEXES.get(box.id) ?? [];
+  indexes.push(index);
+  STRUCTURE_COLLIDER_INDEXES.set(box.id, indexes);
+  if (box.id.startsWith("test-wall-north-panel-")) {
+    const parentIndexes = STRUCTURE_COLLIDER_INDEXES.get("test-wall-north") ?? [];
+    parentIndexes.push(index);
+    STRUCTURE_COLLIDER_INDEXES.set("test-wall-north", parentIndexes);
+  }
+}
 
 export type PlayerPose = { x: number; y: number; z: number; yaw: number; pitch: number };
 export type BoxSnapshot = {
@@ -99,16 +107,30 @@ export class BoxSim {
     if (!component) {
       throw new Error(`Unknown structure component: ${id}`);
     }
-    const index = STRUCTURE_COLLIDER_INDEXES.get(id);
-    if (index === undefined) throw new Error(`Missing structure collider index: ${id}`);
-    const collider = this.sandbox.staticColliders[index];
-    if (!collider) throw new Error(`Missing structure collider: ${id}`);
-    this.sandbox.setStaticColliderEnabled(index, attached);
+    const indexes = STRUCTURE_COLLIDER_INDEXES.get(id);
+    if (indexes === undefined || indexes.length === 0) {
+      throw new Error(`Missing structure collider index: ${id}`);
+    }
+    for (const index of indexes) {
+      const collider = this.sandbox.staticColliders[index];
+      if (!collider) throw new Error(`Missing structure collider: ${id}`);
+      this.sandbox.setStaticColliderEnabled(index, attached);
+    }
     return attached || this.debris.spawn(component);
   }
 
+  setWallPanelAttached(id: string, attached: boolean): boolean {
+    const indexes = STRUCTURE_COLLIDER_INDEXES.get(id);
+    if (indexes === undefined || indexes.length === 0) {
+      return true;
+    }
+    for (const index of indexes) this.sandbox.setStaticColliderEnabled(index, attached);
+    return true;
+  }
+
   structureBlastExposed(origin: Vec3, id: string, point: Vec3): boolean {
-    const index = STRUCTURE_COLLIDER_INDEXES.get(id);
+    const indexes = STRUCTURE_COLLIDER_INDEXES.get(id);
+    const index = indexes?.[0];
     const collider = index === undefined ? undefined : this.sandbox.staticColliders[index];
     if (!collider) throw new Error(`Missing structure collider: ${id}`);
     return this.blastStrength(origin, point, undefined, collider.handle) > 0;

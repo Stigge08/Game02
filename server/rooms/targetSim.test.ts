@@ -27,9 +27,10 @@ describe("target sim", () => {
     expect(hits).toEqual([]);
     expect(sim.projectiles).toHaveLength(0);
     const blockers = [...SHOT_BLOCKERS];
-    const wallIndex = ARENA_BOXES.filter((box) => box.blocksShots ?? box.collidable ?? true)
-      .findIndex((box) => box.id === "test-wall-north");
-    blockers.splice(wallIndex, 1);
+    const filtered = ARENA_BOXES.filter((box) => box.blocksShots ?? box.collidable ?? true);
+    for (let index = blockers.length - 1; index >= 0; index -= 1) {
+      if (filtered[index]?.id.startsWith("test-wall-north-panel-")) blockers.splice(index, 1);
+    }
     sim.projectiles.push({
       id: "shot-2", shooter: "target", x: 8.5, y: 1.2, z: 3.7,
       dx: 0, dy: 0, dz: -1, remaining: 20,

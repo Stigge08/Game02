@@ -19,8 +19,9 @@ describe("physics player", () => {
       expect(feet.z).toBeGreaterThan(1.53);
       expect(feet.z).toBeLessThan(1.65);
       const wallIndex = ARENA_BOXES.filter((box) => box.collidable !== false)
-        .findIndex((box) => box.id === "test-wall-north");
-      sandbox.setStaticColliderEnabled(wallIndex, false);
+        .map((box, index) => box.id.startsWith("test-wall-north-panel-") ? index : -1)
+        .filter((index) => index >= 0);
+      for (const index of wallIndex) sandbox.setStaticColliderEnabled(index, false);
       feet = character.move({ x: 0, y: -0.01, z: -0.2 }, 1.72).feet;
       expect(feet.z).toBeLessThan(1.4);
       sandbox.step(PHYSICS_TIMESTEP);

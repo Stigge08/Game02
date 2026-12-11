@@ -1,4 +1,5 @@
 import { ARENA_STRUCTURE } from "./structures.js";
+import { wallPanelDefinitions } from "./wallPanels.js";
 
 export type ArenaBox = {
   id: string;
@@ -30,7 +31,28 @@ export const ARENA_BOXES: readonly ArenaBox[] = [
     size: [1.1, 1.1, 0.7],
     materialId: "material-marker",
   })),
-  ...ARENA_STRUCTURE.components,
+  ...ARENA_STRUCTURE.components.flatMap((component): ArenaBox[] => {
+    if (component.kind !== "wall") return [{ ...component, collidable: true, blocksShots: true }];
+    if (component.id !== "test-wall-north") return [{ ...component, collidable: true, blocksShots: true }];
+    return wallPanelDefinitions(component).map((panel): ArenaBox => {
+      const [cx, cy, cz] = component.position;
+      const [sx, sy, sz] = component.size;
+      const panelWidth = sx / 3;
+      const panelHeight = sy / 2;
+      return {
+        id: panel.id,
+        position: [
+          cx + (panel.column - 1) * panelWidth,
+          cy + (0.5 - panel.row) * panelHeight,
+          cz,
+        ],
+        size: [panelWidth, panelHeight, sz],
+        materialId: component.materialId,
+        collidable: true,
+        blocksShots: true,
+      };
+    });
+  }),
 ];
 
 export type Aabb = {

@@ -44,6 +44,7 @@ import {
   StructuralNetState,
   TargetNetState,
   RagdollNetState,
+  WallPanelNetState,
 } from "../../shared/gameState.js";
 import { targetBounds } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
@@ -55,6 +56,7 @@ import {
   acceptExplosiveRequest,
   acceptFireRequest,
 } from "../application/combatRules.js";
+import { WallPanelIntegrity, type WallPanelSnapshot } from "../../shared/wallPanels.js";
 
 const STRUCTURE_TARGETS: readonly ShotTarget[] = ARENA_STRUCTURE.components.map((component) => ({
   id: component.id,
@@ -62,7 +64,9 @@ const STRUCTURE_TARGETS: readonly ShotTarget[] = ARENA_STRUCTURE.components.map(
 }));
 const STRUCTURE_IDS = new Set(ARENA_STRUCTURE.components.map((component) => component.id));
 const OTHER_BLOCKERS = ARENA_BOXES.filter((box) =>
-  !STRUCTURE_IDS.has(box.id) && (box.blocksShots ?? box.collidable ?? true),
+  !STRUCTURE_IDS.has(box.id) &&
+  !box.id.startsWith("test-wall-north-panel-") &&
+  (box.blocksShots ?? box.collidable ?? true),
 ).map(boxBounds);
 
 export class GameRoom extends Room<{ state: GameState }> {
@@ -73,6 +77,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   static targetsFire = true;
   readonly sim = new TargetSim();
   private readonly structure = new StructuralIntegrity(ARENA_STRUCTURE);
+  private readonly wallPanels = new WallPanelIntegrity(ARENA_STRUCTURE.components);
   private readonly shotBlockers: Aabb[] = [...OTHER_BLOCKERS, ...STRUCTURE_TARGETS.map((target) => target.bounds)];
   private structureTargets = [...STRUCTURE_TARGETS];
   boxes?: BoxSim;
@@ -229,6 +234,23 @@ export class GameRoom extends Room<{ state: GameState }> {
     } satisfies HitMessage);
   }
 
+  private syncWallPanels(): void {
+    for (const snapshot of this.wallPanels.snapshot()) {
+      const component = this.state.structure.get(snapshot.componentId);
+      this.boxes?.setWallPanelAttached(
+        snapshot.id,
+        snapshot.supported && (component?.supported ?? true),
+      );
+      let synced = this.state.wallPanels.get(snapshot.id);
+      if (!synced) {
+        synced = new WallPanelNetState();
+        synced.id = snapshot.id;
+        this.state.wallPanels.set(snapshot.id, synced);
+      }
+      Object.assign(synced, snapshot);
+    }
+  }
+
   private syncStructure(snapshots: readonly StructuralSnapshot[]): void {
     for (const snapshot of snapshots) {
       const synced = this.state.structure.get(snapshot.id);
@@ -379,7 +401,22 @@ export class GameRoom extends Room<{ state: GameState }> {
           client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed } satisfies HitMessage);
         }
       }
-      if (structuralHits.length) this.syncStructure(this.structure.applyDamages(structuralHits));
+      if (structuralHits.length) {
+        this.syncStructure(this.structure.applyDamages(structuralHits));
+        for (const hit of structuralHits) {
+          const component = ARENA_STRUCTURE.components.find((candidate) => candidate.id === hit.id);
+          if (!component) continue;
+          const [x, y, z] = component.position;
+          const [sx, sy, sz] = component.size;
+          const point = {
+            x: Math.max(x - sx / 2, Math.min(position.x, x + sx / 2)),
+            y: Math.max(y - sy / 2, Math.min(position.y, y + sy / 2)),
+            z: Math.max(z - sz / 2, Math.min(position.z, z + sz / 2)),
+          };
+          this.wallPanels.applyBlast(hit.id, point, hit.damage);
+        }
+        this.syncWallPanels();
+      }
     });
     const liveExplosives = new Set<string>();
     for (const snapshot of boxes.explosiveSnapshots()) {
@@ -435,6 +472,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   async onCreate() {
     this.boxes = await BoxSim.create(this.shotBlockers);
+    this.syncWallPanels();
     for (const snapshot of this.structure.snapshot()) {
       const synced = new StructuralNetState();
       Object.assign(synced, snapshot);

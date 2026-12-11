@@ -44,9 +44,10 @@ describe("server box simulation", () => {
       sim.addPlayer("p", { x: 8.5, y: 0, z: 2 });
       run(sim, 0.1);
       expect(sim.grab("p", "physics-stack-bottom")).toBe(false);
-      const wallIndex = ARENA_BOXES.filter((item) => item.blocksShots ?? item.collidable ?? true)
-        .findIndex((item) => item.id === "test-wall-north");
-      blockers.splice(wallIndex, 1);
+      for (let index = blockers.length - 1; index >= 0; index -= 1) {
+        const box = ARENA_BOXES.filter((item) => item.blocksShots ?? item.collidable ?? true)[index];
+        if (box?.id.startsWith("test-wall-north-panel-")) blockers.splice(index, 1);
+      }
       sim.setStructureAttached("test-wall-north", false);
       run(sim, 0.1);
       expect(sim.blastStrength(inside, outside, box)).toBe(0);

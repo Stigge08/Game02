@@ -18,8 +18,19 @@ describe("test structure", () => {
       expect(component.maxIntegrity).toBeGreaterThan(0);
       expect(component.size.every((dimension) => dimension > 0)).toBe(true);
       const bounds = boxBounds(component);
-      expect(ARENA_COLLIDERS).toContainEqual(bounds);
-      expect(SHOT_BLOCKERS).toContainEqual(bounds);
+      if (component.id === "test-wall-north") {
+        const panels = ARENA_BOXES.filter((box) =>
+          box.id.startsWith("test-wall-north-panel-"),
+        );
+        expect(panels).toHaveLength(6);
+        for (const panel of panels) {
+          expect(ARENA_COLLIDERS).toContainEqual(boxBounds(panel));
+          expect(SHOT_BLOCKERS).toContainEqual(boxBounds(panel));
+        }
+      } else {
+        expect(ARENA_COLLIDERS).toContainEqual(bounds);
+        expect(SHOT_BLOCKERS).toContainEqual(bounds);
+      }
     }
     const connections = new Set<string>();
     for (const { a, b } of TEST_STRUCTURE.connections) {

@@ -20,6 +20,7 @@ import type { DebrisSnapshot } from "../game/physicsDebris.js";
 import { NetSimulator } from "./netConditions.js";
 import type { NetworkPort } from "../application/ports/network.js";
 import type { RagdollSnapshot } from "../../shared/ragdolls.js";
+import type { WallPanelSnapshot } from "../../shared/wallPanels.js";
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
@@ -57,6 +58,7 @@ export type NetworkEvents = {
   onDied?: (died: DiedMessage) => void;
   onRagdoll?: (snapshot: RagdollSnapshot) => void;
   onRagdollRemove?: (id: string) => void;
+  onWallPanel?: (snapshot: WallPanelSnapshot) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
@@ -308,6 +310,22 @@ export class NetworkClient implements NetworkPort {
     });
     callbacks.onRemove("ragdolls", (_ragdoll, id) => {
       this.events.onRagdollRemove?.(id);
+    });
+    callbacks.onAdd("wallPanels", (panel, id) => {
+      const snapshot: WallPanelSnapshot = {
+        id,
+        componentId: panel.componentId,
+        integrity: panel.integrity,
+        maxIntegrity: panel.maxIntegrity,
+        supported: panel.supported,
+      };
+      this.events.onWallPanel?.(snapshot);
+      callbacks.onChange(panel, () => this.events.onWallPanel?.({
+        ...snapshot,
+        integrity: panel.integrity,
+        maxIntegrity: panel.maxIntegrity,
+        supported: panel.supported,
+      }));
     });
     room.onMessage(MESSAGES.cosmeticDebris, (message: { id: string }) => this.events.onCosmeticDebris?.(message.id));
     room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));

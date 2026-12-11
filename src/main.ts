@@ -23,6 +23,7 @@ import { structuralBlastHits } from "../shared/structuralBlast";
 import { ARENA_STRUCTURE } from "../shared/structures";
 import { TARGET_RULES } from "../shared/targets";
 import { TARGET_DEFS } from "../shared/targets";
+import { WallPanelIntegrity, type WallPanelSnapshot } from "../shared/wallPanels";
 import { TargetRig, type TargetWeaponSlot } from "./game/targetRig";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
@@ -121,12 +122,16 @@ let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const localStructure = new StructuralIntegrity(ARENA_STRUCTURE);
+const localWallPanels = new WallPanelIntegrity(ARENA_STRUCTURE.components);
+const serverWallPanels = new Map<string, WallPanelSnapshot>();
 const serverStructure = new Map<string, StructuralSnapshot>();
 const serverDebris = new Map<string, DebrisSnapshot>();
 let pendingLocalDebris: DebrisSnapshot[] = [];
 const structureDefinitions = new Map(ARENA_STRUCTURE.components.map((component) => [component.id, component]));
 const structureVisuals = new Map<string, { mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>; base: THREE.Color }>();
+const wallPanelVisuals = new Map<string, THREE.Mesh<THREE.BoxGeometry, THREE.MeshToonMaterial>>();
 const structureColliderIndexes = new Map<number, string>();
+const wallPanelColliderIndexes = new Map<string, number>();
 const structureHandlesById = new Map<string, number>();
 const damageColor = new THREE.Color(0x282421);
 const network: NetworkPort | undefined = online.enabled
@@ -235,6 +240,10 @@ const network: NetworkPort | undefined = online.enabled
       onStructure: (id, snapshot) => {
         serverStructure.set(id, snapshot);
         updateStructureVisual(snapshot);
+      },
+      onWallPanel: (snapshot) => {
+        serverWallPanels.set(snapshot.id, snapshot);
+        updateWallPanelVisual(snapshot);
       },
       onDebris: (snapshot) => {
         if (network?.status === "offline" || network?.status === "error") return;
@@ -688,6 +697,9 @@ function buildArena() {
 
   for (const box of ARENA_BOXES) {
     const component = structureDefinitions.get(box.id);
+    if (box.id.startsWith("test-wall-north-panel-")) {
+      wallPanelColliderIndexes.set(box.id, allColliders.length);
+    }
     if (component && box.collidable !== false) structureColliderIndexes.set(allColliders.length, box.id);
     const mesh = createBox(
       box.id,
@@ -698,6 +710,15 @@ function buildArena() {
     );
     if (component) {
       structureVisuals.set(component.id, { mesh, base: mesh.material.color.clone() });
+    }
+    if (box.id.startsWith("test-wall-north-panel-")) {
+      wallPanelVisuals.set(box.id, mesh);
+      if (box.id === "test-wall-north-panel-0") {
+        structureVisuals.set("test-wall-north", {
+          mesh,
+          base: mesh.material.color.clone(),
+        });
+      }
     }
   }
 
@@ -711,6 +732,23 @@ function buildArena() {
         : "material-target-red",
       definition.weaponSlot,
     );
+  }
+}
+
+function updateWallPanelVisual(snapshot: WallPanelSnapshot) {
+  const mesh = wallPanelVisuals.get(snapshot.id);
+  const colliderIndex = wallPanelColliderIndexes.get(snapshot.id);
+  if (colliderIndex !== undefined) {
+    physicsSandbox?.setStaticColliderEnabled(colliderIndex, snapshot.supported);
+  }
+  if (!mesh) return;
+  const damage = 1 - snapshot.integrity / snapshot.maxIntegrity;
+  mesh.material.color.setHex(
+    snapshot.supported ? 0xc3b295 : 0x282421,
+  );
+  mesh.visible = snapshot.supported;
+  if (damage > 0 && snapshot.supported) {
+    mesh.material.color.lerp(damageColor, damage * 0.75);
   }
 }
 
@@ -1098,6 +1136,20 @@ function handleExplosion(position: { x: number; y: number; z: number }) {
   }
   if (structuralHits.length) {
     for (const snapshot of localStructure.applyDamages(structuralHits)) updateStructureVisual(snapshot, true);
+    for (const hit of structuralHits) {
+      const component = ARENA_STRUCTURE.components.find((candidate) => candidate.id === hit.id);
+      if (!component) continue;
+      const [x, y, z] = component.position;
+      const [sx, sy, sz] = component.size;
+      const point = {
+        x: Math.max(x - sx / 2, Math.min(position.x, x + sx / 2)),
+        y: Math.max(y - sy / 2, Math.min(position.y, y + sy / 2)),
+        z: Math.max(z - sz / 2, Math.min(position.z, z + sz / 2)),
+      };
+      for (const panel of localWallPanels.applyBlast(hit.id, point, hit.damage)) {
+        updateWallPanelVisual(panel);
+      }
+    }
   }
 }
 

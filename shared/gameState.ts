@@ -76,6 +76,15 @@ export const StructuralNetState = schema({
 });
 export type StructuralNetState = SchemaType<typeof StructuralNetState>;
 
+export const WallPanelNetState = schema({
+  id: t.string(),
+  componentId: t.string(),
+  integrity: t.number().default(0),
+  maxIntegrity: t.number().default(0),
+  supported: t.boolean().default(false),
+});
+export type WallPanelNetState = SchemaType<typeof WallPanelNetState>;
+
 export const RagdollNetState = schema({
   id: t.string(),
   kind: t.string(),
@@ -100,5 +109,6 @@ export const GameState = schema({
   debris: t.map(DebrisNetState),
   structure: t.map(StructuralNetState),
   ragdolls: t.map(RagdollNetState),
+  wallPanels: t.map(WallPanelNetState),
 });
 export type GameState = SchemaType<typeof GameState>;
