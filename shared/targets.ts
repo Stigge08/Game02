@@ -1,3 +1,7 @@
+import type { RagdollWeaponSlot } from "./ragdolls.js";
+import { EXPLOSIVE_RULES } from "./explosives.js";
+import { WEAPON_RULES } from "./protocol.js";
+
 export type TargetDef = {
   id: string;
   x: number;
@@ -6,16 +10,16 @@ export type TargetDef = {
   motionRange: number;
   motionSpeed: number;
   motionPhase: number;
-  weaponSlot: 0 | 1 | 2;
+  weaponSlot: RagdollWeaponSlot;
   /** Practice targets never shoot back. */
   fires: boolean;
 };
 
 const BASES = [
-  { id: "target-left", x: -7.3, z: -13.1, weaponSlot: 0 as const },
-  { id: "target-back", x: 0, z: -15.7, weaponSlot: 1 as const },
+  { id: "target-left", x: -7.3, z: -13.1, weaponSlot: 2 as const },
+  { id: "target-back", x: 0, z: -15.7, weaponSlot: 2 as const },
   { id: "target-right", x: 7.5, z: -13.4, weaponSlot: 2 as const },
-  { id: "target-center", x: 0, z: 0, weaponSlot: 0 as const },
+  { id: "target-center", x: 0, z: 0, weaponSlot: 2 as const },
 ] as const;
 
 // Three sweep sideways, the centre one moves along z, and a stationary practice dummy stands
@@ -30,7 +34,7 @@ export const TARGET_DEFS: readonly TargetDef[] = [
     fires: true,
   })),
   {
-    id: "target-practice", x: 5, z: 8, weaponSlot: 0,
+    id: "target-practice", x: 5, z: 8, weaponSlot: 2,
     motionAxis: "x", motionRange: 0, motionSpeed: 0, motionPhase: 0, fires: false,
   },
 ];
@@ -38,21 +42,57 @@ export const TARGET_DEFS: readonly TargetDef[] = [
 /** Target rigs face the spawn area (+Z); yaw follows the player convention. */
 export const TARGET_YAW = Math.PI;
 
+/** The exact firing stats and projectile shapes of each player weapon. */
+export const TARGET_WEAPON_RULES = {
+  0: {
+    kind: "bullet" as const,
+    damage: WEAPON_RULES[0].damage,
+    fireInterval: 1 / WEAPON_RULES[0].shotsPerSecond,
+    projectileSpeed: 100,
+    projectileRadius: 0.045,
+    boxImpulse: WEAPON_RULES[0].boxImpulse,
+  },
+  1: {
+    kind: "bullet" as const,
+    damage: WEAPON_RULES[1].damage,
+    fireInterval: 1 / WEAPON_RULES[1].shotsPerSecond,
+    projectileSpeed: 100,
+    projectileRadius: 0.045,
+    boxImpulse: WEAPON_RULES[1].boxImpulse,
+  },
+  2: {
+    kind: "impactGrenade" as const,
+    damage: 0,
+    fireInterval: EXPLOSIVE_RULES.impactGrenade.cooldown,
+    projectileSpeed: EXPLOSIVE_RULES.impactGrenade.speed,
+    projectileRadius: EXPLOSIVE_RULES.impactGrenade.radius,
+    boxImpulse: 0,
+  },
+} as const;
+
+export function targetWeaponRule(slot: RagdollWeaponSlot) {
+  return slot === -1 ? undefined : TARGET_WEAPON_RULES[slot];
+}
+
 export const TARGET_RULES = {
   health: 100,
   respawnSeconds: 5,
   firstShotDelay: 0.5,
-  minFireInterval: 2.5,
-  maxFireInterval: 4,
-  minDamage: 10,
-  maxDamage: 25,
   // Shots leave from the rig's chest/shoulder height.
   muzzleHeight: 1.4,
-  projectileSpeed: 10,
   projectileRange: 50,
-  projectileRadius: 0.16,
   aimSpread: 1.6,
 } as const;
+
+/** 0 means target weapons deal no health damage; player weapon damage is never passed here. */
+export function scaleBotDamage(baseDamage: number, percent: number): number {
+  if (!Number.isFinite(baseDamage) || baseDamage < 0 ||
+      !Number.isFinite(percent) || percent < 0 || percent > 100) {
+    throw new RangeError("Invalid bot damage input");
+  }
+  if (baseDamage === 0 || percent === 0) return 0;
+  return Math.max(1, Math.round(baseDamage * percent / 100));
+}
 
 /**
  * Gameplay hit volumes of a standing target, relative to its feet. They follow the shared ragdoll

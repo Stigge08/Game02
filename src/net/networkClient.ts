@@ -6,6 +6,7 @@ import {
   MESSAGES,
   POSE_SEND_RATE,
   type BoxHitMessage,
+  type BotDifficultyMessage,
   type DiedMessage,
   type ExplosiveMessage,
   type ExplosionMessage,
@@ -19,6 +20,7 @@ import {
 import { NetSimulator } from "./netConditions.js";
 import type { NetworkPort } from "../application/ports/network.js";
 import type { RagdollSnapshot } from "../../shared/ragdolls.js";
+import type { RagdollWeaponSlot } from "../../shared/ragdolls.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -26,7 +28,7 @@ export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
 export type LocalPlayerState = { health: number; alive: boolean; kills: number; deaths: number };
 
-export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: 0 | 1 | 2 };
+export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: RagdollWeaponSlot };
 
 export type BoxSnapshot = {
   x: number;
@@ -51,7 +53,7 @@ export type NetworkEvents = {
   onFracture?: (impact: FractureMessage) => void;
   onWeaponEffect?: (effect: WeaponEffectMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
-  onProjectile?: (id: string, position: { x: number; y: number; z: number }) => void;
+  onProjectile?: (id: string, position: { kind: "bullet" | "impactGrenade"; x: number; y: number; z: number }) => void;
   onProjectileRemove?: (id: string) => void;
   onHit?: (hit: HitMessage) => void;
   onDied?: (died: DiedMessage) => void;
@@ -138,6 +140,13 @@ export class NetworkClient implements NetworkPort {
       origin: { ...message.origin },
       direction: { ...message.direction },
     } satisfies ExplosiveMessage);
+  }
+
+  sendBotDifficulty(percent: number): void {
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+      throw new RangeError("Bot difficulty must be an integer from 0 to 100");
+    }
+    this.sendReliable(MESSAGES.botDifficulty, { percent } satisfies BotDifficultyMessage);
   }
 
   sendGrab(boxId: string): void {
@@ -233,7 +242,13 @@ export class NetworkClient implements NetworkPort {
       if (this.remoteIds.delete(id)) this.events.onRemoteLeave?.(id);
     });
     const emitTarget = (id: string, target: { x: number; z: number; health: number; alive: boolean; weaponSlot: number }) =>
-      this.events.onTarget?.(id, { x: target.x, z: target.z, health: target.health, alive: target.alive, weaponSlot: target.weaponSlot === 1 ? 1 : target.weaponSlot === 2 ? 2 : 0 });
+      this.events.onTarget?.(id, {
+        x: target.x,
+        z: target.z,
+        health: target.health,
+        alive: target.alive,
+        weaponSlot: target.weaponSlot === -1 ? -1 : target.weaponSlot === 1 ? 1 : target.weaponSlot === 2 ? 2 : 0,
+      });
     callbacks.onAdd("targets", (target, id) => {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
@@ -263,7 +278,7 @@ export class NetworkClient implements NetworkPort {
       this.events.onRagdoll?.({
         id,
         kind: ragdoll.kind === "target" ? "target" : "player",
-        weaponSlot: ragdoll.weaponSlot === 1 ? 1 : ragdoll.weaponSlot === 2 ? 2 : 0,
+        weaponSlot: ragdoll.weaponSlot === -1 ? -1 : ragdoll.weaponSlot === 1 ? 1 : ragdoll.weaponSlot === 2 ? 2 : 0,
         x: ragdoll.x,
         y: ragdoll.y,
         z: ragdoll.z,
@@ -281,9 +296,17 @@ export class NetworkClient implements NetworkPort {
       this.events.onRagdollRemove?.(id);
     });
     room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));
+    const emitProjectile = (id: string, projectile: { kind: string; x: number; y: number; z: number }) => {
+      this.events.onProjectile?.(id, {
+        kind: projectile.kind === "impactGrenade" ? "impactGrenade" : "bullet",
+        x: projectile.x,
+        y: projectile.y,
+        z: projectile.z,
+      });
+    };
     callbacks.onAdd("projectiles", (projectile, id) => {
-      this.events.onProjectile?.(id, projectile);
-      callbacks.onChange(projectile, () => this.events.onProjectile?.(id, projectile));
+      emitProjectile(id, projectile);
+      callbacks.onChange(projectile, () => emitProjectile(id, projectile));
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
     const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number }) => {

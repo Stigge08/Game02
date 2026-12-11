@@ -151,7 +151,7 @@ describe("server box simulation", () => {
       const targets = new TargetSim();
       targets.firing = false;
       targets.projectiles.push({
-        id: "shot", shooter: "target", x: center.x - 3, y: center.y, z: center.z,
+        id: "shot", shooter: "target", kind: "bullet", damage: 10, speed: 10, radius: 0.16, boxImpulse: 1.5, x: center.x - 3, y: center.y, z: center.z,
         dx: 1, dy: 0, dz: 0, remaining: 20,
       });
       const hits: string[] = [];

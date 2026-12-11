@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPoseMessage, isShotMessage } from "./protocol.js";
+import { isBotDifficultyMessage, isPoseMessage, isShotMessage } from "./protocol.js";
 
 describe("pose message", () => {
   it("accepts finite numeric poses and rejects anything else", () => {
@@ -24,5 +24,17 @@ describe("shot message", () => {
     expect(isShotMessage({ ...shot, origin: { x: 0, y: 0 } })).toBe(false);
     expect(isShotMessage({ ...shot, direction: { x: 0, y: Number.NaN, z: 1 } })).toBe(false);
     expect(isShotMessage(null)).toBe(false);
+  });
+});
+
+describe("bot difficulty message", () => {
+  it("accepts only whole percentages from 0 through 100", () => {
+    expect(isBotDifficultyMessage({ percent: 0 })).toBe(true);
+    expect(isBotDifficultyMessage({ percent: 30 })).toBe(true);
+    expect(isBotDifficultyMessage({ percent: 100 })).toBe(true);
+    expect(isBotDifficultyMessage({ percent: 30.5 })).toBe(false);
+    expect(isBotDifficultyMessage({ percent: -1 })).toBe(false);
+    expect(isBotDifficultyMessage({ percent: 101 })).toBe(false);
+    expect(isBotDifficultyMessage(null)).toBe(false);
   });
 });

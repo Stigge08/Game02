@@ -19,7 +19,6 @@ describe("test structure", () => {
       expect(materials.has(component.materialId)).toBe(true);
       expect(component.maxIntegrity).toBeGreaterThan(0);
       expect(component.size.every((dimension) => dimension > 0)).toBe(true);
-      // Structures are only represented by their bricks, never as one indestructible box.
       expect(ARENA_COLLIDERS).not.toContainEqual(boxBounds(component));
       expect(SHOT_BLOCKERS).not.toContainEqual(boxBounds(component));
       const bricks = ARENA_BRICKS.filter((brick) => brick.componentId === component.id);

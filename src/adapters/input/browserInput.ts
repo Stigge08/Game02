@@ -5,6 +5,7 @@ export type BrowserInputCallbacks = {
   onMouseMove?: (movementX: number, movementY: number) => void;
   onMouseDown?: (button: number) => void;
   onMouseUp?: (button: number) => void;
+  onWheel?: (deltaY: number) => void;
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
   onBlur?: () => void;
@@ -87,6 +88,12 @@ export class BrowserInputAdapter {
     });
     this.documentTarget.addEventListener("mouseup", (event) => {
       this.callbacks.onMouseUp?.((event as MouseEvent).button);
+    });
+    this.documentTarget.addEventListener("wheel", (event) => {
+      if (!this.pointerLocked) return;
+      const wheelEvent = event as WheelEvent;
+      wheelEvent.preventDefault();
+      this.callbacks.onWheel?.(wheelEvent.deltaY);
     });
     this.documentTarget.addEventListener("contextmenu", (event) => {
       event.preventDefault();

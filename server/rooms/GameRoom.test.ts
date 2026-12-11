@@ -351,7 +351,7 @@ describe("game room", () => {
       const localRoom = matchMaker.getLocalRoomById(room.roomId);
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       const shoot = (id: string) => localRoom.sim.projectiles.push({
-        id, shooter: "target", x: 8.5, y: 1.2, z: 3.7,
+        id, shooter: "target", kind: "bullet", damage: 10, speed: 10, radius: 0.16, boxImpulse: 1.5, x: 8.5, y: 1.2, z: 3.7,
         dx: 0, dy: 0, dz: -1, remaining: 20,
       });
       shoot("blocked");
@@ -364,6 +364,61 @@ describe("game room", () => {
       shoot("clear");
       await wait(600);
       expect(room.state.players.get(room.sessionId).health).toBeLessThan(100);
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it("applies normal blast damage when a target's launcher round hits", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.create(GAME_ROOM);
+    const explosions: { x: number; z: number }[] = [];
+    room.onMessage(MESSAGES.explosion, (position) => explosions.push(position));
+    try {
+      room.send(MESSAGES.pose, { ...pose, x: 0, z: 11 });
+      await wait(200);
+      const localRoom = matchMaker.getLocalRoomById(room.roomId);
+      if (!(localRoom instanceof GameRoom)) throw new Error("Missing local room");
+      localRoom.sim.projectiles.push({
+        id: "target-launcher",
+        shooter: "target-right",
+        kind: "impactGrenade",
+        x: 0, y: 1.2, z: 8.8,
+        dx: 0, dy: 0, dz: 1,
+        damage: 0, speed: 25, radius: 0.16, boxImpulse: 0, remaining: 5,
+      });
+      await wait(400);
+      expect(explosions).toHaveLength(1);
+      const health = room.state.players.get(room.sessionId)!.health;
+      expect(health).toBeLessThan(PLAYER_MAX_HEALTH);
+      expect(health).toBeGreaterThanOrEqual(90);
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it("allows each player to disable bot weapon damage without disabling explosions", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.create(GAME_ROOM);
+    const explosions: unknown[] = [];
+    room.onMessage(MESSAGES.explosion, (position) => explosions.push(position));
+    try {
+      room.send(MESSAGES.botDifficulty, { percent: 0 });
+      room.send(MESSAGES.pose, { ...pose, x: 0, z: 11 });
+      await wait(200);
+      const localRoom = matchMaker.getLocalRoomById(room.roomId);
+      if (!(localRoom instanceof GameRoom)) throw new Error("Missing local room");
+      localRoom.sim.projectiles.push({
+        id: "target-launcher-zero",
+        shooter: "target-right",
+        kind: "impactGrenade",
+        x: 0, y: 1.2, z: 8.8,
+        dx: 0, dy: 0, dz: 1,
+        damage: 0, speed: 25, radius: 0.16, boxImpulse: 0, remaining: 5,
+      });
+      await wait(400);
+      expect(explosions).toHaveLength(1);
+      expect(room.state.players.get(room.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
     } finally {
       await room.leave();
     }

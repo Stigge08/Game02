@@ -2,6 +2,7 @@ import { Client, CloseCode, Room } from "colyseus";
 import {
   isGrabMessage,
   isExplosiveMessage,
+  isBotDifficultyMessage,
   isPoseMessage,
   isShotMessage,
   isThrowMessage,
@@ -16,6 +17,7 @@ import {
   type BoxHitMessage,
   type DiedMessage,
   type ExplosiveMessage,
+  type BotDifficultyMessage,
   type ExplosionMessage,
   type FractureMessage,
   type HitMessage,
@@ -36,7 +38,7 @@ import {
   type BrickChange,
   type BrickHit,
 } from "../../shared/fracture.js";
-import { RagdollRegistry, type RagdollKind } from "../../shared/ragdolls.js";
+import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
 import { nearestBlocker, playerBounds, prepareShot, rayBoxDistance, resolveShot, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
@@ -50,6 +52,7 @@ import {
   RagdollNetState,
 } from "../../shared/gameState.js";
 import { TARGET_YAW, targetBounds } from "../../shared/targets.js";
+import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
   damagePlayerState,
@@ -81,6 +84,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
   private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
+  private readonly botDifficulty = new Map<string, number>();
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
@@ -116,6 +120,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
     [MESSAGES.explosive]: (client: Client, message: ExplosiveMessage) => this.handleExplosive(client, message),
+    [MESSAGES.botDifficulty]: (client: Client, message: BotDifficultyMessage) => {
+      if (isBotDifficultyMessage(message) && this.state.players.has(client.sessionId)) {
+        this.botDifficulty.set(client.sessionId, message.percent);
+      }
+    },
   };
 
   private handleExplosive(client: Client, message: ExplosiveMessage) {
@@ -257,7 +266,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     return changes;
   }
 
-  private spawnRagdoll(id: string, kind: RagdollKind, feet: Vec3, yaw: number, impulse: Vec3, weaponSlot: 0 | 1 | 2 = 0): void {
+  private spawnRagdoll(id: string, kind: RagdollKind, feet: Vec3, yaw: number, impulse: Vec3, weaponSlot: RagdollWeaponSlot = 0): void {
     this.ragdolls.spawn(id, kind, {
       weaponSlot, x: feet.x, y: feet.y, z: feet.z, yaw,
       vx: 0, vy: 0, vz: 0, ix: impulse.x, iy: impulse.y, iz: impulse.z,
@@ -288,12 +297,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       players,
       (playerId, damage, targetId) => {
         const victim = this.state.players.get(playerId);
-        if (victim) this.damagePlayer(victim, damage, targetId);
+        if (victim) this.damagePlayer(victim, scaleBotDamage(damage, this.botDifficulty.get(playerId) ?? 10), targetId);
       },
       boxes && {
         cast: (origin, direction, distance, radius) => boxes.castProjectileBox(origin, direction, distance, radius),
-        impact: (index, direction) => {
-          const impulse = 0.015 * 10;
+        impact: (index, direction, impulse) => {
           boxes.sandbox.bodies[index].applyImpulse({
             x: direction.x * impulse,
             y: direction.y * impulse,
@@ -302,6 +310,10 @@ export class GameRoom extends Room<{ state: GameState }> {
         },
       },
       this.shotBlockers,
+      (position, owner) => {
+        boxes?.applyBlastImpulse(position, owner);
+        this.applyExplosion(position, owner);
+      },
     );
     this.tickBoxes(deltaMs / 1000);
     for (const target of this.sim.targets) {
@@ -326,32 +338,18 @@ export class GameRoom extends Room<{ state: GameState }> {
       synced.x = projectile.x;
       synced.y = projectile.y;
       synced.z = projectile.z;
+      synced.kind = projectile.kind;
     }
     for (const id of [...this.state.projectiles.keys()]) {
       if (!live.has(id)) this.state.projectiles.delete(id);
     }
   }
 
-  private tickBoxes(delta: number) {
+  /** Shared blast outcome for player explosives and target-carried impact grenades. */
+  private applyExplosion(position: Vec3, owner: string): void {
     const boxes = this.boxes;
-    if (!boxes) return;
-    for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
-    boxes.step(delta, ({ targetId, damage, credit, boxId }) => {
-      const result = this.sim.damage(targetId, damage);
-      if (result?.killed) {
-        const box = boxes.sandbox.bodies[boxes.indexOf(boxId)]?.linvel();
-        this.spawnTargetRagdoll(targetId, box ? { x: box.x * 2, y: box.y * 2 + 2, z: box.z * 2 } : { x: 0, y: 0, z: 0 });
-      }
-      const client = credit ? this.clients.find((candidate) => candidate.sessionId === credit) : undefined;
-      if (result && client) {
-        client.send(MESSAGES.hit, {
-          victim: targetId,
-          damage,
-          health: result.health,
-          killed: result.killed,
-        } satisfies HitMessage);
-      }
-    }, ({ position, owner }) => {
+    if (!boxes) throw new Error("Cannot apply an explosion before physics initialization");
+
       this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point));
       const shooter = this.state.players.get(owner);
@@ -378,7 +376,11 @@ export class GameRoom extends Room<{ state: GameState }> {
         const point = { x: player.x, y: player.y + 0.86, z: player.z };
         const strength = boxes.blastStrength(position, point);
         if (strength <= 0) continue;
-        const damage = Math.max(1, Math.round(100 * strength));
+        const rawDamage = Math.max(1, Math.round(100 * strength));
+        const damage = owner.startsWith("target-")
+          ? scaleBotDamage(rawDamage, this.botDifficulty.get(player.id) ?? 10)
+          : rawDamage;
+        if (damage === 0) continue;
         const killed = this.damagePlayer(player, damage, owner, blastImpulse(point, strength));
         if (killed && shooter && shooter.id !== player.id) shooter.kills += 1;
         if (client && player.id !== owner) {
@@ -386,7 +388,28 @@ export class GameRoom extends Room<{ state: GameState }> {
         }
       }
       if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH);
-    });
+  }
+
+  private tickBoxes(delta: number) {
+    const boxes = this.boxes;
+    if (!boxes) return;
+    for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
+    boxes.step(delta, ({ targetId, damage, credit, boxId }) => {
+      const result = this.sim.damage(targetId, damage);
+      if (result?.killed) {
+        const box = boxes.sandbox.bodies[boxes.indexOf(boxId)]?.linvel();
+        this.spawnTargetRagdoll(targetId, box ? { x: box.x * 2, y: box.y * 2 + 2, z: box.z * 2 } : { x: 0, y: 0, z: 0 });
+      }
+      const client = credit ? this.clients.find((candidate) => candidate.sessionId === credit) : undefined;
+      if (result && client) {
+        client.send(MESSAGES.hit, {
+          victim: targetId,
+          damage,
+          health: result.health,
+          killed: result.killed,
+        } satisfies HitMessage);
+      }
+    }, ({ position, owner }) => this.applyExplosion(position, owner));
     const liveExplosives = new Set<string>();
     for (const snapshot of boxes.explosiveSnapshots()) {
       liveExplosives.add(snapshot.id);
@@ -461,6 +484,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.id = client.sessionId;
     this.state.players.set(client.sessionId, player);
     this.boxes?.addPlayer(client.sessionId, player);
+    this.botDifficulty.set(client.sessionId, 10);
   }
 
   onDispose() {
@@ -474,5 +498,6 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
     this.lastExplosiveAt.delete(client.sessionId);
+    this.botDifficulty.delete(client.sessionId);
   }
 }

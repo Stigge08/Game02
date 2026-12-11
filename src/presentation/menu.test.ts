@@ -36,6 +36,13 @@ function createElements(): MenuElements {
     sensitivityOutput: {
       value: "2.1",
     } as unknown as HTMLOutputElement,
+    botDifficultyInput: {
+      value: "10",
+      addEventListener: vi.fn(),
+    } as unknown as HTMLInputElement,
+    botDifficultyOutput: {
+      value: "10%",
+    } as unknown as HTMLOutputElement,
     devModeButton: {
       textContent: "",
       addEventListener: vi.fn(),
@@ -112,5 +119,33 @@ describe("GameMenu", () => {
 
     menu.closePauseMenu();
     expect(elements.pauseMenu.hidden).toBe(true);
+  });
+
+  it("updates bot difficulty from 0 to 100 percent", () => {
+    const elements = createElements();
+    const onDifficulty = vi.fn();
+    const listeners = new Map<string, EventListener>();
+    elements.botDifficultyInput.addEventListener = vi.fn((type, listener) => {
+      listeners.set(type, listener as EventListener);
+    });
+    new GameMenu(
+      elements,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      onDifficulty,
+    );
+
+    elements.botDifficultyInput.value = "0";
+    listeners.get("input")?.({} as Event);
+    expect(elements.botDifficultyOutput.value).toBe("0%");
+    expect(onDifficulty).toHaveBeenLastCalledWith(0);
+
+    elements.botDifficultyInput.value = "100";
+    listeners.get("input")?.({} as Event);
+    expect(elements.botDifficultyOutput.value).toBe("100%");
+    expect(onDifficulty).toHaveBeenLastCalledWith(100);
   });
 });

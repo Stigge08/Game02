@@ -97,6 +97,16 @@ export class WeaponSystem {
     return true;
   }
 
+  /** Cycles forward/backward through the loadout and wraps at either end. */
+  cycleWeapon(direction: number): boolean {
+    if (!Number.isFinite(direction) || direction === 0 || this.weapons.length < 2) {
+      return false;
+    }
+    const offset = direction > 0 ? 1 : -1;
+    const next = (this.activeIndex + offset + this.weapons.length) % this.weapons.length;
+    return this.switchWeapon(next);
+  }
+
   /**
    * Attempt to fire the current weapon.
    * Returns true if the shot was fired, false otherwise.

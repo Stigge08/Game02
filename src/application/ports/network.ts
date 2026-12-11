@@ -25,6 +25,7 @@ export interface NetworkPort {
   update(delta: number, pose: PoseMessage): void;
   sendShot(shot: ShotMessage): void;
   sendExplosive(message: ExplosiveMessage): void;
+  sendBotDifficulty(percent: number): void;
   sendGrab(boxId: string): void;
   sendRelease(): void;
   sendThrow(direction: ThrowMessage["direction"]): void;

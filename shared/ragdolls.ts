@@ -1,5 +1,6 @@
 export type RagdollKind = "player" | "target";
-export type RagdollWeaponSlot = 0 | 1 | 2;
+/** -1 represents an unarmed ragdoll; 0..2 mirror the player's available loadout. */
+export type RagdollWeaponSlot = -1 | 0 | 1 | 2;
 type Vector = { x: number; y: number; z: number };
 type Tuple = [number, number, number];
 

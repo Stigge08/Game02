@@ -31,4 +31,25 @@ describe("client ragdoll presentation", () => {
     expect(scene.children).toHaveLength(0);
     expect(world.bodies.len()).toBe(0);
   });
+
+  it("uses the supplied player-weapon factory for armed targets and leaves other rigs unarmed", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const scene = new THREE.Scene();
+    const requestedSlots: number[] = [];
+    const ragdolls = new RagdollSystem(world, scene, (slot) => {
+      requestedSlots.push(slot);
+      const weapon = new THREE.Group();
+      weapon.name = `player-weapon-${slot}`;
+      return weapon;
+    });
+
+    ragdolls.spawn("armed", "target", { position: { x: 0, y: 0, z: 0 } }, 2);
+    ragdolls.spawn("unarmed", "target", { position: { x: 3, y: 0, z: 0 } }, -1);
+
+    expect(ragdolls.meshes("armed").some((mesh) =>
+      mesh.children.some((child) => child.name === "player-weapon-2"))).toBe(true);
+    expect(ragdolls.meshes("unarmed").every((mesh) => mesh.children.length === 0)).toBe(true);
+    expect(requestedSlots).toEqual([2, -1]);
+  });
 });

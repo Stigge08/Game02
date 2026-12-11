@@ -34,8 +34,18 @@
             id="performance-readout"
             aria-live="off"
           ></div>
-          <div class="physics-readout" id="physics-readout" aria-live="off" hidden></div>
-          <div class="network-readout" id="network-readout" role="status" hidden></div>
+          <div
+            class="physics-readout"
+            id="physics-readout"
+            aria-live="off"
+            hidden
+          ></div>
+          <div
+            class="network-readout"
+            id="network-readout"
+            role="status"
+            hidden
+          ></div>
         </div>
         <div
           class="benchmark-status"
@@ -52,7 +62,13 @@
             <span>HP</span>
           </div>
           <div class="health-track"><i id="player-health-bar"></i></div>
-          <div class="respawn-status" id="respawn-status" role="status" aria-live="assertive" hidden></div>
+          <div
+            class="respawn-status"
+            id="respawn-status"
+            role="status"
+            aria-live="assertive"
+            hidden
+          ></div>
         </div>
 
         <div class="objective">
@@ -71,7 +87,12 @@
         <div class="hit-marker" id="hit-marker" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
         </div>
-        <div class="inspection-readout" id="inspection-readout" aria-live="off" hidden></div>
+        <div
+          class="inspection-readout"
+          id="inspection-readout"
+          aria-live="off"
+          hidden
+        ></div>
 
         <div class="weapon-card">
           <div class="weapon-details">
@@ -94,11 +115,17 @@
           <span><b>RMB</b> AIM</span>
           <span><b>LMB</b> FIRE</span>
           <span><b>R</b> RELOAD</span>
-          <span><b>1 / 2</b> SWITCH</span>
+          <span><b>WHEEL / 1–3</b> SWITCH</span>
           <span id="physics-pickup-hint" hidden><b>E</b> PICK UP / DROP</span>
-          <span id="physics-throw-hint" hidden><b>G</b> THROW BOX / GRENADE</span>
-          <span id="physics-launcher-hint" hidden><b>3</b> GRENADE LAUNCHER</span>
-          <span id="physics-stress-hint" hidden><b>K / L</b> ADD / CLEAR BOXES</span>
+          <span id="physics-throw-hint" hidden
+            ><b>G</b> THROW BOX / GRENADE</span
+          >
+          <span id="physics-launcher-hint" hidden
+            ><b>3</b> GRENADE LAUNCHER</span
+          >
+          <span id="physics-stress-hint" hidden
+            ><b>K / L</b> ADD / CLEAR BOXES</span
+          >
           <span><b>I</b> INSPECT (HOLD)</span>
           <span><b>B</b> BENCHMARK</span>
           <span><b>ESC</b> RELEASE</span>
@@ -113,8 +140,8 @@
           <div class="start-kicker"><span></span> FIELD TEST / 001</div>
           <h1>Built for<br /><em>the blockout.</em></h1>
           <p>
-            A compact live-fire sandbox. Move through the range, find cover,
-            and put a few rounds downrange.
+            A compact live-fire sandbox. Move through the range, find cover, and
+            put a few rounds downrange.
           </p>
           <p id="physics-status" role="status" hidden></p>
           <button id="play-button" type="button" class="primary-action">
@@ -122,7 +149,9 @@
           </button>
           <div class="start-actions">
             <button id="settings-button" type="button">SETTINGS</button>
-            <button id="dev-mode-button" type="button" hidden>DEV MODE: OFF</button>
+            <button id="dev-mode-button" type="button" hidden>
+              DEV MODE: OFF
+            </button>
           </div>
           <div class="start-footer">
             <span>CLICK TO CAPTURE MOUSE</span>
@@ -139,7 +168,13 @@
         >
           <div class="settings-heading">
             <span>SETTINGS</span>
-            <button id="settings-close-button" type="button" aria-label="Close settings">×</button>
+            <button
+              id="settings-close-button"
+              type="button"
+              aria-label="Close settings"
+            >
+              ×
+            </button>
           </div>
           <label for="mouse-sensitivity">
             Mouse sensitivity
@@ -153,11 +188,28 @@
             step="0.0001"
             value="0.0021"
           />
+          <label for="bot-difficulty">
+            Bot difficulty
+            <output id="bot-difficulty-output">10%</output>
+          </label>
+          <input
+            id="bot-difficulty"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value="10"
+          />
         </section>
         <div class="start-coordinate">LAT 36° / 04 — TEST SITE</div>
       </section>
 
-      <aside class="dev-diagnostics" id="dev-diagnostics" aria-label="Development diagnostics" hidden>
+      <aside
+        class="dev-diagnostics"
+        id="dev-diagnostics"
+        aria-label="Development diagnostics"
+        hidden
+      >
         <strong>DEV DIAGNOSTICS</strong>
         <span id="dev-performance">FPS -- · -- ms</span>
         <span id="dev-physics">PHYSICS --</span>
@@ -171,9 +223,36 @@
           <option value="1">SIDEKICK</option>
         </select>
         <div class="dev-fields">
-          <label>Damage <input id="dev-damage" type="number" min="0" max="1000" step="1" value="75" /></label>
-          <label>Fire rate <input id="dev-fire-rate" type="number" min="0.1" max="50" step="0.1" value="8.5" /></label>
-          <label>Reload <input id="dev-reload" type="number" min="0" max="20" step="0.05" value="1.35" /></label>
+          <label
+            >Damage
+            <input
+              id="dev-damage"
+              type="number"
+              min="0"
+              max="1000"
+              step="1"
+              value="75"
+          /></label>
+          <label
+            >Fire rate
+            <input
+              id="dev-fire-rate"
+              type="number"
+              min="0.1"
+              max="50"
+              step="0.1"
+              value="8.5"
+          /></label>
+          <label
+            >Reload
+            <input
+              id="dev-reload"
+              type="number"
+              min="0"
+              max="20"
+              step="0.05"
+              value="1.35"
+          /></label>
         </div>
         <button id="dev-weapon-apply" type="button">APPLY WEAPON TUNE</button>
         <span id="dev-mode-status">OFFLINE TUNING ONLY</span>

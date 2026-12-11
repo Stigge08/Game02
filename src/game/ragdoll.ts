@@ -29,7 +29,11 @@ export class RagdollSystem {
   readonly physics: RagdollPhysics;
   private readonly visuals = new Map<string, Visual>();
 
-  constructor(world: RAPIER.World, private readonly scene: THREE.Scene) {
+  constructor(
+    world: RAPIER.World,
+    private readonly scene: THREE.Scene,
+    private readonly createHeldWeapon = (slot: RagdollWeaponSlot) => this.buildHeldWeapon(slot),
+  ) {
     this.physics = new RagdollPhysics(world);
   }
 
@@ -58,8 +62,8 @@ export class RagdollSystem {
       this.scene.add(mesh);
       meshes.set(part.name, mesh);
     }
-    const weapon = this.buildHeldWeapon(weaponSlot);
-    meshes.get("hand-right")!.add(weapon);
+    const weapon = this.createHeldWeapon(weaponSlot);
+    if (weaponSlot !== -1) meshes.get("hand-right")!.add(weapon);
     const materials: THREE.Material[] = [skin, head];
     weapon.traverse((child) => {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
@@ -152,6 +156,7 @@ export class RagdollSystem {
   }
 
   private buildHeldWeapon(slot: RagdollWeaponSlot): THREE.Group {
+    if (slot === -1) return new THREE.Group();
     const weapon = new THREE.Group();
     const dark = new THREE.MeshStandardMaterial({ color: 0x28332f });
     const accent = new THREE.MeshStandardMaterial({

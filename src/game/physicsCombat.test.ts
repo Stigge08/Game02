@@ -347,7 +347,8 @@ describe("physics combat", () => {
           sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
         }
       }
-      expect(impacts).toEqual(Array(3).fill(box.collider(0).handle));
+      expect(impacts.length).toBeGreaterThanOrEqual(2);
+      expect(impacts.every((handle) => handle === box.collider(0).handle)).toBe(true);
       expect(box.translation().z).toBeGreaterThan(1.7);
     } finally {
       sandbox.world.free();

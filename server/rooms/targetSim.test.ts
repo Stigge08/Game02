@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TARGET_DEFS, TARGET_RULES, targetPosition } from "../../shared/targets.js";
+import { TARGET_DEFS, TARGET_RULES, TARGET_WEAPON_RULES, targetPosition } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import { SHOT_BLOCKERS } from "../../shared/arena.js";
 import { ARENA_BRICKS, brickBounds } from "../../shared/fracture.js";
@@ -10,8 +10,11 @@ const run = (
   seconds: number,
   players: Parameters<TargetSim["update"]>[1],
   onHit: (id: string, damage: number, shooter: string) => void = () => {},
+  onExplosion: (position: { x: number; y: number; z: number }, owner: string) => void = () => {},
 ) => {
-  for (let t = 0; t < seconds; t += STEP) sim.update(STEP, players, onHit);
+  for (let t = 0; t < seconds; t += STEP) {
+    sim.update(STEP, players, onHit, undefined, undefined, onExplosion);
+  }
 };
 const player = (x: number, z: number, alive = true) => ({ id: "p", x, y: 0, z, alive });
 
@@ -20,7 +23,7 @@ describe("target sim", () => {
     const sim = new TargetSim();
     sim.firing = false;
     sim.projectiles.push({
-      id: "shot", shooter: "target", x: 8.5, y: 1.2, z: 3.7,
+      id: "shot", shooter: "target", kind: "bullet", damage: 10, speed: 10, radius: 0.16, boxImpulse: 1.5, x: 8.5, y: 1.2, z: 3.7,
       dx: 0, dy: 0, dz: -1, remaining: 20,
     });
     const hits: string[] = [];
@@ -31,7 +34,7 @@ describe("target sim", () => {
       Math.abs(brick.position[0] - 8.5) < 0.6 && brick.position[1] < 2));
     const blockers = [...SHOT_BLOCKERS, ...intact.map(brickBounds)];
     sim.projectiles.push({
-      id: "shot-2", shooter: "target", x: 8.5, y: 1.2, z: 3.7,
+      id: "shot-2", shooter: "target", kind: "bullet", damage: 10, speed: 10, radius: 0.16, boxImpulse: 1.5, x: 8.5, y: 1.2, z: 3.7,
       dx: 0, dy: 0, dz: -1, remaining: 20,
     });
     sim.update(0.5, [player(8.5, 0)], (id) => hits.push(id), undefined, blockers);
@@ -57,16 +60,12 @@ describe("target sim", () => {
     expect(sim.targets[0]).toMatchObject({ alive: true, health: TARGET_RULES.health });
   });
 
-  it("fires slow projectiles that damage a player in the open", () => {
+  it("fires impact grenades at players in the open", () => {
     const sim = new TargetSim(() => 0.5);
-    const hits: { id: string; damage: number }[] = [];
-    run(sim, 12, [player(0, -8)], (id, damage) => hits.push({ id, damage }));
-    expect(hits.length).toBeGreaterThan(0);
-    for (const hit of hits) {
-      expect(hit.id).toBe("p");
-      expect(hit.damage).toBeGreaterThanOrEqual(TARGET_RULES.minDamage);
-      expect(hit.damage).toBeLessThanOrEqual(TARGET_RULES.maxDamage);
-    }
+    const explosions: string[] = [];
+    run(sim, 12, [player(0, -8)], () => {}, (_position, owner) => explosions.push(owner));
+    expect(explosions.length).toBeGreaterThan(0);
+    expect(explosions.every((owner) => TARGET_DEFS.some((target) => target.id === owner))).toBe(true);
   });
 
   it("does not fire at dead players, and cover blocks shots", () => {
@@ -82,7 +81,7 @@ describe("target sim", () => {
   it("removes projectiles that leave range", () => {
     const sim = new TargetSim(() => 0.5);
     run(sim, 3, [player(18, 18)]);
-    run(sim, TARGET_RULES.projectileRange / TARGET_RULES.projectileSpeed + 1, []);
+    run(sim, TARGET_RULES.projectileRange / TARGET_WEAPON_RULES[2].projectileSpeed + 1, []);
     expect(sim.projectiles).toHaveLength(0);
   });
 
@@ -92,7 +91,7 @@ describe("target sim", () => {
     const hits: string[] = [];
     const impacts: number[] = [];
     const addShot = () => sim.projectiles.push({
-      id: "shot", shooter: "target", x: 0, y: 1, z: 5,
+      id: "shot", shooter: "target", kind: "bullet", damage: 10, speed: 10, radius: 0.16, boxImpulse: 1.5, x: 0, y: 1, z: 5,
       dx: 1, dy: 0, dz: 0, remaining: 20,
     });
     const players = [player(2, 5)];
@@ -122,5 +121,54 @@ describe("target sim", () => {
     expect(practice).toMatchObject({ x: practice.def.x, z: practice.def.z });
     expect(sim.projectiles.every((projectile) => projectile.shooter !== practice.def.id)).toBe(true);
     expect(sim.projectiles.length).toBeGreaterThan(0);
+  });
+
+  it("gives every target the player's grenade launcher", () => {
+    expect(TARGET_DEFS.every((target) => target.weaponSlot === 2)).toBe(true);
+  });
+
+  it("uses the player launcher's projectile stats and fire interval", () => {
+    const sim = new TargetSim(() => 0.5);
+    for (const target of sim.targets) {
+      sim.projectiles.length = 0;
+      sim["fire"](target, [player(target.x, target.z + 8)]);
+      const rule = TARGET_WEAPON_RULES[2];
+      expect(sim.projectiles[0]).toMatchObject({
+        shooter: target.def.id,
+        kind: rule.kind,
+        damage: rule.damage,
+        speed: rule.projectileSpeed,
+        radius: rule.projectileRadius,
+        boxImpulse: rule.boxImpulse,
+      });
+      if (!target.def.fires) continue;
+      target.fireCooldown = 0;
+      sim.firing = true;
+      sim.update(1 / 60, [player(target.x, target.z + 8)], () => {});
+      expect(target.fireCooldown).toBeCloseTo(rule.fireInterval, 5);
+    }
+  });
+
+  it("detonates target launcher rounds on impact without direct bullet damage", () => {
+    const sim = new TargetSim();
+    sim.firing = false;
+    const explosions: { x: number; y: number; z: number; owner: string }[] = [];
+    sim.projectiles.push({
+      id: "launcher",
+      shooter: "target-right",
+      kind: "impactGrenade",
+      x: 0, y: 1, z: 4,
+      dx: 1, dy: 0, dz: 0,
+      damage: 0, speed: 25, radius: 0.16, boxImpulse: 0, remaining: 20,
+    });
+    const hits: string[] = [];
+    sim.update(0.1, [player(2, 4)], (id) => hits.push(id), undefined, [], (position, owner) =>
+      explosions.push({ ...position, owner }));
+
+    expect(hits).toEqual([]);
+    expect(explosions).toHaveLength(1);
+    expect(explosions[0]).toMatchObject({ owner: "target-right" });
+    expect(explosions[0].x).toBeGreaterThan(1.4);
+    expect(sim.projectiles).toHaveLength(0);
   });
 });

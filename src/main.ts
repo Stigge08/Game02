@@ -28,8 +28,21 @@ import {
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS } from "../shared/explosives";
-import { RAGDOLL_LIFETIME_SECONDS, RAGDOLL_PARTS, RAGDOLL_REPLAY_WINDOW_SECONDS } from "../shared/ragdolls";
-import { TARGET_DEFS, TARGET_RULES, TARGET_YAW, targetPosition, type TargetDef } from "../shared/targets";
+import {
+  RAGDOLL_LIFETIME_SECONDS,
+  RAGDOLL_PARTS,
+  RAGDOLL_REPLAY_WINDOW_SECONDS,
+  type RagdollWeaponSlot,
+} from "../shared/ragdolls";
+import {
+  TARGET_DEFS,
+  TARGET_RULES,
+  TARGET_YAW,
+  targetPosition,
+  targetWeaponRule,
+  scaleBotDamage,
+  type TargetDef,
+} from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
@@ -146,6 +159,7 @@ const network: NetworkPort | undefined = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
+        if (status === "online") network?.sendBotDifficulty(botDifficultyPercent);
         if (status === "connecting") {
           // The server replicates only damaged bricks, so start from a pristine structure.
           fractureDebris?.clear();
@@ -190,7 +204,11 @@ const network: NetworkPort | undefined = online.enabled
       onProjectile: (id, position) => {
         let projectile = serverProjectiles.get(id);
         if (!projectile) {
-          const mesh = new THREE.Mesh(targetProjectileGeometry, targetProjectileMaterial);
+          const mesh = new THREE.Mesh(
+            projectileGeometry,
+            position.kind === "impactGrenade" ? projectileMaterials.impactGrenade : projectileMaterials.bullet,
+          );
+          mesh.scale.setScalar(position.kind === "impactGrenade" ? 0.16 : 0.045);
           mesh.position.set(position.x, position.y, position.z);
           scene.add(mesh);
           projectile = { mesh, goal: new THREE.Vector3() };
@@ -353,6 +371,8 @@ const mouseSensitivity = getElement<HTMLInputElement>(
 );
 const mouseSensitivityOutput =
   getElement<HTMLOutputElement>("#mouse-sensitivity-output");
+const botDifficultyInput = getElement<HTMLInputElement>("#bot-difficulty");
+const botDifficultyOutput = getElement<HTMLOutputElement>("#bot-difficulty-output");
 const devModeButton = getElement<HTMLButtonElement>("#dev-mode-button");
 const devDiagnostics = getElement<
   HTMLElement & { hidden: boolean }
@@ -391,6 +411,8 @@ const gameMenu = new GameMenu(
     resetSceneButton,
     sensitivityInput: mouseSensitivity,
     sensitivityOutput: mouseSensitivityOutput,
+    botDifficultyInput,
+    botDifficultyOutput,
     devModeButton,
     devDiagnostics,
     devPerformance,
@@ -431,6 +453,10 @@ const gameMenu = new GameMenu(
       updateHud();
       setToast("WEAPON TUNING APPLIED");
     }
+  },
+  (percent) => {
+    botDifficultyPercent = percent;
+    network?.sendBotDifficulty(percent);
   },
 );
 if (import.meta.env.DEV) devModeButton.hidden = false;
@@ -518,6 +544,7 @@ const projectileMaterials = {
   impactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
   grenade: new THREE.MeshBasicMaterial({ color: 0xb2cb54 }),
   enemyBullet: targetProjectileMaterial,
+  enemyImpactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
 };
 const explosions: {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
@@ -549,6 +576,8 @@ let hitMarkerTimer = 0;
 let targetMotionTime = 0;
 let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
+let lastWheelWeaponSwitch = -Infinity;
+let botDifficultyPercent = 10;
 
 function toonMaterial(
   color: THREE.ColorRepresentation,
@@ -899,6 +928,28 @@ function buildWeaponModels() {
 
 const { models: weaponModels, flashes } = buildWeaponModels();
 
+/** Clones the player's exact weapon model so a target carries the same silhouette and materials. */
+function createTargetHeldWeapon(slot: RagdollWeaponSlot): THREE.Group {
+  if (slot === -1) return new THREE.Group();
+  const source = weaponModels[slot];
+  const weapon = source.clone(true);
+  weapon.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.geometry = object.geometry.clone();
+    if (Array.isArray(object.material)) {
+      object.material = object.material.map((material) => material.clone());
+    } else {
+      object.material = object.material.clone();
+      if (object.material instanceof THREE.MeshBasicMaterial) object.visible = false;
+    }
+    object.frustumCulled = false;
+  });
+  weapon.position.set(0, -0.04, -0.04);
+  weapon.scale.multiplyScalar(0.55);
+  weapon.visible = true;
+  return weapon;
+}
+
 function updateHud() {
   gameHud.update({
     weapon: weaponSystem.getActive(),
@@ -924,6 +975,15 @@ function startReload() {
 
 function setWeapon(index: number) {
   if (!weaponSystem.switchWeapon(index)) return;
+  syncWeaponPresentation();
+}
+
+function cycleWeapon(direction: number) {
+  if (!weaponSystem.cycleWeapon(direction)) return;
+  syncWeaponPresentation();
+}
+
+function syncWeaponPresentation() {
   weaponModels.forEach((model, modelIndex) => {
     model.visible = modelIndex === weaponSystem.getActiveIndex();
   });
@@ -967,7 +1027,8 @@ function launchPhysicsProjectile(
   }
   const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[kind]);
   mesh.scale.setScalar(
-    kind === "bullet" ? 0.045 : kind === "grenade" ? 0.18 : 0.16,
+    kind === "bullet" || kind === "enemyBullet" ? 0.045 :
+      kind === "grenade" ? 0.18 : 0.16,
   );
   mesh.position.copy(origin);
   scene.add(mesh);
@@ -1004,7 +1065,7 @@ function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point:
   return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
 }
 
-function handleExplosion(position: { x: number; y: number; z: number }) {
+function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
   showExplosion(position);
@@ -1034,7 +1095,11 @@ function handleExplosion(position: { x: number; y: number; z: number }) {
     });
     if (strength > 0) {
       pendingDeathImpulse = blastRagdollImpulse(position, body, strength);
-      damagePlayer(Math.max(1, Math.round(100 * strength)));
+      const rawDamage = Math.max(1, Math.round(100 * strength));
+      const damage = kind === "enemyImpactGrenade"
+        ? scaleBotDamage(rawDamage, botDifficultyPercent)
+        : rawDamage;
+      if (damage > 0) damagePlayer(damage);
       pendingDeathImpulse = undefined;
     }
   }
@@ -1131,6 +1196,8 @@ function damageTarget(
 }
 
 function fireAtPlayer(target: TargetState) {
+  const rule = targetWeaponRule(target.def.weaponSlot);
+  if (!rule) return;
   const startPos = target.root.position.clone();
   startPos.y = TARGET_RULES.muzzleHeight;
 
@@ -1140,8 +1207,8 @@ function fireAtPlayer(target: TargetState) {
     (Math.random() - 0.5) * TUNING.targetShots.aimSpread,
   );
   launchPhysicsProjectile(
-    "enemyBullet",
-    10 + Math.floor(Math.random() * 16),
+    rule.kind === "impactGrenade" ? "enemyImpactGrenade" : "enemyBullet",
+    rule.damage,
     startPos,
     direction,
     targets.indexOf(target),
@@ -1367,7 +1434,7 @@ function updateTargets(delta: number) {
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         fireAtPlayer(target);
-        target.fireCooldown = 2.5 + Math.random() * 1.5;
+        target.fireCooldown = targetWeaponRule(target.def.weaponSlot)?.fireInterval ?? 1;
       }
     }
   }
@@ -1527,6 +1594,18 @@ browserInput = new BrowserInputAdapter(
         aimHeld = false;
         updateHud();
       }
+    },
+    onWheel: (deltaY) => {
+      const now = performance.now();
+      if (
+        !pointerLocked ||
+        playerHealth.dead ||
+        performanceMonitor.isBenchmarking ||
+        deltaY === 0 ||
+        now - lastWheelWeaponSwitch < 80
+      ) return;
+      lastWheelWeaponSwitch = now;
+      cycleWeapon(deltaY);
     },
     onKeyDown: (event) => {
   if (event.code === "Escape") {
@@ -1881,7 +1960,7 @@ async function start() {
     const { RagdollSystem } = await import("./game/ragdoll");
     physicsSandbox = await createPhysicsSandbox(allColliders);
     fractureDebris = new FractureDebris(physicsSandbox.world);
-    ragdollSystem = new RagdollSystem(physicsSandbox.world, scene);
+    ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createTargetHeldWeapon);
     spawnTargetRigs();
     for (const brick of ARENA_BRICKS) {
       const index = brickColliderBase + brick.index;
@@ -1923,7 +2002,7 @@ async function start() {
       },
       (colliderHandle, damage) => {
         if (!playerHealth.dead && physicsPlayer?.isCollider(colliderHandle))
-          damagePlayer(damage);
+          damagePlayer(scaleBotDamage(damage, botDifficultyPercent));
       },
       ({ index, impulse, speedChange }) => {
         if (network?.status === "online") return;

@@ -8,6 +8,8 @@ export type MenuElements = {
   resetSceneButton: HTMLButtonElement;
   sensitivityInput: HTMLInputElement;
   sensitivityOutput: HTMLOutputElement;
+  botDifficultyInput: HTMLInputElement;
+  botDifficultyOutput: HTMLOutputElement;
   devModeButton: HTMLButtonElement;
   devDiagnostics: HTMLElement & { hidden: boolean };
   devPerformance: HTMLElement;
@@ -38,6 +40,7 @@ export class GameMenu {
     private readonly onResetScene: () => void = () => {},
     private readonly onInvincibleChange: (enabled: boolean) => void = () => {},
     private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
+    private readonly onBotDifficultyChange: (percent: number) => void = () => {},
   ) {
     this.bind();
   }
@@ -103,6 +106,12 @@ export class GameMenu {
       const value = Number(this.elements.sensitivityInput.value);
       this.elements.sensitivityOutput.value = (value * 1000).toFixed(1);
       this.onSensitivityChange(value);
+    });
+    this.elements.botDifficultyInput.addEventListener("input", () => {
+      const value = Number(this.elements.botDifficultyInput.value);
+      if (!Number.isInteger(value) || value < 0 || value > 100) return;
+      this.elements.botDifficultyOutput.value = `${value}%`;
+      this.onBotDifficultyChange(value);
     });
     this.elements.devModeButton.addEventListener("click", () => {
       this.setDevDiagnosticsVisible(!this.devMode);

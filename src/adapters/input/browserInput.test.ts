@@ -80,4 +80,33 @@ describe("BrowserInputAdapter", () => {
     expect(adapter.keys.size).toBe(0);
     expect(onBlur).toHaveBeenCalledOnce();
   });
+
+  it("forwards wheel direction only while pointer locked and prevents page scrolling", () => {
+    const canvasInput = createTarget();
+    const canvas = {
+      ...canvasInput.target,
+      requestPointerLock: vi.fn(async () => {}),
+    };
+    const documentInput = createTarget();
+    const onWheel = vi.fn();
+    const adapter = new BrowserInputAdapter(
+      canvas,
+      createTarget().target,
+      documentInput.target,
+      createTarget().target,
+      { onRequestPointerLock: vi.fn(), onWheel },
+    );
+    const preventDefault = vi.fn();
+
+    documentInput.listeners.get("wheel")?.({ deltaY: 120, preventDefault } as unknown as WheelEvent);
+    expect(onWheel).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+
+    documentInput.target.pointerLockElement = canvas;
+    documentInput.listeners.get("pointerlockchange")?.({} as Event);
+    documentInput.listeners.get("wheel")?.({ deltaY: -120, preventDefault } as unknown as WheelEvent);
+    expect(adapter.pointerLocked).toBe(true);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(onWheel).toHaveBeenCalledWith(-120);
+  });
 });

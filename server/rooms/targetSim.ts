@@ -2,6 +2,7 @@ import { PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import {
   TARGET_DEFS,
   TARGET_RULES,
+  targetWeaponRule,
   targetPosition,
   type TargetDef,
 } from "../../shared/targets.js";
@@ -20,12 +21,17 @@ export type SimTarget = {
 export type SimProjectile = {
   id: string;
   shooter: string;
+  kind: "bullet" | "impactGrenade";
   x: number;
   y: number;
   z: number;
   dx: number;
   dy: number;
   dz: number;
+  damage: number;
+  speed: number;
+  radius: number;
+  boxImpulse: number;
   remaining: number;
 };
 
@@ -38,7 +44,7 @@ const grow = (box: Aabb, amount: number): Aabb => ({
   maxZ: box.maxZ + amount,
 });
 
-/** Server-owned AI targets: sweeping motion, damage, respawn and slow projectiles aimed at players. */
+/** Server-owned targets that fire the weapon assigned to each target. */
 export class TargetSim {
   readonly targets: SimTarget[];
   readonly projectiles: SimProjectile[] = [];
@@ -54,7 +60,7 @@ export class TargetSim {
       health: TARGET_RULES.health,
       alive: true,
       respawnTimer: 0,
-      fireCooldown: this.nextInterval(),
+      fireCooldown: TARGET_RULES.firstShotDelay,
     }));
   }
 
@@ -77,9 +83,10 @@ export class TargetSim {
     onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
     boxes?: {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
-      impact: (index: T, direction: Vec3) => void;
+      impact: (index: T, direction: Vec3, impulse: number) => void;
     },
     blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
+    onExplosion: (position: Vec3, owner: string) => void = () => {},
   ): void {
     this.time += delta;
     const living = players.filter((player) => player.alive);
@@ -98,18 +105,15 @@ export class TargetSim {
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         this.fire(target, living);
-        target.fireCooldown = this.nextInterval();
+        target.fireCooldown = targetWeaponRule(target.def.weaponSlot)?.fireInterval ?? 1;
       }
     }
-    this.moveProjectiles(delta, living, onPlayerHit, boxes, blockers);
-  }
-
-  private nextInterval(): number {
-    const { minFireInterval, maxFireInterval } = TARGET_RULES;
-    return minFireInterval + this.random() * (maxFireInterval - minFireInterval);
+    this.moveProjectiles(delta, living, onPlayerHit, boxes, blockers, onExplosion);
   }
 
   private fire(target: SimTarget, players: readonly SimPlayer[]): void {
+    const rule = targetWeaponRule(target.def.weaponSlot);
+    if (!rule) return;
     const origin = { x: target.x, y: TARGET_RULES.muzzleHeight, z: target.z };
     let nearest = players[0];
     let best = Infinity;
@@ -136,10 +140,15 @@ export class TargetSim {
     this.projectiles.push({
       id: String(this.nextProjectile++),
       shooter: target.def.id,
+      kind: rule.kind,
       ...origin,
       dx: dx / length,
       dy: dy / length,
       dz: dz / length,
+      damage: rule.damage,
+      speed: rule.projectileSpeed,
+      radius: rule.projectileRadius,
+      boxImpulse: rule.boxImpulse,
       remaining: TARGET_RULES.projectileRange,
     });
   }
@@ -150,13 +159,14 @@ export class TargetSim {
     onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
     boxes?: {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
-      impact: (index: T, direction: Vec3) => void;
+      impact: (index: T, direction: Vec3, impulse: number) => void;
     },
     blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
+    onExplosion: (position: Vec3, owner: string) => void = () => {},
   ): void {
     for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
       const projectile = this.projectiles[index];
-      const distance = Math.min(TARGET_RULES.projectileSpeed * delta, projectile.remaining);
+      const distance = Math.min(projectile.speed * delta, projectile.remaining);
       const origin = { x: projectile.x, y: projectile.y, z: projectile.z };
       const direction = { x: projectile.dx, y: projectile.dy, z: projectile.dz };
 
@@ -168,29 +178,51 @@ export class TargetSim {
       let victim: SimPlayer | undefined;
       let victimDistance = Infinity;
       for (const player of players) {
-        const hit = rayBoxDistance(origin, direction, grow(playerBounds(player), TARGET_RULES.projectileRadius));
+        const hit = rayBoxDistance(origin, direction, grow(playerBounds(player), projectile.radius));
         if (hit !== undefined && hit < victimDistance) {
           victimDistance = hit;
           victim = player;
         }
       }
 
-      const box = boxes?.cast(origin, direction, distance, TARGET_RULES.projectileRadius);
+      const box = boxes?.cast(origin, direction, distance, projectile.radius);
       if (box && box.distance <= distance && box.distance < blocked && box.distance < victimDistance) {
-        boxes?.impact(box.index, direction);
+        if (projectile.kind === "bullet") {
+          boxes?.impact(box.index, direction, projectile.boxImpulse);
+        } else {
+          onExplosion({
+            x: origin.x + direction.x * box.distance,
+            y: origin.y + direction.y * box.distance,
+            z: origin.z + direction.z * box.distance,
+          }, projectile.shooter);
+        }
         this.projectiles.splice(index, 1);
         continue;
       }
 
       if (victim && victimDistance <= distance && victimDistance < blocked) {
-        const { minDamage, maxDamage } = TARGET_RULES;
-        const damage = minDamage + Math.floor(this.random() * (maxDamage - minDamage + 1));
-        onPlayerHit(victim.id, damage, projectile.shooter);
+        if (projectile.kind === "bullet") {
+          onPlayerHit(victim.id, projectile.damage, projectile.shooter);
+        } else {
+          onExplosion({
+            x: origin.x + direction.x * victimDistance,
+            y: origin.y + direction.y * victimDistance,
+            z: origin.z + direction.z * victimDistance,
+          }, projectile.shooter);
+        }
         this.projectiles.splice(index, 1);
         continue;
       }
       projectile.remaining -= distance;
       if (blocked <= distance || projectile.remaining <= 0) {
+        if (projectile.kind === "impactGrenade") {
+          const travel = blocked <= distance ? blocked : distance;
+          onExplosion({
+            x: origin.x + direction.x * travel,
+            y: origin.y + direction.y * travel,
+            z: origin.z + direction.z * travel,
+          }, projectile.shooter);
+        }
         this.projectiles.splice(index, 1);
         continue;
       }

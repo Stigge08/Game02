@@ -108,6 +108,7 @@ Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/doc
 - Settle/sleep is used for inactive ragdolls; recovery into an animated state is not implemented (bodies are removed on respawn or after 12 seconds).
 
 - **Targets have one model: their ragdoll.** A target's body is a *powered* rig: the pelvis is kinematic and follows the target path, and acceleration-based joint position motors (stiffness 900, damping 45) hold the rest pose. Hits shove the struck part (offline from the projectile impact point; online from the recent shot ray that passed the target) and the body springs back. Death switches the motors to damping and the pelvis to dynamic, so the same body goes limp with the kill impulse; respawn snaps it upright. Powered rigs are persistent and outside the death-ragdoll budget/lifetime.
+- Every target carries a clone of the exact player grenade-launcher model, including the stationary practice dummy. The four firing targets launch the same impact grenade as slot 2 (25 m/s, 0.16 m radius, 0.8-second cooldown) and send impacts through the normal blast path for player/target damage, box impulses, brick damage and explosion effects. The practice dummy remains non-firing.
 - Target gameplay hitboxes (`TARGET_HITBOXES` in [targets.ts](../../shared/targets.ts)) match the rig (top ≈ 1.74 m) and are shared by client projectiles, server hitscan and server box impacts.
 - A stationary, non-firing `target-practice` dummy stands at (5, 8) near the main spawn for hit-reaction practice.
 

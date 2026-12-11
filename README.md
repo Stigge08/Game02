@@ -38,8 +38,7 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Right mouse | Aim                                          |
 | Left mouse  | Fire                                         |
 | R           | Reload                                       |
-| 1 / 2       | Switch firearm                               |
-| 3           | Select grenade launcher                      |
+| Mouse wheel or 1 / 2 / 3 | Cycle/select all three weapons   |
 | E           | Grab/drop nearby physics box                 |
 | G           | Throw held box; otherwise throw hand grenade |
 | Hold I      | Inspect world object under crosshair         |
@@ -47,6 +46,8 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Esc         | Release mouse / pause                        |
 
 Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and structural destruction: every hut and building wall, support and roof is a grid of ~0.5 m bricks that firearms chip and explosives blast apart into small physical pieces, and sections that lose every path to the ground fall. Targets are physical ragdolls that react to every hit and go limp when killed; a stationary practice dummy that never shoots back stands just ahead and to the right of the main spawn. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
+
+The Settings menu includes **Bot difficulty**, a 0–100% slider defaulting to 10%. It scales only damage from target-fired weapons for the local player. Target fire, explosions and structural damage remain active at 0%; player weapons are unchanged.
 
 ## Multiplayer prototype
 
@@ -65,7 +66,7 @@ To share outside your network, `npm run online:share` uses temporary Cloudflare 
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
 - Brick-level destruction of all structures and constrained player/target ragdolls are core M4 physics work; see [physics and destruction](documentation/systems/physics-destruction.md). `npm run benchmark:m4 -- --breach --ragdolls` and `npm run benchmark:fracture` measure server and client physics cost.
-- Training targets are full procedural rigs with body, head, limbs, hands and feet; their right hands hold one of the existing carbine, sidekick or launcher weapon visuals.
+- Training targets are full procedural rigs with body, head, limbs, hands and feet. Every target carries a clone of the player's grenade launcher; firing targets use the same impact grenade and blast rules, while the stationary practice dummy remains non-firing.
 - No complete audio/presentation layer.
 
 ## Documentation

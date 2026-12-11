@@ -19,6 +19,7 @@ export const MESSAGES = {
   explosive: "explosive",
   explosion: "explosion",
   explosiveRejected: "explosiveRejected",
+  botDifficulty: "botDifficulty",
 } as const;
 
 export const PLAYER_MAX_HEALTH = 100;
@@ -131,6 +132,13 @@ export type ExplosiveMessage = {
   origin: { x: number; y: number; z: number };
   direction: { x: number; y: number; z: number };
 };
+export type BotDifficultyMessage = { percent: number };
+
+export function isBotDifficultyMessage(message: unknown): message is BotDifficultyMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const percent = (message as Record<string, unknown>).percent;
+  return typeof percent === "number" && Number.isInteger(percent) && percent >= 0 && percent <= 100;
+}
 export type ExplosionMessage = { x: number; y: number; z: number };
 /**
  * Broadcast when bricks take authoritative damage, so clients can throw their local fracture

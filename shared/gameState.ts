@@ -17,7 +17,7 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 
 export const TargetNetState = schema({
   id: t.string(),
-  weaponSlot: t.number().default(0),
+  weaponSlot: t.number().default(-1),
   x: t.number().default(0),
   z: t.number().default(0),
   health: t.number().default(100),
@@ -27,6 +27,7 @@ export type TargetNetState = SchemaType<typeof TargetNetState>;
 
 export const ProjectileNetState = schema({
   id: t.string(),
+  kind: t.string().default("bullet"),
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
@@ -59,7 +60,7 @@ export type BoxNetState = SchemaType<typeof BoxNetState>;
 export const RagdollNetState = schema({
   id: t.string(),
   kind: t.string(),
-  weaponSlot: t.number().default(0),
+  weaponSlot: t.number().default(-1),
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),

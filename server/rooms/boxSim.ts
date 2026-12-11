@@ -328,7 +328,7 @@ export class BoxSim {
     return 1 - distance / BLAST_RADIUS;
   }
 
-  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
+  applyBlastImpulse(position: Vec3, owner: string): void {
     for (const [index, body] of this.sandbox.bodies.entries()) {
       const point = body.translation();
       const strength = this.blastStrength(position, point, body);
@@ -346,6 +346,10 @@ export class BoxSim {
         : { x: x * force / length, y: y * force / length, z: z * force / length }, true);
       this.lastToucher[index] = owner;
     }
+  }
+
+  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
+    this.applyBlastImpulse(position, owner);
     onExplosion({ position, owner });
   }
 

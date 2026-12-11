@@ -66,7 +66,7 @@ export interface FractureDebrisPort {
 export interface PhysicsCombatPort {
   readonly canLaunch: boolean;
   launch(
-    kind: "bullet" | "impactGrenade" | "grenade" | "enemyBullet",
+    kind: "bullet" | "impactGrenade" | "grenade" | "enemyBullet" | "enemyImpactGrenade",
     origin: PhysicsVector,
     direction: PhysicsVector,
     damage?: number,

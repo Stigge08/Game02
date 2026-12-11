@@ -114,6 +114,18 @@ describe("WeaponSystem", () => {
     expect(system.getActive().name).toBe("Pistol");
   });
 
+  it("cycles weapons in either direction and wraps", () => {
+    const system = new WeaponSystem(testWeapons);
+
+    expect(system.cycleWeapon(1)).toBe(true);
+    expect(system.getActiveIndex()).toBe(1);
+    expect(system.cycleWeapon(1)).toBe(true);
+    expect(system.getActiveIndex()).toBe(0);
+    expect(system.cycleWeapon(-1)).toBe(true);
+    expect(system.getActiveIndex()).toBe(1);
+    expect(system.cycleWeapon(0)).toBe(false);
+  });
+
   it("prevents switching to same weapon", () => {
     const system = new WeaponSystem(testWeapons);
     const switched = system.switchWeapon(0);
