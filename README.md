@@ -15,36 +15,36 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 
 ## Commands
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Browser development server |
-| `npm run online` | Start local client and game server together |
-| `npm run server` | Start Colyseus server (default port 2567; `PORT` overrides) |
-| `npm run online:share` | Build and share via temporary Cloudflare quick tunnels |
-| `npm test` | Run Vitest |
-| `npm run check` | TypeScript checks for client and server |
-| `npm run build` | Check and production build |
-| `npm run preview` | Preview production build |
+| Command                | Purpose                                                     |
+| ---------------------- | ----------------------------------------------------------- |
+| `npm run dev`          | Browser development server                                  |
+| `npm run online`       | Start local client and game server together                 |
+| `npm run server`       | Start Colyseus server (default port 2567; `PORT` overrides) |
+| `npm run online:share` | Build and share via temporary Cloudflare quick tunnels      |
+| `npm test`             | Run Vitest                                                  |
+| `npm run check`        | TypeScript checks for client and server                     |
+| `npm run build`        | Check and production build                                  |
+| `npm run preview`      | Preview production build                                    |
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| WASD | Move |
-| Shift | Sprint |
-| Ctrl | Crouch |
-| Space | Jump |
-| Mouse | Look |
-| Right mouse | Aim |
-| Left mouse | Fire |
-| R | Reload |
-| 1 / 2 | Switch firearm |
-| 3 | Select grenade launcher |
-| E | Grab/drop nearby physics box |
-| G | Throw held box; otherwise throw hand grenade |
-| Hold I | Inspect world object under crosshair |
-| B | Start/cancel fixed-view 10-second benchmark |
-| Esc | Release mouse / pause |
+| Input       | Action                                       |
+| ----------- | -------------------------------------------- |
+| WASD        | Move                                         |
+| Shift       | Sprint                                       |
+| Ctrl        | Crouch                                       |
+| Space       | Jump                                         |
+| Mouse       | Look                                         |
+| Right mouse | Aim                                          |
+| Left mouse  | Fire                                         |
+| R           | Reload                                       |
+| 1 / 2       | Switch firearm                               |
+| 3           | Select grenade launcher                      |
+| E           | Grab/drop nearby physics box                 |
+| G           | Throw held box; otherwise throw hand grenade |
+| Hold I      | Inspect world object under crosshair         |
+| B           | Start/cancel fixed-view 10-second benchmark  |
+| Esc         | Release mouse / pause                        |
 
 Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and an explosive-damage structural prototype. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
 

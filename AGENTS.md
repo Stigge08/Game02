@@ -1,0 +1,28 @@
+# Agent Instructions
+
+Before any implementation or documentation task, read:
+
+1. [documentation/RESTRUCTURE_BLUEPRINT.md](documentation/RESTRUCTURE_BLUEPRINT.md)
+2. [documentation/DEVELOPMENT_GUIDELINES.md](documentation/DEVELOPMENT_GUIDELINES.md)
+3. [documentation/TECHNICAL_ARCHITECTURE.md](documentation/TECHNICAL_ARCHITECTURE.md)
+4. [documentation/PROJECT_ROADMAP.md](documentation/PROJECT_ROADMAP.md)
+5. [IMPLEMENTATION.md](IMPLEMENTATION.md)
+
+Then read any additional canonical documentation that owns the affected area:
+
+- [documentation/INDEX.md](documentation/INDEX.md) for the canonical document map
+- [documentation/GAME_DESIGN.md](documentation/GAME_DESIGN.md) for gameplay intent
+- The relevant file under `documentation/systems/`, `documentation/modes/`, or `documentation/production/`
+
+Apply the `PLAN -> REVIEW -> IMPLEMENT -> TEST -> DOCUMENT` workflow and the blueprint guardrails:
+
+- Preserve existing behavior and unrelated user changes.
+- Keep changes small, tested and reversible.
+- Distinguish implemented behavior from planned design.
+- Keep `src/main.ts` extraction incremental; do not begin broad architecture rewrites.
+- Keep domain/shared code free of browser, Three.js, Rapier and Colyseus-specific types.
+- Preserve server authority for multiplayer gameplay outcomes.
+- Use existing tests and add focused tests for changed behavior.
+- Run the relevant test, type-check and build commands. Run browser/two-client smoke tests for affected input, rendering or multiplayer behavior.
+- Update canonical documentation only with evidence; do not mark tests or features passing unless they were executed and verified.
+- Report changed files, rationale, test results, unresolved decisions and risks.

@@ -2,7 +2,7 @@
 
 **Repository:** [Stigge08/Game02](https://github.com/Stigge08/Game02)  
 **Status basis:** source tree, README and existing roadmap/specification reviewed for the documentation consolidation.  
-**Execution caveat:** automated test/build commands were not run as part of this GitHub documentation-only pass. Test-file presence is evidence of coverage intent, not a passing result.
+**Execution caveat:** browser and multiplayer smoke tests remain separate manual verification steps.
 
 ## Status vocabulary
 
@@ -86,10 +86,11 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 
 - Documentation/source review: completed during documentation Phase A.
 - Relative Markdown file-target audit: **17 Markdown files checked; 0 broken local file targets** (anchor fragments were not validated).
-- `npm test`: **Not run in this pass**.
-- `npm run check`: **Not run in this pass**.
-- `npm run build`: **Not run in this pass**.
-- Browser smoke test / two-client multiplayer test: **Not run in this pass**.
+- `npm test`: **Passed** on 2026-12-11 — 27 test files and 179 tests passed.
+- `npm run check`: **Passed** on 2026-12-11 — client and server TypeScript checks passed.
+- `npm run build`: **Passed** on 2026-12-11 — type checks and Vite production build passed; Vite reported a large chunk warning for the Rapier bundle.
+- Browser smoke test: **Partial** on 2026-12-11 — Vite served [http://127.0.0.1:5173/](http://127.0.0.1:5173/), the Blockout page/HUD rendered, and the browser reported approximately 60 FPS. Pointer lock was unavailable to the automated browser session, so movement/combat controls were not verified.
+- Two-client multiplayer test: **Not run** — requires the local Colyseus server and a second browser client/session.
 
 ## Update policy
 
