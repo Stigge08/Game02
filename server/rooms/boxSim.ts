@@ -7,6 +7,8 @@ import { ARENA_STRUCTURE } from "../../shared/structures.js";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
+import { RagdollSim } from "./ragdollSim.js";
+import type { RagdollKind, RagdollSnapshot } from "../../shared/ragdolls.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -50,6 +52,7 @@ type PlayerEntry = {
 /** Server-owned rigid boxes: players push them through kinematic bodies, shots and grabs act on them. */
 export class BoxSim {
   readonly debris: PhysicsDebris;
+  readonly ragdolls: RagdollSim;
   private readonly players = new Map<string, PlayerEntry>();
   private readonly boxByCollider = new Map<number, number>();
   private readonly targetColliders = new Map<number, string>();
@@ -81,6 +84,7 @@ export class BoxSim {
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[]) {
     this.debris = new PhysicsDebris(sandbox.world);
+    this.ragdolls = new RagdollSim(sandbox.world);
     sandbox.bodies.forEach((body, index) => this.boxByCollider.set(body.collider(0).handle, index));
     this.lastToucher = sandbox.bodies.map(() => undefined);
     this.speeds = sandbox.bodies.map(() => 0);
@@ -155,6 +159,24 @@ export class BoxSim {
   setPose(id: string, pose: PlayerPose): void {
     const player = this.players.get(id);
     if (player) player.pose = pose;
+  }
+
+  spawnRagdoll(
+    id: string,
+    kind: RagdollKind,
+    position: Vec3,
+    velocity: Vec3 = { x: 0, y: 0, z: 0 },
+    weaponSlot: 0 | 1 | 2 = 0,
+  ): boolean {
+    return this.ragdolls.spawn(id, kind, position, velocity, weaponSlot);
+  }
+
+  removeRagdoll(id: string): void {
+    this.ragdolls.remove(id);
+  }
+
+  ragdollSnapshots(): readonly RagdollSnapshot[] {
+    return this.ragdolls.snapshots();
   }
 
   /** A dead player drops what they hold and stops blocking or pushing boxes. */
@@ -426,6 +448,7 @@ export class BoxSim {
       this.events,
       this.hooks,
     );
+    this.ragdolls.step(delta);
   }
 
   snapshot(index: number): BoxSnapshot {

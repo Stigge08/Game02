@@ -9,6 +9,7 @@ const SAMPLE_TICKS = 600;
 const TICK_MS = 1000 / 30;
 const fullDebrisBudget = process.argv.includes("--debris=32");
 const withDebris = fullDebrisBudget || process.argv.includes("--debris");
+const withRagdolls = process.argv.includes("--ragdolls");
 
 async function benchmark(playerCount: number) {
   const room = new GameRoom();
@@ -41,6 +42,16 @@ async function benchmark(playerCount: number) {
         if (!spawned) throw new Error("Could not fill debris budget");
       }
     }
+    if (withRagdolls) {
+      for (let i = 0; i < 8; i += 1) {
+        room.boxes.spawnRagdoll(
+          `benchmark-ragdoll-${i}`,
+          i % 2 === 0 ? "player" : "target",
+          { x: -10 + i * 2.5, y: 0, z: -10 },
+        );
+      }
+    }
+    const ragdollsAtPeak = room.boxes.ragdolls.size;
     for (let i = 0; i < WARMUP_TICKS; i += 1) runTick(TICK_MS);
     const memoryBefore = process.memoryUsage();
     const times: number[] = [];
@@ -56,6 +67,8 @@ async function benchmark(playerCount: number) {
       players: playerCount,
       boxes: room.boxes.boxCount,
       debris: room.boxes.debris.size,
+      ragdolls: room.boxes.ragdolls.size,
+      ragdollsAtPeak,
       rigidBodies: room.boxes.sandbox.world.bodies.len(),
       colliders: room.boxes.sandbox.world.colliders.len(),
       meanMs: times.reduce((sum, value) => sum + value, 0) / times.length,
@@ -79,6 +92,7 @@ console.log(JSON.stringify({
   tickMs: TICK_MS,
   withDebris,
   fullDebrisBudget,
+  withRagdolls,
   note: "Synchronous room simulation only; AI fire, networking, state encoding and real-time scheduling are excluded.",
   results: [await benchmark(2), await benchmark(8)],
 }, null, 2));

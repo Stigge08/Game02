@@ -17,6 +17,7 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 
 export const TargetNetState = schema({
   id: t.string(),
+  weaponSlot: t.number().default(0),
   x: t.number().default(0),
   z: t.number().default(0),
   health: t.number().default(100),
@@ -75,6 +76,21 @@ export const StructuralNetState = schema({
 });
 export type StructuralNetState = SchemaType<typeof StructuralNetState>;
 
+export const RagdollNetState = schema({
+  id: t.string(),
+  kind: t.string(),
+  weaponSlot: t.number().default(0),
+  x: t.number().default(0),
+  y: t.number().default(0),
+  z: t.number().default(0),
+  qx: t.number().default(0),
+  qy: t.number().default(0),
+  qz: t.number().default(0),
+  qw: t.number().default(1),
+  remaining: t.number().default(0),
+});
+export type RagdollNetState = SchemaType<typeof RagdollNetState>;
+
 export const GameState = schema({
   players: t.map(PlayerState),
   targets: t.map(TargetNetState),
@@ -83,5 +99,6 @@ export const GameState = schema({
   boxes: t.map(BoxNetState),
   debris: t.map(DebrisNetState),
   structure: t.map(StructuralNetState),
+  ragdolls: t.map(RagdollNetState),
 });
 export type GameState = SchemaType<typeof GameState>;

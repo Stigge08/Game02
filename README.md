@@ -65,6 +65,7 @@ To share outside your network, `npm run online:share` uses temporary Cloudflare 
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
 - Damage-dependent wall-panel grids and verified player/target ragdolls are core M4 physics work; destruction, debris and character reactions must share the existing Rapier simulation and authority.
+- Training targets are full procedural rigs with body, head, limbs, hands and feet; their right hands hold one of the existing carbine, sidekick or launcher weapon visuals.
 - No complete audio/presentation layer.
 
 ## Documentation

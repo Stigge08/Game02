@@ -6,13 +6,14 @@ export type TargetDef = {
   motionRange: number;
   motionSpeed: number;
   motionPhase: number;
+  weaponSlot: 0 | 1 | 2;
 };
 
 const BASES = [
-  { id: "target-left", x: -7.3, z: -13.1 },
-  { id: "target-back", x: 0, z: -15.7 },
-  { id: "target-right", x: 7.5, z: -13.4 },
-  { id: "target-center", x: 0, z: 0 },
+  { id: "target-left", x: -7.3, z: -13.1, weaponSlot: 0 as const },
+  { id: "target-back", x: 0, z: -15.7, weaponSlot: 1 as const },
+  { id: "target-right", x: 7.5, z: -13.4, weaponSlot: 2 as const },
+  { id: "target-center", x: 0, z: 0, weaponSlot: 0 as const },
 ] as const;
 
 // Motion matches the offline targets: three sweep sideways, the centre one moves along z.

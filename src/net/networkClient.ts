@@ -19,12 +19,13 @@ import type { StructuralSnapshot } from "../../shared/structuralIntegrity.js";
 import type { DebrisSnapshot } from "../game/physicsDebris.js";
 import { NetSimulator } from "./netConditions.js";
 import type { NetworkPort } from "../application/ports/network.js";
+import type { RagdollSnapshot } from "../../shared/ragdolls.js";
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
 export type LocalPlayerState = { health: number; alive: boolean; kills: number; deaths: number };
 
-export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean };
+export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: 0 | 1 | 2 };
 
 export type BoxSnapshot = {
   x: number;
@@ -54,6 +55,8 @@ export type NetworkEvents = {
   onProjectileRemove?: (id: string) => void;
   onHit?: (hit: HitMessage) => void;
   onDied?: (died: DiedMessage) => void;
+  onRagdoll?: (snapshot: RagdollSnapshot) => void;
+  onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
@@ -229,8 +232,8 @@ export class NetworkClient implements NetworkPort {
       this.remoteAlive.delete(id);
       if (this.remoteIds.delete(id)) this.events.onRemoteLeave?.(id);
     });
-    const emitTarget = (id: string, target: TargetSnapshot) =>
-      this.events.onTarget?.(id, { x: target.x, z: target.z, health: target.health, alive: target.alive });
+    const emitTarget = (id: string, target: { x: number; z: number; health: number; alive: boolean; weaponSlot: number }) =>
+      this.events.onTarget?.(id, { x: target.x, z: target.z, health: target.health, alive: target.alive, weaponSlot: target.weaponSlot === 1 ? 1 : target.weaponSlot === 2 ? 2 : 0 });
     callbacks.onAdd("targets", (target, id) => {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
@@ -276,6 +279,36 @@ export class NetworkClient implements NetworkPort {
     callbacks.onRemove("debris", (_debris, id) => this.simulator.run(() => {
       if (this.room === room) this.events.onDebrisRemove?.(id);
     }));
+    callbacks.onAdd("ragdolls", (ragdoll, id) => {
+      const snapshot: RagdollSnapshot = {
+        id,
+        kind: ragdoll.kind === "target" ? "target" : "player",
+        weaponSlot: ragdoll.weaponSlot === 1 ? 1 : ragdoll.weaponSlot === 2 ? 2 : 0,
+        x: ragdoll.x,
+        y: ragdoll.y,
+        z: ragdoll.z,
+        qx: ragdoll.qx,
+        qy: ragdoll.qy,
+        qz: ragdoll.qz,
+        qw: ragdoll.qw,
+        remaining: ragdoll.remaining,
+      };
+      this.events.onRagdoll?.(snapshot);
+      callbacks.onChange(ragdoll, () => this.events.onRagdoll?.({
+        ...snapshot,
+        x: ragdoll.x,
+        y: ragdoll.y,
+        z: ragdoll.z,
+        qx: ragdoll.qx,
+        qy: ragdoll.qy,
+        qz: ragdoll.qz,
+        qw: ragdoll.qw,
+        remaining: ragdoll.remaining,
+      }));
+    });
+    callbacks.onRemove("ragdolls", (_ragdoll, id) => {
+      this.events.onRagdollRemove?.(id);
+    });
     room.onMessage(MESSAGES.cosmeticDebris, (message: { id: string }) => this.events.onCosmeticDebris?.(message.id));
     room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));
     callbacks.onAdd("projectiles", (projectile, id) => {

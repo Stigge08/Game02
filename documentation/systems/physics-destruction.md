@@ -58,6 +58,8 @@ Ragdolls are a core requirement of this physics implementation, not a later cosm
 6. Support recovery into a safe animated/gameplay state or settle/sleep behavior for inactive ragdolls.
 7. Remove ragdolls after a bounded lifetime and enforce an active-ragdoll budget.
 8. Keep ragdoll joints and state out of engine-neutral structural/domain calculations.
+9. Active targets must use complete standing rigs with a body, head, pelvis, arms, hands, legs and feet.
+10. Every target hand/weapon presentation must clearly identify the target's configured weapon slot.
 
 ## Test scenarios
 

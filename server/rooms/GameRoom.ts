@@ -43,6 +43,7 @@ import {
   ProjectileNetState,
   StructuralNetState,
   TargetNetState,
+  RagdollNetState,
 } from "../../shared/gameState.js";
 import { targetBounds } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
@@ -198,6 +199,16 @@ export class GameRoom extends Room<{ state: GameState }> {
 
     const targetResult = this.sim.damage(hit.id, rule.damage);
     if (targetResult) {
+      if (targetResult.killed) {
+        const target = this.sim.targets.find((candidate) => candidate.def.id === hit.id);
+        if (target) this.boxes?.spawnRagdoll(
+          hit.id,
+          "target",
+          { x: target.x, y: 0, z: target.z },
+          { x: 0, y: 1.5, z: 0 },
+          target.def.weaponSlot,
+        );
+      }
       client.send(MESSAGES.hit, {
         victim: hit.id,
         damage: rule.damage,
@@ -239,6 +250,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     const killed = damagePlayerState(victim, damage);
     if (!killed) return false;
     this.boxes?.setAlive(victim.id, false);
+    this.boxes?.spawnRagdoll(
+      victim.id,
+      "player",
+      { x: victim.x, y: victim.y, z: victim.z },
+      { x: 0, y: 2.5, z: 0 },
+    );
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
     return true;
@@ -280,8 +297,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) {
       const synced = this.state.targets.get(target.def.id);
       if (!synced) continue;
+      if (target.alive) this.boxes?.removeRagdoll(target.def.id);
       synced.x = target.x;
       synced.z = target.z;
+      synced.weaponSlot = target.def.weaponSlot;
       synced.health = target.health;
       synced.alive = target.alive;
     }
@@ -309,6 +328,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
     boxes.step(delta, ({ targetId, damage, credit }) => {
       const result = this.sim.damage(targetId, damage);
+      if (result?.killed) {
+        const target = this.sim.targets.find((candidate) => candidate.def.id === targetId);
+        if (target) this.boxes?.spawnRagdoll(
+          targetId,
+          "target",
+          { x: target.x, y: 0, z: target.z },
+          { x: 0, y: 1.5, z: 0 },
+          target.def.weaponSlot,
+        );
+      }
       const client = credit ? this.clients.find((candidate) => candidate.sessionId === credit) : undefined;
       if (result && client) {
         client.send(MESSAGES.hit, {
@@ -330,6 +359,13 @@ export class GameRoom extends Room<{ state: GameState }> {
         if (strength <= 0) continue;
         const damage = Math.max(1, Math.round(100 * strength));
         const result = this.sim.damage(target.def.id, damage);
+        if (result?.killed) this.boxes?.spawnRagdoll(
+          target.def.id,
+          "target",
+          { x: target.x, y: 0, z: target.z },
+          { x: 0, y: 1.5, z: 0 },
+          target.def.weaponSlot,
+        );
         if (result && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);
       }
       for (const player of this.state.players.values()) {
@@ -373,6 +409,23 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const id of this.state.debris.keys()) {
       if (!liveDebris.has(id)) this.state.debris.delete(id);
     }
+    const liveRagdolls = new Set<string>();
+    for (const snapshot of boxes.ragdollSnapshots()) {
+      liveRagdolls.add(snapshot.id);
+      let synced = this.state.ragdolls.get(snapshot.id);
+      if (!synced) {
+        synced = new RagdollNetState();
+        synced.id = snapshot.id;
+        this.state.ragdolls.set(snapshot.id, synced);
+      }
+      Object.assign(synced, {
+        ...snapshot,
+        remaining: Math.ceil(snapshot.remaining),
+      });
+    }
+    for (const id of this.state.ragdolls.keys()) {
+      if (!liveRagdolls.has(id)) this.state.ragdolls.delete(id);
+    }
     for (let index = 0; index < boxes.boxCount; index += 1) {
       const snapshot = boxes.snapshot(index);
       const synced = this.state.boxes.get(snapshot.id);
@@ -396,6 +449,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) {
       const synced = new TargetNetState();
       synced.id = target.def.id;
+      synced.weaponSlot = target.def.weaponSlot;
       synced.x = target.x;
       synced.z = target.z;
       this.state.targets.set(target.def.id, synced);
@@ -408,6 +462,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!player) return;
     const spawn = this.pickSpawn();
     if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
+    this.boxes?.removeRagdoll(id);
     this.boxes?.setAlive(id, true, spawn);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
@@ -428,6 +483,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   onLeave(client: Client, _code: CloseCode) {
     this.state.players.delete(client.sessionId);
     this.boxes?.removePlayer(client.sessionId);
+    this.boxes?.removeRagdoll(client.sessionId);
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
     this.lastExplosiveAt.delete(client.sessionId);

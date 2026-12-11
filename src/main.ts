@@ -22,6 +22,8 @@ import { StructuralIntegrity, type StructuralSnapshot } from "../shared/structur
 import { structuralBlastHits } from "../shared/structuralBlast";
 import { ARENA_STRUCTURE } from "../shared/structures";
 import { TARGET_RULES } from "../shared/targets";
+import { TARGET_DEFS } from "../shared/targets";
+import { TargetRig, type TargetWeaponSlot } from "./game/targetRig";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
@@ -29,6 +31,7 @@ import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
 import { GameMenu } from "./presentation/menu";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
+import type { RagdollSystem } from "./game/ragdoll";
 import {
   createThreeWorld,
   resizeThreeViewport,
@@ -265,6 +268,23 @@ const network: NetworkPort | undefined = online.enabled
           );
         }
       },
+      onDied: (died) => {
+        const remote = remotePlayers;
+        remote?.setAlive(died.victim, false);
+      },
+      onRagdoll: (snapshot) => {
+        if (!ragdollSystem) return;
+        if (ragdollSystem.snapshot(snapshot.id) === undefined) {
+          ragdollSystem.spawn(
+            snapshot.id,
+            snapshot.kind,
+            { x: snapshot.x, y: snapshot.y, z: snapshot.z },
+            { x: 0, y: snapshot.kind === "target" ? 1.5 : 2.5, z: 0 },
+            snapshot.weaponSlot,
+          );
+        }
+      },
+      onRagdollRemove: (id) => ragdollSystem?.remove(id),
     }, new NetSimulator(netConditions))
   : undefined;
 let physicsSandbox: PhysicsSandbox | undefined;
@@ -272,6 +292,7 @@ let physicsPlayer: PhysicsPlayerPort | undefined;
 let physicsGrab: PhysicsGrabPort | undefined;
 let physicsCombat: PhysicsCombat | undefined;
 let physicsDebris: PhysicsDebris | undefined;
+let ragdollSystem: RagdollSystem | undefined;
 const debrisMeshes = new Map<string, THREE.Mesh>();
 const cosmeticDebris: { mesh: THREE.Mesh; velocity: number; remaining: number }[] = [];
 const physicsMeshes: THREE.Mesh[] = [];
@@ -413,6 +434,7 @@ const {
 type TargetPart = THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>;
 type TargetState = {
   id: string;
+  weaponSlot: TargetWeaponSlot;
   root: THREE.Group;
   baseX: number;
   baseZ: number;
@@ -672,10 +694,17 @@ function buildArena() {
     }
   }
 
-  createTarget("target-left", -7.3, -13.1, "material-target-red");
-  createTarget("target-back", 0, -15.7, "material-target-gold");
-  createTarget("target-right", 7.5, -13.4, "material-target-red");
-  createTarget("target-center", 0, 0, "material-target-red");
+  for (const definition of TARGET_DEFS) {
+    createTarget(
+      definition.id,
+      definition.x,
+      definition.z,
+      definition.id === "target-back"
+        ? "material-target-gold"
+        : "material-target-red",
+      definition.weaponSlot,
+    );
+  }
 }
 
 function updateStructureVisual(snapshot: StructuralSnapshot, createLocalDebris = false) {
@@ -757,6 +786,7 @@ function createTarget(
   x: number,
   z: number,
   materialId: WorldMaterialId,
+  weaponSlot: TargetWeaponSlot,
 ) {
   const root = new THREE.Group();
   root.position.set(x, 0, z);
@@ -764,6 +794,7 @@ function createTarget(
   const targetIndex = targets.length;
   const target: TargetState = {
     id,
+    weaponSlot,
     root,
     baseX: x,
     baseZ: z,
@@ -779,69 +810,42 @@ function createTarget(
   };
   targets.push(target);
 
-  const addTargetPart = (
-    part: string,
-    geometry: THREE.BufferGeometry,
-    y: number,
-    partMaterialId: WorldMaterialId,
-    scale: [number, number, number] = [1, 1, 1],
-  ): TargetPart => {
-    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>(
-      geometry,
-      toonMaterial(WORLD_MATERIALS[partMaterialId]).clone(),
-    );
-    mesh.position.y = y;
-    mesh.scale.set(...scale);
+  const rig = new TargetRig(
+    {
+      id,
+      weaponSlot,
+      bodyColor:
+        materialId === "material-target-gold" ? 0xd6ac60 : 0xcf7955,
+      accentColor:
+        materialId === "material-target-gold" ? 0x49584d : 0x49584d,
+    },
+    (color) => toonMaterial(color).clone(),
+  );
+  root.add(rig.root);
+  for (const mesh of rig.parts) {
     mesh.userData.target = target;
-    mesh.userData.originalColor = mesh.material.color.clone();
-    root.add(mesh);
+    if (!Array.isArray(mesh.material)) {
+      mesh.userData.originalColor = (
+        mesh.material as THREE.MeshToonMaterial
+      ).color.clone();
+    }
+    const partName = mesh.name.slice(id.length + 1);
     worldInspector.register(mesh, {
-      objectId: `${id}-${part}`,
-      materialId: partMaterialId,
+      objectId: `${id}-${partName}`,
+      materialId:
+        partName === "head"
+          ? "material-target-head"
+          : partName.includes("arm") ||
+              partName.includes("leg") ||
+              partName.includes("foot")
+            ? "material-target-stripe"
+            : materialId,
       clonedMaterial: true,
     });
     addOutline(mesh, 0x28322f, 35);
     shotBlockers.push(mesh);
-    target.parts.push(mesh);
-    return mesh;
-  };
-
-  createCylinder(
-    `${id}-base`,
-    [x, 0.25, z],
-    0.32,
-    0.42,
-    0.5,
-    "material-target-base",
-  );
-  addTargetPart(
-    "body",
-    new THREE.CylinderGeometry(0.29, 0.36, 0.78, 8),
-    1.2,
-    materialId,
-    [1, 1, 0.55],
-  );
-  addTargetPart(
-    "head",
-    new THREE.SphereGeometry(0.28, 8, 6),
-    1.85,
-    "material-target-head",
-    [1, 1.12, 0.72],
-  );
-  addTargetPart(
-    "stripe",
-    new THREE.BoxGeometry(0.85, 0.12, 0.12),
-    1.17,
-    "material-target-stripe",
-  );
-  createCylinder(
-    `${id}-post`,
-    [x, 0.78, z],
-    0.055,
-    0.08,
-    0.6,
-    "material-target-base",
-  );
+    target.parts.push(mesh as TargetPart);
+  }
 }
 
 const weaponHolder = new THREE.Group();
@@ -1155,6 +1159,13 @@ function damageTarget(target: TargetState, damage: number) {
   );
 
   if (target.health <= 0) {
+    ragdollSystem?.spawn(
+      target.id,
+      "target",
+      { x: target.root.position.x, y: 0, z: target.root.position.z },
+      { x: 0, y: 1.5, z: 0 },
+      target.weaponSlot,
+    );
     target.health = 100;
     target.respawnTimer = TARGET_RULES.respawnSeconds;
     target.root.visible = false;
@@ -1208,6 +1219,12 @@ function killPlayer() {
   browserInput.keys.clear();
   fireHeld = false;
   aimHeld = false;
+  ragdollSystem?.spawn(
+    "local-player",
+    "player",
+    { x: player.position.x, y: player.position.y, z: player.position.z },
+    { x: 0, y: 2.5, z: 0 },
+  );
   physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
   physicsPlayer?.setEnabled(false);
@@ -1217,6 +1234,7 @@ function killPlayer() {
 function respawnPlayer(
   position: { x: number; y: number; z: number } = player.spawnPoint,
 ) {
+  ragdollSystem?.remove("local-player");
   player.position.set(position.x, position.y, position.z);
   player.velocity.set(0, 0, 0);
   player.verticalVelocity = 0;
@@ -1317,6 +1335,7 @@ function updateServerTargets(delta: number) {
     if (!target.root.visible && snapshot.alive) {
       target.root.visible = true;
       restoreTargetColors(target);
+      ragdollSystem?.remove(target.id);
     }
     if (target.root.visible !== snapshot.alive) target.root.visible = snapshot.alive;
     target.root.position.x += (snapshot.x - target.root.position.x) * follow;
@@ -1357,6 +1376,7 @@ function updateTargets(delta: number) {
       if (target.respawnTimer <= 0) {
         target.root.visible = true;
         restoreTargetColors(target);
+        ragdollSystem?.remove(target.id);
         target.fireCooldown = 0.5;
       }
     } else if (target.flashTimer > 0) {
@@ -1665,6 +1685,7 @@ function animate(now: number) {
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
   remotePlayers?.update(performance.now() / 1000);
+  ragdollSystem?.update(delta);
   if (network) {
     const simulated = network.simulated
       ? ` · SIM ${netConditions.latencyMs}ms +${netConditions.jitterMs} ${Math.round(netConditions.loss * 100)}% LOSS`
@@ -1898,8 +1919,10 @@ async function start() {
     const { PhysicsGrab } = await import("./game/physicsGrab");
     const { PhysicsCombat } = await import("./game/physicsCombat");
     const { PhysicsDebris } = await import("./game/physicsDebris");
+    const { RagdollSystem } = await import("./game/ragdoll");
     physicsSandbox = await createPhysicsSandbox(allColliders);
     physicsDebris = new PhysicsDebris(physicsSandbox.world);
+    ragdollSystem = new RagdollSystem(physicsSandbox.world, scene);
     for (const snapshot of serverDebris.values()) followDebris(snapshot);
     for (const snapshot of pendingLocalDebris) {
       followDebris(snapshot);
