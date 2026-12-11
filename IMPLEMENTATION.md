@@ -86,7 +86,7 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 
 - Documentation/source review: completed during documentation Phase A.
 - Relative Markdown file-target audit: **17 Markdown files checked; 0 broken local file targets** (anchor fragments were not validated).
-- `npm test`: **Passed** on 2026-12-11 — 32 test files and 193 tests passed, including HUD, browser-input, Three.js rendering, network, player-lifecycle and combat-rate tests.
+- `npm test`: **Passed** on 2026-12-11 — 33 test files and 195 tests passed, including HUD, menu, browser-input, Three.js rendering, network, player-lifecycle and combat-rate tests.
 - `npm run check`: **Passed** on 2026-12-11 — client and server TypeScript checks passed.
 - `npm run build`: **Passed** on 2026-12-11 — type checks and Vite production build passed; Vite reported a large chunk warning for the Rapier bundle.
 - Browser smoke test: **Partial** on 2026-12-11 — Vite served [http://127.0.0.1:5173/](http://127.0.0.1:5173/), the Blockout page/HUD/physics status rendered after the HUD, browser-input and Three.js rendering extraction, and the browser reported approximately 60 FPS. Pointer lock was unavailable to the automated browser session, so movement/combat controls were not verified.
@@ -96,6 +96,7 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 - Three.js rendering adapter: **Partial** on 2026-12-11 — [src/adapters/rendering/three/world.ts](src/adapters/rendering/three/world.ts) now owns scene/camera/renderer creation and viewport resizing; [src/main.ts](src/main.ts) retains rendering consumers and gameplay orchestration. Focused tests are in [src/adapters/rendering/three/world.test.ts](src/adapters/rendering/three/world.test.ts).
 - Server player lifecycle: **Partial** on 2026-12-11 — [server/application/playerLifecycle.ts](server/application/playerLifecycle.ts) now owns plain player damage/death and respawn state transitions; [server/rooms/GameRoom.ts](server/rooms/GameRoom.ts) retains Colyseus transport, broadcasts and respawn scheduling. Focused tests are in [server/application/playerLifecycle.test.ts](server/application/playerLifecycle.test.ts).
 - Phase C adapter contracts: **Partial** on 2026-12-11 — [src/application/ports/network.ts](src/application/ports/network.ts) defines the browser network boundary and [src/application/ports/physics.ts](src/application/ports/physics.ts) defines physics contracts; the Colyseus network client and Rapier sandbox/player/grab/debris implementations explicitly use or implement these contracts. [server/application/combatRules.ts](server/application/combatRules.ts) now owns server fire-rate and explosive-cooldown requests, while `GameRoom` retains transport and broadcasting.
+- Menu and development diagnostics: **Partial** on 2026-12-11 — [src/presentation/menu.ts](src/presentation/menu.ts) provides a session-only mouse-sensitivity setting and build-gated development diagnostics toggle. Browser smoke verified the settings dialog and dev-mode-on FPS panel in development; production preview omitted the dev-mode control. Release authority/gameplay state is unchanged.
 
 ## Update policy
 

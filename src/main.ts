@@ -27,6 +27,7 @@ import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
+import { GameMenu } from "./presentation/menu";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import {
   createThreeWorld,
@@ -304,6 +305,41 @@ const gameHud = new GameHud({
   toast,
   toastDetail,
 });
+const settingsPanel = getElement<
+  HTMLElement & { hidden: boolean }
+>("#settings-panel");
+const settingsButton = getElement<HTMLButtonElement>("#settings-button");
+const settingsCloseButton = getElement<HTMLButtonElement>(
+  "#settings-close-button",
+);
+const mouseSensitivity = getElement<HTMLInputElement>(
+  "#mouse-sensitivity",
+);
+const mouseSensitivityOutput =
+  getElement<HTMLOutputElement>("#mouse-sensitivity-output");
+const devModeButton = getElement<HTMLButtonElement>("#dev-mode-button");
+const devDiagnostics = getElement<
+  HTMLElement & { hidden: boolean }
+>("#dev-diagnostics");
+const devPerformance = getElement<HTMLElement>("#dev-performance");
+const devPhysics = getElement<HTMLElement>("#dev-physics");
+const gameMenu = new GameMenu(
+  {
+    settingsPanel,
+    settingsButton,
+    settingsCloseButton,
+    sensitivityInput: mouseSensitivity,
+    sensitivityOutput: mouseSensitivityOutput,
+    devModeButton,
+    devDiagnostics,
+    devPerformance,
+    devPhysics,
+  },
+  (value) => {
+    TUNING.player.mouseSensitivity = value;
+  },
+);
+if (import.meta.env.DEV) devModeButton.hidden = false;
 const performanceMonitor = new PerformanceMonitor(
   performanceReadout,
   benchmarkStatus,
@@ -1556,6 +1592,11 @@ let previousTime = performance.now();
 function animate(now: number) {
   requestAnimationFrame(animate);
   performanceMonitor.sample(now);
+  gameMenu.updateDiagnostics(
+    performanceReadout.textContent ?? "FPS --",
+    physicsReadout.textContent ??
+      "PHYSICS LOADING",
+  );
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
   remotePlayers?.update(performance.now() / 1000);
@@ -1775,9 +1816,14 @@ function updatePhysicsReadout(delta: number) {
   if (physicsReadoutTimer < 0.5) return;
   physicsReadoutTimer = 0;
   const stats = physicsSandbox.takeStepStats();
-  physicsReadout.textContent =
+  const readout =
     `PHYSICS ${stats.averageMs.toFixed(2)} ms/step (max ${stats.maxMs.toFixed(2)}) · ` +
     `${physicsSandbox.bodies.length} boxes · K +${STRESS_BATCH_SIZE} / L CLEAR`;
+  physicsReadout.textContent = readout;
+  gameMenu.updateDiagnostics(
+    performanceReadout.textContent ?? "FPS --",
+    readout,
+  );
 }
 
 async function start() {
