@@ -1,0 +1,95 @@
+# Implementation Status
+
+**Repository:** [Stigge08/Game02](https://github.com/Stigge08/Game02)  
+**Status basis:** source tree, README and existing roadmap/specification reviewed for the documentation consolidation.  
+**Execution caveat:** automated test/build commands were not run as part of this GitHub documentation-only pass. Test-file presence is evidence of coverage intent, not a passing result.
+
+## Status vocabulary
+
+- **Implemented** — source behavior is present based on repository documentation/source inspection.
+- **Partial** — a related foundation exists, but the complete intended capability does not.
+- **Planned** — specification or roadmap only; no verified gameplay implementation.
+- **Test present** — one or more corresponding test files exist. This does not mean they were executed in this review.
+- **Not verified** — this review did not establish the claim from executable test output.
+
+## Browser client and core FPS
+
+| Capability | Status | Evidence / limits |
+|---|---|---|
+| TypeScript + Vite browser application | Implemented | Root package/config and `src/main.ts`. |
+| Three.js scene/rendering | Implemented | Main client and project architecture. |
+| First-person camera, pointer lock, mouse look | Implemented | README controls and main client. Desktop-browser oriented; no touch target. |
+| WASD, sprint, crouch, jump, gravity and collision | Implemented | Roadmap Step 1/2 and client gameplay modules. |
+| Health, damage, death/respawn | Implemented | `src/game/playerHealth.ts`; test file exists. |
+| Firearms, firing, ammo/reload, recoil and switching | Implemented | Weapon module and `src/game/weapon.test.ts`; prototype-scale, not a finalized arsenal. |
+| HUD, crosshair, health/ammo and hit feedback | Implemented | Prototype UI. |
+| Cel-shading and outlines | Implemented | Basic stylized prototype rendering; final art direction/content is unfinished. |
+| World inspection/performance HUD and fixed-view benchmark | Implemented | README describes `I`, `B`, FPS/frame-time/1% low display. |
+| Playable class selection/loadout system | Planned | Class roles are design documentation, not verified gameplay. |
+
+## Physics and destruction
+
+| Capability | Status | Evidence / limits |
+|---|---|---|
+| Rapier integration and fixed-step simulation | Implemented | Client and server simulation modules; fixed-step described as 60 Hz. |
+| Dynamic boxes, stacking, mass/friction/restitution | Implemented | `src/game/physicsSandbox.ts`, shared/server physics modules and associated tests. |
+| Push, grab, hold, drop and throw boxes | Implemented | Offline and validated server-owned online interactions. |
+| Physical bullets/projectiles and explosive interactions | Implemented | Client helpers and server hitscan/projectile/explosive simulation. |
+| Structural component integrity, connectivity and support-path logic | Implemented | `shared/structures.ts`, `shared/structuralIntegrity.ts`, `shared/structuralBlast.ts`; tests exist. |
+| Damage-triggered detachment/debris and support-aware collapse | Implemented | Prototype scope; bounded gameplay debris (32 active, 30-second simulation lifetime per README). |
+| Server-authoritative structure/debris state online | Implemented | README/roadmap describe authoritative server state and late-join reconstruction. |
+| Damage-dependent wall-panel grid / smaller breaches | Planned | Explicit future work in README and roadmap Step 4.10. |
+| Ragdoll framework for players/targets | Planned / not verified | Physics brief acceptance criteria; README explicitly says there is no ragdoll system. |
+
+## Multiplayer
+
+| Capability | Status | Evidence / limits |
+|---|---|---|
+| Node.js + Colyseus room server | Implemented | `server/index.ts`, `server/rooms/GameRoom.ts`; local `npm run server`. |
+| Client connection, join/leave and pose replication | Implemented | Client/server modules; pose update is change-filtered at up to 20 Hz per README. |
+| Pose validation and remote avatar interpolation | Implemented | Server validation modules and client remote-player module. |
+| Server-validated hitscan, weapon damage, player HP/death/respawn | Implemented | Server modules and tests; no lag compensation. |
+| Server-owned targets, boxes, explosives and online structural state | Implemented | Server room simulation modules. |
+| Two-client local/tunnel smoke path | Implemented as prototype workflow | README documents `npm run online` and temporary sharing; this is not production deployment. |
+| Authentication, matchmaking, production operations | Planned | No authentication; quick tunnel explicitly testing-only. |
+| Automatic reconnect/session recovery | Planned | Roadmap notes reconnect not implemented. |
+| Player movement/weapon animations and lag compensation | Planned | Remote avatars are blockout; roadmap explicitly leaves animations and lag compensation. |
+| Teams, objectives, capture points, match lifecycle, scoreboard | Planned | Roadmap Step 6. |
+
+## AI, content and modes
+
+| Capability | Status | Evidence / limits |
+|---|---|---|
+| Four server-owned moving/shooting training targets | Implemented | README and shared target/server simulation modules. These are target dummies, not tactical bots. |
+| Perception/FOV, memory, hearing, cover, squad coordination, navigation AI | Planned | [AI system specification](systems/ai-system.md); no tactical AI verified. |
+| Vehicles and vehicle physics/damage | Planned | [Vehicle roster](documentation/systems/vehicles.md) and roadmap. |
+| Larger maps, terrain variety, modular buildings and streaming | Planned | Roadmap Steps 7–8. |
+| Optional Potion Brawler third-person PvE mode | Concept only | [Mode specification](documentation/modes/potion-brawler.md); not part of core prototype. |
+| Audio, full animation, polished character/weapon models | Planned | Roadmap Step 8. |
+| Production deployment, monitoring and release pipeline | Planned | Roadmap Step 9. |
+
+## Tests and verification
+
+Test files are present beside several gameplay, networking, server and shared modules (for example collision, weapon, health, pose, protocol, structural integrity/blast, room, hitscan and box simulation tests).
+
+Run from repository root:
+
+```sh
+npm test
+npm run check
+npm run build
+```
+
+Record date, command and pass/fail summary below after running. Do not infer success from the existence of tests or from a TypeScript check.
+
+### Latest verification
+
+- Documentation/source review: completed during documentation Phase A.
+- `npm test`: **Not run in this pass**.
+- `npm run check`: **Not run in this pass**.
+- `npm run build`: **Not run in this pass**.
+- Browser smoke test / two-client multiplayer test: **Not run in this pass**.
+
+## Update policy
+
+Use this file as the sole detailed feature status inventory. Feature specs contain requirements and design rationale; roadmap contains sequencing and exit gates. When changing a status, include a source/test/manual-test evidence note and distinguish code present from validated behaviour.
