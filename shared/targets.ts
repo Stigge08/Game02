@@ -15,11 +15,22 @@ export type TargetDef = {
   fires: boolean;
 };
 
+export const TARGET_WEAPON_SLOTS = [0, 1, 2] as const;
+
+export function randomTargetWeapon(random: () => number = Math.random): 0 | 1 | 2 {
+  const roll = random();
+  const index = Math.min(
+    TARGET_WEAPON_SLOTS.length - 1,
+    Math.max(0, Math.floor(roll * TARGET_WEAPON_SLOTS.length)),
+  );
+  return TARGET_WEAPON_SLOTS[index];
+}
+
 const BASES = [
-  { id: "target-left", x: -7.3, z: -13.1, weaponSlot: 2 as const },
-  { id: "target-back", x: 0, z: -15.7, weaponSlot: 2 as const },
-  { id: "target-right", x: 7.5, z: -13.4, weaponSlot: 2 as const },
-  { id: "target-center", x: 0, z: 0, weaponSlot: 2 as const },
+  { id: "target-left", x: -7.3, z: -13.1, weaponSlot: -1 as const },
+  { id: "target-back", x: 0, z: -15.7, weaponSlot: -1 as const },
+  { id: "target-right", x: 7.5, z: -13.4, weaponSlot: -1 as const },
+  { id: "target-center", x: 0, z: 0, weaponSlot: -1 as const },
 ] as const;
 
 // Three sweep sideways, the centre one moves along z, and a stationary practice dummy stands

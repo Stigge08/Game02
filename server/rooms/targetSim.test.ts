@@ -61,7 +61,8 @@ describe("target sim", () => {
   });
 
   it("fires impact grenades at players in the open", () => {
-    const sim = new TargetSim(() => 0.5);
+    let initialized = 0;
+    const sim = new TargetSim(() => initialized++ < TARGET_DEFS.length - 1 ? 0.99 : 0.5);
     const explosions: string[] = [];
     run(sim, 12, [player(0, -8)], () => {}, (_position, owner) => explosions.push(owner));
     expect(explosions.length).toBeGreaterThan(0);
@@ -123,16 +124,21 @@ describe("target sim", () => {
     expect(sim.projectiles.length).toBeGreaterThan(0);
   });
 
-  it("gives every target the player's grenade launcher", () => {
-    expect(TARGET_DEFS.every((target) => target.weaponSlot === 2)).toBe(true);
+  it("randomizes a player weapon for each bot and keeps the practice launcher", () => {
+    const rolls = [0, 0.4, 0.8, 0];
+    const sim = new TargetSim(() => rolls.shift() ?? 0.5);
+    expect(sim.targets.filter((target) => target.def.fires).map((target) => target.weaponSlot))
+      .toEqual([0, 1, 2, 0]);
+    expect(sim.targets.find((target) => !target.def.fires)?.weaponSlot).toBe(2);
   });
 
-  it("uses the player launcher's projectile stats and fire interval", () => {
-    const sim = new TargetSim(() => 0.5);
+  it("uses each bot's randomized player-weapon projectile stats and fire interval", () => {
+    const rolls = [0, 0.4, 0.8, 0];
+    const sim = new TargetSim(() => rolls.shift() ?? 0.5);
     for (const target of sim.targets) {
       sim.projectiles.length = 0;
       sim["fire"](target, [player(target.x, target.z + 8)]);
-      const rule = TARGET_WEAPON_RULES[2];
+      const rule = TARGET_WEAPON_RULES[target.weaponSlot];
       expect(sim.projectiles[0]).toMatchObject({
         shooter: target.def.id,
         kind: rule.kind,
@@ -147,6 +153,17 @@ describe("target sim", () => {
       sim.update(1 / 60, [player(target.x, target.z + 8)], () => {});
       expect(target.fireCooldown).toBeCloseTo(rule.fireInterval, 5);
     }
+  });
+
+  it("rerolls a bot weapon on respawn", () => {
+    let roll = 0;
+    const sim = new TargetSim(() => roll);
+    const target = sim.targets[0];
+    expect(target.weaponSlot).toBe(0);
+    sim.damage(target.def.id, TARGET_RULES.health);
+    roll = 0.99;
+    run(sim, TARGET_RULES.respawnSeconds + 0.1, []);
+    expect(target.weaponSlot).toBe(2);
   });
 
   it("detonates target launcher rounds on impact without direct bullet damage", () => {

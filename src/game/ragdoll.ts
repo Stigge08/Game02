@@ -12,6 +12,7 @@ import { RagdollPhysics, type RagdollStart } from "./ragdollPhysics.js";
 type Vector = { x: number; y: number; z: number };
 type Visual = {
   meshes: Map<RagdollPartName, THREE.Mesh>;
+  weapon?: THREE.Group;
   materials: THREE.Material[];
   tinted: { material: THREE.MeshToonMaterial; base: THREE.Color }[];
   flash: number;
@@ -69,13 +70,36 @@ export class RagdollSystem {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
     });
     const tinted = [skin, head].map((material) => ({ material, base: material.color.clone() }));
-    this.visuals.set(id, { meshes, materials, tinted, flash: 0 });
+    this.visuals.set(id, { meshes, weapon, materials, tinted, flash: 0 });
     this.sync(id);
     return true;
   }
 
   meshes(id: string): readonly THREE.Mesh[] {
     return [...(this.visuals.get(id)?.meshes.values() ?? [])];
+  }
+
+  setHeldWeapon(id: string, slot: RagdollWeaponSlot): void {
+    const visual = this.visuals.get(id);
+    if (!visual) return;
+    if (visual.weapon) {
+      visual.weapon.removeFromParent();
+      visual.weapon.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.geometry.dispose();
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          for (const material of materials) material.dispose();
+        }
+      });
+    }
+    visual.weapon = this.createHeldWeapon(slot);
+    visual.weapon.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        visual.materials.push(...materials);
+      }
+    });
+    if (slot !== -1) visual.meshes.get("hand-right")!.add(visual.weapon);
   }
 
   isPowered(id: string): boolean {

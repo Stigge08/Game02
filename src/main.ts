@@ -40,6 +40,7 @@ import {
   TARGET_YAW,
   targetPosition,
   targetWeaponRule,
+  randomTargetWeapon,
   scaleBotDamage,
   type TargetDef,
 } from "../shared/targets";
@@ -199,6 +200,10 @@ const network: NetworkPort | undefined = online.enabled
         const previous = serverTargets.get(id);
         serverTargets.set(id, snapshot);
         const target = targets.find((candidate) => candidate.id === id);
+        if (target && target.weaponSlot !== snapshot.weaponSlot && snapshot.weaponSlot !== -1) {
+          target.weaponSlot = snapshot.weaponSlot;
+          ragdollSystem?.setHeldWeapon(target.id, snapshot.weaponSlot);
+        }
         if (target && previous && snapshot.health < previous.health) reactToServerTargetHit(target);
       },
       onProjectile: (id, position) => {
@@ -484,6 +489,7 @@ type TargetState = {
   health: number;
   respawnTimer: number;
   fireCooldown: number;
+  weaponSlot: 0 | 1 | 2;
 };
 type VectorTuple = [number, number, number];
 
@@ -795,6 +801,7 @@ function createTarget(def: TargetDef) {
     health: TARGET_RULES.health,
     respawnTimer: 0,
     fireCooldown: 0,
+    weaponSlot: def.fires ? randomTargetWeapon() : 2,
   });
 }
 
@@ -806,7 +813,7 @@ function spawnTargetRigs() {
       position: { x: target.root.position.x, y: 0, z: target.root.position.z },
       yaw: TARGET_YAW,
       powered: true,
-    }, target.def.weaponSlot, target.bodyColor);
+    }, target.weaponSlot, target.bodyColor);
     for (const [index, mesh] of ragdollSystem.meshes(target.id).entries()) {
       worldInspector.register(mesh, {
         objectId: `${target.id}-${RAGDOLL_PARTS[index].name}`,
@@ -1196,7 +1203,7 @@ function damageTarget(
 }
 
 function fireAtPlayer(target: TargetState) {
-  const rule = targetWeaponRule(target.def.weaponSlot);
+  const rule = targetWeaponRule(target.weaponSlot);
   if (!rule) return;
   const startPos = target.root.position.clone();
   startPos.y = TARGET_RULES.muzzleHeight;
@@ -1421,6 +1428,8 @@ function updateTargets(delta: number) {
       if (target.respawnTimer <= 0) {
         target.root.visible = true;
         reviveTarget(target);
+        if (target.def.fires) target.weaponSlot = randomTargetWeapon();
+        ragdollSystem?.setHeldWeapon(target.id, target.weaponSlot);
         target.fireCooldown = 0.5;
       }
     }
@@ -1434,7 +1443,7 @@ function updateTargets(delta: number) {
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         fireAtPlayer(target);
-        target.fireCooldown = targetWeaponRule(target.def.weaponSlot)?.fireInterval ?? 1;
+        target.fireCooldown = targetWeaponRule(target.weaponSlot)?.fireInterval ?? 1;
       }
     }
   }

@@ -66,7 +66,7 @@ To share outside your network, `npm run online:share` uses temporary Cloudflare 
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
 - Brick-level destruction of all structures and constrained player/target ragdolls are core M4 physics work; see [physics and destruction](documentation/systems/physics-destruction.md). `npm run benchmark:m4 -- --breach --ragdolls` and `npm run benchmark:fracture` measure server and client physics cost.
-- Training targets are full procedural rigs with body, head, limbs, hands and feet. Every target carries a clone of the player's grenade launcher; firing targets use the same impact grenade and blast rules, while the stationary practice dummy remains non-firing.
+- Training targets are full procedural rigs with body, head, limbs, hands and feet. Each firing bot randomly receives the carbine, sidekick or launcher when it spawns or respawns and uses that exact player weapon's fire behavior. The stationary practice dummy keeps a non-firing launcher.
 - No complete audio/presentation layer.
 
 ## Documentation

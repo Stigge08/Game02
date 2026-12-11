@@ -4,6 +4,7 @@ import {
   TARGET_RULES,
   targetWeaponRule,
   targetPosition,
+  randomTargetWeapon,
   type TargetDef,
 } from "../../shared/targets.js";
 import { playerBounds, rayBoxDistance, type Vec3 } from "./hitscan.js";
@@ -17,6 +18,7 @@ export type SimTarget = {
   alive: boolean;
   respawnTimer: number;
   fireCooldown: number;
+  weaponSlot: 0 | 1 | 2;
 };
 export type SimProjectile = {
   id: string;
@@ -60,6 +62,7 @@ export class TargetSim {
       health: TARGET_RULES.health,
       alive: true,
       respawnTimer: 0,
+      weaponSlot: def.fires ? randomTargetWeapon(this.random) : 2,
       fireCooldown: TARGET_RULES.firstShotDelay,
     }));
   }
@@ -97,6 +100,7 @@ export class TargetSim {
         if (target.respawnTimer <= 0) {
           target.alive = true;
           target.health = TARGET_RULES.health;
+          target.weaponSlot = target.def.fires ? randomTargetWeapon(this.random) : 2;
           target.fireCooldown = TARGET_RULES.firstShotDelay;
         }
         continue;
@@ -105,14 +109,14 @@ export class TargetSim {
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         this.fire(target, living);
-        target.fireCooldown = targetWeaponRule(target.def.weaponSlot)?.fireInterval ?? 1;
+        target.fireCooldown = targetWeaponRule(target.weaponSlot)?.fireInterval ?? 1;
       }
     }
     this.moveProjectiles(delta, living, onPlayerHit, boxes, blockers, onExplosion);
   }
 
   private fire(target: SimTarget, players: readonly SimPlayer[]): void {
-    const rule = targetWeaponRule(target.def.weaponSlot);
+    const rule = targetWeaponRule(target.weaponSlot);
     if (!rule) return;
     const origin = { x: target.x, y: TARGET_RULES.muzzleHeight, z: target.z };
     let nearest = players[0];

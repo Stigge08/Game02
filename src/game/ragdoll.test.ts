@@ -52,4 +52,26 @@ describe("client ragdoll presentation", () => {
     expect(ragdolls.meshes("unarmed").every((mesh) => mesh.children.length === 0)).toBe(true);
     expect(requestedSlots).toEqual([2, -1]);
   });
+
+  it("replaces a powered target's held weapon without rebuilding its body", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const scene = new THREE.Scene();
+    const ragdolls = new RagdollSystem(world, scene, (slot) => {
+      const weapon = new THREE.Group();
+      weapon.name = `player-weapon-${slot}`;
+      weapon.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+      return weapon;
+    });
+    ragdolls.spawn("target", "target", { position: { x: 0, y: 0, z: 0 }, powered: true }, 0);
+    const bodyCount = world.bodies.len();
+
+    ragdolls.setHeldWeapon("target", 2);
+
+    expect(world.bodies.len()).toBe(bodyCount);
+    expect(ragdolls.meshes("target").some((mesh) =>
+      mesh.children.some((child) => child.name === "player-weapon-2"))).toBe(true);
+    expect(ragdolls.meshes("target").every((mesh) =>
+      mesh.children.every((child) => child.name !== "player-weapon-0"))).toBe(true);
+  });
 });

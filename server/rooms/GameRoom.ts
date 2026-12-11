@@ -275,7 +275,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private spawnTargetRagdoll(id: string, impulse: Vec3): void {
     const target = this.sim.targets.find((candidate) => candidate.def.id === id);
-    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_YAW, impulse, target.def.weaponSlot);
+    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_YAW, impulse, target.weaponSlot);
   }
 
   /** Applies damage to a player and handles death. Returns true when this damage killed them. */
@@ -322,7 +322,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (target.alive) this.ragdolls.remove(target.def.id);
       synced.x = target.x;
       synced.z = target.z;
-      synced.weaponSlot = target.def.weaponSlot;
+      synced.weaponSlot = target.weaponSlot;
       synced.health = target.health;
       synced.alive = target.alive;
     }
@@ -459,7 +459,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const target of this.sim.targets) {
       const synced = new TargetNetState();
       synced.id = target.def.id;
-      synced.weaponSlot = target.def.weaponSlot;
+      synced.weaponSlot = target.weaponSlot;
       synced.x = target.x;
       synced.z = target.z;
       this.state.targets.set(target.def.id, synced);
