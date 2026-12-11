@@ -1,4 +1,4 @@
-# Physics and Structural Destruction
+# Core Physics and Structural Destruction
 
 **Scope:** current prototype behaviour and next refinement requirements. Delivery status is tracked in [IMPLEMENTATION.md](../../IMPLEMENTATION.md); sequencing is in [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.md).
 
@@ -11,6 +11,8 @@
 - Structural definitions, integrity, connections and support-path calculations are shared modules.
 - Explosions apply falloff/cover and structural damage; failed or unsupported components can detach into bounded gameplay debris.
 - Online server owns structure/debris state and supplies state for late joiners. Client presentation follows authoritative state.
+
+Physics, character collision, projectiles, explosives, debris, ragdolls and destruction are one core gameplay system. Destruction must not be isolated as a visual-only add-on: it uses the same bodies, colliders, impulses, fixed-step simulation and server authority as the rest of the physics section.
 
 ## Ownership and boundary
 
@@ -33,7 +35,7 @@ Avoid multiple fixed-step owners or client-authoritative damage. Keep Rapier han
 
 These are current prototype rules, not necessarily final balancing values.
 
-## Planned refinement: damage-dependent panel breaches
+## M4 core physics refinement: damage-dependent panel breaches and ragdolls
 
 1. Record baseline client/server timing, body/collider counts, memory and network traffic.
 2. Build one test wall from stable-ID connected panels; dimensions remain experimental.
@@ -44,6 +46,19 @@ These are current prototype rules, not necessarily final balancing values.
 7. Replicate authoritative panel integrity/support/debris and verify late-join reconstruction.
 8. Test normal browsers, busy scenes, cleanup and multiplayer latency before expanding to additional walls.
 
+Ragdolls are a core requirement of this physics implementation, not a later cosmetic or optional effect. M4 includes them alongside structural destruction.
+
+## Ragdoll requirements
+
+1. Build constrained connected rigid-body player and target rigs using Rapier joints.
+2. Separate animated/kinematic gameplay control from the physics-driven ragdoll state.
+3. Transfer position and velocity at death or impact transitions so switching state does not visibly snap.
+4. Filter self-collision and self-contact combinations that cause instability.
+5. Apply server-owned online trigger outcomes; synchronize only permitted ragdoll state and bounded presentation snapshots.
+6. Support recovery into a safe animated/gameplay state or settle/sleep behavior for inactive ragdolls.
+7. Remove ragdolls after a bounded lifetime and enforce an active-ragdoll budget.
+8. Keep ragdoll joints and state out of engine-neutral structural/domain calculations.
+
 ## Test scenarios
 
 - Near, distant, shielded and repeated explosions.
@@ -53,10 +68,9 @@ These are current prototype rules, not necessarily final balancing values.
 - Duplicate event handling and debris cleanup.
 - Late join, disconnect and state restoration.
 - Performance at normal and maximum intended body/component counts.
-
-## Ragdolls
-
-A constrained ragdoll system for players/targets is a future capability, not a current verified feature. It should use dedicated character/physics integration, explicit transition and velocity transfer, collision filtering, recovery and cleanup. Do not make the structural system or general gameplay model own ragdoll-specific joints.
+- Ragdoll transition, velocity transfer, joint limits, recovery, settle/sleep and cleanup.
+- Player and target ragdoll stability under explosive, firearm and environmental impacts.
+- Maximum active ragdolls and duplicate/death-event handling.
 
 ## Historical brief
 

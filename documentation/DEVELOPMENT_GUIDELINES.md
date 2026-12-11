@@ -59,9 +59,9 @@ Also perform browser and two-client smoke tests for changes that affect input, r
 
 ## Scope and prioritization
 
-- **High:** stability, correctness, server authority, core movement/combat, physics/destruction correctness and measurable performance.
+- **High:** stability, correctness, server authority, core movement/combat and the integrated physics/destruction/ragdoll system with measurable performance.
 - **Medium:** gameplay variety, map improvements, presentation and tools that enable validated core features.
-- **Later:** vehicles, tactical AI, large worlds, advanced ragdolls, optional modes and production services unless explicitly reprioritized.
+- **Later:** vehicles, tactical AI, large worlds, optional modes and production services unless explicitly reprioritized.
 
 ## Definition of done
 

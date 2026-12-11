@@ -48,14 +48,17 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 
 **Exit gate:** core rules can be tested without renderer/transport, simulation authority is unambiguous, and adapter integration is covered.
 
-### M4 — Structural destruction refinement
-- Benchmark current structures/debris and define scenarios for near/far/shielded/repeated blasts, support loss, cleanup and late join.
-- Prototype damageable wall panels with stable IDs and bounded gameplay debris.
+### M4 — Core physics and structural destruction refinement
+- Benchmark the complete physics section and define scenarios for bodies, player collision, projectiles, near/far/shielded/repeated blasts, support loss, ragdolls, cleanup and late join.
+- Integrate damageable wall panels, stable IDs, bounded gameplay debris and ragdolls into the existing Rapier fixed-step simulation.
 - Review damage propagation and support graph amplification.
 - Validate offline and online state consistency; add cosmetic fragments only within measured budgets.
+- Implement constrained player/target ragdolls with controlled animated-to-ragdoll transitions, velocity transfer, self-collision filtering, recovery and bounded cleanup.
+- Integrate ragdoll state with death/defeat, health and server authority; never let a client grant ragdoll or combat outcomes.
+- Replace target and player temporary death visuals only after ragdoll stability and cleanup budgets pass.
 - Expand from one wall only after metrics and gameplay tests justify it.
 
-**Exit gate:** destruction changes collision/routes correctly, authoritative state converges for existing/late clients, cleanup is bounded, and browser/server measurements meet agreed budgets.
+**Exit gate:** destruction changes collision/routes correctly, ragdolls transition and recover or settle without instability, authoritative structure/debris/ragdoll state converges for existing/late clients, cleanup is bounded, and browser/server measurements meet agreed budgets.
 
 ### M5 — Gameplay loop
 - Decide and implement teams, objectives/capture, match start/end, scoreboard and respawn rules.

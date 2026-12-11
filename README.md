@@ -64,8 +64,8 @@ To share outside your network, `npm run online:share` uses temporary Cloudflare 
 - No tactical soldier AI (moving/shooting training targets are not tactical bots).
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
-- Damage-dependent wall-panel grid is planned; current component-based blast destruction is a prototype foundation.
-- No ragdoll framework or complete audio/presentation layer.
+- Damage-dependent wall-panel grids and verified player/target ragdolls are core M4 physics work; destruction, debris and character reactions must share the existing Rapier simulation and authority.
+- No complete audio/presentation layer.
 
 ## Documentation
 

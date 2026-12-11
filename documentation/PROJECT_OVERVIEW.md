@@ -24,14 +24,15 @@ The prototype begins with small arenas and placeholder content. Larger maps, dee
 
 ### Core prototype
 - First-person movement, camera and weapon sandbox.
-- Local Rapier physics interactions and structural damage.
+- Core Rapier physics: rigid objects, player/character collision, projectiles, explosives, structural damage, debris and ragdolls.
+- Destruction integrated with movement, cover, debris and ragdoll reactions through the same fixed-step authority.
 - Colyseus-based multiplayer experiment with server-authoritative combat/objects.
 - Procedural blockout arena and stylized rendering.
 
 ### Future scope
 - Tactical soldier AI, class/loadout progression, teams/objectives and match flow.
 - Vehicles and larger environments.
-- Character animation, ragdolls, audio and polished assets.
+- Character animation and polished assets.
 - Optional independent game modes.
 
 ## Non-goals for the current phase

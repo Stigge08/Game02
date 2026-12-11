@@ -27,7 +27,7 @@
 | World inspection/performance HUD and fixed-view benchmark | Implemented | README describes `I`, `B`, FPS/frame-time/1% low display. |
 | Playable class selection/loadout system | Planned | Class roles are design documentation, not verified gameplay. |
 
-## Physics and destruction
+## Core physics and destruction
 
 | Capability | Status | Evidence / limits |
 |---|---|---|
@@ -38,8 +38,8 @@
 | Structural component integrity, connectivity and support-path logic | Implemented | `shared/structures.ts`, `shared/structuralIntegrity.ts`, `shared/structuralBlast.ts`; tests exist. |
 | Damage-triggered detachment/debris and support-aware collapse | Implemented | Prototype scope; bounded gameplay debris (32 active, 30-second simulation lifetime per README). |
 | Server-authoritative structure/debris state online | Implemented | README/roadmap describe authoritative server state and late-join reconstruction. |
-| Damage-dependent wall-panel grid / smaller breaches | Planned | Explicit future work in README and roadmap Step 4.10. |
-| Ragdoll framework for players/targets | Planned / not verified | Physics brief acceptance criteria; README explicitly says there is no ragdoll system. |
+| Damage-dependent wall-panel grid / smaller breaches | Core M4 requirement / not verified | M4 integrates panel breaches with the existing fixed-step physics, collision, debris and multiplayer authority. |
+| Ragdoll framework for players/targets | Core M4 requirement / not verified | M4 requires constrained player/target rigs, transition and velocity transfer, recovery/cleanup, multiplayer authority and performance evidence alongside destruction. |
 
 ## Multiplayer
 

@@ -9,15 +9,15 @@ A desktop-browser FPS prototype that combines readable gunplay, physical interac
 ## Design pillars
 
 - **Combat readability:** clear silhouettes, hit feedback and useful HUD information.
-- **Physics as gameplay:** objects and explosive effects should produce understandable, bounded physical consequences.
-- **Destruction changes decisions:** breaches and support loss should alter cover and routes.
+- **Core physics gameplay:** movement, collisions, objects, projectiles, explosives, debris, ragdolls and destruction all produce understandable, bounded consequences.
+- **Destruction is physics-driven:** breaches and support loss alter cover, routes and movement through the same simulation ownership.
 - **Multiplayer consistency:** online outcomes should be decided by the authoritative server, not trusted client claims.
 - **Performance is part of design:** gameplay scope must fit a bounded browser/server budget.
 - **Modular features:** optional modes should consume shared capabilities rather than fork core systems.
 
 ## Structural destruction
 
-Intended long-term behaviour includes damaged walls, weakened supports, partial collapse, debris and new routes. Current prototype implementation is component-based integrity/support with bounded debris; fine-grained wall panel grids and damage-dependent breach sizing remain planned. See [physics and destruction](systems/physics-destruction.md).
+Core behaviour includes damaged walls, weakened supports, partial collapse, debris, ragdolls and new routes. Panel-level breach sizing and integrated ragdoll behavior are M4 physics work. They must share the existing fixed-step simulation, collision model and server authority rather than becoming separate visual or gameplay systems. See [physics and destruction](systems/physics-destruction.md).
 
 ## Map principles
 
