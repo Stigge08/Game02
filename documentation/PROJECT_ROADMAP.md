@@ -1,78 +1,92 @@
 # Project Roadmap
 
-The roadmap owns **sequencing and milestone gates**, not the detailed feature status checklist. The canonical status/evidence ledger is [IMPLEMENTATION](../IMPLEMENTATION.md); feature requirements live in system specifications.
+This document owns **sequence, dependencies and milestone exit gates**. Detailed current feature status is maintained once in [IMPLEMENTATION.md](../IMPLEMENTATION.md); feature requirements live in the relevant system spec.
 
-## Priority order
+## Current phase
 
-1. Validate and modularize existing sandbox/client foundations.
-2. Strengthen multiplayer authority, latency handling and reproducible load validation.
-3. Complete and measure structural destruction and panel-based wall prototype.
-4. Expand core combat, modes and map capabilities.
-5. Improve presentation, audio and animation.
-6. Optimize, stabilize and prepare deployment.
-
-Do not force phase completion; dependencies and measured quality matter more than numbering.
+**Prototype consolidation and core-system validation.** The client/server/shared foundations and physics sandbox exist. Before expanding feature scope, make documentation and module boundaries maintainable, validate current regression tests, and reduce the client orchestration hotspot safely.
 
 ## Milestones
 
-### M1 — Technical sandbox and core FPS
-**State:** Prototype exists; continued validation/modularization needed.
-- Maintain first-person movement, camera, collision, health/death/respawn, weapons and HUD.
-- Keep repeatable browser performance benchmark and record target browser/device.
-- Improve coverage of movement/vertical collision and browser behavior.
-- **Exit:** repeatable baseline, reliable controls, checks/build and regression evidence.
+### M0 — Documentation and status baseline
+- [x] Inventory repository and identify canonical owners for docs.
+- [x] Consolidate repeated documentation and introduce a single implementation inventory.
+- [x] Distinguish existing functionality from planned specifications.
+- [ ] Run the complete test/check/build set and record reproducible results.
+- [ ] Establish a maintained documentation index and link audit.
 
-### M2 — Multiplayer foundation
-**State:** Thin playable slice exists; not production-ready.
-- Continue testing multiple clients, server validation, join/leave and authoritative outcomes.
-- Validate boxes, explosives and combat under latency and collision-heavy conditions.
-- Address limitations in pose validation, ammunition/reload validation, reconnect and prediction.
-- **Exit:** authority matrix, stable lifecycle, latency/load evidence and late-join reconstruction.
+**Exit gate:** each subject has one canonical owner; claims are evidence-backed; project commands and relative links are correct.
 
-### M3 — Physics and destruction
-**State:** Rapier sandbox and component-based explosive destruction foundations exist; smaller damage-dependent wall panels remain planned.
-- Establish client/server baselines.
-- Prototype connected panels with stable IDs, integrity, exposed blast damage, support behavior and bounded debris.
-- Validate cover, movement, collision queries, authority and late joining.
-- Separate cosmetic fragments from gameplay debris.
-- **Exit:** repeatable close/distant/shielded/repeated blast, support-loss, cleanup, network and performance tests.
+### M1 — Core prototype hardening
+- Validate player movement, weapons, health/death/respawn and physics interactions across browser sessions.
+- Verify offline and online parity where intended; document intentional differences.
+- Add/maintain focused tests for high-risk gameplay transitions.
+- Record baseline browser and server performance with repeatable scenarios.
 
-### M4 — Gameplay depth
-**State:** Planned/incomplete.
-- Refine weapon roles and combat feedback.
-- Add teams, objectives, match lifecycle and scoreboard in dependency order.
-- Add AI through independent perception/decision/action modules after navigation and authority seams are ready.
-- Treat vehicles as later modules with dedicated physics, damage and networking scope.
-- **Exit:** coherent playable loop and validated server outcomes/costs.
+**Exit gate:** `npm test`, `npm run check`, `npm run build` pass; manual smoke scenarios pass; known limitations are recorded.
 
-### M5 — Maps and world
-**State:** Small procedural test arena and buildings exist.
-- Improve indoor/outdoor spaces, modular structures, terrain, roads and vegetation.
-- Scale geometry, streaming and world size only after profiling.
-- **Exit:** representative map meets visual, physics and network budgets.
+### M2 — Client modularization
+- Map responsibilities/import dependencies in `src/main.ts`.
+- Extract one cohesive module at a time (composition/session, input, HUD/presentation, scene setup as appropriate).
+- Keep existing `src/game/` and `src/net/` modules; avoid duplicate implementations.
+- Add browser smoke coverage if the test infrastructure can support it.
 
-### M6 — Presentation
-**State:** Basic cel-shading, outlines and muzzle flashes exist; broader visual/audio layer remains.
-- Establish palette/material standards, lighting, shadows, atmospheric and damage effects.
-- Improve player/weapon models and animation.
-- Add audio and positional sound.
-- **Exit:** consistent identity, readable feedback and no unacceptable performance regression.
+**Exit gate:** no behavior regression, stable public seams, checks pass, and no measurable frame-time regression in comparable runs.
 
-### M7 — Optimization, stability and release
-**State:** Not release-ready.
-- Profile CPU/GPU, rendering, physics, networking, memory and server.
-- Validate long sessions, cleanup, reconnect, browser/hardware variation and stress.
-- Add deployment, monitoring, error reporting and configuration documentation.
-- **Exit:** repeatable deployment and reliability/performance evidence.
+### M3 — Architecture adapters and authority cleanup
+- Isolate renderer-specific, physics-specific and transport-specific types where concrete coupling exists.
+- Clarify server application/use-case responsibilities versus Colyseus room lifecycle.
+- Keep shared contracts cross-runtime and minimize shared mutable authority.
+- Add integration tests for adapter boundaries.
 
-## Architectural sequencing
+**Exit gate:** core rules can be tested without renderer/transport, simulation authority is unambiguous, and adapter integration is covered.
 
-- Preserve `src/`, `server/` and `shared/` boundaries.
-- First source refactor should be a responsibility map and test-preserving extraction from `src/main.ts`, not wholesale rewrite.
-- Introduce renderer/physics/network ports at real seams, incrementally.
-- Keep AI, vehicles and optional modes from leaking assumptions into core FPS.
-- Reprioritize when measurements or dependencies justify it.
+### M4 — Structural destruction refinement
+- Benchmark current structures/debris and define scenarios for near/far/shielded/repeated blasts, support loss, cleanup and late join.
+- Prototype damageable wall panels with stable IDs and bounded gameplay debris.
+- Review damage propagation and support graph amplification.
+- Validate offline and online state consistency; add cosmetic fragments only within measured budgets.
+- Expand from one wall only after metrics and gameplay tests justify it.
 
-## Acceptance principle
+**Exit gate:** destruction changes collision/routes correctly, authoritative state converges for existing/late clients, cleanup is bounded, and browser/server measurements meet agreed budgets.
 
-A milestone needs reproducible evidence. Code or a checklist alone is insufficient. Record commands, automated tests, browser/manual scenario, environment and limitations in [IMPLEMENTATION](../IMPLEMENTATION.md).
+### M5 — Gameplay loop
+- Decide and implement teams, objectives/capture, match start/end, scoreboard and respawn rules.
+- Add player animations and reconnect behavior where needed.
+- Define scope for class/loadout implementation using the canonical class/weapon spec.
+
+**Exit gate:** one complete, repeatable playable match loop with server-owned outcomes and a documented test plan.
+
+### M6 — Tactical AI
+- Implement perception inputs and debug visualization, then navigation/decision/action interfaces.
+- Build target selection, memory, cover and tactical behavior incrementally.
+- Reuse movement, weapons and damage rules; server owns online bot decisions.
+- Keep target dummies clearly distinguished from actual bots.
+
+**Exit gate:** bots act under normal rules, obey occlusion/memory constraints, have bounded update cost and reproducible tests.
+
+### M7 — Maps, vehicles and presentation
+- Add modular environments and terrain only after collision/render budgets are understood.
+- Prototype vehicles as independent feature modules behind movement/physics interfaces.
+- Improve models, animation, lighting, VFX and audio incrementally.
+- Keep the optional Potion Brawler mode separate unless explicitly promoted.
+
+**Exit gate:** feature-specific acceptance and performance tests; shared core remains stable.
+
+### M8 — Release and operations
+- Profile CPU/GPU, physics, network, memory and long-session stability.
+- Add cleanup, browser compatibility, reconnect and abuse protection.
+- Establish deployment, server monitoring, error reporting and configuration documentation.
+- Replace temporary tunnels with an intentional deployment path.
+
+**Exit gate:** repeatable deploy/rollback, operational visibility, security baseline and release test matrix.
+
+## Dependency order
+
+Documentation baseline → core validation → client extraction → explicit adapter seams → destruction refinement/game loop → tactical AI/content → release hardening.
+
+Vehicles, large maps and optional modes should not block stabilization of core FPS and multiplayer foundations unless priorities are deliberately changed.
+
+## Change policy
+
+Reorder milestones when evidence or user priorities change. Record the rationale and dependencies here; do not copy feature-level checklists/status into this document.
