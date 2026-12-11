@@ -1,32 +1,51 @@
 # Project Overview
 
 **Project:** Blockout — browser-based multiplayer FPS prototype  
-**Current state:** playable technical prototype; multiplayer and destruction foundations exist; major gameplay/content systems remain planned.  
-**Target:** modern desktop browsers.
+**Current stage:** Technical sandbox / gameplay prototype  
+**Target platform:** Modern desktop browsers  
+**Primary goal:** Evolve a small, performant browser FPS sandbox into a modular multiplayer game through incremental, testable systems.
 
-## Purpose
+## Vision
 
-Build a browser FPS inspired by large-scale military sandbox games, progressing from a compact test range toward multiplayer arenas with physical interactions and meaningful structural destruction.
+Build a first-person shooter inspired by the scale and tactical feel of large military shooters, with physics-driven interactions, support-aware structural destruction, online play and a grounded semi-realistic cel-shaded visual identity.
 
-## Vision and pillars
+The prototype begins with small arenas and placeholder content. Larger maps, deeper gameplay, tactical AI, vehicles and additional modes are future ambitions, not current delivered scope.
 
-- Responsive first-person combat and movement.
-- Physics-driven objects and environmental interaction.
-- Multiplayer with authoritative outcomes and consistent shared state.
-- Structural destruction that changes cover and traversal.
-- Readable semi-realistic cel-shaded visuals.
-- Modular systems and measurable performance budgets.
-- Incremental implementation with tests and regression checks.
+## Design pillars
 
-## Scope discipline
+1. **Performance-conscious:** measure expensive systems and bound simulation, debris and network work.
+2. **Multiplayer-aware:** define authority and replication when designing gameplay systems.
+3. **Modular and replaceable:** isolate renderer, physics, transport and domain/gameplay responsibilities behind seams where practical.
+4. **Meaningful physics and destruction:** interactions should affect world state and gameplay routes, not only visuals.
+5. **Readable combat:** distinguish players, targets, weapons and interactable objects clearly.
+6. **Incremental delivery:** prefer small verified slices over broad rewrites.
 
-The current repository is a small prototype, not a finished large-scale shooter. Teams, objectives, capture modes, tactical bots, vehicles, animation systems, large maps, production deployment and authentication are future work unless explicitly verified in [IMPLEMENTATION.md](../IMPLEMENTATION.md).
+## Scope
 
-## Canonical documents
+### Core prototype
+- First-person movement, camera and weapon sandbox.
+- Local Rapier physics interactions and structural damage.
+- Colyseus-based multiplayer experiment with server-authoritative combat/objects.
+- Procedural blockout arena and stylized rendering.
 
-- Gameplay rules and design pillars: [GAME_DESIGN.md](GAME_DESIGN.md)
-- Current code boundaries and target modularity: [TECHNICAL_ARCHITECTURE.md](TECHNICAL_ARCHITECTURE.md)
-- Verified implementation evidence: [../IMPLEMENTATION.md](../IMPLEMENTATION.md)
-- Milestones and sequence: [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md)
-- Contributor/AI workflow: [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md)
-- Navigation: [INDEX.md](INDEX.md)
+### Future scope
+- Tactical soldier AI, class/loadout progression, teams/objectives and match flow.
+- Vehicles and larger environments.
+- Character animation, ragdolls, audio and polished assets.
+- Optional independent game modes.
+
+## Non-goals for the current phase
+
+- Production-ready live service, authentication or matchmaking.
+- Large open-world streaming.
+- Full engineering-grade structural simulation.
+- Premature generalized plugin/ECS architecture.
+
+## Navigation
+
+- [Documentation index](INDEX.md)
+- [Game design](GAME_DESIGN.md)
+- [Technical architecture](TECHNICAL_ARCHITECTURE.md)
+- [Development guidelines](DEVELOPMENT_GUIDELINES.md)
+- [Roadmap](PROJECT_ROADMAP.md)
+- [Verified implementation inventory](../IMPLEMENTATION.md)
