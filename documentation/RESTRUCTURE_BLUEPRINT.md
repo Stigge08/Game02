@@ -266,7 +266,11 @@ Audio and UI consume gameplay events/state; they do not decide hits, health, or 
 
 ## 9. Migration order and acceptance gates
 
-### Phase A — documentation-only (safe)
+**Phase A documentation-only status: COMPLETED (documentation commit sequence).** The canonical index and implementation inventory are in place; overlapping core docs have been narrowed to their ownership; feature specs have been relocated; README is now a quick-start reference. Test/check/build execution was not performed during this remote documentation pass.
+
+### Phase A — documentation-only (safe) — COMPLETED
+
+Completed actions: canonical index and status ledger created; README shortened to setup/commands/controls; overview/design/architecture/guidelines/roadmap rewritten with explicit ownership; AI, class/weapon, vehicle, mode, assets and historical physics brief relocated; active physics/destruction spec added; links and document ownership updated. Test commands remain unexecuted and are explicitly marked in IMPLEMENTATION.
 - Audit all markdown and links.
 - Establish INDEX and IMPLEMENTATION ownership.
 - Consolidate repeated status and stale claims.
@@ -326,4 +330,15 @@ Before changing files, the AI developer must:
 
 ## 12. First recommended action
 
-Complete **Phase A only** first. After documentation is coherent and implementation status is evidence-based, propose the first source extraction from `src/main.ts` with a dependency map and regression plan. Keep the current prototype runnable throughout.
+Phase A is complete. **Next: validate the documentation and run the test/check/build commands**, then propose the first source extraction from `src/main.ts` with a dependency map and regression plan. Keep the current prototype runnable throughout.
+
+
+## 13. Phase A execution record
+
+- Created `documentation/INDEX.md` as the entry point and canonical ownership map.
+- Created root `IMPLEMENTATION.md` with evidence-based feature status and explicit verification caveats.
+- Rewrote README, overview, game design, technical architecture, development guidelines and roadmap to remove overlapping ownership and distinguish current implementation from target architecture.
+- Moved AI, soldier/class/weapon, vehicle, optional mode and asset documentation into `systems/`, `modes/` and `production/`; retained the original physics implementation brief under `archive/`.
+- Added the active physics/destruction system document; the historical brief is no longer treated as current implementation truth.
+- No source-code files or runtime behavior were intentionally changed.
+- Validation still required: run `npm test`, `npm run check`, `npm run build`, verify relative Markdown links, and perform browser/two-client smoke tests. These were not run by this remote docs-only operation.
