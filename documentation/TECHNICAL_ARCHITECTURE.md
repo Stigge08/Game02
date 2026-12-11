@@ -1,224 +1,106 @@
 # Technical Architecture
 
-## Document navigation
+This document distinguishes **current repository reality** from the **target direction**. Do not treat target folders/interfaces as implemented until code exists. Source is implementation truth; [IMPLEMENTATION](../IMPLEMENTATION.md) records status.
 
-- [Project overview](PROJECT_OVERVIEW.md)
-- [Game design](GAME_DESIGN.md)
-- [Development guidelines](DEVELOPMENT_GUIDELINES.md)
-- [Project roadmap](PROJECT_ROADMAP.md)
+## Current technology
 
-# 2. Technology and Tools
+| Concern | Current technology/location |
+|---|---|
+| Browser build/dev | Vite; root `index.html`, `src/main.ts` |
+| Language | TypeScript |
+| Rendering | Three.js |
+| Physics | Rapier 3D compat |
+| Client multiplayer | Colyseus SDK/WebSocket integration in `src/net/` |
+| Server runtime | Node.js + Colyseus, `server/` |
+| Shared cross-runtime logic/contracts | `shared/` |
+| Tests | Vitest; tests colocated with modules |
+| Assets | `public/assets/` |
 
-The project should use technologies that work well together in a browser and support future multiplayer and physics development.
+Root `package.json` declares `dev`, `online`, `server`, `online:share`, `test`, `check`, `build`, and `preview`. Playwright is not listed as a package dependency.
 
-## Main development tools
-
-| Tool               | Purpose                                            |
-| ------------------ | -------------------------------------------------- |
-| Visual Studio Code | Main development environment                       |
-| GitHub Copilot     | AI-assisted planning, coding and implementation    |
-| Git + GitHub       | Version control and project history                |
-| TypeScript         | Main programming language                          |
-| Vite               | Development server and build tooling               |
-| Three.js           | 3D rendering and scene management                  |
-| Rapier.js          | Physics simulation and collision detection         |
-| Node.js            | Multiplayer server runtime                         |
-| WebSockets         | Real-time communication between clients and server |
-| Vitest             | Unit and system testing                            |
-| Playwright         | Browser-based testing                              |
-
-Free tools and asset libraries
-
-- Every tool required to build, run, test, or maintain the project must be available at no cost. Do not make a paid subscription, license, or purchase a requirement for development or for players to access the game.
-- Prefer free and open-source tools where practical. Optional paid products may be considered only when a genuinely free alternative keeps the project usable without them.
-- Free access can change or have usage limits. Before adopting a tool, confirm that its free offering is sufficient for the project’s intended use, including commercial use if that becomes relevant.
-- Use suitable assets from free libraries instead of creating every asset from scratch. This may include 3D models, textures, materials, sound effects, music, animations, fonts, and other game content.
-- Check the license and any attribution, modification, redistribution, or commercial-use conditions for each asset. Keep a record of the source and license for every imported asset, and include required credits in the project.
-- Do not assume that “free to download” means unrestricted use. If the license is unclear or incompatible with the project, do not use the asset.
-- Review imported assets for quality, file size, performance, visual consistency, and suitability for browser delivery before adding them.
-
-## Potential supporting technologies
-
-These may be introduced when needed:
-
-- **Colyseus:** Multiplayer server framework for managing rooms, players and synchronized state.
-- **Web Workers:** Move suitable calculations away from the main browser thread.
-- **WebGPU:** Explore improved rendering performance when browser support allows it.
-- **glTF / GLB:** Standard format for importing 3D models.
-- **Blender:** Creating and editing 3D assets.
-- **Post-processing tools:** Outlines, lighting and other visual effects.
-
-Do not introduce additional libraries simply because they are available. Every dependency should solve a specific problem.
-
-## Technology rules
-
-- Migrate the prototype to TypeScript before extracting gameplay systems into major modules. Until that migration is complete, plain JavaScript is allowed only for the initial prototype.
-- Use TypeScript throughout the project after the migration.
-- Keep the rendering engine separate from gameplay logic.
-- Keep physics separate from rendering.
-- Keep networking separate from local gameplay presentation.
-- Avoid unnecessary dependencies.
-- Prefer stable, well-supported libraries.
-- Document significant technology choices and their trade-offs.
-
-[Current implementation status](PROJECT_ROADMAP.md#current-implementation-status)
-
----
-
-# 5. Performance Targets and Monitoring
-
-The following targets are initial goals, not guaranteed performance specifications. They must be validated against representative hardware and browsers.
-
-| Metric             | Initial target                                              |
-| ------------------ | ----------------------------------------------------------- |
-| Frame rate         | Aim for stable 60 FPS                                       |
-| Frame time         | Aim for under 16.7 ms per frame                             |
-| Main-thread stalls | Avoid sustained stalls above 50 ms                          |
-| Physics            | Stable fixed-timestep simulation                            |
-| Memory             | No continuous unexplained growth                            |
-| Networking         | Smooth player movement under realistic latency              |
-| Server             | Stable performance with increasing player and object counts |
-
-## Performance rules
-
-- Establish a baseline before adding complex systems.
-- Measure performance after every major implementation.
-- Compare results against the previous baseline.
-- Test both empty and busy scenes.
-- Test worst-case situations, not only normal gameplay.
-- Measure physics separately from rendering.
-- Measure client and server performance separately.
-- Use profiling tools rather than guessing.
-- Avoid optimizing without evidence, but never ignore measurable regressions.
-
-Performance results should be recorded in a simple development log when a major feature changes the baseline.
-
----
-
-# 6. Architecture Principles
-
-The architecture must support the long-term vision without making early development unnecessarily complicated.
-
-## 6.1 Separation of responsibilities
-
-Keep the following systems separate:
-
-- Rendering.
-- Player controls.
-- Gameplay.
-- Physics.
-- Weapons and combat.
-- Destruction.
-- Networking.
-- Audio.
-- User interface.
-- World and map management.
-
-Systems should communicate through defined interfaces rather than depending directly on each other's internal implementation.
-
-## 6.2 Rendering
-
-- Three.js is responsible for displaying the world.
-- Rendering objects should not contain authoritative gameplay logic.
-- Avoid tightly coupling gameplay code to Three.js classes.
-- Rendering quality should be scalable.
-- Use instancing and level-of-detail techniques when appropriate.
-
-## 6.3 Physics
-
-- Rapier.js is responsible for physical simulation.
-- Use a fixed timestep for physics.
-- Separate physics bodies from visual meshes.
-- Use simplified collision geometry where possible.
-- Avoid creating unnecessary active rigid bodies.
-- Keep physics interactions predictable and testable.
-
-## 6.4 Multiplayer
-
-- The server is authoritative for important gameplay state.
-- The client is responsible for input and presentation.
-- Validate important gameplay actions on the server.
-- Use interpolation and prediction where appropriate.
-- Keep network messages compact.
-- Synchronize only the information that needs to be shared.
-- Design late-joining players to receive the relevant current world state.
-
-## 6.5 Destruction
-
-- Represent structural integrity and connections as data.
-- Separate structural calculations from visual effects.
-- Keep authoritative destruction decisions on the server.
-- Synchronize destruction events and relevant resulting state.
-- Use performance limits for debris and active physics.
-- Design destruction so that it can scale from small objects to larger structures.
-
-## 6.6 Testing
-
-Systems should be testable independently wherever possible.
-
-For example:
-
-- Player movement should be testable without a multiplayer server.
-- Structural integrity should be testable without rendering.
-- Weapon damage calculations should be testable without visual effects.
-- Network message handling should be testable without a complete game scene.
-
----
-
-# 7. Project Structure
-
-The project structure should evolve as the game grows. Start simple, but preserve clear separation between client, server and shared systems.
-
-A possible initial structure:
+## Actual source boundaries
 
 ```text
-project/
-│
-├── client/
-│   ├── src/
-│   │   ├── core/
-│   │   ├── rendering/
-│   │   ├── player/
-│   │   ├── physics/
-│   │   ├── gameplay/
-│   │   ├── weapons/
-│   │   ├── destruction/
-│   │   ├── networking/
-│   │   ├── audio/
-│   │   ├── ui/
-│   │   └── world/
-│   │
-│   └── public/
-│       └── assets/
-│
-├── server/
-│   └── src/
-│       ├── core/
-│       ├── networking/
-│       ├── players/
-│       ├── gameplay/
-│       ├── physics/
-│       └── destruction/
-│
-├── shared/
-│   └── src/
-│       ├── types/
-│       ├── constants/
-│       ├── messages/
-│       └── configuration/
-│
-├── tests/
-│
-├── docs/
-│
-├── PROJECT_OVERVIEW.md
-├── package.json
-└── README.md
+src/
+  main.ts              Browser composition/orchestration hotspot (large)
+  game/                Tested gameplay, collision, physics and combat helpers
+  net/                 Client connection/status and network helpers
+  performanceMonitor.ts
+
+server/
+  index.ts              Server entry point
+  app.config.ts
+  rooms/GameRoom.ts     Room lifecycle/messages/authoritative room state
+  rooms/                Simulation, hitscan and pose validation modules
+  benchmarks/           Room tick benchmark
+
+shared/
+  protocol.ts           Wire protocol and shared network types
+  gameState.ts          Shared state
+  arena.ts, targets.ts  Arena and target definitions
+  physicsBoxes.ts, explosives.ts
+  structures.ts, structuralIntegrity.ts, structuralBlast.ts
 ```
 
-This is a suggested starting point, not a requirement to create every folder immediately.
+The client/server/shared split is valuable. Preserve it. `src/main.ts` is the primary client coupling hotspot; decompose incrementally, not via wholesale rewrite.
 
-Only introduce folders and modules when they have a clear purpose.
+## Authority and runtime boundaries
 
----
+- **Offline client:** local gameplay simulation and presentation.
+- **Online client:** input, rendering and presentation; submits requests and pose updates.
+- **Online server:** authoritative player health/death, hit decisions, targets, boxes and explosives within the implemented slice.
+- **Shared:** protocol, data and calculations needed by both runtimes. No DOM, Three.js or server-only APIs.
+- **Rendering:** Three.js owns meshes/materials/camera presentation, not authoritative outcomes.
+- **Physics:** isolate Rapier implementation details progressively; keep one explicit fixed-step owner per simulation.
+- **Networking:** Colyseus is transport/room integration; move reusable authoritative rules toward services independent of room lifecycle.
 
+## Target dependency direction
+
+```text
+Client composition root
+  ├─ presentation (HUD, camera, effects)
+  ├─ renderer adapter (Three.js)
+  ├─ application/gameplay use cases
+  ├─ physics adapter (Rapier)
+  └─ network adapter (Colyseus SDK)
+         ↓ contracts/domain types
+
+Server composition root
+  ├─ Colyseus transport/room adapter
+  ├─ authoritative application services
+  ├─ simulation/physics adapter
+  └─ shared contracts/domain
+```
+
+Dependencies point toward engine-neutral rules/contracts. Domain state should not store `THREE.Mesh`, `THREE.Vector3`, Rapier body types or Colyseus schema objects as core representation. Convert at boundaries.
+
+## Replaceability strategy
+
+### Renderer
+Keep gameplay state engine-neutral. Define presentation operations for scene entities, camera, materials, animation and effects. Three.js-specific construction, resource lifecycle and conversions live in its adapter. A renderer swap should primarily affect presentation/composition.
+
+### Physics
+Expose semantic capabilities (step, body/collider lifecycle, queries, forces, character movement) through a narrow port only where coupling warrants it. Rapier handles/types remain adapter-owned. Keep domain calculations independently testable and adapter integration-tested. Do not introduce generic abstraction prematurely.
+
+### AI
+Model AI as perception facts → decision/intent → action request. It must not inspect renderer meshes or bypass server authority. Navigation, perception and action execution are separable. This is target design; tactical bot AI is not currently implemented.
+
+### Models/entities
+Separate domain entity data (stable IDs, transform, health, team, equipment, structural state) from network DTOs, render meshes and physics bodies. Adapters map these representations.
+
+### Server/transport
+Keep room code focused on lifecycle, message validation/dispatch and replication. Move reusable authoritative rules into tested services gradually. A future transport replacement should not require rewriting combat rules.
+
+### Assets/audio/UI
+Centralize asset loading/caching and keep license records. UI/input translates user intent into commands; audio and effects consume state/events rather than deciding hits or damage.
+
+## Migration guardrails
+
+1. Extract responsibilities from `src/main.ts` in small slices, preserving behavior/tests.
+2. Do not create empty target directories or move files solely to match a diagram.
+3. Add ports/adapters at real seams and avoid parallel competing systems.
+4. Keep server authority explicit; clients never become authoritative by convenience.
+5. Run checks/tests/build and targeted browser/multiplayer smoke tests; report what actually ran.
+6. Do not replace renderer, physics, server or protocol during documentation cleanup/modularization.
+
+See [development workflow](DEVELOPMENT_GUIDELINES.md), [roadmap](PROJECT_ROADMAP.md), and [tracker](../IMPLEMENTATION.md).
