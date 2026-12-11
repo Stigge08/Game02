@@ -56,7 +56,7 @@ export class PhysicsCombat {
   constructor(
     private readonly world: RAPIER.World,
     private readonly boxes: readonly RAPIER.RigidBody[],
-    private readonly onTargetHit: (index: number, damage: number) => void,
+    private readonly onTargetHit: (index: number, damage: number, direction: Vector) => void,
     private readonly onExplosion: (position: Vector) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number) => void,
@@ -164,6 +164,7 @@ export class PhysicsCombat {
     for (const [projectile, other] of impacts) {
       if (!this.projectiles.has(projectile.collider.handle)) continue;
       const position = projectile.body.translation();
+      const hitDirection = projectile.body.linvel();
       const target = this.targetHandles.get(other);
       const boxIndex = this.boxHandles.get(other);
       if (boxIndex !== undefined && (projectile.kind === "bullet" || projectile.kind === "impactGrenade")) {
@@ -176,7 +177,11 @@ export class PhysicsCombat {
       this.remove(projectile);
       if (projectile.kind === "impactGrenade") this.explode(position);
       else if (projectile.kind === "enemyBullet") this.onEnemyImpact(other, projectile.damage);
-      else if (target !== undefined) this.onTargetHit(target, projectile.damage);
+      else if (target !== undefined) this.onTargetHit(
+        target,
+        projectile.damage,
+        hitDirection,
+      );
       else this.onBulletImpact?.(other, projectile.damage, projectile);
     }
     this.boxSpeeds = this.boxes.map((box) => {
@@ -208,7 +213,11 @@ export class PhysicsCombat {
     );
     if (speed < BOX_IMPACT_MIN_SPEED) return;
     this.boxImpactAt.set(boxIndex, this.elapsed);
-    this.onTargetHit(target, Math.min(BOX_IMPACT_MAX_DAMAGE, Math.max(1, Math.round(box.mass() * speed * BOX_IMPACT_DAMAGE_PER_MOMENTUM))));
+    this.onTargetHit(
+      target,
+      Math.min(BOX_IMPACT_MAX_DAMAGE, Math.max(1, Math.round(box.mass() * speed * BOX_IMPACT_DAMAGE_PER_MOMENTUM))),
+      velocity,
+    );
   }
 
   clearEnemyProjectiles(): void {

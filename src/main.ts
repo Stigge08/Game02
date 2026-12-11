@@ -179,6 +179,11 @@ const network: NetworkPort | undefined = online.enabled
         const target = targets.find((candidate) => candidate.id === id);
         if (target && previous && snapshot.health < previous.health) {
           target.flashTimer = 0.12;
+          target.hitLean = Math.min(0.18, target.hitLean + 0.08);
+          target.hitKick.set(
+            snapshot.x >= target.root.position.x ? -0.5 : 0.5,
+            0.4,
+          );
           target.parts.forEach((part) => part.material.color.setHex(0xf3e596));
         }
       },
@@ -279,7 +284,7 @@ const network: NetworkPort | undefined = online.enabled
             snapshot.id,
             snapshot.kind,
             { x: snapshot.x, y: snapshot.y, z: snapshot.z },
-            { x: 0, y: snapshot.kind === "target" ? 1.5 : 2.5, z: 0 },
+            { x: 0, y: 0, z: 0 },
             snapshot.weaponSlot,
           );
         }
@@ -446,6 +451,8 @@ type TargetState = {
   respawnTimer: number;
   flashTimer: number;
   fireCooldown: number;
+  hitLean: number;
+  hitKick: THREE.Vector2;
   parts: TargetPart[];
 };
 type VectorTuple = [number, number, number];
@@ -806,6 +813,8 @@ function createTarget(
     respawnTimer: 0,
     flashTimer: 0,
     fireCooldown: 0,
+    hitLean: 0,
+    hitKick: new THREE.Vector2(),
     parts: [],
   };
   targets.push(target);
@@ -1141,11 +1150,23 @@ function fireWeapon() {
   updateHud();
 }
 
-function damageTarget(target: TargetState, damage: number) {
+function damageTarget(
+  target: TargetState,
+  damage: number,
+  hitDirection: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
+) {
   // Online, target health belongs to the server.
   if (network?.status === "online") return;
   target.health -= damage;
   target.flashTimer = 0.12;
+  const directionLength = Math.hypot(hitDirection.x, hitDirection.y, hitDirection.z);
+  if (directionLength > 0.001) {
+    target.hitKick.set(
+      -hitDirection.z / directionLength,
+      hitDirection.x / directionLength,
+    );
+    target.hitLean = Math.min(0.18, target.hitLean + 0.08);
+  }
   target.parts.forEach((part) => {
     part.material.color.setHex(0xf3e596);
   });
@@ -1163,7 +1184,7 @@ function damageTarget(target: TargetState, damage: number) {
       target.id,
       "target",
       { x: target.root.position.x, y: 0, z: target.root.position.z },
-      { x: 0, y: 1.5, z: 0 },
+      { x: 0, y: 0, z: 0 },
       target.weaponSlot,
     );
     target.health = 100;
@@ -1223,7 +1244,7 @@ function killPlayer() {
     "local-player",
     "player",
     { x: player.position.x, y: player.position.y, z: player.position.z },
-    { x: 0, y: 2.5, z: 0 },
+    { x: 0, y: 0, z: 0 },
   );
   physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
@@ -1330,6 +1351,10 @@ function removeServerProjectile(id: string) {
 function updateServerTargets(delta: number) {
   const follow = Math.min(1, delta * 14);
   for (const target of targets) {
+    target.hitLean *= Math.pow(0.06, delta);
+    target.hitKick.multiplyScalar(Math.pow(0.08, delta));
+    target.root.rotation.x = target.hitLean * target.hitKick.y;
+    target.root.rotation.z = target.hitLean * target.hitKick.x;
     const snapshot = serverTargets.get(target.id);
     if (!snapshot) continue;
     if (!target.root.visible && snapshot.alive) {
@@ -1360,6 +1385,10 @@ function updateTargets(delta: number) {
   }
   targetMotionTime += delta;
   for (const target of targets) {
+    target.hitLean *= Math.pow(0.06, delta);
+    target.hitKick.multiplyScalar(Math.pow(0.08, delta));
+    target.root.rotation.x = target.hitLean * target.hitKick.y;
+    target.root.rotation.z = target.hitLean * target.hitKick.x;
     const offset =
       Math.sin(targetMotionTime * target.motionSpeed + target.motionPhase) *
       target.motionRange;
@@ -1948,9 +1977,9 @@ async function start() {
     physicsCombat = new PhysicsCombat(
       physicsSandbox.world,
       physicsSandbox.bodies,
-      (index, damage) => {
+      (index, damage, direction) => {
         const target = targets[index];
-        if (target.root.visible) damageTarget(target, damage);
+        if (target.root.visible) damageTarget(target, damage, direction);
       },
       handleExplosion,
       (projectile, position) => {

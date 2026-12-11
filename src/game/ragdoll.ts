@@ -103,43 +103,49 @@ export class RagdollSystem {
     const leftFoot = createPart([0.09, 0.06, 0.17], { x: position.x - 0.18, y: position.y - 0.05, z: position.z - 0.08 });
     const rightFoot = createPart([0.09, 0.06, 0.17], { x: position.x + 0.18, y: position.y - 0.05, z: position.z - 0.08 });
 
-    const fixedFrame = { w: 1, x: 0, y: 0, z: 0 };
     const joints = [
       this.world.createImpulseJoint(
-        RAPIER.JointData.fixed(
-          { x: 0, y: -0.25, z: 0 },
-          fixedFrame,
+        RAPIER.JointData.spherical(
           { x: 0, y: 0.32, z: 0 },
-          fixedFrame,
+          { x: 0, y: -0.25, z: 0 },
         ),
         chest.body,
         pelvis.body,
         true,
       ),
       this.world.createImpulseJoint(
-        RAPIER.JointData.fixed(
-          { x: 0, y: 0.32, z: 0 },
-          fixedFrame,
+        RAPIER.JointData.spherical(
           { x: 0, y: -0.22, z: 0 },
-          fixedFrame,
+          { x: 0, y: 0.32, z: 0 },
         ),
         chest.body,
         head.body,
         true,
       ),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: -0.32, y: 0.22, z: 0 }, fixedFrame, { x: 0, y: 0.19, z: 0 }, fixedFrame), chest.body, leftUpperArm.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.19, z: 0 }, fixedFrame, { x: 0, y: 0.17, z: 0 }, fixedFrame), leftUpperArm.body, leftLowerArm.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.17, z: 0 }, fixedFrame, { x: 0, y: 0.09, z: 0 }, fixedFrame), leftLowerArm.body, leftHand.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0.32, y: 0.22, z: 0 }, fixedFrame, { x: 0, y: 0.19, z: 0 }, fixedFrame), chest.body, rightUpperArm.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.19, z: 0 }, fixedFrame, { x: 0, y: 0.17, z: 0 }, fixedFrame), rightUpperArm.body, rightLowerArm.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.17, z: 0 }, fixedFrame, { x: 0, y: 0.09, z: 0 }, fixedFrame), rightLowerArm.body, rightHand.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: -0.18, y: -0.22, z: 0 }, fixedFrame, { x: 0, y: 0.24, z: 0 }, fixedFrame), pelvis.body, leftUpperLeg.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.24, z: 0 }, fixedFrame, { x: 0, y: 0.22, z: 0 }, fixedFrame), leftUpperLeg.body, leftLowerLeg.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.22, z: 0 }, fixedFrame, { x: 0, y: 0.06, z: 0 }, fixedFrame), leftLowerLeg.body, leftFoot.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0.18, y: -0.22, z: 0 }, fixedFrame, { x: 0, y: 0.24, z: 0 }, fixedFrame), pelvis.body, rightUpperLeg.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.24, z: 0 }, fixedFrame, { x: 0, y: 0.22, z: 0 }, fixedFrame), rightUpperLeg.body, rightLowerLeg.body, true),
-      this.world.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: -0.22, z: 0 }, fixedFrame, { x: 0, y: 0.06, z: 0 }, fixedFrame), rightLowerLeg.body, rightFoot.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: -0.32, y: 0.22, z: 0 }, { x: 0, y: 0.19, z: 0 }), chest.body, leftUpperArm.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.revolute({ x: 0, y: -0.19, z: 0 }, { x: 0, y: 0.17, z: 0 }, { x: 1, y: 0, z: 0 }), leftUpperArm.body, leftLowerArm.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: -0.17, z: 0 }, { x: 0, y: 0.09, z: 0 }), leftLowerArm.body, leftHand.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0.32, y: 0.22, z: 0 }, { x: 0, y: 0.19, z: 0 }), chest.body, rightUpperArm.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.revolute({ x: 0, y: -0.19, z: 0 }, { x: 0, y: 0.17, z: 0 }, { x: 1, y: 0, z: 0 }), rightUpperArm.body, rightLowerArm.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: -0.17, z: 0 }, { x: 0, y: 0.09, z: 0 }), rightLowerArm.body, rightHand.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: -0.18, y: -0.22, z: 0 }, { x: 0, y: 0.24, z: 0 }), pelvis.body, leftUpperLeg.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.revolute({ x: 0, y: -0.24, z: 0 }, { x: 0, y: 0.22, z: 0 }, { x: 1, y: 0, z: 0 }), leftUpperLeg.body, leftLowerLeg.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: -0.22, z: 0 }, { x: 0, y: 0.06, z: 0 }), leftLowerLeg.body, leftFoot.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0.18, y: -0.22, z: 0 }, { x: 0, y: 0.24, z: 0 }), pelvis.body, rightUpperLeg.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.revolute({ x: 0, y: -0.24, z: 0 }, { x: 0, y: 0.22, z: 0 }, { x: 1, y: 0, z: 0 }), rightUpperLeg.body, rightLowerLeg.body, true),
+      this.world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: -0.22, z: 0 }, { x: 0, y: 0.06, z: 0 }), rightLowerLeg.body, rightFoot.body, true),
     ];
+    for (const joint of joints) {
+      if (joint instanceof RAPIER.RevoluteImpulseJoint) {
+        joint.setLimits(-0.15, 2.2);
+        joint.configureMotorVelocity(0, 1.5);
+      }
+      if (joint instanceof RAPIER.SphericalImpulseJoint) {
+        joint.configureMotorVelocity(RAPIER.JointAxis.AngX, 0, 1.2);
+        joint.configureMotorVelocity(RAPIER.JointAxis.AngY, 0, 1.2);
+        joint.configureMotorVelocity(RAPIER.JointAxis.AngZ, 0, 1.2);
+      }
+    }
 
     this.rigs.set(id, {
       kind,

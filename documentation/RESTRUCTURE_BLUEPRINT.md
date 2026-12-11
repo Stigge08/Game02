@@ -231,6 +231,8 @@ Define a narrow rendering/presentation interface for scene objects, camera, mate
 ### Physics engine
 Define a physics port for world stepping, body/collider creation, queries, forces, character movement and lifecycle. Rapier handles implementation details behind adapter-owned handles. Gameplay systems depend on semantic physics operations, not Rapier concrete types. Keep fixed-step ownership explicit; avoid two independent physics loops. Test domain calculations without Rapier and adapter integration with Rapier.
 
+All physics implementation and review must verify behavior against the official [Rapier documentation](https://rapier.rs/docs/) and the installed JavaScript/TypeScript declarations. This applies to bodies, colliders, character controllers, collision events, joints/motors, impulse/force units, fixed stepping, sleeping and cleanup. Use the [joint guide](https://www.rapier.rs/docs/user_guides/javascript/joints/) for ragdoll articulation.
+
 ### AI
 Define AI as an independent decision system: **perception input → decision/intent → action request**. It must not depend on rendering meshes or directly mutate authoritative state. Navigation/perception/action execution are separate capabilities; offline and server AI should share decision rules where practical, while server authority validates/executes actions. AI spec remains planned until source implementation and tests exist.
 

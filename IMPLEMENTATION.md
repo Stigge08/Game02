@@ -39,7 +39,7 @@
 | Damage-triggered detachment/debris and support-aware collapse | Implemented | Prototype scope; bounded gameplay debris (32 active, 30-second simulation lifetime per README). |
 | Server-authoritative structure/debris state online | Implemented | README/roadmap describe authoritative server state and late-join reconstruction. |
 | Damage-dependent wall-panel grid / smaller breaches | Implemented as component panels / partial grid | Stable-ID wall components use integrity/support, blast attenuation, collider removal and debris. Fine-grained independent panel-size grids remain a measured expansion target. |
-| Ragdoll framework for players/targets | Implemented prototype / partial | Constrained 3-part Rapier rigs for player/target death, fixed joints, velocity transfer, bounded 8-rig/12-second lifecycle, respawn cleanup and server snapshot state; full limbs/recovery presentation remain limited. |
+| Ragdoll framework for players/targets | Implemented prototype / partial | Constrained 15-part Rapier rigs use spherical joints for shoulders/hips/head/pelvis and revolute hinge joints with limits/damping for elbows/knees, zero initial death lift, bounded 8-rig/12-second lifecycle, respawn cleanup and server snapshot state; full recovery presentation remains limited. |
 | Full target rigs and held weapons | Implemented presentation / partial physics | All four targets use body, head, pelvis, two arms, two hands, two legs and two feet. Target weapon slots use the existing carbine, sidekick and launcher visuals; held weapons remain presentation attached to the right hand. |
 
 ## Multiplayer
@@ -101,6 +101,8 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 - M4 core physics benchmark: **Executed** on 2026-12-11 — `npm run benchmark:m4 -- --debris=32 --ragdolls` reported 32 debris bodies and a peak of 8 ragdolls. For 2 players: 50 rigid bodies, 103 colliders, mean 0.322 ms/tick, p99 1.332 ms/tick. For 8 players: 56 rigid bodies, 109 colliders, mean 0.412 ms/tick, p99 2.380 ms/tick. Counts exclude ragdolls after their 12-second benchmark cleanup.
 - M4 browser multiplayer smoke: **Partial** on 2026-12-11 — two tabs at `?online=1` loaded physics and connected to one room as 2 players at 60 FPS. The dynamic ragdoll module loaded; interactive death/ragdoll/late-join screenshots were not fully verified with pointer lock.
 - Full target-rig replacement: **Implemented presentation / partial verification** on 2026-12-11 — [src/game/targetRig.ts](src/game/targetRig.ts) builds complete four-target presentations with a body, head, pelvis, arms, hands, legs and feet. [shared/targets.ts](shared/targets.ts) assigns each target a carbine, sidekick or launcher slot. Focused tests are in [src/game/targetRig.test.ts](src/game/targetRig.test.ts).
+- Ragdoll stabilization: **Partial verification** on 2026-12-11 — standing targets now receive visible hit lean/recoil from projectile direction before death; spawning uses zero initial vertical lift; ragdoll limbs use spherical joints instead of fixed joints. Projectile/ragdoll/target focused tests pass, and an offline browser reload reached 60 FPS with physics initialized.
+- Rapier joint-guide implementation: **Partial verification** on 2026-12-11 — shoulders, hips, pelvis/head and hands use spherical joints; elbows/knees use limited revolute joints with velocity damping. Focused tests and full suite/build pass; M4 benchmark peak uses 32 debris and 8 ragdolls.
 
 ## Update policy
 

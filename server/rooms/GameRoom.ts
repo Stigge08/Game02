@@ -205,7 +205,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           hit.id,
           "target",
           { x: target.x, y: 0, z: target.z },
-          { x: 0, y: 1.5, z: 0 },
+          { x: 0, y: 0, z: 0 },
           target.def.weaponSlot,
         );
       }
@@ -254,7 +254,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       victim.id,
       "player",
       { x: victim.x, y: victim.y, z: victim.z },
-      { x: 0, y: 2.5, z: 0 },
+      { x: 0, y: 0, z: 0 },
     );
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
@@ -334,7 +334,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           targetId,
           "target",
           { x: target.x, y: 0, z: target.z },
-          { x: 0, y: 1.5, z: 0 },
+          { x: 0, y: 0, z: 0 },
           target.def.weaponSlot,
         );
       }
@@ -363,7 +363,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           target.def.id,
           "target",
           { x: target.x, y: 0, z: target.z },
-          { x: 0, y: 1.5, z: 0 },
+          { x: 0, y: 0, z: 0 },
           target.def.weaponSlot,
         );
         if (result && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);

@@ -22,6 +22,29 @@ Physics, character collision, projectiles, explosives, debris, ragdolls and dest
 - **Server authority:** validates online requests and owns accepted damage, box/explosive simulation and structural outcomes.
 - **Presentation:** meshes, damage tint, transient fragments and debug overlays; cosmetic particles must not become authoritative blockers.
 
+## Rapier documentation verification
+
+Every new or changed physics implementation must be checked against the official [Rapier documentation](https://rapier.rs/docs/) and, where relevant, the JavaScript/TypeScript API guides:
+
+- [Joints guide](https://www.rapier.rs/docs/user_guides/javascript/joints/)
+- [Rigid bodies](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/)
+- [Colliders](https://rapier.rs/docs/user_guides/javascript/colliders/)
+- [Character controllers](https://rapier.rs/docs/user_guides/javascript/character_controller/)
+- [Advanced collision detection](https://rapier.rs/docs/user_guides/javascript/advanced_collision_detection/)
+
+Before implementation or API adaptation, verify the installed Rapier version and actual TypeScript declarations. Do not assume API names or behavior from examples, memory or older documentation. When an implementation departs from current documentation or an API warning, record the reason and tested behavior.
+
+Physics review must confirm:
+
+- Correct body type and collider attachment.
+- Correct fixed-step and accumulator ownership.
+- Correct joint type, anchors, limits and motor/damping configuration.
+- Correct collision groups, events and query filtering.
+- Correct wake/sleep, CCD, gravity and impulse handling.
+- Correct removal order for joints, colliders, bodies and presentation meshes.
+- Stable self-collision filtering and ragdoll cleanup.
+- Tests against the same Rapier runtime used by client and server builds.
+
 Avoid multiple fixed-step owners or client-authoritative damage. Keep Rapier handles and Three.js meshes out of engine-neutral shared state.
 
 ## Boun­ded prototype rules
@@ -49,6 +72,12 @@ These are current prototype rules, not necessarily final balancing values.
 Ragdolls are a core requirement of this physics implementation, not a later cosmetic or optional effect. M4 includes them alongside structural destruction.
 
 ## Ragdoll requirements
+
+Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/docs/user_guides/javascript/joints/):
+
+- Spherical joints for shoulders, hips, pelvis/chest and head connections.
+- Revolute joints for elbows and knees, with limited hinge motion.
+- Damped joint motors on constrained joints to reduce spinning and settle limbs.
 
 1. Build constrained connected rigid-body player and target rigs using Rapier joints.
 2. Separate animated/kinematic gameplay control from the physics-driven ragdoll state.

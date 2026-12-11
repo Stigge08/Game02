@@ -42,6 +42,7 @@ Also perform browser and two-client smoke tests for changes that affect input, r
 
 ## Performance and stability
 
+- For every physics change, verify relevant behavior against the official [Rapier documentation](https://rapier.rs/docs/) and the installed TypeScript API declarations before editing. Confirm body/collider ownership, fixed stepping, joints/motors, collision filtering, wake/sleep, CCD, force/impulse units and removal order.
 - Establish a baseline before optimizing.
 - Separate CPU/gameplay, physics, rendering and network costs when possible.
 - Use fixed-step simulation with bounded catch-up where required.

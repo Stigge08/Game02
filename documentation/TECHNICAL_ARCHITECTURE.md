@@ -66,6 +66,18 @@ Dependencies should point toward engine-neutral rules/contracts. Renderer, physi
 
 ## Replaceability contracts (target)
 
+### Physics documentation verification
+
+All current and future Rapier physics work must be checked against the official [Rapier documentation](https://rapier.rs/docs/) before implementation. This includes bodies, colliders, character controllers, collision queries, joints, motors, fixed stepping, CCD, sleeping and cleanup.
+
+Use the installed package's current JavaScript/TypeScript declarations as the implementation truth, and use the official guide for joint design and lifecycle semantics. Relevant references include:
+
+- [Joints](https://www.rapier.rs/docs/user_guides/javascript/joints/)
+- [Rigid bodies](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/)
+- [Colliders](https://rapier.rs/docs/user_guides/javascript/colliders/)
+- [Character controllers](https://rapier.rs/docs/user_guides/javascript/character_controller/)
+- [Collision detection](https://rapier.rs/docs/user_guides/javascript/advanced_collision_detection/)
+
 - **Rendering:** Three.js owns scene objects/materials/camera implementation. Gameplay publishes transforms, render descriptions or events; rendering converts them to meshes.
 - **Physics:** a physics adapter owns Rapier body/collider handles and stepping. Gameplay requests semantic operations and consumes queries/events. One explicit fixed-step owner per simulation; no competing loops.
 - **AI:** future AI should consume perception snapshots and emit intents/action requests. It must not read meshes or directly bypass server authority.
