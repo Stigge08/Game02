@@ -27,6 +27,7 @@ import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
+import { BrowserInputAdapter } from "./adapters/input/browserInput";
 
 const TUNING = {
   player: {
@@ -420,7 +421,7 @@ const player = {
   spawnPoint: new THREE.Vector3(0, 0, 11),
 };
 
-const keys = new Set();
+let browserInput: BrowserInputAdapter;
 const playerHealth = new PlayerHealth(100, 2.5);
 const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER]);
 
@@ -1122,7 +1123,7 @@ function damagePlayer(damage: number, fromServer = false) {
 }
 
 function killPlayer() {
-  keys.clear();
+  browserInput.keys.clear();
   fireHeld = false;
   aimHeld = false;
   physicsCombat?.clearEnemyProjectiles();
@@ -1153,14 +1154,20 @@ function restoreTargetColors(target: TargetState) {
 }
 
 function updatePlayer(delta: number) {
-  const forwardInput = Number(keys.has("KeyW")) - Number(keys.has("KeyS"));
-  const sideInput = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
+  const forwardInput =
+    Number(browserInput.keys.has("KeyW")) -
+    Number(browserInput.keys.has("KeyS"));
+  const sideInput =
+    Number(browserInput.keys.has("KeyD")) -
+    Number(browserInput.keys.has("KeyA"));
   const inputLength = Math.hypot(forwardInput, sideInput) || 1;
   const forward = forwardInput / inputLength;
   const side = sideInput / inputLength;
 
   const moving = forwardInput !== 0 || sideInput !== 0;
-  const crouchRequested = keys.has("ControlLeft") || keys.has("ControlRight");
+  const crouchRequested =
+    browserInput.keys.has("ControlLeft") ||
+    browserInput.keys.has("ControlRight");
   if (!physicsPlayer) throw new Error("Physics player is not initialized");
   player.isCrouching = crouchRequested || !physicsPlayer.canStand(TUNING.player.standingHeight);
   const playerHeight = player.isCrouching
@@ -1168,7 +1175,8 @@ function updatePlayer(delta: number) {
     : TUNING.player.standingHeight;
   const speed = player.isCrouching
     ? TUNING.player.crouchSpeed
-    : keys.has("ShiftLeft") || keys.has("ShiftRight")
+    : browserInput.keys.has("ShiftLeft") ||
+      browserInput.keys.has("ShiftRight")
       ? TUNING.player.sprintSpeed
       : TUNING.player.walkSpeed;
 
@@ -1394,13 +1402,7 @@ function resize() {
 
 function requestPointerLock() {
   if (!physicsReady) return;
-  try {
-    void canvas
-      .requestPointerLock()
-      .catch(() => setToast("MOUSE CAPTURE UNAVAILABLE"));
-  } catch {
-    setToast("MOUSE CAPTURE UNAVAILABLE");
-  }
+  browserInput.requestPointerLock();
 }
 
 function clearInspection() {
@@ -1409,73 +1411,66 @@ function clearInspection() {
   inspectionReadout.textContent = "";
 }
 
-playButton.addEventListener("click", requestPointerLock);
-canvas.addEventListener("click", () => {
-  if (!pointerLocked) requestPointerLock();
-});
-
-document.addEventListener("pointerlockchange", () => {
-  pointerLocked = document.pointerLockElement === canvas;
-  game.classList.toggle("is-playing", pointerLocked);
-  game.classList.toggle("is-paused", !pointerLocked);
-  pauseBanner.setAttribute("aria-hidden", String(pointerLocked));
-  if (!pointerLocked) {
-    fireHeld = false;
-    aimHeld = false;
-    keys.clear();
-    clearInspection();
-    performanceMonitor.cancelBenchmark();
-  }
-  updateHud();
-});
-
-document.addEventListener("pointerlockerror", () => {
-  setToast("MOUSE CAPTURE UNAVAILABLE");
-});
-
-document.addEventListener("mousemove", (event) => {
-  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
-    return;
-  player.yaw += event.movementX * TUNING.player.mouseSensitivity;
-  player.pitch -= event.movementY * TUNING.player.mouseSensitivity;
-  player.pitch = THREE.MathUtils.clamp(
-    player.pitch,
-    -TUNING.player.maxPitch,
-    TUNING.player.maxPitch,
-  );
-});
-
-document.addEventListener("mousedown", (event) => {
-  if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
-    return;
-  if (event.button === 0) {
-    fireHeld = true;
-    fireWeapon();
-  }
-  if (event.button === 2) {
-    aimHeld = true;
-    updateHud();
-  }
-});
-
-document.addEventListener("mouseup", (event) => {
-  if (event.button === 0) fireHeld = false;
-  if (event.button === 2) {
-    aimHeld = false;
-    updateHud();
-  }
-});
-
-document.addEventListener("contextmenu", (event) => event.preventDefault());
-
-document.addEventListener("keydown", (event) => {
+browserInput = new BrowserInputAdapter(
+  canvas,
+  playButton,
+  document,
+  window,
+  {
+    onRequestPointerLock: requestPointerLock,
+    onPointerLockChange: (locked) => {
+      pointerLocked = locked;
+      game.classList.toggle("is-playing", pointerLocked);
+      game.classList.toggle("is-paused", !pointerLocked);
+      pauseBanner.setAttribute("aria-hidden", String(pointerLocked));
+      if (!pointerLocked) {
+        fireHeld = false;
+        aimHeld = false;
+        browserInput.keys.clear();
+        clearInspection();
+        performanceMonitor.cancelBenchmark();
+      }
+      updateHud();
+    },
+    onPointerLockError: () => setToast("MOUSE CAPTURE UNAVAILABLE"),
+    onMouseMove: (movementX, movementY) => {
+      if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
+        return;
+      player.yaw += movementX * TUNING.player.mouseSensitivity;
+      player.pitch -= movementY * TUNING.player.mouseSensitivity;
+      player.pitch = THREE.MathUtils.clamp(
+        player.pitch,
+        -TUNING.player.maxPitch,
+        TUNING.player.maxPitch,
+      );
+    },
+    onMouseDown: (button) => {
+      if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
+        return;
+      if (button === 0) {
+        fireHeld = true;
+        fireWeapon();
+      }
+      if (button === 2) {
+        aimHeld = true;
+        updateHud();
+      }
+    },
+    onMouseUp: (button) => {
+      if (button === 0) fireHeld = false;
+      if (button === 2) {
+        aimHeld = false;
+        updateHud();
+      }
+    },
+    onKeyDown: (event) => {
   if (!pointerLocked) return;
   if (playerHealth.dead) return;
   if (event.code === "KeyB" && !event.repeat) {
     if (performanceMonitor.isBenchmarking) {
       performanceMonitor.cancelBenchmark();
     } else {
-      keys.clear();
+      browserInput.keys.clear();
       fireHeld = false;
       aimHeld = false;
       clearInspection();
@@ -1489,7 +1484,6 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 
-  keys.add(event.code);
   if (event.repeat) return;
 
   if (event.code === "KeyI") {
@@ -1548,23 +1542,22 @@ document.addEventListener("keydown", (event) => {
   } else if (event.code === "Digit3" && physicsCombat) {
     setWeapon(GRENADE_LAUNCHER_INDEX);
   }
-});
-
-document.addEventListener("keyup", (event) => {
-  keys.delete(event.code);
-  if (event.code === "KeyI") clearInspection();
-});
-
-window.addEventListener("blur", () => {
-  fireHeld = false;
-  aimHeld = false;
-  keys.clear();
-  clearInspection();
-  performanceMonitor.cancelBenchmark();
-  updateHud();
-});
-
-window.addEventListener("resize", resize);
+    },
+    onKeyUp: (event) => {
+      browserInput.keys.delete(event.code);
+      if (event.code === "KeyI") clearInspection();
+    },
+    onBlur: () => {
+      fireHeld = false;
+      aimHeld = false;
+      browserInput.keys.clear();
+      clearInspection();
+      performanceMonitor.cancelBenchmark();
+      updateHud();
+    },
+    onResize: resize,
+  },
+);
 
 remotePlayers = new RemotePlayers(scene, (color) =>
   toonMaterial(color).clone(),
