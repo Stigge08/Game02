@@ -5,6 +5,7 @@ import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } f
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
+import { TARGET_HITBOXES } from "../../shared/targets.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -355,11 +356,8 @@ export class BoxSim {
       body = this.sandbox.world.createRigidBody(
         RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, 0, z),
       );
-      const shapes = [
-        RAPIER.ColliderDesc.cuboid(0.36, 0.39, 0.2).setTranslation(0, 1.2, 0),
-        RAPIER.ColliderDesc.cuboid(0.28, 0.31, 0.2).setTranslation(0, 1.85, 0),
-        RAPIER.ColliderDesc.cuboid(0.425, 0.06, 0.06).setTranslation(0, 1.17, 0),
-      ];
+      const shapes = TARGET_HITBOXES.map(({ center, half }) =>
+        RAPIER.ColliderDesc.cuboid(...half).setTranslation(...center));
       for (const shape of shapes) {
         const collider = this.sandbox.world.createCollider(shape, body);
         this.targetColliders.set(collider.handle, id);

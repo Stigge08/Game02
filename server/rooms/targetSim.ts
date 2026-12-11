@@ -94,7 +94,7 @@ export class TargetSim {
         }
         continue;
       }
-      if (!this.firing || living.length === 0) continue;
+      if (!this.firing || !target.def.fires || living.length === 0) continue;
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         this.fire(target, living);

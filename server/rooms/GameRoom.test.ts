@@ -17,6 +17,7 @@ import { NetSimulator } from "../../src/net/netConditions.js";
 import { GameRoom } from "./GameRoom.js";
 import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "../../shared/protocol.js";
 import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
+import { TARGET_DEFS } from "../../shared/targets.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -408,7 +409,7 @@ describe("game room", () => {
     const hits: { victim: string; damage: number; health: number; killed: boolean }[] = [];
     room.onMessage(MESSAGES.hit, (message) => hits.push(message));
     await wait(200);
-    expect(room.state.targets.size).toBe(4);
+    expect(room.state.targets.size).toBe(TARGET_DEFS.length);
     const target = room.state.targets.get("target-back")!;
     const startX = target.x;
     await wait(300);

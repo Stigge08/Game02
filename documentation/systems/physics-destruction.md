@@ -107,7 +107,11 @@ Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/doc
 - Online: the server decides deaths and records only trigger data (position, yaw, velocity, impulse, weapon slot, lifetime) in `state.ragdolls`; every client simulates the rig. Late joiners older than 1 second spawn without replaying the impulse. The local player's own ragdoll uses local velocity.
 - Settle/sleep is used for inactive ragdolls; recovery into an animated state is not implemented (bodies are removed on respawn or after 12 seconds).
 
-Remaining requirements: recovery/get-up animation, and ragdolls driving the dead player's camera.
+- **Targets have one model: their ragdoll.** A target's body is a *powered* rig: the pelvis is kinematic and follows the target path, and acceleration-based joint position motors (stiffness 900, damping 45) hold the rest pose. Hits shove the struck part (offline from the projectile impact point; online from the recent shot ray that passed the target) and the body springs back. Death switches the motors to damping and the pelvis to dynamic, so the same body goes limp with the kill impulse; respawn snaps it upright. Powered rigs are persistent and outside the death-ragdoll budget/lifetime.
+- Target gameplay hitboxes (`TARGET_HITBOXES` in [targets.ts](../../shared/targets.ts)) match the rig (top ≈ 1.74 m) and are shared by client projectiles, server hitscan and server box impacts.
+- A stationary, non-firing `target-practice` dummy stands at (5, 8) near the main spawn for hit-reaction practice.
+
+Remaining requirements: recovery/get-up animation for players, and ragdolls driving the dead player's camera.
 
 ## Test scenarios
 

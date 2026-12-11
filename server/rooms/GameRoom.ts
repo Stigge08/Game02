@@ -49,7 +49,7 @@ import {
   TargetNetState,
   RagdollNetState,
 } from "../../shared/gameState.js";
-import { targetBounds } from "../../shared/targets.js";
+import { TARGET_YAW, targetBounds } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
   damagePlayerState,
@@ -66,8 +66,6 @@ const BLAST_FRACTURE_STRENGTH = 7;
 // Death impulses handed to client-simulated ragdolls (N·s).
 const SHOT_RAGDOLL_IMPULSE = 14;
 const BLAST_RAGDOLL_IMPULSE = 45;
-// Targets face the spawn area (+Z); yaw follows the player convention.
-const TARGET_RAGDOLL_YAW = Math.PI;
 
 export class GameRoom extends Room<{ state: GameState }> {
   maxClients = MAX_PLAYERS;
@@ -268,7 +266,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private spawnTargetRagdoll(id: string, impulse: Vec3): void {
     const target = this.sim.targets.find((candidate) => candidate.def.id === id);
-    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_RAGDOLL_YAW, impulse, target.def.weaponSlot);
+    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_YAW, impulse, target.def.weaponSlot);
   }
 
   /** Applies damage to a player and handles death. Returns true when this damage killed them. */
@@ -367,7 +365,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       };
       for (const target of this.sim.targets) {
         if (!target.alive) continue;
-        const point = { x: target.x, y: 1.2, z: target.z };
+        const point = { x: target.x, y: 1.07, z: target.z };
         const strength = boxes.blastStrength(position, point);
         if (strength <= 0) continue;
         const damage = Math.max(1, Math.round(100 * strength));

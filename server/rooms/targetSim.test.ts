@@ -113,4 +113,14 @@ describe("target sim", () => {
     expect(impacts).toEqual([4]);
     expect(hits).toEqual(["p"]);
   });
+
+  it("keeps the practice target in place and never lets it fire", () => {
+    const sim = new TargetSim(() => 0);
+    const practice = sim.targets.find((target) => !target.def.fires)!;
+    expect(practice.def.id).toBe("target-practice");
+    run(sim, 10, [player(practice.x, practice.z + 4)]);
+    expect(practice).toMatchObject({ x: practice.def.x, z: practice.def.z });
+    expect(sim.projectiles.every((projectile) => projectile.shooter !== practice.def.id)).toBe(true);
+    expect(sim.projectiles.length).toBeGreaterThan(0);
+  });
 });

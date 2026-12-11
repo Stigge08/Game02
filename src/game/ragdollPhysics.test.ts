@@ -171,4 +171,61 @@ describe("ragdoll physics", () => {
     expect(physics.impulseJoints.len()).toBe(0);
     expect(RAGDOLL_LIFETIME_SECONDS).toBeGreaterThan(1);
   });
+
+  describe("powered target rigs", () => {
+    const head = (ragdolls: RagdollPhysics, id: string) =>
+      ragdolls.parts(id)!.find((part) => part.name === "head")!.body.translation();
+
+    it("stand in the rest pose, sway from a hit and recover", () => {
+      const physics = world();
+      const ragdolls = new RagdollPhysics(physics);
+      ragdolls.spawn("dummy", { position: { x: 0, y: 0, z: 0 }, yaw: Math.PI, powered: true });
+      simulate(physics, 2);
+      const rest = head(ragdolls, "dummy");
+      expect(rest.y).toBeGreaterThan(1.55);
+      expect(Math.hypot(rest.x, rest.z)).toBeLessThan(0.05);
+      ragdolls.hitAt("dummy", { x: 0, y: 1.6, z: 0.1 }, { x: 0, y: 0, z: -14 });
+      let sway = 0;
+      for (let i = 0; i < 30; i += 1) {
+        physics.step();
+        sway = Math.max(sway, Math.abs(head(ragdolls, "dummy").z - rest.z));
+      }
+      expect(sway).toBeGreaterThan(0.08);
+      simulate(physics, 2);
+      expect(Math.abs(head(ragdolls, "dummy").z - rest.z)).toBeLessThan(0.03);
+      expect(maxJointGap(ragdolls, "dummy")).toBeLessThan(0.05);
+    });
+
+    it("follow the root, go limp on kill and stand again on revive", () => {
+      const physics = world();
+      const ragdolls = new RagdollPhysics(physics);
+      ragdolls.spawn("dummy", { position: { x: 0, y: 0, z: 0 }, yaw: Math.PI, powered: true });
+      for (let i = 0; i < 60; i += 1) {
+        ragdolls.setRootPose("dummy", { x: i * 0.02, y: 0, z: 0 }, Math.PI);
+        physics.step();
+      }
+      simulate(physics, 1.5);
+      expect(head(ragdolls, "dummy").x).toBeCloseTo(1.18, 1);
+      ragdolls.kill("dummy", { x: 0, y: 4, z: -20 });
+      expect(ragdolls.isPowered("dummy")).toBe(false);
+      simulate(physics, 3);
+      expect(head(ragdolls, "dummy").y).toBeLessThan(0.6);
+      ragdolls.revive("dummy", { x: 3, y: 0, z: 0 }, Math.PI);
+      simulate(physics, 1);
+      expect(ragdolls.isPowered("dummy")).toBe(true);
+      expect(head(ragdolls, "dummy").y).toBeGreaterThan(1.55);
+      expect(head(ragdolls, "dummy").x).toBeCloseTo(3, 1);
+    });
+
+    it("are excluded from the death-ragdoll budget and lifetime", () => {
+      const physics = world();
+      const ragdolls = new RagdollPhysics(physics);
+      ragdolls.spawn("dummy", { position: { x: 0, y: 0, z: 0 }, powered: true });
+      for (let i = 0; i < RAGDOLL_BUDGET + 2; i += 1) ragdolls.spawn(`dead-${i}`, { position: { x: 3 + i, y: 0, z: 0 } });
+      expect(ragdolls.has("dummy")).toBe(true);
+      expect(ragdolls.size).toBe(RAGDOLL_BUDGET + 1);
+      ragdolls.step(RAGDOLL_LIFETIME_SECONDS + 1);
+      expect(ragdolls.ids()).toEqual(["dummy"]);
+    });
+  });
 });

@@ -10,7 +10,13 @@ import {
 import { RagdollPhysics, type RagdollStart } from "./ragdollPhysics.js";
 
 type Vector = { x: number; y: number; z: number };
-type Visual = { meshes: Map<RagdollPartName, THREE.Mesh>; materials: THREE.Material[] };
+type Visual = {
+  meshes: Map<RagdollPartName, THREE.Mesh>;
+  materials: THREE.Material[];
+  tinted: { material: THREE.MeshToonMaterial; base: THREE.Color }[];
+  flash: number;
+};
+const FLASH_COLOR = new THREE.Color(0xf3e596);
 
 function geometryFor(shape: RagdollShape): THREE.BufferGeometry {
   if (shape.kind === "box") return new THREE.BoxGeometry(shape.half[0] * 2, shape.half[1] * 2, shape.half[2] * 2);
@@ -35,10 +41,16 @@ export class RagdollSystem {
     return this.physics.has(id);
   }
 
-  spawn(id: string, kind: RagdollKind, start: RagdollStart, weaponSlot: RagdollWeaponSlot = 0): boolean {
+  spawn(
+    id: string,
+    kind: RagdollKind,
+    start: RagdollStart,
+    weaponSlot: RagdollWeaponSlot = 0,
+    bodyColor: THREE.ColorRepresentation = kind === "target" ? 0xcf7955 : 0x4aa3df,
+  ): boolean {
     if (this.physics.has(id)) return true;
     for (const evicted of this.physics.spawn(id, start)) this.removeVisual(evicted);
-    const skin = new THREE.MeshToonMaterial({ color: kind === "target" ? 0xcf7955 : 0x4aa3df });
+    const skin = new THREE.MeshToonMaterial({ color: bodyColor });
     const head = new THREE.MeshToonMaterial({ color: kind === "target" ? 0xe4c695 : 0xf0c9a0 });
     const meshes = new Map<RagdollPartName, THREE.Mesh>();
     for (const part of RAGDOLL_PARTS) {
@@ -52,9 +64,44 @@ export class RagdollSystem {
     weapon.traverse((child) => {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
     });
-    this.visuals.set(id, { meshes, materials });
+    const tinted = [skin, head].map((material) => ({ material, base: material.color.clone() }));
+    this.visuals.set(id, { meshes, materials, tinted, flash: 0 });
     this.sync(id);
     return true;
+  }
+
+  meshes(id: string): readonly THREE.Mesh[] {
+    return [...(this.visuals.get(id)?.meshes.values() ?? [])];
+  }
+
+  isPowered(id: string): boolean {
+    return this.physics.isPowered(id);
+  }
+
+  setRootPose(id: string, position: Vector, yaw: number): void {
+    this.physics.setRootPose(id, position, yaw);
+  }
+
+  /** Physical hit reaction plus a short colour flash. */
+  hitAt(id: string, point: Vector, impulse: Vector): void {
+    if (!this.physics.hitAt(id, point, impulse)) return;
+    this.flash(id);
+  }
+
+  flash(id: string, seconds = 0.12): void {
+    const visual = this.visuals.get(id);
+    if (!visual) return;
+    visual.flash = seconds;
+    for (const { material } of visual.tinted) material.color.copy(FLASH_COLOR);
+  }
+
+  kill(id: string, impulse?: Vector): void {
+    this.physics.kill(id, impulse);
+  }
+
+  revive(id: string, position: Vector, yaw: number): void {
+    this.physics.revive(id, position, yaw);
+    this.sync(id);
   }
 
   applyBlast(origin: Vector, radius: number, maxSpeedChange: number): void {
@@ -64,7 +111,12 @@ export class RagdollSystem {
   update(delta: number): string[] {
     const removed = this.physics.step(delta);
     for (const id of removed) this.removeVisual(id);
-    for (const id of this.visuals.keys()) this.sync(id);
+    for (const [id, visual] of this.visuals) {
+      this.sync(id);
+      if (visual.flash <= 0) continue;
+      visual.flash -= delta;
+      if (visual.flash <= 0) for (const { material, base } of visual.tinted) material.color.copy(base);
+    }
     return removed;
   }
 

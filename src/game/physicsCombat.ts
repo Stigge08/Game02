@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
+import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP, isCosmeticGroup } from "./physicsGroups";
 
 type Vector = { x: number; y: number; z: number };
@@ -56,7 +57,7 @@ export class PhysicsCombat {
   constructor(
     private readonly world: RAPIER.World,
     private readonly boxes: readonly RAPIER.RigidBody[],
-    private readonly onTargetHit: (index: number, damage: number, direction: Vector) => void,
+    private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
     private readonly onExplosion: (position: Vector) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number) => void,
@@ -95,11 +96,8 @@ export class PhysicsCombat {
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(position.x, position.y, position.z),
     );
-    const shapes = [
-      RAPIER.ColliderDesc.cuboid(0.36, 0.39, 0.2).setTranslation(0, 1.2, 0),
-      RAPIER.ColliderDesc.cuboid(0.28, 0.31, 0.2).setTranslation(0, 1.85, 0),
-      RAPIER.ColliderDesc.cuboid(0.425, 0.06, 0.06).setTranslation(0, 1.17, 0),
-    ];
+    const shapes = TARGET_HITBOXES.map(({ center, half }) =>
+      RAPIER.ColliderDesc.cuboid(...half).setTranslation(...center));
     const colliders = shapes.map((shape) => {
       const collider = this.world.createCollider(shape.setCollisionGroups(TARGET_GROUP), body);
       this.targetHandles.set(collider.handle, this.targets.length);
@@ -181,6 +179,7 @@ export class PhysicsCombat {
         target,
         projectile.damage,
         hitDirection,
+        position,
       );
       else this.onBulletImpact?.(other, projectile.damage, projectile);
     }
@@ -217,6 +216,7 @@ export class PhysicsCombat {
       target,
       Math.min(BOX_IMPACT_MAX_DAMAGE, Math.max(1, Math.round(box.mass() * speed * BOX_IMPACT_DAMAGE_PER_MOMENTUM))),
       velocity,
+      box.translation(),
     );
   }
 

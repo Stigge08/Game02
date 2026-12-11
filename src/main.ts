@@ -28,10 +28,8 @@ import {
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS } from "../shared/explosives";
-import { RAGDOLL_LIFETIME_SECONDS, RAGDOLL_REPLAY_WINDOW_SECONDS } from "../shared/ragdolls";
-import { TARGET_RULES } from "../shared/targets";
-import { TARGET_DEFS } from "../shared/targets";
-import { TargetRig, type TargetWeaponSlot } from "./game/targetRig";
+import { RAGDOLL_LIFETIME_SECONDS, RAGDOLL_PARTS, RAGDOLL_REPLAY_WINDOW_SECONDS } from "../shared/ragdolls";
+import { TARGET_DEFS, TARGET_RULES, TARGET_YAW, targetPosition, type TargetDef } from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
@@ -141,7 +139,9 @@ const BULLET_FRACTURE_STRENGTH = 3;
 const BLAST_FRACTURE_STRENGTH = 7;
 const SHOT_RAGDOLL_IMPULSE = 14;
 const BLAST_RAGDOLL_IMPULSE = 45;
-const TARGET_RAGDOLL_YAW = Math.PI;
+// Recent firearm rays (own shots and replicated tracers) used to place online hit reactions.
+const recentShotRays: { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; at: number }[] = [];
+const SHOT_RAY_WINDOW_MS = 500;
 const network: NetworkPort | undefined = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
@@ -170,6 +170,11 @@ const network: NetworkPort | undefined = online.enabled
       onWeaponEffect: (effect) => {
         remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
         if (effect.kind === "firearm") {
+          recordShotRay(effect.origin, {
+            x: effect.end.x - effect.origin.x,
+            y: effect.end.y - effect.origin.y,
+            z: effect.end.z - effect.origin.z,
+          });
           createTracer(
             new THREE.Vector3(effect.origin.x, effect.origin.y, effect.origin.z),
             new THREE.Vector3(effect.end.x, effect.end.y, effect.end.z),
@@ -180,15 +185,7 @@ const network: NetworkPort | undefined = online.enabled
         const previous = serverTargets.get(id);
         serverTargets.set(id, snapshot);
         const target = targets.find((candidate) => candidate.id === id);
-        if (target && previous && snapshot.health < previous.health) {
-          target.flashTimer = 0.12;
-          target.hitLean = Math.min(0.18, target.hitLean + 0.08);
-          target.hitKick.set(
-            snapshot.x >= target.root.position.x ? -0.5 : 0.5,
-            0.4,
-          );
-          target.parts.forEach((part) => part.material.color.setHex(0xf3e596));
-        }
+        if (target && previous && snapshot.health < previous.health) reactToServerTargetHit(target);
       },
       onProjectile: (id, position) => {
         let projectile = serverProjectiles.get(id);
@@ -283,6 +280,11 @@ const network: NetworkPort | undefined = online.enabled
         // The server decides the death and impulse; this client simulates the body.
         const local = snapshot.id === network?.localId;
         const replay = snapshot.remaining >= RAGDOLL_LIFETIME_SECONDS - RAGDOLL_REPLAY_WINDOW_SECONDS;
+        if (targets.some((target) => target.id === snapshot.id)) {
+          // Targets keep one persistent body; the trigger only makes it limp and pushes it.
+          ragdollSystem.kill(snapshot.id, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
+          return;
+        }
         ragdollSystem.spawn(local ? LOCAL_RAGDOLL_ID : snapshot.id, snapshot.kind, {
           position: { x: snapshot.x, y: snapshot.y, z: snapshot.z },
           yaw: snapshot.yaw,
@@ -291,7 +293,10 @@ const network: NetworkPort | undefined = online.enabled
           remaining: snapshot.remaining,
         }, snapshot.weaponSlot);
       },
-      onRagdollRemove: (id) => ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id),
+      onRagdollRemove: (id) => {
+        if (targets.some((target) => target.id === id)) return;
+        ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id);
+      },
     }, new NetSimulator(netConditions))
   : undefined;
 let physicsSandbox: PhysicsSandbox | undefined;
@@ -441,24 +446,18 @@ const {
   gradientMap,
 } = createThreeWorld(canvas, window.devicePixelRatio);
 
-type TargetPart = THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>;
+/**
+ * A target's only visible body is its powered ragdoll rig (see RagdollSystem). `root` tracks the
+ * gameplay position; `root.visible` doubles as the alive flag.
+ */
 type TargetState = {
   id: string;
-  weaponSlot: TargetWeaponSlot;
+  def: TargetDef;
   root: THREE.Group;
-  baseX: number;
-  baseZ: number;
-  motionAxis: "x" | "z";
-  motionRange: number;
-  motionSpeed: number;
-  motionPhase: number;
+  bodyColor: THREE.ColorRepresentation;
   health: number;
   respawnTimer: number;
-  flashTimer: number;
   fireCooldown: number;
-  hitLean: number;
-  hitKick: THREE.Vector2;
-  parts: TargetPart[];
 };
 type VectorTuple = [number, number, number];
 
@@ -721,17 +720,7 @@ function buildArena() {
   );
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
 
-  for (const definition of TARGET_DEFS) {
-    createTarget(
-      definition.id,
-      definition.x,
-      definition.z,
-      definition.id === "target-back"
-        ? "material-target-gold"
-        : "material-target-red",
-      definition.weaponSlot,
-    );
-  }
+  for (const definition of TARGET_DEFS) createTarget(definition);
 }
 
 /**
@@ -763,73 +752,46 @@ function localPlayerVelocity() {
   return { x: player.velocity.x, y: player.verticalVelocity, z: player.velocity.z };
 }
 
-function createTarget(
-  id: string,
-  x: number,
-  z: number,
-  materialId: WorldMaterialId,
-  weaponSlot: TargetWeaponSlot,
-) {
+function createTarget(def: TargetDef) {
   const root = new THREE.Group();
-  root.position.set(x, 0, z);
+  root.position.set(def.x, 0, def.z);
   scene.add(root);
-  const targetIndex = targets.length;
-  const target: TargetState = {
-    id,
-    weaponSlot,
+  targets.push({
+    id: def.id,
+    def,
     root,
-    baseX: x,
-    baseZ: z,
-    motionAxis: targetIndex === 3 ? "z" : "x",
-    motionRange: targetIndex === 3 ? 0.65 : 1.8,
-    motionSpeed: 0.9 + (targetIndex % 3) * 0.16,
-    motionPhase: targetIndex * 1.7,
-    health: 100,
+    bodyColor: def.id === "target-back"
+      ? WORLD_MATERIALS["material-target-gold"]
+      : def.id === "target-practice" ? 0x8fa3b8 : WORLD_MATERIALS["material-target-red"],
+    health: TARGET_RULES.health,
     respawnTimer: 0,
-    flashTimer: 0,
     fireCooldown: 0,
-    hitLean: 0,
-    hitKick: new THREE.Vector2(),
-    parts: [],
-  };
-  targets.push(target);
+  });
+}
 
-  const rig = new TargetRig(
-    {
-      id,
-      weaponSlot,
-      bodyColor:
-        materialId === "material-target-gold" ? 0xd6ac60 : 0xcf7955,
-      accentColor:
-        materialId === "material-target-gold" ? 0x49584d : 0x49584d,
-    },
-    (color) => toonMaterial(color).clone(),
-  );
-  root.add(rig.root);
-  for (const mesh of rig.parts) {
-    mesh.userData.target = target;
-    if (!Array.isArray(mesh.material)) {
-      mesh.userData.originalColor = (
-        mesh.material as THREE.MeshToonMaterial
-      ).color.clone();
+/** Builds each target's powered ragdoll body once physics is available. */
+function spawnTargetRigs() {
+  if (!ragdollSystem) return;
+  for (const target of targets) {
+    ragdollSystem.spawn(target.id, "target", {
+      position: { x: target.root.position.x, y: 0, z: target.root.position.z },
+      yaw: TARGET_YAW,
+      powered: true,
+    }, target.def.weaponSlot, target.bodyColor);
+    for (const [index, mesh] of ragdollSystem.meshes(target.id).entries()) {
+      worldInspector.register(mesh, {
+        objectId: `${target.id}-${RAGDOLL_PARTS[index].name}`,
+        materialId: "material-target-red",
+        clonedMaterial: true,
+      });
+      shotBlockers.push(mesh);
     }
-    const partName = mesh.name.slice(id.length + 1);
-    worldInspector.register(mesh, {
-      objectId: `${id}-${partName}`,
-      materialId:
-        partName === "head"
-          ? "material-target-head"
-          : partName.includes("arm") ||
-              partName.includes("leg") ||
-              partName.includes("foot")
-            ? "material-target-stripe"
-            : materialId,
-      clonedMaterial: true,
-    });
-    addOutline(mesh, 0x28322f, 35);
-    shotBlockers.push(mesh);
-    target.parts.push(mesh as TargetPart);
+    if (!target.root.visible) ragdollSystem.kill(target.id);
   }
+}
+
+function targetChest(target: TargetState) {
+  return { x: target.root.position.x, y: 1.1, z: target.root.position.z };
 }
 
 const weaponHolder = new THREE.Group();
@@ -1117,6 +1079,7 @@ function fireWeapon() {
   if (network?.status === "online" && !isLauncher) {
     const aim = new THREE.Vector3();
     camera.getWorldDirection(aim);
+    recordShotRay(camera.position, aim);
     network.sendShot({
       weapon: weaponSystem.getActiveIndex(),
       origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
@@ -1133,22 +1096,17 @@ function damageTarget(
   damage: number,
   hitDirection: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
   ragdollImpulse?: { x: number; y: number; z: number },
+  hitPoint: { x: number; y: number; z: number } = targetChest(target),
 ) {
   // Online, target health belongs to the server.
   if (network?.status === "online") return;
   target.health -= damage;
-  target.flashTimer = 0.12;
   const directionLength = Math.hypot(hitDirection.x, hitDirection.y, hitDirection.z);
-  if (directionLength > 0.001) {
-    target.hitKick.set(
-      -hitDirection.z / directionLength,
-      hitDirection.x / directionLength,
-    );
-    target.hitLean = Math.min(0.18, target.hitLean + 0.08);
-  }
-  target.parts.forEach((part) => {
-    part.material.color.setHex(0xf3e596);
-  });
+  const impulse = ragdollImpulse ?? (directionLength > 0.001 ? {
+    x: (hitDirection.x / directionLength) * SHOT_RAGDOLL_IMPULSE,
+    y: (hitDirection.y / directionLength) * SHOT_RAGDOLL_IMPULSE,
+    z: (hitDirection.z / directionLength) * SHOT_RAGDOLL_IMPULSE,
+  } : undefined);
 
   hitMarker.classList.add("is-visible");
   hitMarkerTimer = 0.16;
@@ -1159,25 +1117,22 @@ function damageTarget(
   );
 
   if (target.health <= 0) {
-    const impulse = ragdollImpulse ?? (directionLength > 0.001 ? {
-      x: (hitDirection.x / directionLength) * SHOT_RAGDOLL_IMPULSE,
-      y: (hitDirection.y / directionLength) * SHOT_RAGDOLL_IMPULSE + 2,
-      z: (hitDirection.z / directionLength) * SHOT_RAGDOLL_IMPULSE,
-    } : undefined);
-    ragdollSystem?.spawn(target.id, "target", {
-      position: { x: target.root.position.x, y: 0, z: target.root.position.z },
-      yaw: TARGET_RAGDOLL_YAW,
-      impulse,
-    }, target.weaponSlot);
-    target.health = 100;
+    ragdollSystem?.flash(target.id);
+    ragdollSystem?.kill(target.id, impulse && { ...impulse, y: impulse.y + 2 });
+    target.health = TARGET_RULES.health;
     target.respawnTimer = TARGET_RULES.respawnSeconds;
     target.root.visible = false;
+  } else if (impulse && !ragdollImpulse) {
+    // Blasts already push every rig; direct hits shove the body part that was struck.
+    ragdollSystem?.hitAt(target.id, hitPoint, impulse);
+  } else {
+    ragdollSystem?.flash(target.id);
   }
 }
 
 function fireAtPlayer(target: TargetState) {
   const startPos = target.root.position.clone();
-  startPos.y = 1.85;
+  startPos.y = TARGET_RULES.muzzleHeight;
 
   const direction = targetShotDirection(
     startPos,
@@ -1250,13 +1205,6 @@ function respawnPlayer(
   updatePlayer(0);
   setToast("RESPAWNED");
   updateHud();
-}
-
-function restoreTargetColors(target: TargetState) {
-  target.parts.forEach((part) => {
-    const original = part.userData.originalColor;
-    if (original) part.material.color.copy(original);
-  });
 }
 
 function updatePlayer(delta: number) {
@@ -1336,24 +1284,15 @@ function removeServerProjectile(id: string) {
 function updateServerTargets(delta: number) {
   const follow = Math.min(1, delta * 14);
   for (const target of targets) {
-    target.hitLean *= Math.pow(0.06, delta);
-    target.hitKick.multiplyScalar(Math.pow(0.08, delta));
-    target.root.rotation.x = target.hitLean * target.hitKick.y;
-    target.root.rotation.z = target.hitLean * target.hitKick.x;
     const snapshot = serverTargets.get(target.id);
     if (!snapshot) continue;
-    if (!target.root.visible && snapshot.alive) {
-      target.root.visible = true;
-      restoreTargetColors(target);
-      ragdollSystem?.remove(target.id);
-    }
-    if (target.root.visible !== snapshot.alive) target.root.visible = snapshot.alive;
     target.root.position.x += (snapshot.x - target.root.position.x) * follow;
     target.root.position.z += (snapshot.z - target.root.position.z) * follow;
-    if (target.flashTimer > 0) {
-      target.flashTimer -= delta;
-      if (target.flashTimer <= 0) restoreTargetColors(target);
-    }
+    if (target.root.visible === snapshot.alive) continue;
+    target.root.visible = snapshot.alive;
+    // The kill impulse arrives with the server's ragdoll trigger (onRagdoll).
+    if (snapshot.alive) reviveTarget(target);
+    else ragdollSystem?.kill(target.id);
   }
   for (const projectile of serverProjectiles.values()) {
     projectile.mesh.position.lerp(projectile.goal, Math.min(1, delta * 20));
@@ -1363,6 +1302,42 @@ function updateServerTargets(delta: number) {
   }
 }
 
+function recordShotRay(origin: { x: number; y: number; z: number }, direction: { x: number; y: number; z: number }) {
+  const length = Math.hypot(direction.x, direction.y, direction.z);
+  if (length < 1e-6) return;
+  recentShotRays.push({
+    origin: { ...origin },
+    direction: { x: direction.x / length, y: direction.y / length, z: direction.z / length },
+    at: performance.now(),
+  });
+  if (recentShotRays.length > 16) recentShotRays.shift();
+}
+
+/** Online hits only report health, so find the recent shot ray that passed the target to shove it. */
+function reactToServerTargetHit(target: TargetState) {
+  const chest = targetChest(target);
+  const now = performance.now();
+  for (let i = recentShotRays.length - 1; i >= 0; i -= 1) {
+    const { origin, direction, at } = recentShotRays[i];
+    if (now - at > SHOT_RAY_WINDOW_MS) break;
+    const along = (chest.x - origin.x) * direction.x + (chest.y - origin.y) * direction.y + (chest.z - origin.z) * direction.z;
+    if (along < 0) continue;
+    const point = { x: origin.x + direction.x * along, y: origin.y + direction.y * along, z: origin.z + direction.z * along };
+    if (Math.hypot(point.x - chest.x, point.y - chest.y, point.z - chest.z) > 0.9) continue;
+    ragdollSystem?.hitAt(target.id, point, {
+      x: direction.x * SHOT_RAGDOLL_IMPULSE,
+      y: direction.y * SHOT_RAGDOLL_IMPULSE,
+      z: direction.z * SHOT_RAGDOLL_IMPULSE,
+    });
+    return;
+  }
+  ragdollSystem?.flash(target.id);
+}
+
+function reviveTarget(target: TargetState) {
+  ragdollSystem?.revive(target.id, { x: target.root.position.x, y: 0, z: target.root.position.z }, TARGET_YAW);
+}
+
 function updateTargets(delta: number) {
   if (network?.status === "online") {
     updateServerTargets(delta);
@@ -1370,35 +1345,21 @@ function updateTargets(delta: number) {
   }
   targetMotionTime += delta;
   for (const target of targets) {
-    target.hitLean *= Math.pow(0.06, delta);
-    target.hitKick.multiplyScalar(Math.pow(0.08, delta));
-    target.root.rotation.x = target.hitLean * target.hitKick.y;
-    target.root.rotation.z = target.hitLean * target.hitKick.x;
-    const offset =
-      Math.sin(targetMotionTime * target.motionSpeed + target.motionPhase) *
-      target.motionRange;
-    if (target.motionAxis === "x") {
-      target.root.position.x = target.baseX + offset;
-      target.root.position.z = target.baseZ;
-    } else {
-      target.root.position.x = target.baseX;
-      target.root.position.z = target.baseZ + offset;
-    }
+    const position = targetPosition(target.def, targetMotionTime);
+    target.root.position.x = position.x;
+    target.root.position.z = position.z;
 
     if (target.respawnTimer > 0) {
       target.respawnTimer -= delta;
       if (target.respawnTimer <= 0) {
         target.root.visible = true;
-        restoreTargetColors(target);
-        ragdollSystem?.remove(target.id);
+        reviveTarget(target);
         target.fireCooldown = 0.5;
       }
-    } else if (target.flashTimer > 0) {
-      target.flashTimer -= delta;
-      if (target.flashTimer <= 0) restoreTargetColors(target);
     }
 
     if (
+      target.def.fires &&
       target.root.visible &&
       !playerHealth.dead &&
       !performanceMonitor.isBenchmarking
@@ -1734,6 +1695,7 @@ function animate(now: number) {
               target.root.position,
               target.root.visible,
             );
+            if (target.root.visible) ragdollSystem?.setRootPose(target.id, target.root.position, TARGET_YAW);
           });
           if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
             updatePlayer(timestep);
@@ -1920,6 +1882,7 @@ async function start() {
     physicsSandbox = await createPhysicsSandbox(allColliders);
     fractureDebris = new FractureDebris(physicsSandbox.world);
     ragdollSystem = new RagdollSystem(physicsSandbox.world, scene);
+    spawnTargetRigs();
     for (const brick of ARENA_BRICKS) {
       const index = brickColliderBase + brick.index;
       const collider = physicsSandbox.staticColliders[index];
@@ -1938,9 +1901,9 @@ async function start() {
     physicsCombat = new PhysicsCombat(
       physicsSandbox.world,
       physicsSandbox.bodies,
-      (index, damage, direction) => {
+      (index, damage, direction, point) => {
         const target = targets[index];
-        if (target.root.visible) damageTarget(target, damage, direction);
+        if (target.root.visible) damageTarget(target, damage, direction, undefined, point);
       },
       handleExplosion,
       (projectile, position) => {
