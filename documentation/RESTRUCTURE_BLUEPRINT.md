@@ -253,7 +253,7 @@ Audio and UI consume gameplay events/state; they do not decide hits, health, or 
 
 ## 9. Migration order and acceptance gates
 
-**Phase A documentation-only status: COMPLETED (documentation commit sequence).** The canonical index and implementation inventory are in place; overlapping core docs have been narrowed to their ownership; feature specs have been relocated; README is now a quick-start reference. Test/check/build execution was not performed during this remote documentation pass.
+**Phase A documentation edits: COMPLETED; validation sub-gate: PARTIAL.** Canonical index and status ledger are in place; overlapping core docs have distinct owners; feature specs were relocated; README is a quick-start reference. A relative Markdown file-target audit of 17 tracked Markdown files found zero broken targets (anchor fragments were not validated). Test/check/build and browser execution were not performed during this remote documentation pass.
 
 ### Phase A — documentation-only (implemented; verification gate remains)
 
@@ -329,22 +329,12 @@ Phase A is complete. **Next: validate the documentation and run the test/check/b
 
 ## 13. Phase A execution record
 
-- Created `documentation/INDEX.md` as the entry point and canonical ownership map.
-- Created root `IMPLEMENTATION.md` with evidence-based feature status and explicit verification caveats.
-- Rewrote README, overview, game design, technical architecture, development guidelines and roadmap to remove overlapping ownership and distinguish current implementation from target architecture.
-- Moved AI, soldier/class/weapon, vehicle, optional mode and asset documentation into `systems/`, `modes/` and `production/`; retained the original physics implementation brief under `archive/`.
-- Added the active physics/destruction system document; the historical brief is no longer treated as current implementation truth.
-- No source-code files or runtime behavior were intentionally changed.
-- Validation still required: run `npm test`, `npm run check`, `npm run build`, verify relative Markdown links, and perform browser/two-client smoke tests. These were not run by this remote docs-only operation.
-
-
-## 13. Phase A execution record
-
-- Created `documentation/INDEX.md` as entry point and canonical ownership map.
-- Consolidated the existing implementation ledger at root `IMPLEMENTATION.md` and corrected its AI-spec link.
-- Reworked README into a quick-start/control/commands/limitations guide.
-- Simplified overview, game design, technical architecture, development guidelines and roadmap so each has a distinct responsibility.
-- Relocated AI, class/weapon, vehicle, mode and asset specs into `systems/`, `modes/` and `production/`; preserved the original physics brief in `archive/` and retained a current active physics/destruction spec.
-- Removed superseded old document paths after new canonical copies were created.
+- Retained and aligned root `IMPLEMENTATION.md` as the single status/evidence ledger; corrected links to relocated specifications.
+- Updated `documentation/INDEX.md` as the contributor entry point and canonical document map, including the multiplayer/networking spec.
+- Reworked README into a quick-start, commands, controls, limitations and documentation entry point.
+- Simplified overview, game design, technical architecture, development guidelines and roadmap so each has distinct ownership.
+- Relocated AI, class/weapon, vehicle, optional mode and asset documentation; preserved the original physics brief in `archive/` and kept the active physics/destruction and networking specifications.
+- Removed superseded old document paths only after replacement documents existed.
+- Relative Markdown file-target audit: **17 Markdown files, 0 broken local file targets**. Anchor fragments were not separately checked.
 - No runtime/source-code files were intentionally modified.
-- Not run: `npm test`, `npm run check`, `npm run build`, browser smoke tests or multiplayer tests. Link audit is to be reported separately after checking current tree.
+- Not run: `npm test`, `npm run check`, `npm run build`, browser smoke tests or multiplayer tests. Phase A documentation edits are complete; its execution/verification sub-gate is not fully closed until those commands and smoke tests are run.
