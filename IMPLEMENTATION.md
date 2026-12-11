@@ -86,11 +86,12 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 
 - Documentation/source review: completed during documentation Phase A.
 - Relative Markdown file-target audit: **17 Markdown files checked; 0 broken local file targets** (anchor fragments were not validated).
-- `npm test`: **Passed** on 2026-12-11 — 27 test files and 179 tests passed.
+- `npm test`: **Passed** on 2026-12-11 — 28 test files and 182 tests passed, including 3 focused HUD extraction tests.
 - `npm run check`: **Passed** on 2026-12-11 — client and server TypeScript checks passed.
 - `npm run build`: **Passed** on 2026-12-11 — type checks and Vite production build passed; Vite reported a large chunk warning for the Rapier bundle.
-- Browser smoke test: **Partial** on 2026-12-11 — Vite served [http://127.0.0.1:5173/](http://127.0.0.1:5173/), the Blockout page/HUD rendered, and the browser reported approximately 60 FPS. Pointer lock was unavailable to the automated browser session, so movement/combat controls were not verified.
+- Browser smoke test: **Partial** on 2026-12-11 — Vite served [http://127.0.0.1:5173/](http://127.0.0.1:5173/), the Blockout page/HUD/physics status rendered after the HUD extraction, and the browser reported approximately 60 FPS. Pointer lock was unavailable to the automated browser session, so movement/combat controls were not verified.
 - Two-client multiplayer test: **Not run** — requires the local Colyseus server and a second browser client/session.
+- HUD extraction: **Partial** on 2026-12-11 — [src/presentation/hud.ts](src/presentation/hud.ts) now owns HUD formatting, aiming/death classes and toast presentation; [src/main.ts](src/main.ts) retains composition/orchestration and delegates to it. Focused tests are in [src/presentation/hud.test.ts](src/presentation/hud.test.ts).
 
 ## Update policy
 

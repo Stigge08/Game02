@@ -26,6 +26,7 @@ import { RemotePlayers } from "./game/remotePlayers";
 import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
+import { GameHud } from "./presentation/hud";
 
 const TUNING = {
   player: {
@@ -278,6 +279,18 @@ const toastDetail = getElement<HTMLElement>("#toast-detail");
 const performanceReadout = getElement<HTMLElement>("#performance-readout");
 const benchmarkStatus = getElement<HTMLElement>("#benchmark-status");
 const inspectionReadout = getElement<HTMLElement>("#inspection-readout");
+const gameHud = new GameHud({
+  game,
+  weaponName,
+  weaponType,
+  ammoCurrent,
+  ammoReserve,
+  reloadStatus,
+  playerHealth: playerHealthDisplay,
+  playerHealthBar,
+  toast,
+  toastDetail,
+});
 const performanceMonitor = new PerformanceMonitor(
   performanceReadout,
   benchmarkStatus,
@@ -418,7 +431,6 @@ let flashWeaponIndex = 0;
 let recoil = 0;
 let flashTimer = 0;
 let hitMarkerTimer = 0;
-let toastTimer = 0;
 let targetMotionTime = 0;
 let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
@@ -856,33 +868,18 @@ function buildWeaponModels() {
 const { models: weaponModels, flashes } = buildWeaponModels();
 
 function updateHud() {
-  const weapon = weaponSystem.getActive();
-  weaponName.textContent = weapon.name;
-  weaponType.textContent = weapon.type;
-  ammoCurrent.textContent = weapon.unlimitedAmmo
-    ? "INF"
-    : String(weapon.ammo).padStart(2, "0");
-  ammoReserve.textContent = weapon.unlimitedAmmo
-    ? "--"
-    : String(weapon.reserveAmmo).padStart(2, "0");
-  reloadStatus.textContent = weapon.reloadTimer > 0 ? "RELOADING" : "";
-
-  playerHealthDisplay.textContent = String(playerHealth.health).padStart(
-    3,
-    "0",
-  );
-  const healthPercent = (playerHealth.health / playerHealth.maxHealth) * 100;
-  playerHealthBar.style.width = `${healthPercent}%`;
-
-  game.classList.toggle("is-aiming", aimHeld && pointerLocked);
-  game.classList.toggle("is-dead", playerHealth.dead);
+  gameHud.update({
+    weapon: weaponSystem.getActive(),
+    health: playerHealth.health,
+    maxHealth: playerHealth.maxHealth,
+    aimHeld,
+    pointerLocked,
+    dead: playerHealth.dead,
+  });
 }
 
 function setToast(message: string, duration = 1.3, detail = "") {
-  toast.textContent = message;
-  toastDetail.textContent = detail;
-  toast.classList.add("is-visible");
-  toastTimer = duration;
+  gameHud.showToast(message, duration, detail);
 }
 
 function startReload() {
@@ -1311,10 +1308,7 @@ function updateTransientEffects(delta: number) {
     hitMarkerTimer -= delta;
     if (hitMarkerTimer <= 0) hitMarker.classList.remove("is-visible");
   }
-  if (toastTimer > 0) {
-    toastTimer -= delta;
-    if (toastTimer <= 0) toast.classList.remove("is-visible");
-  }
+  gameHud.updateTransientEffects(delta);
 
   if (playerDamageFlashTimer > 0) {
     playerDamageFlashTimer -= delta;
