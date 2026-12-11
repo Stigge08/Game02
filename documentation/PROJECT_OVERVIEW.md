@@ -39,7 +39,7 @@ The intention is to build the game gradually, starting with a small technical sa
 1. **Performance first:** Every major feature must be evaluated for its impact on performance.
 2. **Multiplayer from the beginning:** Systems should be designed with networking in mind, even when initially tested in single-player.
 3. **Modular architecture:** Features should be independent where practical and easy to extend or replace.
-4. **Physics-driven gameplay:** Objects and the environment should react naturally to player actions.
+4. **Physics-driven gameplay:** Objects and the environment should react naturally to player actions as ragdoll users and enemies.
 5. **Structural destruction:** Destruction should affect the actual structure of the environment, not just swap an intact model for a damaged one.
 6. **Visual clarity:** The art style should make players, enemies, weapons and important objects easy to distinguish.
 7. **Incremental development:** Build small, testable features before combining them into larger systems.
