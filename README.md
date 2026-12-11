@@ -1,70 +1,82 @@
-# Blockout — Browser FPS Prototype
+# Blockout — FPS Prototype
 
-A TypeScript browser-based FPS sandbox with Three.js rendering, Rapier physics and an experimental Colyseus multiplayer server. This is an evolving prototype, not a production-ready multiplayer release.
+A desktop-browser first-person shooter sandbox built with TypeScript, Vite, Three.js and Rapier. Multiplayer is a work-in-progress Colyseus slice, not a production service.
 
 ## Quick start
 
 Requires Node.js 20+.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Open the Vite URL (normally `http://127.0.0.1:5173/`). Click **Enter Range** to capture the mouse; press `Esc` to release it.
+Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** to capture the mouse. `Esc` releases it.
 
-## Useful commands
+## Commands
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Start browser client |
+| `npm run dev` | Browser development server |
+| `npm run online` | Start local client and game server together |
 | `npm run server` | Start Colyseus server (default port 2567; `PORT` overrides) |
-| `npm run online` | Start client and server together |
-| `npm run online:share` | Build and expose temporary Cloudflare quick-tunnel links for testing |
-| `npm test` | Run Vitest suite |
-| `npm run check` | Type-check client and server |
-| `npm run build` | Type-check and create production client build |
-| `npm run preview` | Preview the production build |
+| `npm run online:share` | Build and share via temporary Cloudflare quick tunnels |
+| `npm test` | Run Vitest |
+| `npm run check` | TypeScript checks for client and server |
+| `npm run build` | Check and production build |
+| `npm run preview` | Preview production build |
 
 ## Controls
 
 | Input | Action |
 |---|---|
 | WASD | Move |
-| Shift / Ctrl / Space | Sprint / crouch / jump |
+| Shift | Sprint |
+| Ctrl | Crouch |
+| Space | Jump |
 | Mouse | Look |
-| Right / left mouse | Aim / fire |
+| Right mouse | Aim |
+| Left mouse | Fire |
 | R | Reload |
-| 1 / 2 / 3 | Select weapon slot (3: launcher) |
-| E | Pick up or drop nearby physics box |
-| G | Throw held box; otherwise throw grenade |
-| I (hold) | Inspect world object under crosshair |
-| B | Run/cancel 10-second fixed-view benchmark |
-| K / L | Add 25 stress boxes / clear stress boxes (offline) |
-| Esc | Release pointer / pause |
+| 1 / 2 | Switch firearm |
+| 3 | Select grenade launcher |
+| E | Grab/drop nearby physics box |
+| G | Throw held box; otherwise throw hand grenade |
+| Hold I | Inspect world object under crosshair |
+| B | Start/cancel fixed-view 10-second benchmark |
+| Esc | Release mouse / pause |
 
-## Multiplayer smoke test
+Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and an explosive-damage structural prototype. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
 
-Run `npm run online`, then open the printed client URL in two browser tabs with `?online=1`. The prototype supports up to 8 room occupants. It has no authentication; temporary share links are for trusted testing only. Add `&server=http://host:port` to select a different server.
+## Multiplayer prototype
 
-Optional client simulation parameters: `&latency=120&jitter=30&loss=5` (selected outgoing requests/pose updates and incoming snapshots are simulated; this is not transport-level packet loss).
+Run `npm run online`, then open the printed URL with `?online=1` in two tabs. The room supports up to 8 players in the current prototype. For a custom server, append `&server=http://host:port`.
+
+The server validates poses and owns important online hit, health, target, box and explosive outcomes. Clients interpolate remote avatars and server-synchronized objects. Local play remains available if the online server is unavailable.
+
+Optional simulated client conditions: `&latency=120&jitter=30&loss=5` (milliseconds and percent; this is selected client-event simulation, not true transport impairment).
+
+To share outside your network, `npm run online:share` uses temporary Cloudflare quick tunnels. Keep its terminal open. Anyone holding the URL can join; there is no authentication. Use only for trusted testing, not production.
+
+## Current limitations
+
+- Procedural blockout arena and simple remote avatars; no full player animation system.
+- No tactical soldier AI (moving/shooting training targets are not tactical bots).
+- No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
+- No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
+- Damage-dependent wall-panel grid is planned; current component-based blast destruction is a prototype foundation.
+- No ragdoll framework or complete audio/presentation layer.
 
 ## Documentation
 
 Start at [Documentation Index](documentation/INDEX.md).
 
-- [Project vision and scope](documentation/PROJECT_OVERVIEW.md)
-- [Gameplay design](documentation/GAME_DESIGN.md)
-- [Current architecture and target boundaries](documentation/TECHNICAL_ARCHITECTURE.md)
-- [Implementation status and evidence](IMPLEMENTATION.md)
-- [Roadmap and milestone gates](documentation/PROJECT_ROADMAP.md)
-- [Developer/AI workflow](documentation/DEVELOPMENT_GUIDELINES.md)
-- [Physics and destruction](documentation/systems/physics-destruction.md)
-- [Multiplayer and authority](documentation/systems/multiplayer-networking.md)
-- [AI specification](documentation/systems/ai-system.md)
-- [Soldier classes and weapons](documentation/systems/soldier-classes-weapons.md)
-- [Vehicles](documentation/systems/vehicles.md)
-- [Optional Potion Brawler mode](documentation/modes/potion-brawler.md)
-- [Assets and licenses](documentation/production/assets-and-licenses.md)
+- [Project overview](documentation/PROJECT_OVERVIEW.md)
+- [Game design](documentation/GAME_DESIGN.md)
+- [Technical architecture](documentation/TECHNICAL_ARCHITECTURE.md)
+- [Development guidelines](documentation/DEVELOPMENT_GUIDELINES.md)
+- [Roadmap](documentation/PROJECT_ROADMAP.md)
+- [Implementation status and verification ledger](IMPLEMENTATION.md)
+- [Asset sources/licenses](documentation/production/assets-and-licenses.md)
 
-Detailed live tuning values currently remain in `src/main.ts`; the object inspector and physics sandbox implementation are described in the relevant system docs. Avoid treating prototype-specific controls or values as permanent design decisions.
+World tuning is currently grouped in `TUNING` near the top of `src/main.ts`. The inspector's object IDs can be searched in the source; physics box definitions are in `src/game/physicsSandbox.ts`.
