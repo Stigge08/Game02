@@ -1,42 +1,39 @@
 # Game Design
 
-This document owns gameplay intent and cross-system principles. Detailed requirements belong in linked feature specs; status belongs in [IMPLEMENTATION](../IMPLEMENTATION.md).
+This document owns the high-level gameplay pillars and shared design intent. Detailed requirements belong in system specifications; actual delivery status belongs in [IMPLEMENTATION.md](../IMPLEMENTATION.md).
 
 ## Core experience
 
-A browser FPS sandbox evolving toward multiplayer combat in tactical, readable environments. The intended visual identity is grounded/semi-realistic environments with stylized cel-shading and clear silhouettes.
+A desktop-browser FPS prototype that combines readable gunplay, physical interactions, destructible cover and multiplayer experimentation. The initial experience is a compact sandbox rather than a complete match-based shooter.
 
-## Combat and readability
+## Design pillars
 
-- Player, target, weapon, projectile and environmental states should remain visually distinguishable.
-- Feedback communicates hits, damage, health and state without obscuring play.
-- Weapon roles should feel distinct; balance values remain tuning decisions.
-- Gameplay rules should be testable independently of visual effects where practical.
-
-See [soldier classes and weapons](systems/soldier-classes-weapons.md).
-
-## Physics and interaction
-
-Physical interactions should create understandable outcomes and remain bounded by performance budgets. Physics is a gameplay capability, not a mandate to simulate every object. Use simplified colliders and limits when appropriate.
-
-The current sandbox includes movable/pushable boxes, grab/drop/throw and explosive impulses. More ambitious ragdolls and large-scale physical simulation remain future requirements.
+- **Combat readability:** clear silhouettes, hit feedback and useful HUD information.
+- **Physics as gameplay:** objects and explosive effects should produce understandable, bounded physical consequences.
+- **Destruction changes decisions:** breaches and support loss should alter cover and routes.
+- **Multiplayer consistency:** online outcomes should be decided by the authoritative server, not trusted client claims.
+- **Performance is part of design:** gameplay scope must fit a bounded browser/server budget.
+- **Modular features:** optional modes should consume shared capabilities rather than fork core systems.
 
 ## Structural destruction
 
-Destruction should be systemic: integrity, connections and support determine failure; removed components can alter cover, movement and routes. Separate structural state and authoritative decisions from rendering and cosmetic fragments. Firearms currently do not damage structural components; explosions do.
+Intended long-term behaviour includes damaged walls, weakened supports, partial collapse, debris and new routes. Current prototype implementation is component-based integrity/support with bounded debris; fine-grained wall panel grids and damage-dependent breach sizing remain planned. See [physics and destruction](systems/physics-destruction.md).
 
-The original requirements brief is retained at [physics and destruction](archive/physics-engine-implementation-brief.md). The panel-based wall proposal is tracked in the [roadmap](PROJECT_ROADMAP.md).
+## Map principles
 
-## Maps and environments
+- Provide meaningful movement, cover and sightlines.
+- Destruction should create tactical changes, not merely decoration.
+- Keep geometry and network relevance proportional to gameplay value.
+- Use visibility, LOD and simplified collision where measurements justify them.
+- Grow from compact test arenas toward larger environments only after core systems are measured.
 
-- Build small test spaces first and preserve a technical sandbox.
-- Provide useful cover, traversable routes and clear sightlines.
-- Destruction should create tactical changes, not visual noise.
-- Avoid excessive geometry and synchronize only state that needs to be shared.
-- Scale map size and environmental detail only after profiling rendering, physics and networking.
+## Visual identity
 
-## Modes and expansion
+The chosen direction is grounded/semi-realistic environments with cel-shaded materials, outlines and clear color separation. Current procedural blockout visuals are temporary; the final asset, animation, lighting and audio production remains future work.
 
-The core remains FPS-oriented. Teams, objectives, capture points, vehicles, advanced AI and larger maps are staged additions. Potion Brawler is an optional separate mode concept and must consume shared capabilities without imposing third-person/melee assumptions on core FPS.
+## Feature specifications
 
-See [AI](systems/ai-system.md), [vehicles](systems/vehicles.md) and [Potion Brawler](modes/potion-brawler.md).
+- [AI](systems/ai-system.md)
+- [Weapons and soldier classes](systems/soldier-classes-weapons.md)
+- [Vehicles](systems/vehicles.md)
+- [Optional Potion Brawler](modes/potion-brawler.md)
