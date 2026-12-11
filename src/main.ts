@@ -28,6 +28,10 @@ import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
+import {
+  createThreeWorld,
+  resizeThreeViewport,
+} from "./adapters/rendering/three/world";
 
 const TUNING = {
   player: {
@@ -297,37 +301,12 @@ const performanceMonitor = new PerformanceMonitor(
   benchmarkStatus,
 );
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9eafa2);
-scene.fog = new THREE.Fog(0x9eafa2, 27, 62);
-
-const camera = new THREE.PerspectiveCamera(76, 1, 0.1, 90);
-camera.rotation.order = "YXZ";
-
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: "high-performance",
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
-
-const sun = new THREE.DirectionalLight(0xfff0cc, 2.25);
-sun.position.set(-7, 15, 8);
-scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xe4f6ed, 0x485a50, 1.7));
-
-const gradientMap = new THREE.DataTexture(
-  new Uint8Array([70, 77, 68, 255, 154, 164, 139, 255, 239, 230, 194, 255]),
-  3,
-  1,
-);
-gradientMap.magFilter = THREE.NearestFilter;
-gradientMap.minFilter = THREE.NearestFilter;
-gradientMap.colorSpace = THREE.SRGBColorSpace;
-gradientMap.needsUpdate = true;
+const {
+  scene,
+  camera,
+  renderer,
+  gradientMap,
+} = createThreeWorld(canvas, window.devicePixelRatio);
 
 type TargetPart = THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>;
 type TargetState = {
@@ -1395,9 +1374,7 @@ function updateWeapon(delta: number) {
 function resize() {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  renderer.setSize(width, height, false);
+  resizeThreeViewport(camera, renderer, width, height);
 }
 
 function requestPointerLock() {

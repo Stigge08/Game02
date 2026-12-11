@@ -86,13 +86,14 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 
 - Documentation/source review: completed during documentation Phase A.
 - Relative Markdown file-target audit: **17 Markdown files checked; 0 broken local file targets** (anchor fragments were not validated).
-- `npm test`: **Passed** on 2026-12-11 — 29 test files and 184 tests passed, including 3 focused HUD extraction tests and 2 browser-input adapter tests.
+- `npm test`: **Passed** on 2026-12-11 — 30 test files and 186 tests passed, including HUD, browser-input and Three.js rendering adapter tests.
 - `npm run check`: **Passed** on 2026-12-11 — client and server TypeScript checks passed.
 - `npm run build`: **Passed** on 2026-12-11 — type checks and Vite production build passed; Vite reported a large chunk warning for the Rapier bundle.
-- Browser smoke test: **Partial** on 2026-12-11 — Vite served [http://127.0.0.1:5173/](http://127.0.0.1:5173/), the Blockout page/HUD/physics status rendered after the HUD and browser-input extraction, and the browser reported approximately 60 FPS. Pointer lock was unavailable to the automated browser session, so movement/combat controls were not verified.
+- Browser smoke test: **Partial** on 2026-12-11 — Vite served [http://127.0.0.1:5173/](http://127.0.0.1:5173/), the Blockout page/HUD/physics status rendered after the HUD, browser-input and Three.js rendering extraction, and the browser reported approximately 60 FPS. Pointer lock was unavailable to the automated browser session, so movement/combat controls were not verified.
 - Two-client multiplayer test: **Not run** — requires the local Colyseus server and a second browser client/session.
 - HUD extraction: **Partial** on 2026-12-11 — [src/presentation/hud.ts](src/presentation/hud.ts) now owns HUD formatting, aiming/death classes and toast presentation; [src/main.ts](src/main.ts) retains composition/orchestration and delegates to it. Focused tests are in [src/presentation/hud.test.ts](src/presentation/hud.test.ts).
 - Browser input adapter: **Partial** on 2026-12-11 — [src/adapters/input/browserInput.ts](src/adapters/input/browserInput.ts) now owns browser event registration, key state and pointer-lock state; [src/main.ts](src/main.ts) retains gameplay action decisions. Focused tests are in [src/adapters/input/browserInput.test.ts](src/adapters/input/browserInput.test.ts).
+- Three.js rendering adapter: **Partial** on 2026-12-11 — [src/adapters/rendering/three/world.ts](src/adapters/rendering/three/world.ts) now owns scene/camera/renderer creation and viewport resizing; [src/main.ts](src/main.ts) retains rendering consumers and gameplay orchestration. Focused tests are in [src/adapters/rendering/three/world.test.ts](src/adapters/rendering/three/world.test.ts).
 
 ## Update policy
 
