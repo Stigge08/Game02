@@ -146,7 +146,6 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 **Sentry Gun Kit**
 
 - The Engineer places a stationary turret at a valid location; placement checks ground/support, collision, range from the owner and any deployment restrictions.
-- The Engineer places a stationary turret at a valid location; placement checks ground/support, collision, range from the owner and any deployment restrictions.
 - The sentry has bounded health, lifetime, ammunition or heat, firing cadence and an owner deployment limit.
 - Server-side targeting selects eligible enemy players within a configured detection radius and clear line of sight. It must not target its owner or friendly players; if teams are not implemented yet, define the prototype hostility rule explicitly rather than assuming teams exist.
 - The server owns target selection, firing cadence, hit validation, damage, ammunition/heat and destruction. Clients receive replicated turret state and render aiming/firing effects.
@@ -189,6 +188,8 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - Test class switching/selection, death, respawn, disconnect, late join and simultaneous use.
 - Run automated tests, type-check and production build; perform offline browser and two-client multiplayer smoke tests.
 - Measure server simulation and network cost with maximum legal deployables and concurrent players.
+- Design and implement a second selectable class-specific option for Assault, Medic, Support and Recon; do not treat placeholder labels as completed options.
+- Verify the loadout UI lets players choose between at least two options for every class, with exactly one option active per class loadout.
 - Record verified implementation status and unresolved balance values in the implementation ledger.
 
 **Overall Stage 5 exit gate:** every class has at least two working, selectable class-specific tool options, with one option equipped per loadout; offline and online behaviour is consistent; the server authoritatively validates all multiplayer effects; cleanup, limits, tests and presentation are complete enough for repeatable playtesting.
