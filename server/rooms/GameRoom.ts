@@ -395,6 +395,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.cancelRevivesFor(victim.id);
     const wasDowned = damagePlayerState(victim, damage);
     if (wasDowned) {
+      this.boxes?.release(victim.id);
       this.downedKillers.set(victim.id, killerId);
       this.cancelRevivesFor(victim.id);
       this.broadcast(MESSAGES.downed, {
