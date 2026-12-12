@@ -222,9 +222,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     } satisfies WeaponEffectMessage, { except: client });
     if (this.boxes && boxHit) {
       const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
+      const health = this.boxes.damageBox(boxHit.index, rule.damage, client.sessionId);
       client.send(MESSAGES.boxHit, {
         id: this.boxes.boxId(boxHit.index),
         ...result,
+        ...(health === undefined ? {} : { health }),
       } satisfies BoxHitMessage);
       return;
     }

@@ -1,4 +1,6 @@
 // Physics constants and box definitions shared by the client sandbox and the server simulation.
+import { BARRELS, type BarrelKind } from "./barrels.js";
+
 export const PHYSICS_TIMESTEP = 1 / 60;
 export const PHYSICS_GRAVITY = -21;
 export const GROUND_HALF_EXTENT = 19;
@@ -18,6 +20,8 @@ export type BoxDef = {
   friction?: number;
   restitution?: number;
   materialId?: string;
+  /** Barrels use an upright cylinder collider; `size` is then the barrel height. */
+  barrel?: BarrelKind;
 };
 export const BOXES: readonly BoxDef[] = [
   {
@@ -91,4 +95,5 @@ export const BOXES: readonly BoxDef[] = [
     restitution: 0,
     materialId: "material-physics-heavy",
   },
+  ...BARRELS,
 ];

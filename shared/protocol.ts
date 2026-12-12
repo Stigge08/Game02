@@ -156,8 +156,11 @@ export type ExplosionMessage = { x: number; y: number; z: number };
  * pieces away from the impact. `strength` is a launch speed in m/s.
  */
 export type FractureMessage = { x: number; y: number; z: number; strength: number };
-/** Sent only to the shooter or thrower when a box was hit; impulse in N·s. */
-export type BoxHitMessage = { id: string; impulse: number; speedChange: number };
+/**
+ * Sent only to the shooter or thrower when a box was hit; impulse in N·s. `health` is the remaining
+ * health of an explosive barrel and absent for other boxes.
+ */
+export type BoxHitMessage = { id: string; impulse: number; speedChange: number; health?: number };
 
 export function isGrabMessage(message: unknown): message is GrabMessage {
   return (

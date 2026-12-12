@@ -1,17 +1,62 @@
 import { describe, expect, it } from "vitest";
-import { applyBarrelDamage, BARRELS, BARREL_RULES } from "./barrels.js";
+import { BARRELS, EXPLOSIVE_BARREL, ExplosiveBarrels } from "./barrels.js";
+import { WEAPON_RULES } from "./protocol.js";
 
-describe("barrel definitions", () => {
-  it("defines one wooden and one explosive barrel with distinct profiles", () => {
-    expect(BARRELS.map((barrel) => barrel.kind)).toEqual(["wooden", "explosive"]);
-    expect(BARREL_RULES.explosive.blastRadius).toBeGreaterThan(0);
-    expect(BARREL_RULES.explosive.maxHealth).toBeLessThan(BARREL_RULES.wooden.maxHealth);
+describe("explosive barrels", () => {
+  const boxes = [{}, { barrel: "wooden" as const }, { barrel: "explosive" as const }];
+
+  it("only tracks explosive barrels; plain boxes and standard barrels never take damage", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    expect(barrels.damage(0, 500)).toBeUndefined();
+    expect(barrels.damage(1, 500)).toBeUndefined();
+    expect(barrels.step(1)).toEqual([]);
+    expect(BARRELS.filter((barrel) => barrel.barrel === "explosive").length).toBeGreaterThan(1);
   });
 
-  it("clamps damage at zero and ignores invalid or non-positive damage", () => {
-    expect(applyBarrelDamage(100, 25)).toBe(75);
-    expect(applyBarrelDamage(10, 25)).toBe(0);
-    expect(applyBarrelDamage(100, 0)).toBe(100);
-    expect(applyBarrelDamage(100, Number.NaN)).toBe(100);
+  it("survives one firearm hit and detonates once when its threshold is reached", () => {
+    for (const rule of WEAPON_RULES) {
+      const barrels = new ExplosiveBarrels(boxes);
+      const afterOne = barrels.damage(2, rule.damage)!;
+      expect(afterOne).toBeGreaterThan(0);
+      expect(barrels.step(1 / 60)).toEqual([]);
+      expect(barrels.damage(2, rule.damage)).toBe(0);
+      expect(barrels.step(1 / 60)).toEqual([2]);
+      expect(barrels.damage(2, rule.damage)).toBe(0);
+      expect(barrels.step(1)).toEqual([]);
+    }
+  });
+
+  it("starts burning on a surviving hit and explodes when the burn runs out", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    expect(barrels.isBurning(2)).toBe(false);
+    barrels.damage(2, 10);
+    expect(barrels.isBurning(2)).toBe(true);
+    expect(barrels.step(EXPLOSIVE_BARREL.burnSeconds - 0.1)).toEqual([]);
+    expect(barrels.step(0.2)).toEqual([2]);
+    expect(barrels.isBurning(2)).toBe(false);
+    expect(barrels.damage(2, 10)).toBe(0);
+  });
+
+  it("burns faster with more damage and still explodes instantly at zero health", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    barrels.damage(2, 10);
+    barrels.damage(2, 75); // 3 s off the 8 s burn
+    expect(barrels.step(4.9)).toEqual([]);
+    expect(barrels.step(0.2)).toEqual([2]);
+
+    const shot = new ExplosiveBarrels(boxes);
+    shot.damage(2, 75);
+    expect(shot.damage(2, 75)).toBe(0);
+    expect(shot.isBurning(2)).toBe(false);
+    expect(shot.step(1 / 60)).toEqual([2]);
+  });
+
+  it("delays chained detonations by the fuse and ignores invalid damage", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    expect(barrels.damage(2, Number.NaN)).toBe(EXPLOSIVE_BARREL.maxHealth);
+    expect(barrels.damage(2, -10)).toBe(EXPLOSIVE_BARREL.maxHealth);
+    expect(barrels.damage(2, EXPLOSIVE_BARREL.blastDamage, EXPLOSIVE_BARREL.chainFuseSeconds)).toBe(0);
+    expect(barrels.step(EXPLOSIVE_BARREL.chainFuseSeconds / 2)).toEqual([]);
+    expect(barrels.step(EXPLOSIVE_BARREL.chainFuseSeconds)).toEqual([2]);
   });
 });

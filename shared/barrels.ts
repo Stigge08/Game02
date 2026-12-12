@@ -1,57 +1,116 @@
-/** Shared barrel definitions used by client presentation and authoritative physics. */
+import type { BoxDef } from "./physicsBoxes.js";
+
+/** Barrels are sandbox physics boxes with an upright cylinder collider instead of a cuboid. */
 export type BarrelKind = "wooden" | "explosive";
 
-export type BarrelDef = {
-  id: string;
-  kind: BarrelKind;
-  position: { x: number; y: number; z: number };
-  radius: number;
-  height: number;
-  mass: number;
-  maxHealth: number;
-  friction: number;
-  restitution: number;
-};
+export const BARREL_RADIUS = 0.4;
+export const BARREL_HEIGHT = 1;
+// Rapier has no rolling resistance, so damping keeps a rolling barrel from coasting forever.
+export const BARREL_LINEAR_DAMPING = 0.1;
+export const BARREL_ANGULAR_DAMPING = 0.5;
 
-export const BARREL_RULES = {
-  wooden: {
-    radius: 0.42,
-    height: 1.05,
-    mass: 28,
-    maxHealth: 180,
-    friction: 0.82,
-    restitution: 0.08,
-  },
-  explosive: {
-    radius: 0.38,
-    height: 0.92,
-    mass: 22,
-    maxHealth: 100,
-    friction: 0.72,
-    restitution: 0.12,
-    blastDamage: 100,
-    blastRadius: 4,
-  },
+export const EXPLOSIVE_BARREL = {
+  // Two firearm hits (carbine 75, sidekick 100) detonate a barrel; one hit only damages it.
+  maxHealth: 150,
+  // Blast damage at the explosion centre with the shared linear falloff, so a nearby
+  // explosion detonates barrels within ~2.5 m and only damages those farther away.
+  blastDamage: 400,
+  // Barrels set off by another explosion wait briefly, so a chain reads as a sequence.
+  chainFuseSeconds: 0.15,
+  // A gun hit or blast that does not destroy the barrel sets it burning; it explodes when the
+  // burn runs out, and every further point of damage burns this many seconds off the timer.
+  burnSeconds: 8,
+  burnSecondsPerDamage: 1 / 25,
 } as const;
 
-/** Initial sandbox placements; keep these clear of the existing box stack and player spawn. */
-export const BARRELS: readonly BarrelDef[] = [
-  {
-    id: "barrel-wood-01",
-    kind: "wooden",
-    position: { x: -7.5, y: 0.53, z: 2.5 },
-    ...BARREL_RULES.wooden,
-  },
-  {
-    id: "barrel-explosive-01",
-    kind: "explosive",
-    position: { x: 7.5, y: 0.46, z: 2.5 },
-    ...BARREL_RULES.explosive,
-  },
+const barrel = (id: string, barrel: BarrelKind, x: number, z: number): BoxDef => ({
+  id,
+  barrel,
+  position: { x, y: BARREL_HEIGHT / 2, z },
+  mass: barrel === "wooden" ? 5 : 4,
+  size: BARREL_HEIGHT,
+  friction: 0.7,
+  restitution: 0.05,
+  materialId: barrel === "wooden" ? "material-barrel-wood" : "material-barrel-explosive",
+});
+
+/** Open ground near the player spawn: two standard barrels left, an explosive cluster right. */
+export const BARRELS: readonly BoxDef[] = [
+  barrel("barrel-wood-1", "wooden", -6.5, 14),
+  barrel("barrel-wood-2", "wooden", -7.5, 14),
+  barrel("barrel-explosive-1", "explosive", 7.5, 13.5),
+  barrel("barrel-explosive-2", "explosive", 8.5, 13.5),
+  barrel("barrel-explosive-3", "explosive", 8, 14.4),
 ];
 
-/** Damage is clamped so replicated health can never become negative. */
-export function applyBarrelDamage(health: number, damage: number): number {
-  if (!Number.isFinite(health) || !Number.isFinite(damage) || damage <= 0) return Math.max(0, health);
-  return Math.max(0, health - damage);
+/**
+ * Health and fuses of explosive barrels, keyed by box index. Shared by the offline client and the
+ * server so both detonate barrels by the same rules; the caller owns the physics and the blast.
+ */
+export class ExplosiveBarrels {
+  private readonly health = new Map<number, number>();
+  private readonly fuses = new Map<number, number>();
+  private readonly burns = new Map<number, number>();
+
+  constructor(boxes: readonly Pick<BoxDef, "barrel">[]) {
+    boxes.forEach((box, index) => {
+      if (box.barrel === "explosive") this.health.set(index, EXPLOSIVE_BARREL.maxHealth);
+    });
+  }
+
+  isExplosive(index: number): boolean {
+    return this.health.has(index);
+  }
+
+  isBurning(index: number): boolean {
+    return this.burns.has(index);
+  }
+
+  /**
+   * Applies damage and returns the remaining health, or undefined when the box is not an explosive
+   * barrel. Reaching zero arms the barrel; it detonates once its fuse runs out in `step`. Callers
+   * only pass igniting damage (firearms and blasts), so surviving damage starts or speeds a burn.
+   */
+  damage(index: number, amount: number, fuseSeconds = 0): number | undefined {
+    const health = this.health.get(index);
+    if (health === undefined) return undefined;
+    if (health <= 0 || !Number.isFinite(amount) || amount <= 0) return health;
+    const remaining = Math.max(0, Math.round(health - amount));
+    this.health.set(index, remaining);
+    const burn = this.burns.get(index);
+    if (remaining === 0) {
+      this.burns.delete(index);
+      this.fuses.set(index, fuseSeconds);
+    } else {
+      this.burns.set(index, burn === undefined
+        ? EXPLOSIVE_BARREL.burnSeconds
+        : burn - amount * EXPLOSIVE_BARREL.burnSecondsPerDamage);
+    }
+    return remaining;
+  }
+
+  /** Advances burns and armed fuses and returns the barrels that detonate now. */
+  step(delta: number): number[] {
+    const detonating: number[] = [];
+    for (const [index, burn] of this.burns) {
+      const left = burn - delta;
+      if (left > 0) {
+        this.burns.set(index, left);
+        continue;
+      }
+      this.burns.delete(index);
+      this.health.set(index, 0);
+      detonating.push(index);
+    }
+    for (const [index, fuse] of this.fuses) {
+      const left = fuse - delta;
+      if (left > 0) {
+        this.fuses.set(index, left);
+        continue;
+      }
+      this.fuses.delete(index);
+      detonating.push(index);
+    }
+    return detonating;
+  }
 }

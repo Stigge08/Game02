@@ -1,142 +1,81 @@
 import * as THREE from "three";
-import type { BarrelKind } from "../../../../shared/barrels.js";
+import { BARREL_HEIGHT, BARREL_RADIUS, type BarrelKind } from "../../../../shared/barrels.js";
 
-function addOutline(mesh: THREE.Mesh): void {
-  const edges = new THREE.EdgesGeometry(mesh.geometry, 28);
+const COLORS = {
+  wooden: { body: 0x8a5a34, hoop: 0x2f3534, accent: 0x6b4327 },
+  explosive: { body: 0xc0392b, hoop: 0x2a2f30, accent: 0xf2c230 },
+} as const;
+const SEGMENTS = 16;
+// The bulge peaks at the collider radius, so the barrel never looks wider than it collides.
+const END_RADIUS = BARREL_RADIUS * 0.93;
+const BULGE = BARREL_RADIUS / END_RADIUS - 1;
+
+/** Radius of the barrel body at height `y` (centred on 0). */
+function radiusAt(y: number): number {
+  const t = (2 * y) / BARREL_HEIGHT;
+  return END_RADIUS * (1 + BULGE * (1 - t * t));
+}
+
+function outline(mesh: THREE.Mesh, thresholdDegrees: number): void {
   mesh.add(new THREE.LineSegments(
-    edges,
-    new THREE.LineBasicMaterial({ color: 0x202923, transparent: true, opacity: 0.88 }),
+    new THREE.EdgesGeometry(mesh.geometry, thresholdDegrees),
+    new THREE.LineBasicMaterial({ color: 0x25312e, transparent: true, opacity: 0.9 }),
   ));
 }
 
-function mesh(
-  geometry: THREE.BufferGeometry,
-  material: THREE.Material,
-  parent: THREE.Group,
-  position: THREE.Vector3,
-  outlined = true,
+function ring(parent: THREE.Mesh, y: number, height: number, material: THREE.Material): void {
+  const radius = radiusAt(y) + 0.008;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, SEGMENTS), material);
+  band.position.y = y;
+  parent.add(band);
+  outline(band, 60);
+}
+
+/**
+ * Low-poly barrel centred on its physics body (an upright Rapier cylinder). `material` lets the
+ * caller supply its shared cel-shaded materials.
+ */
+export function createBarrelMesh(
+  kind: BarrelKind,
+  material: (color: number) => THREE.Material = (color) => new THREE.MeshToonMaterial({ color }),
 ): THREE.Mesh {
-  const result = new THREE.Mesh(geometry, material);
-  result.position.copy(position);
-  result.castShadow = true;
-  result.receiveShadow = true;
-  parent.add(result);
-  if (outlined) addOutline(result);
-  return result;
-}
+  const colors = COLORS[kind];
+  const geometry = new THREE.CylinderGeometry(END_RADIUS, END_RADIUS, BARREL_HEIGHT, SEGMENTS, 6);
+  const position = geometry.attributes.position;
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    const scale = radiusAt(y) / END_RADIUS;
+    position.setXYZ(i, position.getX(i) * scale, y, position.getZ(i) * scale);
+  }
+  geometry.computeVertexNormals();
+  const body = new THREE.Mesh(geometry, material(colors.body));
+  // Wooden barrels show every facet edge as a stave; explosive drums only show their rims.
+  outline(body, kind === "wooden" ? 15 : 40);
 
-function makeBand(parent: THREE.Group, radius: number, y: number, height: number, material: THREE.Material): void {
-  mesh(
-    new THREE.CylinderGeometry(radius * 1.035, radius * 1.035, height, 12, 1, true),
-    material,
-    parent,
-    new THREE.Vector3(0, y, 0),
-    false,
-  );
-}
-
-/** Procedural, low-poly barrel art. Physics bodies/colliders are owned separately by Rapier. */
-export function createBarrelModel(kind: BarrelKind): THREE.Group {
-  const root = new THREE.Group();
-  const metal = new THREE.MeshToonMaterial({ color: 0x303b3c });
-  const darkMetal = new THREE.MeshToonMaterial({ color: 0x1d292b });
-  const wood = new THREE.MeshToonMaterial({ color: 0x79502f });
-  const woodLight = new THREE.MeshToonMaterial({ color: 0x9a6a3e });
-  const red = new THREE.MeshToonMaterial({ color: 0xb52f2c });
-  const redDark = new THREE.MeshToonMaterial({ color: 0x762522 });
-  const warning = new THREE.MeshToonMaterial({ color: 0xe7c64b });
-  const radius = kind === "wooden" ? 0.42 : 0.38;
-  const height = kind === "wooden" ? 1.05 : 0.92;
-  const bodyRadius = radius * 0.94;
-
-  // Slightly tapered, faceted body with a subtle central bulge.
-  const bodyMaterial = kind === "wooden" ? wood : red;
-  mesh(
-    new THREE.CylinderGeometry(bodyRadius * 0.94, bodyRadius * 0.94, height, 12, 3),
-    bodyMaterial,
-    root,
-    new THREE.Vector3(0, height / 2, 0),
-  );
-
+  const hoop = material(colors.hoop);
+  for (const y of [-0.32, 0.32]) ring(body, y * BARREL_HEIGHT, 0.05, hoop);
   if (kind === "wooden") {
-    // Separate vertical staves create readable wood grain and a handcrafted silhouette.
-    const staveGeometry = new THREE.BoxGeometry(0.19, height * 0.91, 0.035);
-    for (let i = 0; i < 12; i += 1) {
-      const angle = (i / 12) * Math.PI * 2;
-      const stave = mesh(
-        staveGeometry,
-        i % 3 === 0 ? woodLight : wood,
-        root,
-        new THREE.Vector3(Math.sin(angle) * bodyRadius * 0.91, height / 2, Math.cos(angle) * bodyRadius * 0.91),
-        false,
-      );
-      stave.rotation.y = angle;
-    }
-    makeBand(root, bodyRadius, height * 0.23, 0.065, metal);
-    makeBand(root, bodyRadius, height * 0.77, 0.065, metal);
-    mesh(
-      new THREE.CylinderGeometry(bodyRadius * 0.94, bodyRadius * 0.94, 0.055, 12),
-      woodLight,
-      root,
-      new THREE.Vector3(0, height - 0.015, 0),
-    );
-    // Dark bung on the lid.
-    mesh(
-      new THREE.CylinderGeometry(0.045, 0.045, 0.018, 8),
-      darkMetal,
-      root,
-      new THREE.Vector3(0.12, height + 0.018, 0.08),
-      false,
-    );
+    for (const y of [-0.45, 0.45]) ring(body, y * BARREL_HEIGHT, 0.035, hoop);
   } else {
-    makeBand(root, bodyRadius, height * 0.2, 0.07, darkMetal);
-    makeBand(root, bodyRadius, height * 0.8, 0.07, darkMetal);
-    mesh(
-      new THREE.CylinderGeometry(bodyRadius * 0.94, bodyRadius * 0.94, 0.05, 12),
-      redDark,
-      root,
-      new THREE.Vector3(0, height - 0.012, 0),
-    );
-    // Industrial ribs and a bold hazard band on the front-facing side.
-    for (const y of [height * 0.38, height * 0.62]) {
-      mesh(
-        new THREE.TorusGeometry(bodyRadius * 0.98, 0.018, 5, 12),
-        redDark,
-        root,
-        new THREE.Vector3(0, y, 0),
-        false,
-      ).rotation.x = Math.PI / 2;
-    }
-    const label = mesh(
-      new THREE.BoxGeometry(0.36, 0.2, 0.018),
-      warning,
-      root,
-      new THREE.Vector3(0, height * 0.52, bodyRadius * 0.98),
-      false,
-    );
-    label.rotation.z = Math.PI / 2;
-    // Black crossed hazard marks are simple geometry, not a texture or flat image.
-    const markA = mesh(
-      new THREE.BoxGeometry(0.035, 0.16, 0.025),
-      darkMetal,
-      root,
-      new THREE.Vector3(0, height * 0.52, bodyRadius + 0.012),
-      false,
-    );
-    const markB = markA.clone();
-    markB.rotation.z = Math.PI / 2;
-    root.add(markB);
-    mesh(
-      new THREE.CylinderGeometry(0.035, 0.035, 0.025, 8),
-      darkMetal,
-      root,
-      new THREE.Vector3(0.12, height + 0.015, 0.08),
-      false,
-    );
+    ring(body, 0, 0.2 * BARREL_HEIGHT, material(colors.accent));
   }
 
-  root.userData.barrelKind = kind;
-  root.userData.barrelHeight = height;
-  root.userData.barrelRadius = radius;
-  return root;
+  const bung = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8), material(colors.accent));
+  bung.position.set(END_RADIUS * 0.5, BARREL_HEIGHT / 2 + 0.015, 0);
+  body.add(bung);
+
+  if (kind === "explosive") {
+    // Hidden until the barrel burns; the caller shows and flickers it.
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.45, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85 }),
+    );
+    flame.position.y = BARREL_HEIGHT / 2 + 0.22;
+    flame.visible = false;
+    body.add(flame);
+    body.userData.flame = flame;
+  }
+
+  body.userData.barrelKind = kind;
+  return body;
 }

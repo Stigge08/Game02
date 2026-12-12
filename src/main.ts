@@ -29,6 +29,9 @@ import {
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS } from "../shared/explosives";
+import { BOXES } from "../shared/physicsBoxes";
+import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../shared/barrels";
+import { createBarrelMesh } from "./adapters/rendering/three/barrelModels";
 import {
   RAGDOLL_LIFETIME_SECONDS,
   RAGDOLL_PARTS,
@@ -297,11 +300,13 @@ const network: NetworkPort | undefined = online.enabled
         }
       },
       onBoxHit: (hit) =>
-        setToast(
-          "BOX HIT",
-          1.3,
-          `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
-        ),
+        hit.health === undefined
+          ? setToast(
+            "BOX HIT",
+            1.3,
+            `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
+          )
+          : showBarrelHealth(hit.health),
       onFracture: (impact) => {
         recentFractureImpacts.push({ origin: { x: impact.x, y: impact.y, z: impact.z }, strength: impact.strength, at: performance.now() });
         if (recentFractureImpacts.length > 8) recentFractureImpacts.shift();
@@ -370,6 +375,8 @@ let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
 let physicsGrab: PhysicsGrabPort | undefined;
 let physicsCombat: PhysicsCombat | undefined;
+// Offline barrel health; online the server owns it and replicates detonation through box state.
+const explosiveBarrels = new ExplosiveBarrels(BOXES);
 let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep">) | undefined;
 let ragdollSystem: RagdollSystem | undefined;
 let brickRenderer: BrickRenderer | undefined;
@@ -571,6 +578,8 @@ const WORLD_MATERIALS = {
   "material-target-stripe": 0x28322f,
   "material-physics-box": 0xe09040,
   "material-physics-heavy": 0x0b0b0d,
+  "material-barrel-wood": 0x8a5a34,
+  "material-barrel-explosive": 0xc0392b,
 } as const;
 type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
@@ -1994,6 +2003,9 @@ function animate(now: number) {
         },
         () => {
           physicsCombat?.afterStep(timestep);
+          if (!networked) {
+            for (const index of explosiveBarrels.step(timestep)) detonateBarrel(index);
+          }
           if (fractureDebris && physicsCombat) {
             fractureDebris.afterStep(physicsCombat.events, timestep);
             fractureDebris.step(timestep);
@@ -2013,6 +2025,7 @@ function animate(now: number) {
           rotation.w,
         );
       });
+      updateBarrelFlames(networked);
       if (fractureDebris) pieceRenderer?.update(fractureDebris.values());
       for (const [projectile, visual] of projectileVisuals) {
         const position = projectile.body.translation();
@@ -2065,6 +2078,7 @@ function followServerBoxes(delta: number) {
     const snapshot = serverBoxes.get(physicsSandbox.boxIds[index]);
     if (!snapshot) continue;
     const mesh = physicsMeshes[index];
+    if (snapshot.active !== mesh.visible) setBoxActive(index, snapshot.active);
     mesh.position.lerp(boxGoal.set(snapshot.x, snapshot.y, snapshot.z), follow);
     mesh.quaternion.slerp(boxGoalRotation.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw), follow);
     const body = physicsSandbox.bodies[index];
@@ -2104,9 +2118,71 @@ function heldServerBox(): number | undefined {
   return index < 0 ? undefined : index;
 }
 
+/** Hides or restores a box, e.g. an explosive barrel that detonated, in physics, rendering and shots. */
+function setBoxActive(index: number, active: boolean) {
+  if (!physicsSandbox) return;
+  physicsSandbox.setBoxEnabled(index, active);
+  const mesh = physicsMeshes[index];
+  mesh.visible = active;
+  const blockerIndex = shotBlockers.indexOf(mesh);
+  if (!active && blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+  if (active && blockerIndex < 0) shotBlockers.push(mesh);
+}
+
+/** Offline detonation: the barrel disappears and explodes with the sticky bomb's blast. */
+function detonateBarrel(index: number) {
+  if (!physicsSandbox || !physicsCombat) return;
+  const position = { ...physicsSandbox.bodies[index].translation() };
+  if (physicsGrab?.heldIndex === index) {
+    physicsGrab.drop();
+    syncWeaponPresentation();
+  }
+  setBoxActive(index, false);
+  physicsCombat.explodeAt(position);
+}
+
+function updateBarrelFlames(networked: boolean) {
+  if (!physicsSandbox) return;
+  for (let index = 0; index < physicsSandbox.baseBoxCount; index += 1) {
+    const flame = physicsMeshes[index].userData.flame as THREE.Mesh | undefined;
+    if (!flame) continue;
+    const burning = networked
+      ? serverBoxes.get(physicsSandbox.boxIds[index])?.burning ?? false
+      : explosiveBarrels.isBurning(index);
+    flame.visible = burning;
+    // Keep the flame upright while the barrel tumbles, and flicker it.
+    if (burning) {
+      flame.quaternion.copy(physicsMeshes[index].quaternion).invert();
+      flame.scale.set(1, 0.8 + Math.random() * 0.45, 1);
+    }
+  }
+}
+
+function showBarrelHealth(health: number) {
+  setToast(
+    health > 0 ? "EXPLOSIVE BARREL HIT" : "EXPLOSIVE BARREL DETONATED",
+    1.3,
+    `${health} / ${EXPLOSIVE_BARREL.maxHealth} HP`,
+  );
+}
+
 function addPhysicsMesh(index: number) {
   if (!physicsSandbox) throw new Error("Physics sandbox is not initialized");
   const position = physicsSandbox.bodies[index].translation();
+  const barrel = index < physicsSandbox.baseBoxCount ? BOXES[index].barrel : undefined;
+  if (barrel) {
+    const mesh = createBarrelMesh(barrel, (color) => toonMaterial(color));
+    mesh.position.set(position.x, position.y, position.z);
+    scene.add(mesh);
+    worldInspector.register(mesh, {
+      objectId: physicsSandbox.boxIds[index],
+      materialId: physicsSandbox.boxMaterials[index],
+      clonedMaterial: false,
+    });
+    shotBlockers.push(mesh);
+    physicsMeshes.push(mesh);
+    return;
+  }
   const size = physicsSandbox.boxSizes[index];
   physicsMeshes.push(
     createBox(
@@ -2227,15 +2303,23 @@ async function start() {
         if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
         projectileVisuals.delete(projectile);
       },
-      (index) => {
+      (index, strength) => {
         if (physicsGrab?.heldIndex === index) physicsGrab.drop();
+        if (network?.status !== "online") {
+          explosiveBarrels.damage(index, EXPLOSIVE_BARREL.blastDamage * strength, EXPLOSIVE_BARREL.chainFuseSeconds);
+        }
       },
       (colliderHandle, damage) => {
         if (!playerHealth.dead && physicsPlayer?.isCollider(colliderHandle))
           damagePlayer(scaleBotDamage(damage, botDifficultyPercent));
       },
-      ({ index, impulse, speedChange }) => {
+      ({ index, impulse, speedChange, damage }) => {
         if (network?.status === "online") return;
+        const health = explosiveBarrels.damage(index, damage);
+        if (health !== undefined) {
+          showBarrelHealth(health);
+          return;
+        }
         setToast(
           "BOX HIT",
           1.3,
@@ -2272,7 +2356,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP BOX OR STICKY BOMB, G THROW HELD OBJECT / GRENADE, 3 LAUNCHER.";
+      "PHYSICS SANDBOX: E PICK UP / DROP BOX, BARREL OR STICKY BOMB, G THROW HELD OBJECT / GRENADE, 3 LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
   }
