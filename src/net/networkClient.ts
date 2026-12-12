@@ -439,6 +439,8 @@ export class NetworkClient implements NetworkPort {
       if (this.room !== room) return;
       for (const id of this.remoteIds) this.events.onRemoteLeave?.(id);
       this.remoteIds.clear();
+      this.remoteAlive.clear();
+      this.remoteDowned.clear();
       this.room = undefined;
       this.setStatus("offline", "Connection closed");
     });
