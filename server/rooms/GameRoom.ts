@@ -4,6 +4,8 @@ import {
   isStickyGrabMessage,
   isExplosiveMessage,
   isBotDifficultyMessage,
+  isClassLoadoutMessage,
+  isClassToolActionMessage,
   isPoseMessage,
   isShotMessage,
   isThrowMessage,
@@ -19,6 +21,8 @@ import {
   type DiedMessage,
   type ExplosiveMessage,
   type BotDifficultyMessage,
+  type ClassLoadoutMessage,
+  type ClassToolActionMessage,
   type ExplosionMessage,
   type FractureMessage,
   type HitMessage,
@@ -54,6 +58,8 @@ import {
   RagdollNetState,
 } from "../../shared/gameState.js";
 import { TARGET_YAW, targetBounds } from "../../shared/targets.js";
+import { getDefaultSoldierLoadout, isValidSoldierToolSelection } from "../../shared/soldierLoadouts.js";
+import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
@@ -87,6 +93,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly lastShotAt = new Map<string, number>();
   private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
   private readonly botDifficulty = new Map<string, number>();
+  private readonly classLoadoutLocked = new Set<string>();
   private readonly stickyAmmo = new Map<string, number>();
   private readonly stickyReloadReadyAt = new Map<string, number>();
   // Shots closer together than this share of the weapon's interval are dropped.
@@ -146,7 +153,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
   };
 
-  private handleExplosive(client: Client, message: ExplosiveMessage) {
+  private handleClassLoadout(client: Client, message: ClassLoadoutMessage) {\n    const player = this.state.players.get(client.sessionId);\n    if (!player) return;\n    if (!isClassLoadoutMessage(message)) {\n      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_REQUEST" });\n      return;\n    }\n    if (this.classLoadoutLocked.has(client.sessionId)) {\n      client.send(MESSAGES.classLoadoutRejected, { reason: "LOADOUT_LOCKED" });\n      return;\n    }\n    if (!isValidSoldierToolSelection(message.classId, message.toolOptionIds)) {\n      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_LOADOUT" });\n      return;\n    }\n\n    player.classId = message.classId;\n    player.toolOptionIds.splice(0, player.toolOptionIds.length, ...message.toolOptionIds);\n    client.send(MESSAGES.classLoadoutConfirmed, {\n      classId: player.classId,\n      toolOptionIds: [...player.toolOptionIds],\n    });\n  }\n\n  private handleClassToolAction(client: Client, message: ClassToolActionMessage) {\n    const player = this.state.players.get(client.sessionId);\n    if (!isClassToolActionMessage(message)) {\n      client.send(MESSAGES.classToolRejected, { requestId: "", reason: "INVALID_REQUEST" });\n      return;\n    }\n    if (!player?.alive) {\n      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "PLAYER_NOT_ALIVE" });\n      return;\n    }\n    if (!player.toolOptionIds.includes(message.toolOptionId)) {\n      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "TOOL_NOT_EQUIPPED" });\n      return;\n    }\n\n    // Stage 5.1 validates authority and ownership only. Tool-specific handlers\n    // will execute effects in their own implementation stages.\n    client.send(MESSAGES.classToolValidated, {\n      requestId: message.requestId,\n      toolOptionId: message.toolOptionId,\n    });\n  }\n\n  private handleExplosive(client: Client, message: ExplosiveMessage) {
     const shooter = this.state.players.get(client.sessionId);
     if (!shooter || !shooter.alive || !isExplosiveMessage(message) || !this.boxes) {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
@@ -538,6 +545,6 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.stickyAmmo.delete(client.sessionId);
     this.stickyReloadReadyAt.delete(client.sessionId);
     this.boxes?.removeStickyBombs(client.sessionId);
-    this.botDifficulty.delete(client.sessionId);
+    this.botDifficulty.delete(client.sessionId);\n    this.classLoadoutLocked.delete(client.sessionId);
   }
 }
