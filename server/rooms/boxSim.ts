@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
+import { BARRELS, applyBarrelDamage } from "../../shared/barrels.js";
 import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
@@ -33,6 +34,9 @@ export type BoxSnapshot = {
   qz: number;
   qw: number;
   holder: string;
+  kind: string;
+  health: number;
+  maxHealth: number;
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
 export type Explosion = { position: Vec3; owner: string };
@@ -55,6 +59,8 @@ export class BoxSim {
   private readonly targets = new Map<string, RAPIER.RigidBody>();
   private readonly lastToucher: (string | undefined)[];
   private readonly impactAt = new Map<number, number>();
+  private readonly barrelByIndex = new Map<number, (typeof BARRELS)[number]>();
+  private readonly barrelHealth = new Map<string, number>();
   private readonly events = new RAPIER.EventQueue(true);
   private readonly explosives = new Map<number, {
     id: string;
@@ -84,6 +90,13 @@ export class BoxSim {
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[]) {
     sandbox.bodies.forEach((body, index) => this.boxByCollider.set(body.collider(0).handle, index));
+    sandbox.boxIds.forEach((id, index) => {
+      const barrel = BARRELS.find((definition) => definition.id === id);
+      if (barrel) {
+        this.barrelByIndex.set(index, barrel);
+        this.barrelHealth.set(id, barrel.maxHealth);
+      }
+    });
     this.lastToucher = sandbox.bodies.map(() => undefined);
     this.speeds = sandbox.bodies.map(() => 0);
   }
@@ -329,6 +342,41 @@ export class BoxSim {
     return index === undefined ? undefined : { index, distance: hit.time_of_impact };
   }
 
+  /** Damages only explosive barrels; destroyed barrels lose collision immediately. */
+  damageBarrel(index: number, damage: number): { health: number; maxHealth: number; exploded: boolean; position: Vec3 } | undefined {
+    const barrel = this.barrelByIndex.get(index);
+    if (!barrel || barrel.kind !== "explosive") return undefined;
+    const previous = this.barrelHealth.get(barrel.id) ?? barrel.maxHealth;
+    const health = applyBarrelDamage(previous, damage);
+    this.barrelHealth.set(barrel.id, health);
+    const body = this.sandbox.bodies[index];
+    if (previous > 0 && health === 0) body.collider(0).setEnabled(false);
+    const p = body.translation();
+    return { health, maxHealth: barrel.maxHealth, exploded: previous > 0 && health === 0, position: { x: p.x, y: p.y, z: p.z } };
+  }
+
+  /** Applies blast damage to explosive barrels and returns newly detonated positions. */
+  damageBarrelsFromBlast(origin: Vec3): Vec3[] {
+    const detonated: Vec3[] = [];
+    for (const [index, barrel] of this.barrelByIndex) {
+      if (barrel.kind !== "explosive") continue;
+      const previous = this.barrelHealth.get(barrel.id) ?? barrel.maxHealth;
+      if (previous <= 0) continue;
+      const body = this.sandbox.bodies[index];
+      const p = body.translation();
+      const point = { x: p.x, y: p.y, z: p.z };
+      const strength = this.blastStrength(origin, point, body);
+      if (strength <= 0) continue;
+      const health = applyBarrelDamage(previous, barrel.blastDamage * strength);
+      this.barrelHealth.set(barrel.id, health);
+      if (health === 0) {
+        body.collider(0).setEnabled(false);
+        detonated.push(point);
+      }
+    }
+    return detonated;
+  }
+
   /** Applies a shot impulse at the box centre and reports the impulse and speed change. */
   applyShotImpulse(index: number, direction: Vec3, impulse: number, shooter: string): { impulse: number; speedChange: number } {
     const body = this.sandbox.bodies[index];
@@ -503,6 +551,9 @@ export class BoxSim {
       qz: rotation.z,
       qw: rotation.w,
       holder: this.holderOf(index),
+      kind: this.barrelByIndex.get(index)?.kind ?? "box",
+      health: this.barrelHealth.get(this.barrelByIndex.get(index)?.id ?? "") ?? 0,
+      maxHealth: this.barrelByIndex.get(index)?.maxHealth ?? 0,
     };
   }
 
