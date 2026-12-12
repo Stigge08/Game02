@@ -11,7 +11,7 @@ An initial framework for soldier roles and weapon categories. It covers classes 
 - Start with a small, readable roster and expand only when playtesting shows a need.
 - Prioritize responsive handling, readable silhouettes, and performance-conscious implementation.
 - Avoid hard-locking every weapon to one class unless later balance decisions require it.
-- Every class will offer at least two class-specific special-tool options. A player chooses one option for the class loadout; options are not shared across classes unless explicitly designed that way.
+- Every class will offer at least two class-specific special-tool options. Each class can define how many options may be equipped simultaneously; options are not shared across classes unless explicitly designed that way.
 - Offline and online play should share gameplay rules where practical. In multiplayer, the server validates requests and owns gameplay outcomes.
 
 ## Initial Soldier Classes
@@ -75,7 +75,7 @@ An initial framework for soldier roles and weapon categories. It covers classes 
 
 Every class receives the Sidekick sidearm. Each class has a default primary selected from the available weapons that best matches its preferred categories. Weapon access remains shared: class preferences guide the default loadout but do not lock weapons to a class.
 
-Each class has a recognizable role and a class-specific pool of special-tool options. The player chooses **one** option for that class's loadout; choosing the sentry, for example, means the Engineer does not also carry the Repair Tool in the same loadout. The selected option is fixed for the active loadout and cannot be borrowed by another class.
+Each class has a recognizable role and a class-specific pool of special-tool options. The player equips the number of options allowed by that class's loadout configuration. The initial default can be one option, but the data model must also support classes that equip multiple options simultaneously. Options cannot be borrowed by another class.
 
 | Class | Option 1 | Option 2 | Intended capabilities |
 | --- | --- | --- | --- |
@@ -90,10 +90,10 @@ The first option shown for each class is the proposed default. Assault and Medic
 ### Shared rules for class-tool options
 
 - Represent each class's tool choices as a data-driven array of option definitions. Each entry has a stable ID, display name and the data needed by loadout UI/gameplay; do not hard-code option lists separately in UI code.
-- Keep the option catalogue separate from selection and availability policy. A class definition should identify its options and a `defaultOptionId`; the player's loadout stores the one selected option.
+- Keep the option catalogue separate from selection, default loadout and availability policy. A class definition has a `toolOptions` array, a `defaultToolOptionIds` array and a `maxEquippedToolOptions` limit. The player's loadout stores the selected option IDs as an array.
+- `defaultToolOptionIds` is itself an array so a class can start with one or several equipped tools. `maxEquippedToolOptions` controls the maximum simultaneous choices for that class; it may differ by class.
 - For the initial prototype, make all listed options available by default. This is a configurable policy, not a permanent design commitment: a later change can add unlock requirements or mark options unavailable without changing the selection system.
-- Validate on the server that the selected option exists in the player's class option array and is currently available. Never trust a client-supplied option definition or availability state.
-- A player equips one class-tool option at a time. The selection is part of the class loadout; changing it follows the game's loadout/respawn rules rather than granting multiple options simultaneously.
+- Validate on the server that every selected option ID exists in the player's class option array, is currently available, contains no duplicates and does not exceed `maxEquippedToolOptions`. Never trust a client-supplied option definition or availability state.
 - Options remain class-specific; players cannot equip another class's option.
 - Each class must have at least two implemented, selectable options at the Stage 5 end gate.
 - Tools have explicit charges, cooldowns, interaction rules and/or active-deployment limits. Values are tuning decisions, not assumed final balance.
@@ -209,7 +209,7 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - Run automated tests, type-check and production build; perform offline browser and two-client multiplayer smoke tests.
 - Measure server simulation and network cost with maximum legal deployables and concurrent players.
 - Design and implement a second selectable class-specific option for Assault and Medic; Support compact artillery and Recon binoculars are now named options, not completed implementations.
-- Verify the loadout UI lets players choose between at least two options for every class, with exactly one option active per class loadout.
+- Verify the loadout UI supports each class's configured number of equipped options, including one-option and multi-option loadouts, and lets players choose from at least two options per class.
 - Record verified implementation status and unresolved balance values in the implementation ledger.
 
 **Overall Stage 5 exit gate:** every class has at least two working, selectable class-specific tool options, with one option equipped per loadout; offline and online behaviour is consistent; the server authoritatively validates all multiplayer effects; cleanup, limits, tests and presentation are complete enough for repeatable playtesting.
@@ -218,7 +218,7 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 
 - [x] Every class receives a Sidekick sidearm by default.
 - [x] Weapon access is shared; class preferences determine the default, not restrictions.
-- [x] Class tools are class-specific loadout choices, with one selected at a time.
+- [x] Class tools are class-specific loadout choices; each class configuration controls how many can be equipped simultaneously.
 - [x] Engineer has two defined choices: deployable sentry gun or repair tool.
 - [x] Support has two defined choices: ammunition supply crate or compact artillery.
 - [x] Recon has two defined choices: proximity mines or binoculars.
