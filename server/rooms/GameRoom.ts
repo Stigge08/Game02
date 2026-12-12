@@ -133,16 +133,20 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.boxes?.setPose(client.sessionId, pose);
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
-      if (isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed && isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
     },
     [MESSAGES.grabSticky]: (client: Client, message: StickyGrabMessage) => {
-      if (isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed && isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
     },
     [MESSAGES.release]: (client: Client) => {
-      this.boxes?.release(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed) this.boxes?.release(client.sessionId);
     },
     [MESSAGES.throw]: (client: Client, message: ThrowMessage) => {
-      if (isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed && isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
     [MESSAGES.startRevive]: (client: Client, message: { victimId: string }) => this.startRevive(client, message),
@@ -205,7 +209,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       client.send(MESSAGES.classToolRejected, { requestId: "", reason: "INVALID_REQUEST" });
       return;
     }
-    if (!player?.alive) {
+    if (!player?.alive || player.downed) {
       client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "PLAYER_NOT_ALIVE" });
       return;
     }
