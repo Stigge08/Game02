@@ -245,6 +245,15 @@ export class NetworkClient implements NetworkPort {
   private bind(room: Room<GameState>): void {
     const callbacks = Callbacks.get(room);
     callbacks.onAdd("players", (player, id) => {
+      const emitClassLoadout = () => {
+        const snapshot: PlayerClassLoadoutSnapshot = {
+          classId: player.classId as SoldierClassId,
+          toolOptionIds: [...player.toolOptionIds],
+        };
+        if (id === room.sessionId) this.events.onLocalClassLoadout?.(snapshot);
+        else this.events.onRemoteClassLoadout?.(id, snapshot);
+      };
+      emitClassLoadout();
       if (id === room.sessionId) {
         callbacks.onChange(player, () => {
           this.local = {
@@ -254,6 +263,7 @@ export class NetworkClient implements NetworkPort {
             deaths: player.deaths,
           };
           this.events.onLocalState?.(this.local);
+          emitClassLoadout();
         });
         return;
       }
@@ -262,6 +272,7 @@ export class NetworkClient implements NetworkPort {
       this.events.onRemoteJoin?.(id, poseOf(player));
       if (!player.alive) this.events.onRemoteAlive?.(id, false);
       callbacks.onChange(player, () => {
+        emitClassLoadout();
         if (this.remoteAlive.get(id) !== player.alive) {
           this.remoteAlive.set(id, player.alive);
           this.events.onRemoteAlive?.(id, player.alive);
@@ -363,6 +374,21 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => {
       if (Number.isInteger(message?.ammo) && message.ammo >= 0 && message.ammo <= 5) this.events.onStickyAmmo?.(message.ammo);
     });
+    room.onMessage(MESSAGES.classLoadoutConfirmed, (message: ClassLoadoutConfirmedMessage) =>
+      this.events.onClassLoadoutConfirmed?.({
+        classId: message.classId as SoldierClassId,
+        toolOptionIds: [...message.toolOptionIds],
+      }),
+    );
+    room.onMessage(MESSAGES.classLoadoutRejected, (message: ClassLoadoutRejectedMessage) =>
+      this.events.onClassLoadoutRejected?.(message.reason),
+    );
+    room.onMessage(MESSAGES.classToolValidated, (message: ClassToolActionValidatedMessage) =>
+      this.events.onClassToolValidated?.(message),
+    );
+    room.onMessage(MESSAGES.classToolRejected, (message: ClassToolActionRejectedMessage) =>
+      this.events.onClassToolRejected?.(message),
+    );
     const emitBox = (id: string, box: BoxSnapshot) =>
       this.events.onBox?.(id, {
         x: box.x,
