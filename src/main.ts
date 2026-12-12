@@ -153,7 +153,7 @@ const serverTargets = new Map<string, TargetSnapshot>();
 const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
-const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string }>();
+const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string; ownerId: string; lifecycle: string; placementMode: string }>();
 // One brick model: authoritative offline, a mirror of server state while online.
 const bricks = new BrickIntegrity();
 const brickByCollider = new Map<number, number>();
@@ -255,12 +255,15 @@ network = online.enabled
           mesh.position.set(position.x, position.y, position.z);
           scene.add(mesh);
           if (position.kind === "stickyBomb") shotBlockers.push(mesh);
-          projectile = { mesh, goal: new THREE.Vector3(), kind: position.kind, holder: position.holder };
+          projectile = { mesh, goal: new THREE.Vector3(), kind: position.kind, holder: position.holder, ownerId: position.ownerId, lifecycle: position.lifecycle, placementMode: position.placementMode };
           serverExplosives.set(id, projectile);
         }
         projectile.goal.set(position.x, position.y, position.z);
         projectile.kind = position.kind;
         projectile.holder = position.holder;
+        projectile.ownerId = position.ownerId;
+        projectile.lifecycle = position.lifecycle;
+        projectile.placementMode = position.placementMode;
         const isHeld = localId !== undefined && position.holder === localId;
         if (isHeld && !wasHeld) {
           setToast("STICKY BOMB HELD — E DROP / LEFT CLICK THROW");
