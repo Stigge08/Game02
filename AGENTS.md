@@ -26,3 +26,4 @@ Apply the `PLAN -> REVIEW -> IMPLEMENT -> TEST -> DOCUMENT` workflow and the blu
 - Run the relevant test, type-check and build commands. Run browser/two-client smoke tests for affected input, rendering or multiplayer behavior.
 - Update canonical documentation only with evidence; do not mark tests or features passing unless they were executed and verified.
 - Report changed files, rationale, test results, unresolved decisions and risks.
+- Always create a branch with changes. never commit directly to main
