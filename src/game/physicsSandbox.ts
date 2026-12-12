@@ -33,6 +33,7 @@ export {
 const MAX_STEPS_PER_FRAME = 5;
 
 type BoxMaterial = { friction?: number; restitution?: number; barrel?: BarrelKind };
+export type StressBoxKind = "box" | "barrel";
 
 export class PhysicsSandbox implements PhysicsSandboxPort {
   private accumulator = 0;
@@ -42,6 +43,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   readonly boxSizes: number[] = BOXES.map((box) => box.size);
   readonly boxIds: string[] = BOXES.map((box) => box.id);
   readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
+  readonly boxKinds: StressBoxKind[] = BOXES.map((box) => box.barrel ? "barrel" : "box");
   readonly baseBoxCount = BOXES.length;
   private stressCounter = 0;
   private stepTotalMs = 0;
@@ -118,14 +120,28 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     return this.bodies.length - this.baseBoxCount;
   }
 
-  addStressBox(position: { x: number; y: number; z: number }): boolean {
+  addStressBox(position: { x: number; y: number; z: number }, kind: StressBoxKind = "box"): boolean {
     if (this.stressBoxCount >= MAX_STRESS_BOXES) return false;
     this.stressCounter += 1;
-    this.bodies.push(this.createBox(position, STRESS_BOX_MASS, STRESS_BOX_SIZE));
-    this.boxSizes.push(STRESS_BOX_SIZE);
+    const size = kind === "barrel" ? 1 : STRESS_BOX_SIZE;
+    this.bodies.push(this.createBox(position, kind === "barrel" ? 5 : STRESS_BOX_MASS, size, kind === "barrel" ? { barrel: "wooden" } : {}));
+    this.boxSizes.push(size);
     this.boxIds.push(`physics-stress-${this.stressCounter}`);
     this.boxMaterials.push(DEFAULT_BOX_MATERIAL);
+    this.boxKinds.push(kind);
     return true;
+  }
+
+  /** Adds a fixed world collider for an offline blockout prop. */
+  addStaticBoxCollider(position: { x: number; y: number; z: number }, size: { x: number; y: number; z: number }): RAPIER.Collider {
+    return this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+        .setTranslation(position.x, position.y, position.z),
+    );
+  }
+
+  removeStaticBoxCollider(collider: RAPIER.Collider): void {
+    this.world.removeCollider(collider, true);
   }
 
   removeStressBoxes(): number {
@@ -136,6 +152,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxSizes.length = this.baseBoxCount;
     this.boxIds.length = this.baseBoxCount;
     this.boxMaterials.length = this.baseBoxCount;
+    this.boxKinds.length = this.baseBoxCount;
     return removed;
   }
 

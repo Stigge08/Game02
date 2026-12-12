@@ -1,18 +1,10 @@
-import * as THREE from "three";
 import type { PoseMessage } from "../../shared/protocol";
+import type { RagdollSystem } from "./ragdoll";
 import { PoseTrack } from "./poseTrack";
 
 const COLORS = [0x4aa3df, 0xe0a030, 0x8f6fd6, 0x3fbf8f, 0xd6586f, 0xc9d34a, 0x56c7c7, 0xd98c5f];
-
-type Avatar = {
-  root: THREE.Group;
-  head: THREE.Mesh;
-  flash: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  flashUntil: number;
-  track: PoseTrack;
-  geometries: THREE.BufferGeometry[];
-  material: THREE.Material;
-};
+type Avatar = { track: PoseTrack; alive: boolean };
+type RigStart = { position: { x: number; y: number; z: number }; yaw: number; powered: true };
 
 export function avatarColor(id: string): number {
   let hash = 0;
@@ -20,14 +12,11 @@ export function avatarColor(id: string): number {
   return COLORS[hash % COLORS.length];
 }
 
-/** Simple blockout avatars for other players, smoothed with {@link PoseTrack}. */
+/** Network pose smoothing and lifecycle bridge for the shared powered player rig. */
 export class RemotePlayers {
   private readonly avatars = new Map<string, Avatar>();
 
-  constructor(
-    private readonly scene: THREE.Scene,
-    private readonly createMaterial: (color: number) => THREE.Material,
-  ) {}
+  constructor(private readonly getRagdolls: () => RagdollSystem | undefined) {}
 
   get count(): number {
     return this.avatars.size;
@@ -39,30 +28,10 @@ export class RemotePlayers {
 
   add(id: string, pose: PoseMessage, time: number): void {
     if (this.avatars.has(id)) return;
-    const material = this.createMaterial(avatarColor(id));
-    const geometries = [
-      new THREE.BoxGeometry(0.6, 1.1, 0.36),
-      new THREE.BoxGeometry(0.32, 0.32, 0.32),
-      new THREE.BoxGeometry(0.1, 0.1, 0.55),
-      new THREE.SphereGeometry(0.12, 8, 6),
-    ];
-    const root = new THREE.Group();
-    const body = new THREE.Mesh(geometries[0], material);
-    body.position.y = 0.65;
-    const head = new THREE.Mesh(geometries[1], material);
-    head.position.y = 1.45;
-    const gun = new THREE.Mesh(geometries[2], material);
-    gun.position.set(0.3, 1.1, -0.35);
-    const flash = new THREE.Mesh(geometries[3], new THREE.MeshBasicMaterial({ color: 0xffd66b }));
-    flash.position.z = -0.34;
-    flash.visible = false;
-    gun.add(flash);
-    root.add(body, head, gun);
-    this.scene.add(root);
     const track = new PoseTrack();
     track.push(pose, time);
-    this.avatars.set(id, { root, head, flash, flashUntil: 0, track, geometries, material });
-    this.apply(this.avatars.get(id)!, pose);
+    this.avatars.set(id, { track, alive: true });
+    this.ensureRig(id, pose);
   }
 
   pushPose(id: string, pose: PoseMessage, time: number): void {
@@ -71,49 +40,67 @@ export class RemotePlayers {
 
   setAlive(id: string, alive: boolean): void {
     const avatar = this.avatars.get(id);
-    if (avatar) {
-      avatar.root.visible = alive;
-      if (!alive) avatar.flash.visible = false;
-    }
+    if (!avatar) return;
+    avatar.alive = alive;
+    const pose = avatar.track.sample(Number.POSITIVE_INFINITY);
+    if (!alive) this.getRagdolls()?.kill(id);
+    else if (pose) this.reviveRig(id, pose);
   }
 
-  flashWeapon(id: string, time: number): void {
+  flashWeapon(id: string, _time: number): void {
     const avatar = this.avatars.get(id);
-    if (!avatar || !avatar.root.visible) return;
-    avatar.flash.visible = true;
-    avatar.flashUntil = time + 0.075;
+    if (avatar?.alive) this.getRagdolls()?.flash(id);
   }
 
-  /** Jumps to a pose without interpolating from the old position (respawn). */
+  /** Snaps a player to the server respawn pose and restores the powered shared rig. */
   snap(id: string, pose: PoseMessage, time: number): void {
     const avatar = this.avatars.get(id);
-    if (!avatar) return;
+    if (!avatar) {
+      this.add(id, pose, time);
+      return;
+    }
     avatar.track.clear();
     avatar.track.push(pose, time);
-    this.apply(avatar, pose);
+    avatar.alive = true;
+    this.reviveRig(id, pose);
   }
 
   remove(id: string): void {
-    const avatar = this.avatars.get(id);
-    if (!avatar) return;
-    this.scene.remove(avatar.root);
-    for (const geometry of avatar.geometries) geometry.dispose();
-    avatar.material.dispose();
-    avatar.flash.material.dispose();
     this.avatars.delete(id);
+    this.getRagdolls()?.remove(id);
+  }
+
+  /** Removes the timed death body while retaining the remote player's network pose track. */
+  removeRagdoll(id: string): void {
+    this.getRagdolls()?.remove(id);
+  }
+
+  ensureRig(id: string, pose = this.avatars.get(id)?.track.sample(Number.POSITIVE_INFINITY)): boolean {
+    const ragdolls = this.getRagdolls();
+    if (!ragdolls || !pose || !this.avatars.get(id)?.alive) return false;
+    if (ragdolls.has(id)) return true;
+    const start: RigStart = {
+      position: { x: pose.x, y: pose.y, z: pose.z },
+      yaw: pose.yaw,
+      powered: true,
+    };
+    return ragdolls.spawn(id, "player", start, 0, avatarColor(id));
   }
 
   update(time: number): void {
-    for (const avatar of this.avatars.values()) {
+    for (const [id, avatar] of this.avatars) {
       const pose = avatar.track.sample(time);
-      if (pose) this.apply(avatar, pose);
-      if (time >= avatar.flashUntil) avatar.flash.visible = false;
+      if (!pose || !avatar.alive) continue;
+      if (this.ensureRig(id, pose) && this.getRagdolls()?.isPowered(id)) {
+        this.getRagdolls()?.setRootPose(id, { x: pose.x, y: pose.y, z: pose.z }, pose.yaw);
+      }
     }
   }
 
-  private apply(avatar: Avatar, pose: PoseMessage): void {
-    avatar.root.position.set(pose.x, pose.y, pose.z);
-    avatar.root.rotation.y = -pose.yaw;
-    avatar.head.rotation.x = pose.pitch;
+  private reviveRig(id: string, pose: PoseMessage): void {
+    const ragdolls = this.getRagdolls();
+    if (!ragdolls) return;
+    if (!ragdolls.has(id)) this.ensureRig(id, pose);
+    else ragdolls.revive(id, { x: pose.x, y: pose.y, z: pose.z }, pose.yaw);
   }
 }

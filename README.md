@@ -52,6 +52,8 @@ Rapier physics is always enabled. The training range contains pushable and throw
 
 The Settings menu includes **Bot difficulty**, a 0–100% slider defaulting to 10%. It scales only damage from target-fired weapons for the local player. Target fire, explosions and structural damage remain active at 0%; player weapons are unchanged.
 
+Settings now lives in a tab in the Nebulizer menu. In development builds, enable **Developer Mode** on the Deploy tab to reveal **Developer Settings**. The offline asset browser supports search, category filters, quick spawning and map placement for physics boxes, wooden barrels, powered player rigs, house blockouts and cover. Developer tuning presets are named and saved in this browser; **Promote & Export Defaults** also downloads validated JSON for review before changing source defaults. Asset spawning and weapon tuning are blocked while connecting to or playing on a server.
+
 ## Multiplayer prototype
 
 Run `npm run online`, then open the printed URL with `?online=1` in two tabs. The room supports up to 8 players in the current prototype. For a custom server, append `&server=http://host:port`.

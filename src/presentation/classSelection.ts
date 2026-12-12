@@ -15,6 +15,15 @@ const categoryNames: Record<string, string> = {
   launcher: "Launcher",
 };
 
+export type ClassDetailElements = {
+  preview: HTMLElement;
+  mark: HTMLElement;
+  name: HTMLElement;
+  role: HTMLElement;
+  style: HTMLElement;
+  choices: HTMLElement;
+};
+
 function readSavedClass(): SoldierClassId {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -36,6 +45,7 @@ export class SoldierClassSelection {
     private readonly optionsElement: HTMLElement,
     private readonly noteElement: HTMLElement,
     private readonly onSelectionChange?: (classId: SoldierClassId, toolOptionIds: readonly string[]) => void,
+    private readonly details?: ClassDetailElements,
   ) {
     this.render();
     this.updateSelection();
@@ -105,6 +115,26 @@ export class SoldierClassSelection {
       .map((id) => loadout.toolOptions.find((option) => option.id === id))
       .filter((option) => option !== undefined);
     const availableTools = loadout.toolOptions.map((option) => option.name).join(", ");
+    if (this.details) {
+      this.details.name.textContent = definition.name.toUpperCase();
+      this.details.mark.textContent = definition.name.slice(0, 1).toUpperCase();
+      this.details.preview.dataset.classId = definition.id;
+      this.details.role.textContent = definition.role;
+      this.details.style.textContent = definition.intent;
+      this.details.choices.replaceChildren();
+      const choices = [
+        "PRIMARY · " + (getWeaponDefinition(loadout.primaryWeaponId)?.name ?? "UNASSIGNED"),
+        "SIDEARM · " + (getWeaponDefinition(loadout.sidearmWeaponId)?.name ?? "UNASSIGNED"),
+        ...loadout.toolOptions.map((option) =>
+          (loadout.defaultToolOptionIds.includes(option.id) ? "EQUIPPED · " : "AVAILABLE · ") + option.name,
+        ),
+      ];
+      for (const label of choices) {
+        const chip = document.createElement("span");
+        chip.textContent = label;
+        this.details.choices.append(chip);
+      }
+    }
     this.noteElement.textContent =
       `${definition.role} Default weapons: ${getWeaponDefinition(loadout.primaryWeaponId)?.name} + SIDEKICK. Equipped tools: ${defaultTools.map((option) => option.name).join(", ")}. Available tools: ${availableTools}. Equipment slots: ${loadout.maxEquippedToolOptions}. Weapon categories are preferences, not restrictions. Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
   }

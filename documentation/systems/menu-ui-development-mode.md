@@ -71,3 +71,38 @@ Requirements:
 - Store, account, matchmaking, or progression flows without existing backend/gameplay support.
 - A comprehensive in-game options suite before the underlying settings are defined.
 - Developer tools that modify authoritative gameplay state or grant privileged information to regular clients.
+
+## Rework implementation sequence
+
+This rework expands the prototype UI in small slices; it does not introduce a second UI framework.
+
+1. **Shared navigation shell.** Replace modal settings and popup navigation with a reusable tab shell inside the existing Nebulizer/start interface. Settings is always a tab. Developer Settings appears only when the existing build-gated Developer Mode is enabled. Keep Escape/pause behavior separate from the start-screen navigation.
+2. **Class selection.** Use the existing class and loadout catalogues as the source for role, strengths, play style, options and availability. Add a selected-class presentation panel and image slot; class content must remain data-driven. Keep the existing class-lock and server validation rules.
+3. **Player character rigs.** Replace the remote-player placeholder geometry with the shared powered ragdoll rig used by targets. A live player uses the powered rig; authoritative death turns that same rig limp; respawn rebuilds or revives it from the server pose. Keep local first-person camera presentation and server authority intact. Remove placeholder geometry only after online join, death, respawn and late-join tests pass.
+4. **HUD pass.** Rework existing health, ammo, objective/status and notification components from actual game state. Preserve combat feedback and accessibility, and validate multiple viewport sizes before adding UI for abilities or teams that do not exist yet.
+5. **Developer asset browser and placement.** Build a data-driven asset catalogue with category, search, thumbnail and description fields. Start with assets already present in the game. Spawning opens a top-down arena view, previews the selected item, then places it at the confirmed coordinate. Keep this offline-only until a server-authorized online workflow exists. Bound active spawned objects and provide cleanup.
+6. **Gameplay tuning and presets.** Expose only existing tunable values first, then add class/loadout/AI values when those systems have authoritative definitions. Support edit, save/load, reset and promotion through a versioned tuning format. Presets remain client-local and are validated/clamped on load; multiplayer gameplay authority never reads client tuning as trusted state.
+
+### Acceptance gates
+
+- Navigation is keyboard and pointer accessible, responsive, and uses one reusable tab pattern. Settings is no longer a modal; Developer Settings is absent when the build gate is off.
+- Class selection reads the canonical class/loadout data and shows the selected class description, preview and supported choices without inventing unavailable options.
+- Remote players use the shared powered rig while alive and transition to the same rig as a death ragdoll. Server state still decides death and respawn; placeholder geometry is removed only after lifecycle tests pass.
+- HUD values come from existing gameplay state, remain readable at narrow and wide aspect ratios, and avoid showing unimplemented features as active.
+- Asset placement previews and confirms an in-bounds point, uses existing spawn definitions, and can clear all developer-spawned objects without affecting authoritative world state.
+- Tuning presets are versioned, validated, persistent between local sessions, resettable and isolated from online authority. Promotion to defaults has an explicit, reviewable export step.
+
+### Known implementation dependencies
+
+- The repository has no production character or class portrait assets yet. The initial class panel uses a reusable vector soldier illustration with class-specific accents; production still images require licensed/generated source assets and attribution.
+- Asset definitions currently live across world setup and physics modules rather than in one catalogue. Extract entries incrementally as the spawner needs them; do not move all world construction at once.
+- “Promote to defaults” must not silently rewrite source files from a browser session. The initial safe path is export of a validated defaults file for review.
+
+### Current implementation slice
+
+- The existing Nebulizer menu uses a shared Deploy / Settings / Developer Settings tab pattern. The developer tab is exposed only after the development-build mode toggle is enabled.
+- The class panel reads the canonical class and loadout catalogues for role, play style, weapons and available tools. Its portrait is an illustrated fallback because the repository has no licensed class art.
+- Remote players now use persistent powered ragdoll rigs while alive, then transition to limp physics on the authoritative death event and revive from the next server pose.
+- The developer catalogue currently includes dynamic boxes and wooden barrels, powered player ragdolls, collidable house/cover blockouts and stress boxes. Search and categories filter the catalogue; the top-down map confirms a point inside the 36 m arena footprint. Clear removes developer blockouts and ragdolls and all generated stress boxes.
+- Tuning currently covers mouse sensitivity, target damage difficulty and the two firearm definitions present in the browser catalogue. Named presets are stored in browser local storage. Promotion updates this browser's default and downloads validated JSON for review; it does not edit source files or change a server default.
+- HUD refinements stay within existing health, ammo, objective, toast and combat-feedback data. Ability/team panels remain out of scope until those gameplay state sources are implemented.
