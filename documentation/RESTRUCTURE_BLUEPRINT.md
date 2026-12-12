@@ -311,7 +311,7 @@ Before changing files, the AI developer must:
 6. Propose a small migration plan and report destructive/deletion actions before applying them.
 7. Perform documentation moves/rewrites in a coherent pass; update links and headings.
 8. For source changes, use incremental PR-sized changes; no broad rewrite or engine replacement.
-9. Run and report `npm test`, `npm run check`, `npm run build`; browser/multiplayer smoke test and benchmarks when relevant.
+9. Verify at the level defined in [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md#4-test) and report what ran: focused tests, `npm run check` and `npm run build` for every change; the full `npm test` once per finished branch; browser/multiplayer smoke tests and benchmarks at milestone gates.
 10. Update IMPLEMENTATION only with evidence, and roadmap only for milestone sequencing/exit criteria.
 11. Report changed/removed/moved files, rationale, tests, unresolved decisions and risks.
 

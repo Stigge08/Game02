@@ -30,6 +30,7 @@ This is the entry point for contributors and AI coding agents. Each topic has on
 | Optional Potion Brawler mode | [modes/potion-brawler.md](modes/potion-brawler.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
 | Historical physics-engine brief | [archive/physics-engine-implementation-brief.md](archive/physics-engine-implementation-brief.md) |
+| Verification entries through 2026-12-11 | [archive/implementation-verification-2026-12-11.md](archive/implementation-verification-2026-12-11.md) |
 
 ## Maintenance rules
 

@@ -97,6 +97,10 @@ Documentation baseline → core validation → client extraction → menu/UI and
 
 Vehicles, large maps and optional modes should not block stabilization of core FPS and multiplayer foundations unless priorities are deliberately changed.
 
+## Verification at gates
+
+Milestone exit gates are where the full check runs: the complete test suite, type-check and build, plus the browser/two-client smoke tests and performance measurements the gate names. Work inside a milestone is verified at routine level, and each finished feature branch runs the full suite once; the levels are defined in [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md#4-test).
+
 ## Change policy
 
 Reorder milestones when evidence or user priorities change. Record the rationale and dependencies here; do not copy feature-level checklists/status into this document.

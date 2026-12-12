@@ -24,18 +24,18 @@ These rules apply to human contributors and AI coding agents. Keep changes incre
 - Do not put Three.js/DOM/Colyseus/Rapier-specific objects into engine-neutral shared domain models.
 
 ### 4. Test
-Run the relevant focused tests, then as appropriate:
+Verification has three levels, so routine changes stay cheap and the expensive checks run where they gate something:
 
-```sh
-npm test
-npm run check
-npm run build
-```
+| Level | When | What runs |
+|---|---|---|
+| Routine | Every code change | Focused tests for the changed behavior, `npm run check`, `npm run build` |
+| Branch | Once, when a feature branch is finished and before it merges | Routine plus the full `npm test` |
+| Milestone | A roadmap exit gate is reached, or the project owner asks | Branch plus browser and two-client smoke tests for affected input, rendering, networking or multiplayer, and performance measurements for physics/destruction/network changes |
 
-Also perform browser and two-client smoke tests for changes that affect input, rendering, networking or multiplayer. Measure performance for physics/destruction/network changes. Never report a test as passing unless it was actually run; include command and result.
+Documentation-only changes need no commands. Never report a test as passing unless it was actually run; report the level, the commands and the results, and name what was skipped. A change verified below milestone level is recorded at that level, not as fully verified.
 
 ### 5. Document
-- Update [IMPLEMENTATION.md](../IMPLEMENTATION.md) only with evidence-backed status.
+- Update [IMPLEMENTATION.md](../IMPLEMENTATION.md) only with evidence-backed status. Keep each verification entry to one or two lines: date, level, commands, result and limits.
 - Update [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) only when sequence, dependencies or gates change.
 - Update the owning feature spec for design/requirements changes.
 - Record limitations, test results and any follow-up work.
@@ -68,12 +68,13 @@ Also perform browser and two-client smoke tests for changes that affect input, r
 
 A change is done when:
 - acceptance criteria are met and behavior is integrated;
-- relevant automated tests pass and results are reported;
-- typecheck/build and affected browser/multiplayer smoke tests pass;
+- focused automated tests, typecheck and build pass and results are reported (routine level);
 - performance/authority implications have been evaluated;
-- limitations and docs/status are updated;
+- limitations, the verification level and docs/status are updated;
 - no unrelated regressions or unexplained dependencies are introduced.
+
+A feature branch is done when the full suite also passes (branch level). A milestone is done when its roadmap exit gate passes at milestone level, including the affected browser/multiplayer smoke tests.
 
 ## AI coding-agent instruction
 
-Inspect first, state assumptions, plan changes, reuse existing systems, implement narrowly, run tests, and report files changed plus evidence. Do not invent completed features, silently delete unique requirements, or perform a large architecture rewrite without explicit approval.
+Inspect first, state assumptions, plan changes, reuse existing systems, implement narrowly, run tests, and report files changed plus evidence. Do not invent completed features, silently delete unique requirements, or perform a large architecture rewrite without explicit approval. Follow the credit budget in [AGENTS.md](../AGENTS.md): estimate the size of each request, warn before large work, and verify at routine level unless a branch or milestone check is due.
