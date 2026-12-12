@@ -36,11 +36,11 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Space       | Jump                                         |
 | Mouse       | Look                                         |
 | Right mouse | Aim                                          |
-| Left mouse  | Fire                                         |
+| Left mouse  | Fire; throw a held box                   |
 | R           | Reload                                       |
 | Mouse wheel or 1 / 2 / 3 | Cycle/select all three weapons   |
 | E           | Grab/drop nearby physics box                 |
-| G           | Throw held box; otherwise throw hand grenade |
+| G           | Throw hand grenade                         |
 | Hold I      | Inspect world object under crosshair         |
 | B           | Start/cancel fixed-view 10-second benchmark  |
 | Esc         | Release mouse / pause                        |

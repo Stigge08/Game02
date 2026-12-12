@@ -15,6 +15,7 @@ import type {
   ProjectileKind,
 } from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
+import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
 import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
@@ -249,7 +250,7 @@ const network: NetworkPort | undefined = online.enabled
         const wasHeld = localId !== undefined && serverBoxes.get(id)?.holder === localId;
         serverBoxes.set(id, snapshot);
         const isHeld = snapshot.holder !== "" && snapshot.holder === localId;
-        if (isHeld && !wasHeld) setToast("BOX HELD — E DROP / G THROW");
+        if (isHeld && !wasHeld) setToast("BOX HELD — E DROP / LEFT CLICK THROW");
         else if (!isHeld && wasHeld) setToast("BOX RELEASED");
       },
       onBoxHit: (hit) =>
@@ -404,7 +405,11 @@ const weaponApplyButton =
   getElement<HTMLButtonElement>("#dev-weapon-apply");
 const devModeStatus =
   getElement<HTMLElement>("#dev-mode-status");
-let devInvincible = false;
+let devInvincible = import.meta.env.DEV;
+invincibleInput.checked = devInvincible;
+if (devInvincible) {
+  devModeStatus.textContent = "DEV BUILD — INVINCIBLE BY DEFAULT (OFFLINE ONLY)";
+}
 const gameMenu = new GameMenu(
   {
     settingsPanel,
@@ -973,7 +978,7 @@ function setToast(message: string, duration = 1.3, detail = "") {
 }
 
 function startReload() {
-  if (!weaponSystem.startReload()) {
+  if (isHoldingObject() || !weaponSystem.startReload()) {
     return;
   }
   fireHeld = false;
@@ -981,12 +986,12 @@ function startReload() {
 }
 
 function setWeapon(index: number) {
-  if (!weaponSystem.switchWeapon(index)) return;
+  if (isHoldingObject() || !weaponSystem.switchWeapon(index)) return;
   syncWeaponPresentation();
 }
 
 function cycleWeapon(direction: number) {
-  if (!weaponSystem.cycleWeapon(direction)) return;
+  if (isHoldingObject() || !weaponSystem.cycleWeapon(direction)) return;
   syncWeaponPresentation();
 }
 
@@ -1113,7 +1118,24 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
   damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
 }
 
+function throwHeldObject(): boolean {
+  if (!isHoldingObject()) return false;
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  if (network?.status === "online") {
+    if (heldServerBox() === undefined) return false;
+    network.sendThrow(direction);
+    setToast("BOX THROWN");
+    return true;
+  }
+  if (physicsGrab?.throw(direction)) {
+    setToast("BOX THROWN");
+    return true;
+  }
+  return false;
+}
+
 function fireWeapon() {
+  if (isHoldingObject()) return;
   if (physicsCombat && !physicsCombat.canLaunch &&
       !(network?.status === "online" && weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX)) {
     setToast("PROJECTILE LIMIT REACHED");
@@ -1589,8 +1611,13 @@ browserInput = new BrowserInputAdapter(
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
       if (button === 0) {
-        fireHeld = true;
-        fireWeapon();
+        if (primaryClickAction(isHoldingObject()) === "throw-held-object") {
+          fireHeld = false;
+          throwHeldObject();
+        } else {
+          fireHeld = true;
+          fireWeapon();
+        }
       }
       if (button === 2) {
         aimHeld = true;
@@ -1666,7 +1693,7 @@ browserInput = new BrowserInputAdapter(
         setToast("NO BOX IN REACH");
       } else {
         physicsGrab.pickup(index);
-        setToast("BOX HELD — E DROP / G THROW");
+        setToast("BOX HELD — E DROP / LEFT CLICK THROW");
       }
     }
   } else if (event.code === "KeyK" && physicsSandbox) {
@@ -1676,12 +1703,7 @@ browserInput = new BrowserInputAdapter(
     clearStressBoxes();
   } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    if (network?.status === "online" && heldServerBox() !== undefined) {
-      network.sendThrow(direction);
-      setToast("BOX THROWN");
-    } else if (physicsGrab.throw(direction)) {
-      setToast("BOX THROWN");
-    } else if (grenadeCooldown > 0) {
+    if (grenadeCooldown > 0) {
       setToast("GRENADE RECHARGING");
     } else if (network?.status === "online") {
       network.sendExplosive({ kind: "grenade", origin: camera.position, direction });
@@ -1834,6 +1856,7 @@ function animate(now: number) {
     if (!playerHealth.dead) updateWeapon(delta);
     updateTargets(delta);
   }
+  weaponHolder.visible = !isHoldingObject();
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
   if (worldInspector.isHeld) {
@@ -1883,6 +1906,10 @@ function heldServerBox(): number | undefined {
   if (!physicsSandbox || !localId) return undefined;
   const index = physicsSandbox.boxIds.findIndex((id) => serverBoxes.get(id)?.holder === localId);
   return index < 0 ? undefined : index;
+}
+
+function isHoldingObject(): boolean {
+  return physicsGrab?.heldIndex !== undefined || heldServerBox() !== undefined;
 }
 
 function addPhysicsMesh(index: number) {
@@ -2051,7 +2078,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP, G THROW BOX OR GRENADE, 3 GRENADE LAUNCHER.";
+      "PHYSICS SANDBOX: E PICK UP / DROP, LEFT CLICK THROW HELD BOX, G GRENADE, 3 GRENADE LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
   }
