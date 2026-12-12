@@ -21,7 +21,8 @@
 | First-person camera, pointer lock, mouse look | Implemented | README controls and main client. Desktop-browser oriented; no touch target. |
 | WASD, sprint, crouch, jump, gravity and collision | Implemented | Roadmap Step 1/2 and client gameplay modules. |
 | Health, damage, death/respawn | Implemented | `src/game/playerHealth.ts`; test file exists. |
-| Firearms, firing, ammo/reload, recoil and switching | Implemented | `src/game/weapon.ts` and `src/game/weapon.test.ts`; current firearm tuning is sourced from `shared/weapons.ts`. Prototype-scale, not a finalized arsenal. |\n| Shared weapon catalogue | Partial | `shared/weapons.ts` defines stable IDs, categories, damage types, firing modes, damage, cadence, ammunition, range, handling profiles and model references for the two existing firearms. The client and server consume the same definitions; full arsenal and selection UI remain planned. |
+| Firearms, firing, ammo/reload, recoil and switching | Implemented | `src/game/weapon.ts` and `src/game/weapon.test.ts`; current firearm tuning is sourced from `shared/weapons.ts`. Prototype-scale, not a finalized arsenal. |
+| Shared weapon catalogue | Partial | `shared/weapons.ts` defines stable IDs, categories, damage types, firing modes, damage, cadence, ammunition, range, handling profiles and model references for the two existing firearms. The client and server consume the same definitions; full arsenal and selection UI remain planned. |
 | HUD, crosshair, health/ammo and hit feedback | Implemented | Prototype UI. |
 | Cel-shading and outlines | Implemented | Basic stylized prototype rendering; final art direction/content is unfinished. |
 | World inspection/performance HUD and fixed-view benchmark | Implemented | README describes `I`, `B`, FPS/frame-time/1% low display. |
