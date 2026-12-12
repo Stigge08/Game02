@@ -436,6 +436,8 @@ const resetSceneButton =
   getElement<HTMLButtonElement>("#reset-scene-button");
 const invincibleInput =
   getElement<HTMLInputElement>("#dev-invincible");
+const devEnemiesInput = getElement<HTMLInputElement>("#dev-enemies");
+devEnemiesInput.checked = true;
 const weaponSelect =
   getElement<HTMLSelectElement>("#dev-weapon");
 const weaponDamageInput =
