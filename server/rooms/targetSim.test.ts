@@ -16,7 +16,7 @@ const run = (
     sim.update(STEP, players, onHit, undefined, undefined, onExplosion);
   }
 };
-const player = (x: number, z: number, alive = true) => ({ id: "p", x, y: 0, z, alive });
+const player = (x: number, z: number, alive = true, downed = false) => ({ id: "p", x, y: 0, z, alive, downed });
 
 describe("target sim", () => {
   it("stops AI projectiles at intact cover and allows them through a breach", () => {
@@ -67,6 +67,12 @@ describe("target sim", () => {
     run(sim, 12, [player(0, -8)], () => {}, (_position, owner) => explosions.push(owner));
     expect(explosions.length).toBeGreaterThan(0);
     expect(explosions.every((owner) => TARGET_DEFS.some((target) => target.id === owner))).toBe(true);
+  });
+
+  it("does not target downed players", () => {
+    const sim = new TargetSim(() => 0.5);
+    run(sim, 10, [player(0, -8, true, true)]);
+    expect(sim.projectiles).toHaveLength(0);
   });
 
   it("does not fire at dead players, and cover blocks shots", () => {
