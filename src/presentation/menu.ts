@@ -15,6 +15,7 @@ export type MenuElements = {
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
   invincibleInput: HTMLInputElement;
+  devEnemiesInput: HTMLInputElement;
   weaponSelect: HTMLSelectElement;
   weaponDamageInput: HTMLInputElement;
   weaponFireRateInput: HTMLInputElement;
@@ -41,6 +42,7 @@ export class GameMenu {
     private readonly onInvincibleChange: (enabled: boolean) => void = () => {},
     private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
     private readonly onBotDifficultyChange: (percent: number) => void = () => {},
+    private readonly onDevEnemiesChange: (enabled: boolean) => void = () => {},
   ) {
     this.bind();
   }
@@ -115,6 +117,9 @@ export class GameMenu {
     });
     this.elements.devModeButton.addEventListener("click", () => {
       this.setDevDiagnosticsVisible(!this.devMode);
+    });
+    this.elements.devEnemiesInput.addEventListener("change", () => {
+      this.onDevEnemiesChange(this.elements.devEnemiesInput.checked);
     });
     this.elements.invincibleInput.addEventListener("change", () => {
       this.onInvincibleChange(this.elements.invincibleInput.checked);
