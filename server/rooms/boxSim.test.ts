@@ -31,6 +31,26 @@ describe("server box simulation", () => {
     }
   });
 
+  it("sticks and detonates all bombs owned by one player", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.1);
+      const origin = { x: 8.5, y: 1.72, z: 3.7 };
+      expect(sim.launchExplosive("owner-a", "stickyBomb", origin, { x: 0, y: 0, z: -1 })).toBe(true);
+      expect(sim.launchExplosive("owner-a", "stickyBomb", { ...origin, x: 9.5 }, { x: 0, y: 0, z: -1 })).toBe(true);
+      expect(sim.launchExplosive("owner-b", "stickyBomb", { ...origin, x: 7.5 }, { x: 0, y: 0, z: -1 })).toBe(true);
+      run(sim, 0.6);
+      expect(sim.explosiveSnapshots()).toHaveLength(3);
+      const explosions: { position: { x: number; y: number; z: number }; owner: string }[] = [];
+      expect(sim.detonateStickyBombs("owner-a", (event) => explosions.push(event))).toBe(2);
+      expect(explosions).toHaveLength(2);
+      expect(explosions.every((event) => event.owner === "owner-a")).toBe(true);
+      expect(sim.explosiveSnapshots()).toHaveLength(1);
+      expect(sim.removeStickyBombs("owner-b")).toBe(1);
+      expect(sim.explosiveSnapshots()).toHaveLength(0);
+    } finally { sim.dispose(); }
+  });
+
   it("opens a breach for blasts and launcher rounds once its bricks are gone", async () => {
     const sim = await BoxSim.create();
     try {

@@ -4,7 +4,7 @@ import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP, isCosmeticGroup } from "./physicsGroups";
 
 type Vector = { x: number; y: number; z: number };
-export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "enemyBullet" | "enemyImpactGrenade";
+export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "stickyBomb" | "enemyBullet" | "enemyImpactGrenade";
 export type PhysicsProjectile = {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -13,6 +13,7 @@ export type PhysicsProjectile = {
   remaining: number;
   shooterIndex?: number;
   previousVelocity: Vector;
+  stuck?: boolean;
 };
 export type BoxHit = { index: number; impulse: number; speedChange: number };
 
@@ -20,6 +21,7 @@ const PROJECTILES = {
   bullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
   impactGrenade: EXPLOSIVE_RULES.impactGrenade,
   grenade: EXPLOSIVE_RULES.grenade,
+  stickyBomb: EXPLOSIVE_RULES.stickyBomb,
   enemyBullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
   enemyImpactGrenade: EXPLOSIVE_RULES.impactGrenade,
 } as const;
@@ -156,13 +158,22 @@ export class PhysicsCombat {
       if (!started) return;
       this.handleBoxTargetImpact(a, b);
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
-      if (projectile && projectile.kind !== "grenade" && !impacts.has(projectile)) {
+      if (projectile && projectile.kind !== "grenade" && !projectile.stuck && !impacts.has(projectile)) {
         impacts.set(projectile, a === projectile.collider.handle ? b : a);
       }
     });
     for (const [projectile, other] of impacts) {
       if (!this.projectiles.has(projectile.collider.handle)) continue;
       const position = projectile.body.translation();
+      if (projectile.kind === "stickyBomb") {
+        projectile.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        projectile.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        projectile.body.setGravityScale(0, true);
+        projectile.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+        projectile.collider.setActiveEvents(RAPIER.ActiveEvents.NONE);
+        projectile.stuck = true;
+        continue;
+      }
       const hitDirection = projectile.body.linvel();
       const target = this.targetHandles.get(other);
       const boxIndex = this.boxHandles.get(other);
@@ -189,6 +200,7 @@ export class PhysicsCombat {
       return Math.hypot(velocity.x, velocity.y, velocity.z);
     });
     for (const projectile of this.projectiles.values()) {
+      if (projectile.stuck) continue;
       projectile.previousVelocity = projectile.body.linvel();
       projectile.remaining -= delta;
       if (projectile.remaining <= 0) {
@@ -219,6 +231,22 @@ export class PhysicsCombat {
       velocity,
       box.translation(),
     );
+  }
+
+  detonateStickyBombs(): number {
+    const bombs = [...this.projectiles.values()].filter((projectile) => projectile.kind === "stickyBomb");
+    for (const bomb of bombs) {
+      const position = bomb.body.translation();
+      this.remove(bomb);
+      this.explode(position, "stickyBomb");
+    }
+    return bombs.length;
+  }
+
+  clearStickyBombs(): number {
+    const bombs = [...this.projectiles.values()].filter((projectile) => projectile.kind === "stickyBomb");
+    for (const bomb of bombs) this.remove(bomb);
+    return bombs.length;
   }
 
   clearEnemyProjectiles(): void {

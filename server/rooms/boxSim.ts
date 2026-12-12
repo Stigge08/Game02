@@ -60,6 +60,7 @@ export class BoxSim {
     kind: ExplosiveKind;
     body: RAPIER.RigidBody;
     remaining: number;
+    stuck?: boolean;
   }>();
   private nextExplosiveId = 0;
   private readonly hooks: RAPIER.PhysicsHooks = {
@@ -303,6 +304,26 @@ export class BoxSim {
     return true;
   }
 
+  detonateStickyBombs(owner: string, onExplosion: (explosion: Explosion) => void): number {
+    const bombs = [...this.explosives.entries()].filter(([, value]) => value.owner === owner && value.kind === "stickyBomb");
+    for (const [handle, bomb] of bombs) {
+      const position = bomb.body.translation();
+      this.explosives.delete(handle);
+      this.sandbox.world.removeRigidBody(bomb.body);
+      this.explode(position, owner, onExplosion);
+    }
+    return bombs.length;
+  }
+
+  removeStickyBombs(owner: string): number {
+    const bombs = [...this.explosives.entries()].filter(([, value]) => value.owner === owner && value.kind === "stickyBomb");
+    for (const [handle, bomb] of bombs) {
+      this.explosives.delete(handle);
+      this.sandbox.world.removeRigidBody(bomb.body);
+    }
+    return bombs.length;
+  }
+
   explosiveSnapshots(): ExplosiveSnapshot[] {
     return [...this.explosives.values()].map(({ id, kind, body }) => ({
       id, kind, ...body.translation(),
@@ -433,8 +454,8 @@ export class BoxSim {
     const impacts = new Set<number>();
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
-      if (this.explosives.get(a)?.kind === "impactGrenade") impacts.add(a);
-      if (this.explosives.get(b)?.kind === "impactGrenade") impacts.add(b);
+      if (this.explosives.get(a)?.kind === "impactGrenade" || this.explosives.get(a)?.kind === "stickyBomb") impacts.add(a);
+      if (this.explosives.get(b)?.kind === "impactGrenade" || this.explosives.get(b)?.kind === "stickyBomb") impacts.add(b);
       const index = this.boxByCollider.get(a) ?? this.boxByCollider.get(b);
       const targetId = this.targetColliders.get(a) ?? this.targetColliders.get(b);
       if (index === undefined || targetId === undefined) return;
@@ -454,7 +475,16 @@ export class BoxSim {
     for (const [handle, explosive] of this.explosives) {
       explosive.remaining -= timestep;
       const hit = impacts.has(handle);
-      if (!hit && explosive.remaining > 0) continue;
+      if (explosive.kind === "stickyBomb" && hit && !explosive.stuck) {
+        explosive.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        explosive.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        explosive.body.setGravityScale(0, true);
+        explosive.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+        explosive.body.collider(0).setActiveEvents(RAPIER.ActiveEvents.NONE);
+        explosive.stuck = true;
+        continue;
+      }
+      if (explosive.kind === "stickyBomb" || (!hit && explosive.remaining > 0)) continue;
       const position = explosive.body.translation();
       this.explosives.delete(handle);
       this.sandbox.world.removeRigidBody(explosive.body);
