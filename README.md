@@ -39,13 +39,13 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Left mouse  | Fire/use; throw a held box or sticky bomb; use the selected sticky-bomb mode |
 | R           | Reload (sticky bombs refill to 5; deployed bombs stay) |
 | Mouse wheel or 1 / 2 / 3 / 4 | Cycle/select weapons and sticky bombs |
-| E           | Grab/drop a nearby physics box or sticky bomb |
+| E           | Grab/drop a nearby physics box, barrel or sticky bomb |
 | G           | Throw a hand grenade only |
 | Hold I      | Inspect world object under crosshair         |
 | B           | Start/cancel fixed-view 10-second benchmark  |
 | Esc         | Release mouse / pause                        |
 
-Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and structural destruction: every hut and building wall, support and roof is a grid of ~0.5 m bricks that firearms chip and explosives blast apart into small physical pieces, and sections that lose every path to the ground fall. Targets are physical ragdolls that react to every hit and go limp when killed; a stationary practice dummy that never shoots back stands just ahead and to the right of the main spawn. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
+Rapier physics is always enabled. The training range contains pushable and throwable boxes and cylindrical barrels (including explosive barrels), targets, two firearms, launcher rounds and grenades, and structural destruction: every hut and building wall, support and roof is a grid of ~0.5 m bricks that firearms chip and explosives blast apart into small physical pieces, and sections that lose every path to the ground fall. Targets are physical ragdolls that react to every hit and go limp when killed; a stationary practice dummy that never shoots back stands just ahead and to the right of the main spawn. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
 
 The Settings menu includes **Bot difficulty**, a 0–100% slider defaulting to 10%. It scales only damage from target-fired weapons for the local player. Target fire, explosions and structural damage remain active at 0%; player weapons are unchanged.
 
