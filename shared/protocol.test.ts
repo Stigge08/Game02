@@ -56,3 +56,27 @@ describe("sticky bomb pickup message", () => {
     expect(isStickyGrabMessage(null)).toBe(false);
   });
 });
+
+
+describe("class loadout message", () => {
+  it("accepts bounded class and tool-option selections", async () => {
+    const { isClassLoadoutMessage } = await import("./protocol.js");
+    expect(isClassLoadoutMessage({ classId: "support", toolOptionIds: ["ammo-supply-kit"] })).toBe(true);
+    expect(isClassLoadoutMessage({ classId: "", toolOptionIds: [] })).toBe(false);
+    expect(isClassLoadoutMessage({ classId: "support", toolOptionIds: [""] })).toBe(false);
+    expect(isClassLoadoutMessage({ classId: "support", toolOptionIds: new Array(6).fill("tool") })).toBe(false);
+    expect(isClassLoadoutMessage({ classId: "support", toolOptionIds: "ammo-supply-kit" })).toBe(false);
+    expect(isClassLoadoutMessage(null)).toBe(false);
+  });
+});
+
+describe("class tool action message", () => {
+  it("accepts only bounded non-empty request and tool ids", async () => {
+    const { isClassToolActionMessage } = await import("./protocol.js");
+    expect(isClassToolActionMessage({ requestId: "request-1", toolOptionId: "medical-kit" })).toBe(true);
+    expect(isClassToolActionMessage({ requestId: "", toolOptionId: "medical-kit" })).toBe(false);
+    expect(isClassToolActionMessage({ requestId: "request-1", toolOptionId: "" })).toBe(false);
+    expect(isClassToolActionMessage({ requestId: "x".repeat(65), toolOptionId: "medical-kit" })).toBe(false);
+    expect(isClassToolActionMessage(null)).toBe(false);
+  });
+});
