@@ -54,8 +54,22 @@ export class ExplosiveBarrels {
 
   constructor(boxes: readonly Pick<BoxDef, "barrel">[]) {
     boxes.forEach((box, index) => {
-      if (box.barrel === "explosive") this.health.set(index, EXPLOSIVE_BARREL.maxHealth);
+      if (box.barrel === "explosive") this.register(index);
     });
+  }
+
+  /** Adds explosive health to a dynamically spawned barrel. */
+  register(index: number): void {
+    this.health.set(index, EXPLOSIVE_BARREL.maxHealth);
+    this.fuses.delete(index);
+    this.burns.delete(index);
+  }
+
+  /** Drops runtime state for removed dynamic barrels before their indexes are reused. */
+  removeFrom(firstIndex: number): void {
+    for (const index of this.health.keys()) if (index >= firstIndex) this.health.delete(index);
+    for (const index of this.fuses.keys()) if (index >= firstIndex) this.fuses.delete(index);
+    for (const index of this.burns.keys()) if (index >= firstIndex) this.burns.delete(index);
   }
 
   isExplosive(index: number): boolean {

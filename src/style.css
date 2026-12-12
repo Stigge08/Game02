@@ -1454,6 +1454,7 @@ button {
 
 .asset-thumb-box { text-shadow: 0 4px 12px #cbf27a77; }
 .asset-thumb-barrel { color: #d7a260; }
+.asset-thumb-explosive-barrel { color: #f2c230; text-shadow: 0 0 9px #c0392b; }
 .asset-thumb-ragdoll { color: #78b9d1; }
 .asset-thumb-house { color: #d2c19b; }
 .asset-thumb-cover { color: #90b4a1; }
@@ -1553,6 +1554,7 @@ button {
 .draft-asset-marker { z-index: 1; pointer-events: none; opacity: .8; border-style: dashed; }
 .asset-kind-house { color: #d2c19b; }
 .asset-kind-barrel { color: #d7a260; }
+.asset-kind-explosive-barrel { color: #f2c230; }
 .asset-kind-ragdoll { color: #78b9d1; }
 .asset-kind-cover { color: #90b4a1; }
 .asset-kind-stress { color: #e48d62; }

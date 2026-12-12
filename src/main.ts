@@ -2523,7 +2523,8 @@ function detonateBarrel(index: number) {
 
 function updateBarrelFlames(networked: boolean) {
   if (!physicsSandbox) return;
-  for (let index = 0; index < physicsSandbox.baseBoxCount; index += 1) {
+  for (let index = 0; index < physicsSandbox.boxBarrels.length; index += 1) {
+    if (physicsSandbox.boxBarrels[index] !== "explosive") continue;
     const flame = physicsMeshes[index].userData.flame as THREE.Mesh | undefined;
     if (!flame) continue;
     const burning = networked
@@ -2550,7 +2551,7 @@ function addPhysicsMesh(index: number) {
   if (!physicsSandbox) throw new Error("Physics sandbox is not initialized");
   const position = physicsSandbox.bodies[index].translation();
   const barrel = physicsSandbox.boxKinds[index] === "barrel"
-    ? (index < physicsSandbox.baseBoxCount ? BOXES[index].barrel ?? "wooden" : "wooden")
+    ? physicsSandbox.boxBarrels[index] ?? "wooden"
     : undefined;
   if (barrel) {
     const mesh = createBarrelMesh(barrel, (color) => toonMaterial(color));
@@ -2605,6 +2606,7 @@ function clearStressBoxes() {
     physicsGrab.drop();
   }
   physicsCombat.forgetBoxesFrom(first);
+  explosiveBarrels.removeFrom(first);
   const removed = physicsSandbox.removeStressBoxes();
   for (const mesh of physicsMeshes.splice(first)) {
     scene.remove(mesh);
@@ -2623,6 +2625,7 @@ function clearStressBoxes() {
 const ASSET_GLYPHS: Record<DeveloperAsset["kind"], string> = {
   box: "▧",
   barrel: "◉",
+  "explosive-barrel": "✹",
   ragdoll: "♟",
   house: "⌂",
   cover: "▰",
@@ -2782,16 +2785,19 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
   }
   developerAssetCounter += 1;
   const id = `dev-${asset.id}-${developerAssetCounter}`;
-  if (asset.kind === "box" || asset.kind === "stress" || asset.kind === "barrel") {
+  if (asset.kind === "box" || asset.kind === "stress" || asset.kind === "barrel" || asset.kind === "explosive-barrel") {
     if (!physicsSandbox || !physicsCombat) return false;
-    const kind = asset.kind === "barrel" ? "barrel" : "box";
+    const isBarrel = asset.kind === "barrel" || asset.kind === "explosive-barrel";
+    const barrelKind = asset.kind === "explosive-barrel" ? "explosive" : "wooden";
+    const kind = isBarrel ? "barrel" : "box";
     const y = kind === "barrel" ? 0.55 : 0.35;
-    if (!physicsSandbox.addStressBox({ x, y, z }, kind)) {
+    if (!physicsSandbox.addStressBox({ x, y, z }, kind, barrelKind)) {
       assetStatus.textContent = `Spawn limit reached (${MAX_STRESS_BOXES} dynamic props).`;
       developerAssetCounter -= 1;
       return false;
     }
     const index = physicsSandbox.bodies.length - 1;
+    if (asset.kind === "explosive-barrel") explosiveBarrels.register(index);
     physicsCombat.registerBox(index);
     addPhysicsMesh(index);
     registerDeveloperPlacement(asset, id, x, z, (nextX, nextZ) => {

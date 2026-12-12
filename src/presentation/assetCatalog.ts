@@ -5,12 +5,13 @@ export type DeveloperAsset = {
   category: AssetCategory;
   description: string;
   thumbnail: string;
-  kind: "box" | "barrel" | "ragdoll" | "house" | "cover" | "stress";
+  kind: "box" | "barrel" | "explosive-barrel" | "ragdoll" | "house" | "cover" | "stress";
 };
 
 const developerAssets: DeveloperAsset[] = [
   { id: "box", name: "Physics Box", category: "physics", description: "A one metre dynamic box for push, grab, and throw testing.", thumbnail: "asset-thumb-box", kind: "box" },
   { id: "barrel", name: "Practice Barrel", category: "props", description: "A wooden, rolling cylinder with a live physics body for movement and impact tests.", thumbnail: "asset-thumb-barrel", kind: "barrel" },
+  { id: "explosive-barrel", name: "Explosive Barrel", category: "props", description: "A rolling explosive drum that burns when hit and detonates after sustained damage or a second hit.", thumbnail: "asset-thumb-explosive-barrel", kind: "explosive-barrel" },
   { id: "ragdoll", name: "Player Ragdoll", category: "characters", description: "A powered player rig that can be inspected and pushed by physics.", thumbnail: "asset-thumb-ragdoll", kind: "ragdoll" },
   { id: "house", name: "House Placeholder", category: "structures", description: "A reusable brick-grid building blockout: walls, supports, and roof take damage and collapse.", thumbnail: "asset-thumb-house", kind: "house" },
   { id: "cover", name: "Cover Prop", category: "props", description: "A collidable waist-high cover block that also stops weapon shots.", thumbnail: "asset-thumb-cover", kind: "cover" },

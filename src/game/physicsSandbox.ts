@@ -44,6 +44,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   readonly boxIds: string[] = BOXES.map((box) => box.id);
   readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
   readonly boxKinds: StressBoxKind[] = BOXES.map((box) => box.barrel ? "barrel" : "box");
+  readonly boxBarrels: (BarrelKind | undefined)[] = BOXES.map((box) => box.barrel);
   readonly baseBoxCount = BOXES.length;
   private stressCounter = 0;
   private stepTotalMs = 0;
@@ -127,15 +128,20 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     return this.bodies.length - this.baseBoxCount;
   }
 
-  addStressBox(position: { x: number; y: number; z: number }, kind: StressBoxKind = "box"): boolean {
+  addStressBox(position: { x: number; y: number; z: number }, kind: StressBoxKind = "box", barrelKind: BarrelKind = "wooden"): boolean {
     if (this.stressBoxCount >= MAX_STRESS_BOXES) return false;
     this.stressCounter += 1;
     const size = kind === "barrel" ? 1 : STRESS_BOX_SIZE;
-    this.bodies.push(this.createBox(position, kind === "barrel" ? 5 : STRESS_BOX_MASS, size, kind === "barrel" ? { barrel: "wooden" } : {}));
+    const materialId = kind === "barrel"
+      ? barrelKind === "explosive" ? "material-barrel-explosive" : "material-barrel-wood"
+      : DEFAULT_BOX_MATERIAL;
+    const mass = kind === "barrel" ? barrelKind === "explosive" ? 4 : 5 : STRESS_BOX_MASS;
+    this.bodies.push(this.createBox(position, mass, size, kind === "barrel" ? { barrel: barrelKind } : {}));
     this.boxSizes.push(size);
     this.boxIds.push(`physics-stress-${this.stressCounter}`);
-    this.boxMaterials.push(DEFAULT_BOX_MATERIAL);
+    this.boxMaterials.push(materialId);
     this.boxKinds.push(kind);
+    this.boxBarrels.push(kind === "barrel" ? barrelKind : undefined);
     return true;
   }
 
@@ -161,6 +167,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxIds.length = this.baseBoxCount;
     this.boxMaterials.length = this.baseBoxCount;
     this.boxKinds.length = this.baseBoxCount;
+    this.boxBarrels.length = this.baseBoxCount;
     return removed;
   }
 
