@@ -6,6 +6,23 @@ import {
 } from "./physicsSandbox";
 
 describe("physics sandbox", () => {
+  it("creates barrel bodies with cylindrical colliders in the shared grabbable body list", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const wooden = sandbox.boxIds.indexOf("barrel-wood-01");
+      const explosive = sandbox.boxIds.indexOf("barrel-explosive-01");
+      expect(wooden).toBeGreaterThanOrEqual(0);
+      expect(explosive).toBeGreaterThanOrEqual(0);
+      expect(sandbox.bodies[wooden].mass()).toBeCloseTo(28);
+      expect(sandbox.bodies[explosive].mass()).toBeCloseTo(22);
+      expect(sandbox.bodies[wooden].collider(0).halfExtents()).toBeNull();
+      expect(sandbox.bodies[explosive].collider(0).halfExtents()).toBeNull();
+      expect(sandbox.baseBoxCount).toBe(sandbox.bodies.length);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("drops boxes onto static arena geometry and stacks them", async () => {
     const sandbox = await createPhysicsSandbox([
       { minX: -5.5, maxX: -3.5, minY: 0, maxY: 0.4, minZ: 3.5, maxZ: 5.5 },
