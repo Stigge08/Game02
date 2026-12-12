@@ -11,7 +11,9 @@ import {
   type ClassToolActionValidatedMessage,
   type ClassToolActionRejectedMessage,
   type BotDifficultyMessage,
-  type DiedMessage,\n  type DownedMessage,\n  type RevivedMessage,
+  type DiedMessage,
+  type DownedMessage,
+  type RevivedMessage,
   type ExplosiveMessage,
   type ExplosionMessage,
   type FractureMessage,
@@ -72,7 +74,9 @@ export type NetworkEvents = {
   onProjectile?: (id: string, position: { kind: "bullet" | "impactGrenade"; x: number; y: number; z: number }) => void;
   onProjectileRemove?: (id: string) => void;
   onHit?: (hit: HitMessage) => void;
-  onDied?: (died: DiedMessage) => void;\n  onDowned?: (message: DownedMessage) => void;\n  onRevived?: (message: RevivedMessage) => void;
+  onDied?: (died: DiedMessage) => void;
+  onDowned?: (message: DownedMessage) => void;
+  onRevived?: (message: RevivedMessage) => void;
   onRagdoll?: (snapshot: RagdollSnapshot) => void;
   onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
@@ -163,7 +167,10 @@ export class NetworkClient implements NetworkPort {
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
 
-  startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }\n  cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }\n  requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }\n\n  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
+  startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
+  cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }
+  requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }\n
+  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
     this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds] });
   }
 
@@ -259,6 +266,8 @@ export class NetworkClient implements NetworkPort {
           this.local = {
             health: player.health,
             alive: player.alive,
+            downed: player.downed,
+            bleedoutRemaining: player.bleedoutRemaining,
             kills: player.kills,
             deaths: player.deaths,
           };
@@ -409,7 +418,11 @@ export class NetworkClient implements NetworkPort {
     });
     room.onMessage(MESSAGES.boxHit, (message: BoxHitMessage) => this.events.onBoxHit?.(message));
     room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));
-    room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));\n    room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));\n    room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
+    room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
+    room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));
+    room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
+    room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));
+    room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
     room.onMessage(MESSAGES.respawned, (message: RespawnedMessage) =>
       this.events.onRespawned?.(message),
     );
