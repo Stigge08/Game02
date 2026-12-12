@@ -222,10 +222,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     } satisfies WeaponEffectMessage, { except: client });
     if (this.boxes && boxHit) {
       const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
+      const barrel = this.boxes.damageBarrel(boxHit.index, rule.damage);
       client.send(MESSAGES.boxHit, {
         id: this.boxes.boxId(boxHit.index),
         ...result,
+        ...(barrel ? { kind: "explosive", damage: rule.damage, health: barrel.health, maxHealth: barrel.maxHealth } : {}),
       } satisfies BoxHitMessage);
+      if (barrel?.exploded) this.applyExplosion(barrel.position, client.sessionId);
       return;
     }
     if (!hit) {
@@ -380,6 +383,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!boxes) throw new Error("Cannot apply an explosion before physics initialization");
 
       this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
+      // Explosive barrels are damaged by every blast. Newly destroyed barrels recursively
+      // produce their own server-authoritative blast, with health reaching zero only once.
+      for (const chained of boxes.damageBarrelsFromBlast(position)) {
+        this.applyExplosion(chained, owner);
+      }
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point));
       const shooter = this.state.players.get(owner);
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
