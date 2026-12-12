@@ -19,6 +19,9 @@ export const MESSAGES = {
   explosive: "explosive",
   explosion: "explosion",
   explosiveRejected: "explosiveRejected",
+  detonateSticky: "detonateSticky",
+  reloadSticky: "reloadSticky",
+  stickyAmmo: "stickyAmmo",
   botDifficulty: "botDifficulty",
 } as const;
 
@@ -164,6 +167,6 @@ export function isThrowMessage(message: unknown): message is ThrowMessage {
 export function isExplosiveMessage(message: unknown): message is ExplosiveMessage {
   if (typeof message !== "object" || message === null) return false;
   const explosive = message as Record<string, unknown>;
-  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade") &&
+  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade" || explosive.kind === "stickyBomb") &&
     isVector(explosive.origin) && isVector(explosive.direction);
 }

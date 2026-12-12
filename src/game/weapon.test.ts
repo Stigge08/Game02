@@ -200,6 +200,16 @@ describe("WeaponSystem", () => {
     expect(system.getActiveIndex()).toBe(0);
   });
 
+  it("refills a fixed gadget magazine on reload without reserve ammo", () => {
+    const system = new WeaponSystem([{ name: "Sticky bombs", type: "GADGET", magazineSize: 5, reserve: 0, fireRate: 1, reloadTime: 1.25, damage: 0, refillOnReload: true }]);
+    for (let i = 0; i < 5; i += 1) { expect(system.fire()).toBe(true); system.update(1); }
+    expect(system.getActive().ammo).toBe(0);
+    expect(system.startReload()).toBe(true);
+    system.update(1.25);
+    expect(system.getActive().ammo).toBe(5);
+    expect(system.getActive().reserveAmmo).toBe(0);
+  });
+
   it("tracks reload completion correctly", () => {
     const system = new WeaponSystem(testWeapons);
     const weapon = system.getActive();

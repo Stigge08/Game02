@@ -7,6 +7,7 @@ export type WeaponConfig = {
   reloadTime: number;
   damage: number;
   unlimitedAmmo?: boolean;
+  refillOnReload?: boolean;
 };
 
 export type WeaponState = WeaponConfig & {
@@ -142,7 +143,7 @@ export class WeaponSystem {
       !weapon.unlimitedAmmo &&
       weapon.reloadTimer === 0 &&
       weapon.ammo < weapon.magazineSize &&
-      weapon.reserveAmmo > 0
+      (weapon.refillOnReload === true || weapon.reserveAmmo > 0)
     );
   }
 
@@ -164,10 +165,14 @@ export class WeaponSystem {
    */
   private finishReload(): void {
     const weapon = this.getActive();
-    const missingAmmo = weapon.magazineSize - weapon.ammo;
-    const reloadedAmmo = Math.min(missingAmmo, weapon.reserveAmmo);
-    weapon.ammo += reloadedAmmo;
-    weapon.reserveAmmo -= reloadedAmmo;
+    if (weapon.refillOnReload) {
+      weapon.ammo = weapon.magazineSize;
+    } else {
+      const missingAmmo = weapon.magazineSize - weapon.ammo;
+      const reloadedAmmo = Math.min(missingAmmo, weapon.reserveAmmo);
+      weapon.ammo += reloadedAmmo;
+      weapon.reserveAmmo -= reloadedAmmo;
+    }
     weapon.reloadTimer = 0;
   }
 
