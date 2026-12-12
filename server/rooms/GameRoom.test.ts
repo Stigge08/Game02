@@ -622,4 +622,47 @@ describe("game room", () => {
       await b.leave();
     }
   }, 10_000);
+
+  it("limits sticky bombs to five, refills on reload without clearing them, then detonates the batch", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const player = await client.create(GAME_ROOM);
+    const ammo: number[] = [];
+    const rejected: string[] = [];
+    const explosions: { x: number; y: number; z: number }[] = [];
+    player.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => ammo.push(message.ammo));
+    player.onMessage(MESSAGES.explosiveRejected, (message: string) => rejected.push(message));
+    player.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
+    try {
+      player.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      await wait(250);
+      const bomb = {
+        kind: "stickyBomb",
+        origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
+        direction: { x: 0, y: 0, z: -1 },
+      };
+      for (let i = 0; i < 5; i += 1) {
+        player.send(MESSAGES.explosive, bomb);
+        await wait(300);
+      }
+      await wait(250);
+      expect(ammo.at(-1)).toBe(0);
+      expect(player.state.explosives.size).toBe(5);
+      player.send(MESSAGES.explosive, bomb);
+      await wait(150);
+      expect(rejected).toContain("NO STICKY BOMBS — RELOAD");
+
+      await wait(1_200);
+      player.send(MESSAGES.reloadSticky, {});
+      await wait(150);
+      expect(ammo.at(-1)).toBe(5);
+      expect(player.state.explosives.size).toBe(5);
+
+      player.send(MESSAGES.detonateSticky, {});
+      await wait(350);
+      expect(explosions).toHaveLength(5);
+      expect(player.state.explosives.size).toBe(0);
+    } finally {
+      await player.leave();
+    }
+  }, 10_000);
 });
