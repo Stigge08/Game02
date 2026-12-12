@@ -71,6 +71,23 @@
           ></div>
         </div>
 
+        <div class="downed-screen" id="downed-screen" hidden>
+          <section class="downed-card" role="group" aria-labelledby="downed-title">
+            <span class="eyebrow">COMBAT STATUS</span>
+            <h2 id="downed-title">DOWNED</h2>
+            <p id="downed-bleedout" aria-live="off">BLEED-OUT: 15S</p>
+            <button
+              class="respawn-button"
+              id="respawn-button"
+              type="button"
+              disabled
+              aria-describedby="respawn-hint"
+              aria-keyshortcuts="Enter Space T"
+            >RESPAWN IN 3</button>
+            <span class="respawn-hint" id="respawn-hint">AVAILABLE AFTER 3 SECONDS · T ALSO WORKS</span>
+          </section>
+        </div>
+
         <div class="revive-feedback" id="revive-feedback" role="status" aria-live="polite" hidden>
           <strong id="revive-feedback-title">HOLD F TO REVIVE</strong>
           <div
