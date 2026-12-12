@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { BoxCollider } from "./collision.js";
 import type { PhysicsSandboxPort } from "../application/ports/physics.js";
+import { BARRELS } from "../../shared/barrels.js";
 import {
   BOXES,
   DEFAULT_BOX_FRICTION,
@@ -33,10 +34,10 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
   private readonly disabledStaticColliders = new Set<number>();
-  readonly boxSizes: number[] = BOXES.map((box) => box.size);
-  readonly boxIds: string[] = BOXES.map((box) => box.id);
-  readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
-  readonly baseBoxCount = BOXES.length;
+  readonly boxSizes: number[] = [...BOXES.map((box) => box.size), ...BARRELS.map((barrel) => barrel.radius * 2)];
+  readonly boxIds: string[] = [...BOXES.map((box) => box.id), ...BARRELS.map((barrel) => barrel.id)];
+  readonly boxMaterials: string[] = [...BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL), ...BARRELS.map(() => "material-physics-box")];
+  readonly baseBoxCount = BOXES.length + BARRELS.length;
   private stressCounter = 0;
   private stepTotalMs = 0;
   private stepMaxMs = 0;
@@ -67,9 +68,14 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
         ),
       ));
     }
-    this.bodies = BOXES.map(({ position, mass, size, friction, restitution }) =>
-      this.createBox(position, mass, size, { friction, restitution }),
-    );
+    this.bodies = [
+      ...BOXES.map(({ position, mass, size, friction, restitution }) =>
+        this.createBox(position, mass, size, { friction, restitution }),
+      ),
+      ...BARRELS.map(({ position, radius, height, mass, friction, restitution }) =>
+        this.createBarrel(position, radius, height, mass, { friction, restitution }),
+      ),
+    ];
   }
 
   setStaticColliderEnabled(index: number, enabled: boolean): void {
@@ -131,6 +137,27 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.stepMaxMs = 0;
     this.stepCount = 0;
     return stats;
+  }
+
+  private createBarrel(
+    position: { x: number; y: number; z: number },
+    radius: number,
+    height: number,
+    mass: number,
+    material: BoxMaterial = {},
+  ): RAPIER.RigidBody {
+    const body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z),
+    );
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cylinder(height / 2, radius)
+        .setMass(mass)
+        .setFriction(material.friction ?? DEFAULT_BOX_FRICTION)
+        .setRestitution(material.restitution ?? DEFAULT_BOX_RESTITUTION)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+      body,
+    );
+    return body;
   }
 
   private createBox(
