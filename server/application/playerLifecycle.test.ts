@@ -30,12 +30,12 @@ describe("server player lifecycle", () => {
     expect(player).toMatchObject({ health: 75, alive: true, deaths: 0 });
   });
 
-  it("preserves the legacy immediate-death transition for callers not using Medic", () => {
+  it("enters downed state on lethal damage without counting a death", () => {
     const player = createPlayer();
     expect(damagePlayerState(player, 100)).toBe(true);
-    expect(player).toMatchObject({ health: 0, alive: false, deaths: 1 });
+    expect(player).toMatchObject({ health: 0, alive: true, downed: true, deaths: 0 });
     expect(damagePlayerState(player, 100)).toBe(false);
-    expect(player.deaths).toBe(1);
+    expect(player.deaths).toBe(0);
   });
 
   it("enters a 15-second downed state without counting a death", () => {
