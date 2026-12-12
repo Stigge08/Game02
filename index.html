@@ -72,7 +72,11 @@
         </div>
 
         <div class="downed-screen" id="downed-screen" hidden>
-          <section class="downed-card" role="group" aria-labelledby="downed-title">
+          <section
+            class="downed-card"
+            role="group"
+            aria-labelledby="downed-title"
+          >
             <span class="eyebrow">COMBAT STATUS</span>
             <h2 id="downed-title">DOWNED</h2>
             <p id="downed-bleedout" aria-live="off">BLEED-OUT: 15S</p>
@@ -83,12 +87,22 @@
               disabled
               aria-describedby="respawn-hint"
               aria-keyshortcuts="Enter Space T"
-            >RESPAWN IN 3</button>
-            <span class="respawn-hint" id="respawn-hint">AVAILABLE AFTER 3 SECONDS · T ALSO WORKS</span>
+            >
+              RESPAWN IN 3
+            </button>
+            <span class="respawn-hint" id="respawn-hint"
+              >AVAILABLE AFTER 3 SECONDS · T ALSO WORKS</span
+            >
           </section>
         </div>
 
-        <div class="revive-feedback" id="revive-feedback" role="status" aria-live="polite" hidden>
+        <div
+          class="revive-feedback"
+          id="revive-feedback"
+          role="status"
+          aria-live="polite"
+          hidden
+        >
           <strong id="revive-feedback-title">HOLD F TO REVIVE</strong>
           <div
             class="revive-progress-track"
@@ -98,7 +112,9 @@
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow="0"
-          ><i id="revive-progress-bar"></i></div>
+          >
+            <i id="revive-progress-bar"></i>
+          </div>
           <span id="revive-feedback-detail">WITHIN 2.5 M · HOLD F</span>
         </div>
 
@@ -147,7 +163,9 @@
           <span><b>LMB</b> FIRE / THROW HELD OBJECT / USE</span>
           <span><b>R</b> RELOAD</span>
           <span><b>WHEEL / 1–4</b> SWITCH</span>
-          <span id="physics-pickup-hint" hidden><b>E</b> PICK UP / DROP OBJECT</span>
+          <span id="physics-pickup-hint" hidden
+            ><b>E</b> PICK UP / DROP OBJECT</span
+          >
           <span id="physics-throw-hint" hidden
             ><b>LMB</b> THROW OBJECT / <b>G</b> GRENADE</span
           >
@@ -168,100 +186,345 @@
 
       <section class="start-screen" id="start-screen">
         <div class="start-panel">
-          <header class="menu-sticky-header">
-            <div class="start-kicker"><span></span> NEBULIZER / FIELD TEST 001</div>
-            <button id="play-button" type="button" class="primary-action">
-              <span id="play-button-label">ENTER RANGE</span><b aria-hidden="true">↗</b>
-            </button>
-          </header>
           <nav class="menu-tabs" role="tablist" aria-label="Nebulizer menu">
-            <button id="class-tab" type="button" role="tab" aria-controls="class-panel" aria-selected="true">DEPLOY</button>
-            <button id="settings-button" type="button" role="tab" aria-controls="settings-panel" aria-selected="false">SETTINGS</button>
-            <button id="developer-tab" type="button" role="tab" aria-controls="dev-diagnostics" aria-selected="false" hidden>DEVELOPER SETTINGS</button>
+            <button id="play-button" type="button" class="primary-action">
+              <span id="play-button-label">ENTER RANGE</span
+              ><b aria-hidden="true">↗</b>
+            </button>
+            <button
+              id="class-tab"
+              type="button"
+              role="tab"
+              aria-controls="class-panel"
+              aria-selected="true"
+            >
+              DEPLOY
+            </button>
+            <button
+              id="settings-button"
+              type="button"
+              role="tab"
+              aria-controls="settings-panel"
+              aria-selected="false"
+            >
+              SETTINGS
+            </button>
+            <button
+              id="developer-tab"
+              type="button"
+              role="tab"
+              aria-controls="dev-diagnostics"
+              aria-selected="false"
+              hidden
+            >
+              DEVELOPER SETTINGS
+            </button>
+            <button
+              id="dev-mode-button"
+              type="button"
+              class="dev-mode-toggle"
+              hidden
+            >
+              DEVELOPER MODE: OFF
+            </button>
           </nav>
-          <section class="menu-panel class-panel" id="class-panel" role="tabpanel" aria-labelledby="class-tab">
-            <h1>Choose your<br /><em>role.</em></h1>
-            <p>A compact live-fire sandbox. Select a profile, then deploy to the range.</p>
-          <section class="class-selection" id="class-selection" aria-label="Soldier class profile">
-            <div class="class-selection-heading">
-              <span>SELECT ROLE</span>
-              <small>PROFILE ONLY · NO CLASS LOCKS</small>
-            </div>
-            <template id="class-preview-template">
-              <div class="class-preview" aria-hidden="true">
-                <svg class="class-preview-art" viewBox="0 0 220 240" focusable="false">
-                  <circle cx="110" cy="112" r="81" fill="currentColor" opacity=".08" />
-                  <path d="M37 226c3-37 18-61 47-72l26-8 26 8c29 11 44 35 47 72H37Z" fill="#1c2a28" stroke="currentColor" stroke-width="3" />
-                  <path d="m75 157 35-12 35 12 22 69H53l22-69Z" fill="#91a17f" stroke="#d7ed9f" stroke-opacity=".75" stroke-width="2" />
-                  <path d="M88 144v24l22 17 22-17v-24" fill="#b78d69" stroke="#293532" stroke-width="3" />
-                  <path d="M69 94c0-34 17-57 41-57s41 23 41 57v28c0 25-18 44-41 44s-41-19-41-44V94Z" fill="#d4b28e" stroke="#172221" stroke-width="4" />
-                  <path d="M62 91c0-42 20-67 48-67s48 25 48 67l-10 9H72l-10-9Z" fill="#536257" stroke="currentColor" stroke-width="4" />
-                  <path d="M67 83c16-16 70-16 86 0v22H67V83Z" fill="#172221" stroke="#d7ed9f" stroke-width="3" />
-                  <path d="M79 91h23m16 0h23" stroke="#e8f2d8" stroke-width="5" stroke-linecap="round" />
-                  <path d="m93 122 17 6 17-6" fill="none" stroke="#805e4d" stroke-width="3" stroke-linecap="round" />
-                  <path d="m58 168 27 7m77-7-27 7M80 194h60m-54 15h48" stroke="#26332f" stroke-width="5" stroke-linecap="round" />
-                  <path d="M53 203 32 226m135-23 21 23" stroke="currentColor" stroke-width="10" stroke-linecap="round" />
-                </svg>
-                <span class="class-preview-mark"></span>
+          <section
+            class="menu-panel class-panel"
+            id="class-panel"
+            role="tabpanel"
+            aria-labelledby="class-tab"
+          >
+            <p>Select a profile, then deploy to the range.</p>
+            <section
+              class="class-selection"
+              id="class-selection"
+              aria-label="Soldier class profile"
+            >
+              <div class="class-selection-heading">
+                <span>SELECT ROLE</span>
+                <small>PROFILE ONLY · NO CLASS LOCKS</small>
               </div>
-            </template>
-            <div class="class-selection-options" id="class-selection-options"></div>
+              <template id="class-preview-template">
+                <div class="class-preview" aria-hidden="true">
+                  <svg
+                    class="class-preview-art"
+                    viewBox="0 0 220 240"
+                    focusable="false"
+                  >
+                    <circle
+                      cx="110"
+                      cy="112"
+                      r="81"
+                      fill="currentColor"
+                      opacity=".08"
+                    />
+                    <path
+                      d="M37 226c3-37 18-61 47-72l26-8 26 8c29 11 44 35 47 72H37Z"
+                      fill="#1c2a28"
+                      stroke="currentColor"
+                      stroke-width="3"
+                    />
+                    <path
+                      d="m75 157 35-12 35 12 22 69H53l22-69Z"
+                      fill="#91a17f"
+                      stroke="#d7ed9f"
+                      stroke-opacity=".75"
+                      stroke-width="2"
+                    />
+                    <path
+                      d="M88 144v24l22 17 22-17v-24"
+                      fill="#b78d69"
+                      stroke="#293532"
+                      stroke-width="3"
+                    />
+                    <path
+                      d="M69 94c0-34 17-57 41-57s41 23 41 57v28c0 25-18 44-41 44s-41-19-41-44V94Z"
+                      fill="#d4b28e"
+                      stroke="#172221"
+                      stroke-width="4"
+                    />
+                    <path
+                      d="M62 91c0-42 20-67 48-67s48 25 48 67l-10 9H72l-10-9Z"
+                      fill="#536257"
+                      stroke="currentColor"
+                      stroke-width="4"
+                    />
+                    <path
+                      d="M67 83c16-16 70-16 86 0v22H67V83Z"
+                      fill="#172221"
+                      stroke="#d7ed9f"
+                      stroke-width="3"
+                    />
+                    <path
+                      d="M79 91h23m16 0h23"
+                      stroke="#e8f2d8"
+                      stroke-width="5"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="m93 122 17 6 17-6"
+                      fill="none"
+                      stroke="#805e4d"
+                      stroke-width="3"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="m58 168 27 7m77-7-27 7M80 194h60m-54 15h48"
+                      stroke="#26332f"
+                      stroke-width="5"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="M53 203 32 226m135-23 21 23"
+                      stroke="currentColor"
+                      stroke-width="10"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <span class="class-preview-mark"></span>
+                </div>
+              </template>
+              <div
+                class="class-selection-options"
+                id="class-selection-options"
+              ></div>
+            </section>
+            <p id="physics-status" role="status" hidden></p>
           </section>
-          <p id="physics-status" role="status" hidden></p>
-          <button id="dev-mode-button" type="button" class="dev-mode-toggle" hidden>DEVELOPER MODE: OFF</button>
-          </section>
-          <section class="menu-panel settings-panel" id="settings-panel" role="tabpanel" aria-labelledby="settings-button" hidden>
+          <section
+            class="menu-panel settings-panel"
+            id="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-button"
+            hidden
+          >
             <div class="settings-heading"><span>SETTINGS</span></div>
-            <label for="mouse-sensitivity">Mouse sensitivity <output id="mouse-sensitivity-output">2.1</output></label>
-            <input id="mouse-sensitivity" type="range" min="0.001" max="0.006" step="0.0001" value="0.0021" />
-            <label for="bot-difficulty">Bot difficulty <output id="bot-difficulty-output">10%</output></label>
-            <input id="bot-difficulty" type="range" min="0" max="100" step="1" value="10" />
-            <button id="reset-scene-button" type="button" class="settings-reset">RESET RANGE</button>
+            <label for="mouse-sensitivity"
+              >Mouse sensitivity
+              <output id="mouse-sensitivity-output">2.1</output></label
+            >
+            <input
+              id="mouse-sensitivity"
+              type="range"
+              min="0.001"
+              max="0.006"
+              step="0.0001"
+              value="0.0021"
+            />
+            <label for="bot-difficulty"
+              >Bot difficulty
+              <output id="bot-difficulty-output">10%</output></label
+            >
+            <input
+              id="bot-difficulty"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="10"
+            />
+            <button
+              id="reset-scene-button"
+              type="button"
+              class="settings-reset"
+            >
+              RESET RANGE
+            </button>
           </section>
-          <section class="menu-panel dev-diagnostics" id="dev-diagnostics" role="tabpanel" aria-labelledby="developer-tab" aria-label="Developer settings" hidden>
+          <section
+            class="menu-panel dev-diagnostics"
+            id="dev-diagnostics"
+            role="tabpanel"
+            aria-labelledby="developer-tab"
+            aria-label="Developer settings"
+            hidden
+          >
             <strong>DEVELOPER SETTINGS</strong>
             <span id="dev-performance">FPS -- · -- ms</span>
             <span id="dev-physics">PHYSICS --</span>
-            <nav class="dev-subtabs" role="tablist" aria-label="Developer tools">
-              <button id="dev-overview-tab" type="button" role="tab" aria-controls="dev-overview-panel" aria-selected="true">OPTIONS</button>
-              <button id="dev-weapons-tab" type="button" role="tab" aria-controls="dev-weapons-panel" aria-selected="false">WEAPONS</button>
-              <button id="dev-map-tab" type="button" role="tab" aria-controls="dev-map-panel" aria-selected="false">MAP EDITOR</button>
+            <nav
+              class="dev-subtabs"
+              role="tablist"
+              aria-label="Developer tools"
+            >
+              <button
+                id="dev-overview-tab"
+                type="button"
+                role="tab"
+                aria-controls="dev-overview-panel"
+                aria-selected="true"
+              >
+                OPTIONS
+              </button>
+              <button
+                id="dev-weapons-tab"
+                type="button"
+                role="tab"
+                aria-controls="dev-weapons-panel"
+                aria-selected="false"
+              >
+                WEAPONS
+              </button>
+              <button
+                id="dev-map-tab"
+                type="button"
+                role="tab"
+                aria-controls="dev-map-panel"
+                aria-selected="false"
+              >
+                MAP EDITOR
+              </button>
             </nav>
-            <section id="dev-overview-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-overview-tab">
-              <label class="dev-toggle"><input id="dev-invincible" type="checkbox" /> Invincible (offline)</label>
-              <label class="dev-toggle"><input id="dev-enemies" type="checkbox" checked /> Enemies enabled (offline)</label>
+            <section
+              id="dev-overview-panel"
+              class="dev-subpanel"
+              role="tabpanel"
+              aria-labelledby="dev-overview-tab"
+            >
+              <label class="dev-toggle"
+                ><input id="dev-invincible" type="checkbox" /> Invincible
+                (offline)</label
+              >
+              <label class="dev-toggle"
+                ><input id="dev-enemies" type="checkbox" checked /> Enemies
+                enabled (offline)</label
+              >
               <span id="dev-mode-status">OFFLINE TUNING ONLY</span>
             </section>
-            <section id="dev-weapons-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-weapons-tab" hidden>
+            <section
+              id="dev-weapons-panel"
+              class="dev-subpanel"
+              role="tabpanel"
+              aria-labelledby="dev-weapons-tab"
+              hidden
+            >
               <strong>WEAPON TUNING</strong>
               <label for="dev-weapon">Weapon</label>
-              <select id="dev-weapon"><option value="0">ARC CARBINE</option><option value="1">SIDEKICK</option></select>
+              <select id="dev-weapon">
+                <option value="0">ARC CARBINE</option>
+                <option value="1">SIDEKICK</option>
+              </select>
               <div class="dev-fields">
-                <label>Damage<input id="dev-damage" type="number" min="0" max="1000" step="1" value="75" /></label>
-                <label>Fire rate<input id="dev-fire-rate" type="number" min="0.1" max="50" step="0.1" value="8.5" /></label>
-                <label>Reload<input id="dev-reload" type="number" min="0" max="20" step="0.05" value="1.35" /></label>
+                <label
+                  >Damage<input
+                    id="dev-damage"
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="75"
+                /></label>
+                <label
+                  >Fire rate<input
+                    id="dev-fire-rate"
+                    type="number"
+                    min="0.1"
+                    max="50"
+                    step="0.1"
+                    value="8.5"
+                /></label>
+                <label
+                  >Reload<input
+                    id="dev-reload"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.05"
+                    value="1.35"
+                /></label>
               </div>
-              <button id="dev-weapon-apply" type="button">APPLY WEAPON TUNE</button>
-              <section class="dev-section" aria-labelledby="tuning-presets-title">
-                <div class="dev-section-heading"><strong id="tuning-presets-title">TUNING PRESETS</strong><span>LOCAL TO THIS BROWSER</span></div>
+              <button id="dev-weapon-apply" type="button">
+                APPLY WEAPON TUNE
+              </button>
+              <section
+                class="dev-section"
+                aria-labelledby="tuning-presets-title"
+              >
+                <div class="dev-section-heading">
+                  <strong id="tuning-presets-title">TUNING PRESETS</strong
+                  ><span>LOCAL TO THIS BROWSER</span>
+                </div>
                 <label for="tuning-preset-name">Preset name</label>
-                <input id="tuning-preset-name" type="text" maxlength="32" value="My tuning" placeholder="Name to save or load" />
-                <small>Save stores this name. Load restores a preset with the same name.</small>
+                <input
+                  id="tuning-preset-name"
+                  type="text"
+                  maxlength="32"
+                  value="My tuning"
+                  placeholder="Name to save or load"
+                />
+                <small
+                  >Save stores this name. Load restores a preset with the same
+                  name.</small
+                >
                 <div class="asset-actions">
                   <button id="tuning-save" type="button">SAVE PRESET</button>
                   <button id="tuning-load" type="button">LOAD PRESET</button>
                   <button id="tuning-reset" type="button">RESET</button>
-                  <button id="tuning-promote" type="button">PROMOTE &amp; EXPORT DEFAULTS</button>
+                  <button id="tuning-promote" type="button">
+                    PROMOTE &amp; EXPORT DEFAULTS
+                  </button>
                 </div>
                 <span id="tuning-status" role="status"></span>
               </section>
             </section>
-            <section id="dev-map-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-map-tab" hidden>
-              <div class="dev-section-heading"><strong>MAP EDITOR</strong><span>OFFLINE ONLY</span></div>
+            <section
+              id="dev-map-panel"
+              class="dev-subpanel"
+              role="tabpanel"
+              aria-labelledby="dev-map-tab"
+              hidden
+            >
+              <div class="dev-section-heading">
+                <strong>MAP EDITOR</strong><span>OFFLINE ONLY</span>
+              </div>
               <div class="map-editor">
                 <aside class="map-editor-library">
                   <label for="asset-search">Search assets</label>
-                  <input id="asset-search" type="search" placeholder="BOX, BARREL, RAGDOLL…" />
+                  <input
+                    id="asset-search"
+                    type="search"
+                    placeholder="BOX, BARREL, RAGDOLL…"
+                  />
                   <label for="asset-category">Category</label>
                   <select id="asset-category">
                     <option value="all">All categories</option>
@@ -271,16 +534,46 @@
                     <option value="props">Environment</option>
                     <option value="testing">Testing</option>
                   </select>
-                  <div id="asset-catalog" class="asset-catalog" aria-live="polite"></div>
-                  <p id="asset-description" class="asset-description">Select one or more assets, then click the map.</p>
+                  <div
+                    id="asset-catalog"
+                    class="asset-catalog"
+                    aria-live="polite"
+                  ></div>
+                  <p id="asset-description" class="asset-description">
+                    Select one or more assets, then click the map.
+                  </p>
                 </aside>
                 <div class="map-editor-map-column">
-                  <p id="asset-status" role="status">Choose assets, then click a map location to preview the group.</p>
-                  <div id="placement-map" class="placement-map" role="application" aria-label="Top-down range map. Click to preview selected assets; drag placed markers to move them.">
-                    <canvas id="placement-map-image" width="768" height="768" aria-hidden="true"></canvas>
+                  <p id="asset-status" role="status">
+                    Choose assets, then click a map location to preview the
+                    group.
+                  </p>
+                  <div
+                    id="placement-map"
+                    class="placement-map"
+                    role="application"
+                    aria-label="Top-down range map. Click to preview selected assets; drag placed markers to move them."
+                  >
+                    <canvas
+                      id="placement-map-image"
+                      width="768"
+                      height="768"
+                      aria-hidden="true"
+                    ></canvas>
                     <div id="placement-markers" class="placement-markers"></div>
                   </div>
-                  <div class="placement-footer"><output id="placement-coordinates">Select assets and click the map</output><div class="asset-actions"><button id="placement-reset" type="button">RESET PLACEMENTS</button><button id="placement-confirm" type="button" disabled>ADD TO MAP</button></div></div>
+                  <div class="placement-footer">
+                    <output id="placement-coordinates"
+                      >Select assets and click the map</output
+                    >
+                    <div class="asset-actions">
+                      <button id="placement-reset" type="button">
+                        RESET PLACEMENTS</button
+                      ><button id="placement-confirm" type="button" disabled>
+                        ADD TO MAP
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>

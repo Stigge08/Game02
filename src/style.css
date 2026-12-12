@@ -87,7 +87,10 @@ button {
   place-items: center;
   background: var(--lime);
   color: #172324;
-  font: 800 24px/1 Impact, "Arial Narrow", sans-serif;
+  font:
+    800 24px/1 Impact,
+    "Arial Narrow",
+    sans-serif;
   clip-path: polygon(0 0, 100% 0, 100% 73%, 73% 100%, 0 100%);
 }
 
@@ -364,7 +367,10 @@ button {
 .downed-card h2 {
   margin: 0;
   color: var(--lime);
-  font: 800 34px/1 Impact, "Arial Narrow", sans-serif;
+  font:
+    800 34px/1 Impact,
+    "Arial Narrow",
+    sans-serif;
   letter-spacing: 0.12em;
 }
 
@@ -530,7 +536,9 @@ button {
   height: 25px;
   opacity: 0;
   transform: translate(-50%, -50%) rotate(45deg) scale(0.6);
-  transition: opacity 100ms, transform 100ms;
+  transition:
+    opacity 100ms,
+    transform 100ms;
 }
 
 .hit-marker i {
@@ -582,7 +590,10 @@ button {
 .weapon-details > strong {
   display: block;
   margin: 5px 0 3px;
-  font: 700 20px/1 Impact, "Arial Narrow", sans-serif;
+  font:
+    700 20px/1 Impact,
+    "Arial Narrow",
+    sans-serif;
   letter-spacing: 0.06em;
 }
 
@@ -678,7 +689,9 @@ button {
   background:
     linear-gradient(90deg, #10202078 0%, #1422212b 48%, #10202040 100%),
     linear-gradient(0deg, #111e20c7, transparent 46%, #111e2040);
-  transition: opacity 180ms ease, visibility 180ms ease;
+  transition:
+    opacity 180ms ease,
+    visibility 180ms ease;
 }
 
 #game.is-playing .start-screen {
@@ -739,6 +752,14 @@ button {
   gap: 7px;
   margin: 20px 0 16px;
   border-bottom: 1px solid #e8eee82b;
+
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+
+  border-bottom: 1px solid #e8eee82b;
+  background: #172324f7;
+  backdrop-filter: blur(12px);
 }
 
 .menu-tabs button {
@@ -806,15 +827,20 @@ button {
   border-top: 1px solid #e8eee82b;
 }
 
-.class-option-details[hidden] { display: none; }
+.class-option-details[hidden] {
+  display: none;
+}
 
-.class-option-copy { min-width: 0; padding: 7px 10px 9px 0; }
+.class-option-copy {
+  min-width: 0;
+  padding: 7px 10px 9px 0;
+}
 
 .class-option-name {
   margin: 3px 0 8px;
   color: var(--lime);
   font: 700 14px var(--mono);
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .class-option-role,
@@ -842,15 +868,27 @@ button {
   overflow: hidden;
   color: var(--class-accent);
   background:
-    radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--class-accent) 32%, transparent), transparent 42%),
+    radial-gradient(
+      ellipse at 50% 35%,
+      color-mix(in srgb, var(--class-accent) 32%, transparent),
+      transparent 42%
+    ),
     linear-gradient(145deg, #324c45, #101b1c 70%);
   border: 1px solid #d8f5a733;
 }
 
-.class-preview[data-class-id="medic"] { --class-accent: #9de0c2; }
-.class-preview[data-class-id="support"] { --class-accent: #e3c587; }
-.class-preview[data-class-id="engineer"] { --class-accent: #e5a56f; }
-.class-preview[data-class-id="recon"] { --class-accent: #a7c7e9; }
+.class-preview[data-class-id="medic"] {
+  --class-accent: #9de0c2;
+}
+.class-preview[data-class-id="support"] {
+  --class-accent: #e3c587;
+}
+.class-preview[data-class-id="engineer"] {
+  --class-accent: #e5a56f;
+}
+.class-preview[data-class-id="recon"] {
+  --class-accent: #a7c7e9;
+}
 
 .class-preview-art {
   position: absolute;
@@ -887,11 +925,13 @@ button {
   border: 1px solid #d8f5a733;
   color: #dce6df;
   font: 8px/1.45 var(--mono);
-  letter-spacing: .05em;
+  letter-spacing: 0.05em;
   white-space: normal;
 }
 
-.settings-reset { margin-top: 22px; }
+.settings-reset {
+  margin-top: 22px;
+}
 
 .dev-mode-toggle {
   min-height: 32px;
@@ -902,12 +942,15 @@ button {
   color: #dce6df;
   cursor: pointer;
   font: 700 8px var(--mono);
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
 }
 
 .start-panel h1 {
   margin: 22px 0 12px;
-  font: 700 55px/0.85 Impact, "Arial Narrow", sans-serif;
+  font:
+    700 55px/0.85 Impact,
+    "Arial Narrow",
+    sans-serif;
   letter-spacing: -0.035em;
   text-transform: uppercase;
 }
@@ -939,7 +982,9 @@ button {
   cursor: pointer;
   font: 700 11px var(--mono);
   letter-spacing: 0.12em;
-  transition: background 120ms, transform 120ms;
+  transition:
+    background 120ms,
+    transform 120ms;
 }
 
 .start-panel .primary-action:hover {
@@ -1051,13 +1096,23 @@ button {
   color: #aebbb3;
   cursor: pointer;
   font: 700 8px var(--mono);
-  letter-spacing: .09em;
+  letter-spacing: 0.09em;
 }
 
-.dev-subtabs button[aria-selected="true"] { border-bottom-color: var(--lime); color: var(--lime); }
-.dev-subtabs button:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
-.dev-subpanel[hidden] { display: none; }
-.dev-subpanel { min-width: 0; }
+.dev-subtabs button[aria-selected="true"] {
+  border-bottom-color: var(--lime);
+  color: var(--lime);
+}
+.dev-subtabs button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.dev-subpanel[hidden] {
+  display: none;
+}
+.dev-subpanel {
+  min-width: 0;
+}
 
 .map-editor {
   display: grid;
@@ -1068,12 +1123,31 @@ button {
 }
 
 .map-editor-library,
-.map-editor-map-column { min-width: 0; }
-.map-editor-library { display: flex; flex-direction: column; gap: 7px; }
-.map-editor-library > label { margin: 4px 0 0; }
-.map-editor-library .asset-catalog { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-.map-editor-library .asset-thumb { height: 44px; font-size: 24px; }
-.map-editor-map-column > p { max-width: none; min-height: 28px; margin: 0 0 8px; color: #bcc9c1; font: 8px/1.5 var(--mono); }
+.map-editor-map-column {
+  min-width: 0;
+}
+.map-editor-library {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.map-editor-library > label {
+  margin: 4px 0 0;
+}
+.map-editor-library .asset-catalog {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+.map-editor-library .asset-thumb {
+  height: 44px;
+  font-size: 24px;
+}
+.map-editor-map-column > p {
+  max-width: none;
+  min-height: 28px;
+  margin: 0 0 8px;
+  color: #bcc9c1;
+  font: 8px/1.5 var(--mono);
+}
 
 .dev-toggle,
 .dev-diagnostics label {
@@ -1220,7 +1294,6 @@ button {
   }
 }
 
-
 /* Soldier role profile picker (Stage 3). Selection is descriptive, not a gameplay lock. */
 .class-selection {
   margin-top: 20px;
@@ -1234,12 +1307,12 @@ button {
   gap: 8px;
   color: var(--lime);
   font: 700 9px var(--mono);
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 .class-selection-heading small {
   color: #9eaca3;
   font-size: 7px;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 .class-selection-options {
   display: grid;
@@ -1272,7 +1345,7 @@ button {
 }
 .class-option-toggle strong {
   font: 700 10px var(--mono);
-  letter-spacing: .06em;
+  letter-spacing: 0.06em;
 }
 .class-option-summary {
   margin-top: 5px;
@@ -1296,9 +1369,17 @@ button {
     margin: 0;
     padding: 22px;
   }
-  .start-panel h1 { font-size: 44px; margin-top: 15px; }
-  .class-selection { margin-top: 13px; padding-top: 11px; }
-  .class-option-toggle { min-height: 45px; }
+  .start-panel h1 {
+    font-size: 44px;
+    margin-top: 15px;
+  }
+  .class-selection {
+    margin-top: 13px;
+    padding-top: 11px;
+  }
+  .class-option-toggle {
+    min-height: 45px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -1327,16 +1408,37 @@ button {
     padding: 0 8px;
     font-size: 8px;
   }
-  .menu-sticky-header { gap: 8px; padding: 8px 0 10px; }
-  .menu-sticky-header .primary-action { flex-basis: 154px; width: 154px; min-width: 154px; }
+  .menu-sticky-header {
+    gap: 8px;
+    padding: 8px 0 10px;
+  }
+  .menu-sticky-header .primary-action {
+    flex-basis: 154px;
+    width: 154px;
+    min-width: 154px;
+  }
 }
 
 @media (max-width: 480px) {
-  .class-option-details { grid-template-columns: 72px minmax(0, 1fr); gap: 8px; }
-  .class-option-copy { padding-right: 7px; }
-  .class-option-role, .class-option-style { font-size: 10px; }
-  .menu-sticky-header { align-items: flex-start; flex-direction: column; }
-  .menu-sticky-header .primary-action { width: 100%; flex-basis: 42px; }
+  .class-option-details {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .class-option-copy {
+    padding-right: 7px;
+  }
+  .class-option-role,
+  .class-option-style {
+    font-size: 10px;
+  }
+  .menu-sticky-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .menu-sticky-header .primary-action {
+    width: 100%;
+    flex-basis: 42px;
+  }
 }
 
 @media (max-width: 600px) {
@@ -1361,8 +1463,12 @@ button {
     min-height: 76px;
     padding: 10px 12px;
   }
-  .weapon-details > strong { font-size: 17px; }
-  .ammo > strong { font-size: 34px; }
+  .weapon-details > strong {
+    font-size: 17px;
+  }
+  .ammo > strong {
+    font-size: 34px;
+  }
   .bottom-hints {
     right: 12px;
     bottom: 12px;
@@ -1449,16 +1555,33 @@ button {
   margin-bottom: 6px;
   background: linear-gradient(145deg, #324c45, #101b1c 75%);
   color: var(--lime);
-  font: 32px Impact, sans-serif;
+  font:
+    32px Impact,
+    sans-serif;
 }
 
-.asset-thumb-box { text-shadow: 0 4px 12px #cbf27a77; }
-.asset-thumb-barrel { color: #d7a260; }
-.asset-thumb-explosive-barrel { color: #f2c230; text-shadow: 0 0 9px #c0392b; }
-.asset-thumb-ragdoll { color: #78b9d1; }
-.asset-thumb-house { color: #d2c19b; }
-.asset-thumb-cover { color: #90b4a1; }
-.asset-thumb-stress { color: #e48d62; }
+.asset-thumb-box {
+  text-shadow: 0 4px 12px #cbf27a77;
+}
+.asset-thumb-barrel {
+  color: #d7a260;
+}
+.asset-thumb-explosive-barrel {
+  color: #f2c230;
+  text-shadow: 0 0 9px #c0392b;
+}
+.asset-thumb-ragdoll {
+  color: #78b9d1;
+}
+.asset-thumb-house {
+  color: #d2c19b;
+}
+.asset-thumb-cover {
+  color: #90b4a1;
+}
+.asset-thumb-stress {
+  color: #e48d62;
+}
 
 .asset-card strong {
   overflow: hidden;
@@ -1486,7 +1609,7 @@ button {
   color: #dce6df;
   cursor: pointer;
   font: 700 8px var(--mono);
-  letter-spacing: .06em;
+  letter-spacing: 0.06em;
 }
 
 .asset-actions button:disabled,
@@ -1527,7 +1650,10 @@ button {
   pointer-events: none;
 }
 
-.placement-markers { position: absolute; inset: 0; }
+.placement-markers {
+  position: absolute;
+  inset: 0;
+}
 
 .asset-map-marker {
   position: absolute;
@@ -1544,28 +1670,54 @@ button {
   box-shadow: 0 0 0 4px #cbf27a33;
   transform: translate(-50%, -50%);
   cursor: grab;
-  font: 16px Impact, sans-serif;
+  font:
+    16px Impact,
+    sans-serif;
   touch-action: none;
   min-height: 0;
   padding: 0;
 }
 
-.asset-map-marker:active { cursor: grabbing; }
-.draft-asset-marker { z-index: 1; pointer-events: none; opacity: .8; border-style: dashed; }
-.asset-kind-house { color: #d2c19b; }
-.asset-kind-barrel { color: #d7a260; }
-.asset-kind-explosive-barrel { color: #f2c230; }
-.asset-kind-ragdoll { color: #78b9d1; }
-.asset-kind-cover { color: #90b4a1; }
-.asset-kind-stress { color: #e48d62; }
+.asset-map-marker:active {
+  cursor: grabbing;
+}
+.draft-asset-marker {
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.8;
+  border-style: dashed;
+}
+.asset-kind-house {
+  color: #d2c19b;
+}
+.asset-kind-barrel {
+  color: #d7a260;
+}
+.asset-kind-explosive-barrel {
+  color: #f2c230;
+}
+.asset-kind-ragdoll {
+  color: #78b9d1;
+}
+.asset-kind-cover {
+  color: #90b4a1;
+}
+.asset-kind-stress {
+  color: #e48d62;
+}
 
 .placement-footer output {
   color: #c6d0c8;
   font: 9px var(--mono);
 }
 
-.placement-footer { margin-top: 8px; flex-wrap: wrap; }
-.placement-footer .asset-actions { justify-content: flex-end; }
+.placement-footer {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.placement-footer .asset-actions {
+  justify-content: flex-end;
+}
 .placement-footer button:last-child {
   border-color: var(--lime);
   background: var(--lime);
@@ -1573,8 +1725,17 @@ button {
 }
 
 @media (max-width: 760px) {
-  .map-editor { grid-template-columns: 1fr; }
-  .map-editor-library .asset-catalog { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
-  .placement-footer { align-items: flex-start; }
-  .placement-footer .asset-actions { width: 100%; justify-content: flex-start; }
+  .map-editor {
+    grid-template-columns: 1fr;
+  }
+  .map-editor-library .asset-catalog {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
+  .placement-footer {
+    align-items: flex-start;
+  }
+  .placement-footer .asset-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
