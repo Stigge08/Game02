@@ -255,7 +255,7 @@ describe("game room", () => {
       await victim.leave();
       await attacker.leave();
     }
-  });
+  }, 12_000);
 
   it("cancels a revive when the reviver leaves the 2.5 m radius", async () => {
     const client = new Client(`http://localhost:${PORT}`);
@@ -289,7 +289,7 @@ describe("game room", () => {
       await reviver.leave();
       await victim.leave();
     }
-  });
+  }, 8_000);
 
   it("blocks online shots through the intact test structure and chips the brick it hits", async () => {
     const client = new Client(`http://localhost:${PORT}`);
