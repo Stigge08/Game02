@@ -41,7 +41,10 @@ export type BoxSnapshot = {
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
 export type Explosion = { position: Vec3; owner: string };
-export type ExplosiveSnapshot = { id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string };
+export type ExplosiveSnapshot = {
+  id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
+  ownerId: string; lifecycle: string; placementMode: string;
+};
 
 type PlayerEntry = {
   body: RAPIER.RigidBody;
