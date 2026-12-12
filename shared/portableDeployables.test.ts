@@ -23,7 +23,9 @@ describe("portable deployable lifecycle", () => {
       lifecycle: "held",
     });
     const dropped = transitionPortableDeployable(held!, { type: "drop", actorId: "other-player" });
-    expect(dropped).toMatchObject({ ownerId: "original-owner", lifecycle: "placed" });
+    expect(dropped).toMatchObject({ ownerId: "original-owner", lifecycle: "in-flight" });
+    const placed = transitionPortableDeployable(dropped!, { type: "place" });
+    expect(placed?.lifecycle).toBe("placed");
     expect(dropped?.holderId).toBeUndefined();
   });
 
