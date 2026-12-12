@@ -56,6 +56,17 @@ import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
 import { GameMenu } from "./presentation/menu";
+import { searchDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
+import {
+  DEFAULT_TUNING_PRESET,
+  hasTuningPreset,
+  loadTuningPreset,
+  normalizeTuningPreset,
+  promoteTuningPreset,
+  resetTuningPreset,
+  saveTuningPreset,
+  type TuningPreset,
+} from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
@@ -138,6 +149,14 @@ const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
   getElement<HTMLElement>("#class-selection-note"),
   (classId, toolOptionIds) => network?.sendClassLoadout(classId, toolOptionIds),
+  {
+    preview: getElement<HTMLElement>("#class-preview"),
+    mark: getElement<HTMLElement>("#class-preview-mark"),
+    name: getElement<HTMLElement>("#class-detail-name"),
+    role: getElement<HTMLElement>("#class-detail-role"),
+    style: getElement<HTMLElement>("#class-detail-style"),
+    choices: getElement<HTMLElement>("#class-choice-list"),
+  },
 );
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
@@ -464,6 +483,11 @@ network = online.enabled
           ragdollSystem.kill(snapshot.id, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
           return;
         }
+        if (!local && remotePlayers?.has(snapshot.id)) {
+          remotePlayers.ensureRig(snapshot.id);
+          ragdollSystem.kill(snapshot.id, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
+          return;
+        }
         ragdollSystem.spawn(local ? LOCAL_RAGDOLL_ID : snapshot.id, snapshot.kind, {
           position: { x: snapshot.x, y: snapshot.y, z: snapshot.z },
           yaw: snapshot.yaw,
@@ -474,7 +498,8 @@ network = online.enabled
       },
       onRagdollRemove: (id) => {
         if (targets.some((target) => target.id === id)) return;
-        ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id);
+        if (remotePlayers?.has(id)) remotePlayers.removeRagdoll(id);
+        else ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id);
       },
     }, new NetSimulator(netConditions))
   : undefined;
@@ -551,9 +576,9 @@ const settingsPanel = getElement<
   HTMLElement & { hidden: boolean }
 >("#settings-panel");
 const settingsButton = getElement<HTMLButtonElement>("#settings-button");
-const settingsCloseButton = getElement<HTMLButtonElement>(
-  "#settings-close-button",
-);
+const classTabButton = getElement<HTMLButtonElement>("#class-tab");
+const developerTabButton = getElement<HTMLButtonElement>("#developer-tab");
+const classPanel = getElement<HTMLElement & { hidden: boolean }>("#class-panel");
 const mouseSensitivity = getElement<HTMLInputElement>(
   "#mouse-sensitivity",
 );
@@ -589,6 +614,34 @@ const weaponApplyButton =
   getElement<HTMLButtonElement>("#dev-weapon-apply");
 const devModeStatus =
   getElement<HTMLElement>("#dev-mode-status");
+const assetSearchInput = getElement<HTMLInputElement>("#asset-search");
+const assetCategorySelect = getElement<HTMLSelectElement>("#asset-category");
+const assetCatalogElement = getElement<HTMLElement>("#asset-catalog");
+const assetDescription = getElement<HTMLElement>("#asset-description");
+const assetQuickSpawnButton = getElement<HTMLButtonElement>("#asset-quick-spawn");
+const assetPlaceButton = getElement<HTMLButtonElement>("#asset-place");
+const assetClearButton = getElement<HTMLButtonElement>("#asset-clear");
+const assetStatus = getElement<HTMLElement>("#asset-status");
+const assetPlacement = getElement<HTMLElement & { hidden: boolean }>("#asset-placement");
+const placementMap = getElement<HTMLButtonElement>("#placement-map");
+const placementMarker = getElement<HTMLElement & { hidden: boolean }>("#placement-marker");
+const placementCoordinates = getElement<HTMLOutputElement>("#placement-coordinates");
+const placementConfirm = getElement<HTMLButtonElement>("#placement-confirm");
+const placementCancel = getElement<HTMLButtonElement>("#placement-cancel");
+const placementInstructions = getElement<HTMLElement>("#placement-instructions");
+const tuningPresetName = getElement<HTMLInputElement>("#tuning-preset-name");
+const tuningSaveButton = getElement<HTMLButtonElement>("#tuning-save");
+const tuningLoadButton = getElement<HTMLButtonElement>("#tuning-load");
+const tuningResetButton = getElement<HTMLButtonElement>("#tuning-reset");
+const tuningPromoteButton = getElement<HTMLButtonElement>("#tuning-promote");
+const tuningStatus = getElement<HTMLElement>("#tuning-status");
+let selectedDeveloperAsset: DeveloperAsset | undefined;
+let pendingAssetPlacement: { x: number; z: number } | undefined;
+let quickSpawnCount = 0;
+let developerAssetCounter = 0;
+const developerRagdollIds = new Set<string>();
+const developerStaticMeshes: THREE.Mesh[] = [];
+const developerStaticColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 let devInvincible = import.meta.env.DEV;
 invincibleInput.checked = devInvincible;
 if (devInvincible) {
@@ -598,7 +651,10 @@ const gameMenu = new GameMenu(
   {
     settingsPanel,
     settingsButton,
-    settingsCloseButton,
+    classTabButton,
+    developerTabButton,
+    classPanel,
+    game,
     pauseMenu,
     resumeButton,
     pauseSettingsButton,
@@ -622,19 +678,20 @@ const gameMenu = new GameMenu(
   },
   (value) => {
     TUNING.player.mouseSensitivity = value;
+    persistTuningPreset();
   },
   () => requestPointerLock(),
   () => window.location.reload(),
   (enabled) => {
     devInvincible = enabled;
-    devModeStatus.textContent = network?.status === "online"
+    devModeStatus.textContent = network?.status === "online" || network?.status === "connecting"
       ? "INVINCIBILITY IGNORED ONLINE"
       : enabled
         ? "INVINCIBLE ENABLED"
         : "OFFLINE TUNING ONLY";
   },
   (tune) => {
-    if (network?.status === "online") {
+    if (network?.status === "online" || network?.status === "connecting") {
       devModeStatus.textContent = "WEAPON TUNING DISABLED ONLINE";
       setToast("WEAPON TUNING DISABLED ONLINE");
       return;
@@ -645,6 +702,7 @@ const gameMenu = new GameMenu(
       reloadTime: tune.reloadTime,
     })) {
       devModeStatus.textContent = "WEAPON TUNING APPLIED";
+      persistTuningPreset();
       updateHud();
       setToast("WEAPON TUNING APPLIED");
     }
@@ -652,6 +710,7 @@ const gameMenu = new GameMenu(
   (percent) => {
     botDifficultyPercent = percent;
     network?.sendBotDifficulty(percent);
+    persistTuningPreset();
   },
   (enabled) => setDevEnemiesEnabled(enabled),
 );
@@ -780,6 +839,49 @@ let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
 let lastWheelWeaponSwitch = -Infinity;
 let botDifficultyPercent = 10;
+
+function browserStorage(): Storage | undefined {
+  try { return window.localStorage; } catch { return undefined; }
+}
+
+function currentTuningPreset(): TuningPreset {
+  const weapons = weaponSystem.getAll();
+  return normalizeTuningPreset({
+    version: 1,
+    name: tuningPresetName.value,
+    mouseSensitivity: TUNING.player.mouseSensitivity,
+    botDifficulty: botDifficultyPercent,
+    weapons: {
+      "0": { damage: weapons[0].damage, fireRate: weapons[0].fireRate, reloadTime: weapons[0].reloadTime },
+      "1": { damage: weapons[1].damage, fireRate: weapons[1].fireRate, reloadTime: weapons[1].reloadTime },
+    },
+  });
+}
+
+function persistTuningPreset(): boolean {
+  const storage = browserStorage();
+  return storage ? saveTuningPreset(storage, currentTuningPreset()) : false;
+}
+
+function applyTuningPreset(value: unknown): void {
+  const preset = normalizeTuningPreset(value);
+  tuningPresetName.value = preset.name;
+  TUNING.player.mouseSensitivity = preset.mouseSensitivity;
+  mouseSensitivity.value = String(preset.mouseSensitivity);
+  mouseSensitivityOutput.value = (preset.mouseSensitivity * 1000).toFixed(1);
+  botDifficultyPercent = preset.botDifficulty;
+  botDifficultyInput.value = String(preset.botDifficulty);
+  botDifficultyOutput.value = String(preset.botDifficulty) + "%";
+  for (const index of [0, 1] as const) {
+    weaponSystem.configure(index, preset.weapons[String(index) as "0" | "1"]);
+  }
+  updateHud();
+}
+
+const initialTuningStorage = browserStorage();
+applyTuningPreset(initialTuningStorage
+  ? loadTuningPreset(initialTuningStorage)
+  : DEFAULT_TUNING_PRESET);
 
 function toonMaterial(
   color: THREE.ColorRepresentation,
@@ -1728,7 +1830,7 @@ function reactToServerTargetHit(target: TargetState) {
 
 function setDevEnemiesEnabled(enabled: boolean) {
   if (!import.meta.env.DEV) return;
-  if (network?.status === "online") {
+  if (network?.status === "online" || network?.status === "connecting") {
     devEnemiesInput.checked = true;
     devModeStatus.textContent = "ENEMY TOGGLE DISABLED ONLINE — SERVER AUTHORITY";
     setToast("ENEMY TOGGLE IS OFFLINE-ONLY");
@@ -1939,6 +2041,7 @@ browserInput = new BrowserInputAdapter(
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
       if (locked) network?.lockClassLoadout();
+      if (locked) game.classList.remove("menu-open");
       const downed = localDownedScreenActive ||
         (network?.status === "online" && network.localState.downed);
       game.classList.toggle("is-playing", pointerLocked || downed);
@@ -2096,10 +2199,11 @@ browserInput = new BrowserInputAdapter(
       }
     }
   } else if (event.code === "KeyK" && physicsSandbox) {
-    if (network?.status === "online") setToast("STRESS BOXES ARE OFFLINE ONLY");
+    if (network?.status === "online" || network?.status === "connecting") setToast("STRESS BOXES ARE OFFLINE ONLY");
     else spawnStressBatch();
   } else if (event.code === "KeyL" && physicsSandbox) {
-    clearStressBoxes();
+    if (network?.status === "online" || network?.status === "connecting") setToast("STRESS BOXES ARE OFFLINE ONLY");
+    else clearStressBoxes();
   } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
     if (grenadeCooldown > 0) {
@@ -2146,9 +2250,7 @@ browserInput = new BrowserInputAdapter(
   },
 );
 
-remotePlayers = new RemotePlayers(scene, (color) =>
-  toonMaterial(color).clone(),
-);
+remotePlayers = new RemotePlayers(() => ragdollSystem);
 void network?.connect();
 buildArena();
 resize();
@@ -2399,7 +2501,9 @@ function showBarrelHealth(health: number) {
 function addPhysicsMesh(index: number) {
   if (!physicsSandbox) throw new Error("Physics sandbox is not initialized");
   const position = physicsSandbox.bodies[index].translation();
-  const barrel = index < physicsSandbox.baseBoxCount ? BOXES[index].barrel : undefined;
+  const barrel = physicsSandbox.boxKinds[index] === "barrel"
+    ? (index < physicsSandbox.baseBoxCount ? BOXES[index].barrel ?? "wooden" : "wooden")
+    : undefined;
   if (barrel) {
     const mesh = createBarrelMesh(barrel, (color) => toonMaterial(color));
     mesh.position.set(position.x, position.y, position.z);
@@ -2467,6 +2571,283 @@ function clearStressBoxes() {
   stressBatches = 0;
   setToast("STRESS BOXES CLEARED", 1.3, `${removed} REMOVED`);
 }
+
+const ASSET_GLYPHS: Record<DeveloperAsset["kind"], string> = {
+  box: "▧",
+  barrel: "◉",
+  ragdoll: "♟",
+  house: "⌂",
+  cover: "▰",
+  stress: "▦",
+};
+
+function developerModeEnabled(): boolean {
+  return devModeButton.getAttribute("aria-pressed") === "true";
+}
+
+function developerToolBlockReason(): string | undefined {
+  if (!developerModeEnabled()) return "Enable Developer Mode to use these tools.";
+  if (network?.status === "online" || network?.status === "connecting") {
+    return "Spawning and gameplay tuning are disabled while connected to a server.";
+  }
+  if (!physicsReady) return "The range is still loading.";
+  return undefined;
+}
+
+function syncDeveloperAssetAvailability(): void {
+  const reason = developerToolBlockReason();
+  const selected = Boolean(selectedDeveloperAsset);
+  assetQuickSpawnButton.disabled = Boolean(reason) || !selected;
+  assetPlaceButton.disabled = Boolean(reason) || !selected;
+  assetClearButton.disabled = Boolean(reason) || (!developerStaticMeshes.length && !developerRagdollIds.size && (physicsSandbox?.stressBoxCount ?? 0) === 0);
+  if (reason) assetStatus.textContent = reason;
+  else if (!selected) assetStatus.textContent = "Select an asset to spawn or place it on the map.";
+  else assetStatus.textContent = "Offline developer tools ready.";
+}
+
+function renderDeveloperAssetCatalog(): void {
+  const category = assetCategorySelect.value as AssetCategory | "all";
+  const assets = searchDeveloperAssets(assetSearchInput.value, category);
+  if (selectedDeveloperAsset && !assets.some((asset) => asset.id === selectedDeveloperAsset?.id)) {
+    selectedDeveloperAsset = undefined;
+  }
+  assetCatalogElement.replaceChildren();
+  for (const asset of assets) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "asset-card";
+    card.setAttribute("aria-pressed", String(asset.id === selectedDeveloperAsset?.id));
+    card.setAttribute("aria-label", `${asset.name}. ${asset.description}`);
+    const thumb = document.createElement("span");
+    thumb.className = `asset-thumb ${asset.thumbnail}`;
+    thumb.setAttribute("aria-hidden", "true");
+    thumb.textContent = ASSET_GLYPHS[asset.kind];
+    const name = document.createElement("strong");
+    name.textContent = asset.name.toUpperCase();
+    card.append(thumb, name);
+    card.addEventListener("click", () => {
+      selectedDeveloperAsset = asset;
+      assetDescription.textContent = asset.description;
+      renderDeveloperAssetCatalog();
+      syncDeveloperAssetAvailability();
+    });
+    assetCatalogElement.append(card);
+  }
+  if (!assets.length) {
+    const empty = document.createElement("p");
+    empty.className = "asset-description";
+    empty.textContent = "No assets match this search.";
+    assetCatalogElement.append(empty);
+  }
+  assetDescription.textContent = selectedDeveloperAsset?.description ?? "Choose an asset to see its details.";
+  syncDeveloperAssetAvailability();
+}
+
+function addDeveloperStaticProp(
+  id: string,
+  position: { x: number; y: number; z: number },
+  size: { x: number; y: number; z: number },
+  material: WorldMaterialId,
+): void {
+  if (!physicsSandbox) return;
+  const mesh = createBox(id, [position.x, position.y, position.z], [size.x, size.y, size.z], material, {
+    collidable: false,
+    blocksShots: true,
+  });
+  developerStaticMeshes.push(mesh);
+  developerStaticColliders.push(physicsSandbox.addStaticBoxCollider(position, size));
+}
+
+function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boolean {
+  if (developerToolBlockReason()) {
+    syncDeveloperAssetAvailability();
+    return false;
+  }
+  developerAssetCounter += 1;
+  const id = `dev-${asset.id}-${developerAssetCounter}`;
+  if (asset.kind === "box" || asset.kind === "stress" || asset.kind === "barrel") {
+    if (!physicsSandbox || !physicsCombat) return false;
+    const kind = asset.kind === "barrel" ? "barrel" : "box";
+    const y = kind === "barrel" ? 0.55 : 0.35;
+    if (!physicsSandbox.addStressBox({ x, y, z }, kind)) {
+      assetStatus.textContent = `Spawn limit reached (${MAX_STRESS_BOXES} dynamic props).`;
+      developerAssetCounter -= 1;
+      return false;
+    }
+    const index = physicsSandbox.bodies.length - 1;
+    physicsCombat.registerBox(index);
+    addPhysicsMesh(index);
+  } else if (asset.kind === "ragdoll") {
+    if (!ragdollSystem) return false;
+    if (!ragdollSystem.spawn(id, "player", { position: { x, y: 0, z }, yaw: 0, powered: true }, -1)) {
+      developerAssetCounter -= 1;
+      assetStatus.textContent = "Ragdoll spawn limit reached.";
+      return false;
+    }
+    developerRagdollIds.add(id);
+  } else if (asset.kind === "cover") {
+    addDeveloperStaticProp(id, { x, y: 0.7, z }, { x: 2.4, y: 1.4, z: 0.55 }, "material-cover-left");
+  } else {
+    const pieces = [
+      { offset: { x: 0, y: 0.95, z: -1.7 }, size: { x: 3.8, y: 1.9, z: 0.18 }, material: "material-structure-wall" as const },
+      { offset: { x: 0, y: 0.95, z: 1.7 }, size: { x: 3.8, y: 1.9, z: 0.18 }, material: "material-structure-wall" as const },
+      { offset: { x: -1.8, y: 0.95, z: 0 }, size: { x: 0.18, y: 1.9, z: 3.2 }, material: "material-structure-wall" as const },
+      { offset: { x: 1.8, y: 0.95, z: 0 }, size: { x: 0.18, y: 1.9, z: 3.2 }, material: "material-structure-wall" as const },
+      { offset: { x: 0, y: 2, z: 0 }, size: { x: 4, y: 0.2, z: 3.7 }, material: "material-structure-roof" as const },
+    ];
+    for (const [index, piece] of pieces.entries()) {
+      addDeveloperStaticProp(`${id}-${index + 1}`, {
+        x: x + piece.offset.x,
+        y: piece.offset.y,
+        z: z + piece.offset.z,
+      }, piece.size, piece.material);
+    }
+  }
+  assetStatus.textContent = `${asset.name} spawned at X ${x.toFixed(1)} / Z ${z.toFixed(1)}.`;
+  syncDeveloperAssetAvailability();
+  return true;
+}
+
+function closeAssetPlacement(): void {
+  assetPlacement.hidden = true;
+  pendingAssetPlacement = undefined;
+  placementMarker.hidden = true;
+  placementConfirm.disabled = true;
+}
+
+function openAssetPlacement(): void {
+  if (!selectedDeveloperAsset || developerToolBlockReason()) {
+    syncDeveloperAssetAvailability();
+    return;
+  }
+  pendingAssetPlacement = undefined;
+  placementMarker.hidden = true;
+  placementCoordinates.textContent = "Select a location on the range map.";
+  placementConfirm.disabled = true;
+  getElement<HTMLElement>("#placement-title").textContent = `PLACE ${selectedDeveloperAsset.name.toUpperCase()}`;
+  placementInstructions.textContent = `${selectedDeveloperAsset.description} Click the map to preview the location, then confirm.`;
+  assetPlacement.hidden = false;
+  placementMap.focus();
+}
+
+function clearDeveloperAssets(): void {
+  if (developerToolBlockReason()) {
+    syncDeveloperAssetAvailability();
+    return;
+  }
+  clearStressBoxes();
+  for (const id of developerRagdollIds) ragdollSystem?.remove(id);
+  developerRagdollIds.clear();
+  for (const collider of developerStaticColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+  for (const mesh of developerStaticMeshes.splice(0)) {
+    scene.remove(mesh);
+    worldInspector.unregister(mesh);
+    const blockerIndex = shotBlockers.indexOf(mesh);
+    if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+    mesh.geometry.dispose();
+    for (const child of mesh.children) {
+      if (child instanceof THREE.LineSegments) {
+        child.geometry.dispose();
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((material) => material.dispose());
+      }
+    }
+  }
+  developerAssetCounter = 0;
+  assetStatus.textContent = "Spawned physics props, ragdolls, and blockout structures cleared.";
+  syncDeveloperAssetAvailability();
+}
+
+assetSearchInput.addEventListener("input", renderDeveloperAssetCatalog);
+assetCategorySelect.addEventListener("change", renderDeveloperAssetCatalog);
+assetQuickSpawnButton.addEventListener("click", () => {
+  if (!selectedDeveloperAsset) return;
+  const slot = quickSpawnCount++;
+  const x = Math.max(-17, Math.min(17, player.position.x + ((slot % 5) - 2) * 1.4));
+  const z = Math.max(-17, Math.min(17, player.position.z - 3 - Math.floor(slot / 5) * 1.4));
+  spawnDeveloperAsset(selectedDeveloperAsset, x, z);
+});
+assetPlaceButton.addEventListener("click", openAssetPlacement);
+assetClearButton.addEventListener("click", clearDeveloperAssets);
+placementMap.addEventListener("click", (event) => {
+  if (developerToolBlockReason()) return;
+  const bounds = placementMap.getBoundingClientRect();
+  const u = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+  const v = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+  pendingAssetPlacement = { x: (u - 0.5) * 36, z: (v - 0.5) * 36 };
+  placementMarker.style.left = `${u * 100}%`;
+  placementMarker.style.top = `${v * 100}%`;
+  placementMarker.hidden = false;
+  placementCoordinates.textContent = `PREVIEW · X ${pendingAssetPlacement.x.toFixed(1)} / Z ${pendingAssetPlacement.z.toFixed(1)}`;
+  placementConfirm.disabled = false;
+});
+placementConfirm.addEventListener("click", () => {
+  if (!selectedDeveloperAsset || !pendingAssetPlacement) return;
+  if (spawnDeveloperAsset(selectedDeveloperAsset, pendingAssetPlacement.x, pendingAssetPlacement.z)) closeAssetPlacement();
+});
+placementCancel.addEventListener("click", closeAssetPlacement);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !assetPlacement.hidden) {
+    event.preventDefault();
+    closeAssetPlacement();
+  }
+});
+devModeButton.addEventListener("click", () => queueMicrotask(syncDeveloperAssetAvailability));
+
+function namedTuningAction(action: "save" | "load" | "reset" | "promote"): void {
+  const storage = browserStorage();
+  if (!storage) {
+    tuningStatus.textContent = "Browser storage is unavailable.";
+    return;
+  }
+  const blocked = developerToolBlockReason();
+  if (blocked) {
+    tuningStatus.textContent = blocked;
+    return;
+  }
+  if (action === "save") {
+    const preset = currentTuningPreset();
+    const ok = saveTuningPreset(storage, preset);
+    tuningStatus.textContent = ok ? `Saved “${preset.name}” on this browser.` : "Could not save this preset.";
+  } else if (action === "load") {
+    const name = tuningPresetName.value.trim();
+    if (!hasTuningPreset(storage, name)) {
+      tuningStatus.textContent = `No saved preset named “${name || "(empty)"}”.`;
+      return;
+    }
+    const preset = loadTuningPreset(storage, name);
+    applyTuningPreset(preset);
+    tuningStatus.textContent = `Loaded “${preset.name}”.`;
+  } else if (action === "reset") {
+    applyTuningPreset(resetTuningPreset(storage));
+    tuningStatus.textContent = "Restored this browser’s promoted defaults.";
+  } else {
+    const preset = currentTuningPreset();
+    const ok = promoteTuningPreset(storage, preset);
+    if (!ok) {
+      tuningStatus.textContent = "Could not promote this preset.";
+      return;
+    }
+    const file = new Blob([JSON.stringify(preset, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    const slug = preset.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game-tuning";
+    link.href = url;
+    link.download = `game02-defaults-${slug}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    tuningStatus.textContent = `“${preset.name}” is the default in this browser; exported JSON for source review.`;
+  }
+  syncDeveloperAssetAvailability();
+}
+
+tuningSaveButton.addEventListener("click", () => namedTuningAction("save"));
+tuningLoadButton.addEventListener("click", () => namedTuningAction("load"));
+tuningResetButton.addEventListener("click", () => namedTuningAction("reset"));
+tuningPromoteButton.addEventListener("click", () => namedTuningAction("promote"));
+renderDeveloperAssetCatalog();
 
 function updatePhysicsReadout(delta: number) {
   if (!physicsSandbox) return;
@@ -2589,6 +2970,7 @@ async function start() {
       "PHYSICS SANDBOX: E PICK UP / DROP BOX, BARREL OR STICKY BOMB, G THROW HELD OBJECT / GRENADE, 3 LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
+    syncDeveloperAssetAvailability();
   }
   previousTime = performance.now();
   requestAnimationFrame(animate);

@@ -150,6 +150,31 @@ describe("physics sandbox", () => {
     }
   });
 
+  it("spawns a physical practice barrel and removable static placement collider", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const base = sandbox.baseBoxCount;
+      expect(sandbox.addStressBox({ x: 0, y: 1, z: 0 }, "barrel")).toBe(true);
+      expect(sandbox.boxKinds[base]).toBe("barrel");
+      expect(sandbox.bodies[base].collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
+
+      const collider = sandbox.addStaticBoxCollider(
+        { x: 10, y: 8, z: -16 },
+        { x: 2, y: 2, z: 2 },
+      );
+      const ray = new RAPIER.Ray({ x: 7, y: 8, z: -16 }, { x: 1, y: 0, z: 0 });
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(sandbox.world.castRay(ray, 5, true)?.collider.handle).toBe(collider.handle);
+      sandbox.removeStaticBoxCollider(collider);
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(sandbox.world.castRay(ray, 5, true)).toBeNull();
+      sandbox.removeStressBoxes();
+      expect(sandbox.boxKinds).toHaveLength(base);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("gives light roof and gate boxes bouncier, slipperier materials than the heavy stack", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

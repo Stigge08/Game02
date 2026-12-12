@@ -13,6 +13,23 @@ function createElements(): MenuElements {
       addEventListener: vi.fn(),
       setAttribute: vi.fn(),
     } as unknown as HTMLButtonElement,
+    classTabButton: {
+      addEventListener: vi.fn(),
+      setAttribute: vi.fn(),
+      focus: vi.fn(),
+    } as unknown as HTMLButtonElement,
+    developerTabButton: {
+      hidden: true,
+      addEventListener: vi.fn(),
+      setAttribute: vi.fn(),
+      focus: vi.fn(),
+    } as unknown as HTMLButtonElement,
+    classPanel: {
+      hidden: false,
+    } as unknown as HTMLElement & { hidden: boolean },
+    game: {
+      classList: { add: vi.fn(), remove: vi.fn() },
+    } as unknown as HTMLElement & { classList: DOMTokenList },
     pauseMenu: {
       hidden: true,
     } as unknown as HTMLElement & { hidden: boolean },
@@ -105,7 +122,8 @@ describe("GameMenu", () => {
     menu.setDevDiagnosticsVisible(true);
     menu.updateDiagnostics("FPS 60", "PHYSICS 1.0 ms");
     expect(elements.devModeButton.textContent).toBe("DEV MODE: ON");
-    expect(elements.devDiagnostics.hidden).toBe(false);
+    expect(elements.developerTabButton.hidden).toBe(false);
+    expect(elements.devDiagnostics.hidden).toBe(true);
     expect(elements.devPerformance.textContent).toBe("FPS 60");
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
   });
