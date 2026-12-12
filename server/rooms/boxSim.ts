@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
-import { BARRELS, applyBarrelDamage } from "../../shared/barrels.js";
+import { BARRELS, BARREL_RULES, applyBarrelDamage } from "../../shared/barrels.js";
 import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
@@ -367,7 +367,7 @@ export class BoxSim {
       const point = { x: p.x, y: p.y, z: p.z };
       const strength = this.blastStrength(origin, point, body);
       if (strength <= 0) continue;
-      const health = applyBarrelDamage(previous, barrel.blastDamage * strength);
+      const health = applyBarrelDamage(previous, BARREL_RULES.explosive.blastDamage * strength);
       this.barrelHealth.set(barrel.id, health);
       if (health === 0) {
         body.collider(0).setEnabled(false);
