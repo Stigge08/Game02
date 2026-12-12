@@ -211,6 +211,10 @@ network = online.enabled
         remotePlayers?.remove(id);
       },
       onRemoteAlive: (id, alive) => remotePlayers?.setAlive(id, alive),
+      onRemoteDowned: (id, downed) => {
+        if (downed) downedRemotePlayers.add(id);
+        else downedRemotePlayers.delete(id);
+      },
       onWeaponEffect: (effect) => {
         remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
         if (effect.kind === "firearm") {
@@ -1865,14 +1869,13 @@ browserInput = new BrowserInputAdapter(
     return;
   }
   if (event.code === "KeyF" && network?.status === "online") {
-    const origin = camera.position;
-    const localFeetY = origin.y - EYE_HEIGHT;
+    const origin = player.position;
     let nearestId: string | undefined;
     let nearestDistance = 2.5;
     for (const id of downedRemotePlayers) {
       const position = remotePlayerPositions.get(id);
       if (!position) continue;
-      const distance = Math.hypot(position.x - origin.x, position.y - localFeetY, position.z - origin.z);
+      const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
       if (distance <= nearestDistance) {
         nearestDistance = distance;
         nearestId = id;
