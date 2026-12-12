@@ -60,12 +60,15 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 
 **Exit gate:** destruction changes collision/routes correctly, ragdolls transition and recover or settle without instability, authoritative brick state and ragdoll triggers converge for existing/late clients (falling pieces and ragdoll poses are client-local presentation), cleanup is bounded, and browser/server measurements meet agreed budgets.
 
-### M5 — Gameplay loop
+### M5 — Gameplay loop and class tools
 - Decide and implement teams, objectives/capture, match start/end, scoreboard and respawn rules.
 - Add player animations and reconnect behavior where needed.
-- Define scope for class/loadout implementation using the canonical class/weapon spec.
+- Implement class-tool choices using the staged sequence in the [soldier class and weapon specification](systems/soldier-classes-weapons.md): minimal validated tool-action foundation, then Medic revive/healing, Support ammunition crate, both Engineer alternatives (sentry gun and repair tool), Support compact artillery, Recon proximity mines and binoculars, Assault breaching charge, and final integration/balance.
+- Design and implement a second selectable class-specific tool option for Assault and Medic; Support compact artillery and Recon binoculars are now named options. Every class must finish with at least two selectable options.
+- A loadout equips the number of options configured for its class. Support both single-option and multi-option loadouts through arrays for default and selected option IDs plus a per-class maximum. Keep options class-specific, each slice small and independently testable. Multiplayer outcomes remain server-authoritative; offline play should reuse the same gameplay rules where practical.
+- Treat team identity as an explicit dependency for friendly/enemy filtering. If the team system is not ready when a tool is implemented, define a clearly scoped prototype hostility rule and replace it deliberately when teams arrive.
 
-**Exit gate:** one complete, repeatable playable match loop with server-owned outcomes and a documented test plan.
+**Exit gate:** one complete, repeatable playable match loop with server-owned outcomes and a documented test plan; each class has at least two selectable tool options, each implemented option has focused automated coverage and bounded lifecycle/resource use, and offline/two-client smoke verification is complete.
 
 ### M6 — Tactical AI
 - Implement perception inputs and debug visualization, then navigation/decision/action interfaces.
@@ -93,10 +96,10 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 
 ## Dependency order
 
-Documentation baseline → core validation → client extraction → menu/UI and development mode → explicit adapter seams → destruction refinement/game loop → tactical AI/content → release hardening.
+Documentation baseline → core validation → client extraction → menu/UI and development mode → explicit adapter seams → destruction refinement/game loop and class tools → tactical AI/content → release hardening.
 
 Vehicles, large maps and optional modes should not block stabilization of core FPS and multiplayer foundations unless priorities are deliberately changed.
 
 ## Change policy
 
-Reorder milestones when evidence or user priorities change. Record the rationale and dependencies here; do not copy feature-level checklists/status into this document.
+Reorder milestones when evidence or user priorities change. Record the rationale and dependencies here; do not copy feature-level status/checklists into the roadmap.
