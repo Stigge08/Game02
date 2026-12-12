@@ -21,6 +21,7 @@ import {
   type DiedMessage,
   type DownedMessage,
   type RevivedMessage,
+  type ReviveStatusMessage,
   type ExplosiveMessage,
   type BotDifficultyMessage,
   type ClassLoadoutMessage,
@@ -391,7 +392,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
   private damagePlayer(victim: PlayerState, damage: number, killerId: string): void {
     if (!victim.alive || !Number.isFinite(damage) || damage <= 0) return;
-    this.cancelRevivesFor(victim.id);
+    this.cancelRevivesFor(victim.id, "damaged");
     if (victim.downed) return;
     const wasDowned = damagePlayerState(victim, damage);
     if (wasDowned) {
@@ -417,27 +418,67 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
   }
 
+  private sendReviveStatus(
+    reviverId: string,
+    victimId: string,
+    active: boolean,
+    progressSeconds: number,
+    reason?: ReviveStatusMessage["reason"],
+  ) {
+    const client = this.clients.find((candidate) => candidate.sessionId === reviverId);
+    client?.send(MESSAGES.reviveStatus, {
+      victimId,
+      active,
+      progressSeconds,
+      durationSeconds: REVIVE_DURATION_SECONDS,
+      ...(reason ? { reason } : {}),
+    } satisfies ReviveStatusMessage);
+  }
+
   private startRevive(client: Client, message: { victimId: string }) {
+    const victimId = typeof message?.victimId === "string" ? message.victimId : "";
     const reviver = this.state.players.get(client.sessionId);
-    const victim = typeof message?.victimId === "string" ? this.state.players.get(message.victimId) : undefined;
-    if (!reviver?.alive || reviver.downed || !victim?.alive || !victim.downed || victim.id === reviver.id) return;
+    const victim = victimId ? this.state.players.get(victimId) : undefined;
+    if (!reviver?.alive || reviver.downed) {
+      this.sendReviveStatus(client.sessionId, victimId, false, 0, "player-unavailable");
+      return;
+    }
+    if (!victim?.alive || !victim.downed || victim.id === reviver.id) {
+      this.sendReviveStatus(client.sessionId, victimId, false, 0, "invalid-target");
+      return;
+    }
     const dx = reviver.x - victim.x;
     const dy = reviver.y - victim.y;
     const dz = reviver.z - victim.z;
-    if (dx * dx + dy * dy + dz * dz > REVIVE_RANGE_METRES * REVIVE_RANGE_METRES) return;
+    if (dx * dx + dy * dy + dz * dz > REVIVE_RANGE_METRES * REVIVE_RANGE_METRES) {
+      this.sendReviveStatus(client.sessionId, victimId, false, 0, "out-of-range");
+      return;
+    }
+    this.cancelRevive(reviver.id, "released");
     this.reviveTargets.set(reviver.id, victim.id);
     this.reviveProgress.set(reviver.id, 0);
+    this.sendReviveStatus(reviver.id, victim.id, true, 0);
   }
 
-  private cancelRevive(reviverId: string) {
+  private cancelRevive(
+    reviverId: string,
+    reason: NonNullable<ReviveStatusMessage["reason"]> = "released",
+  ) {
+    const victimId = this.reviveTargets.get(reviverId);
+    if (!victimId) return;
+    const progress = this.reviveProgress.get(reviverId) ?? 0;
     this.reviveTargets.delete(reviverId);
     this.reviveProgress.delete(reviverId);
+    this.sendReviveStatus(reviverId, victimId, false, progress, reason);
   }
 
-  private cancelRevivesFor(playerId: string) {
-    this.cancelRevive(playerId);
+  private cancelRevivesFor(
+    playerId: string,
+    reason: NonNullable<ReviveStatusMessage["reason"]> = "damaged",
+  ) {
+    this.cancelRevive(playerId, reason);
     for (const [reviverId, victimId] of this.reviveTargets) {
-      if (victimId === playerId) this.cancelRevive(reviverId);
+      if (victimId === playerId) this.cancelRevive(reviverId, reason);
     }
   }
 
@@ -457,15 +498,19 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const [reviverId, victimId] of this.reviveTargets) {
       const reviver = this.state.players.get(reviverId);
       const victim = this.state.players.get(victimId);
-      if (!reviver?.alive || reviver.downed || !victim?.alive || !victim.downed) {
-        this.cancelRevive(reviverId);
+      if (!reviver?.alive || reviver.downed) {
+        this.cancelRevive(reviverId, "player-unavailable");
+        continue;
+      }
+      if (!victim?.alive || !victim.downed) {
+        this.cancelRevive(reviverId, "target-unavailable");
         continue;
       }
       const dx = reviver.x - victim.x;
       const dy = reviver.y - victim.y;
       const dz = reviver.z - victim.z;
       if (dx * dx + dy * dy + dz * dz > REVIVE_RANGE_METRES * REVIVE_RANGE_METRES) {
-        this.cancelRevive(reviverId);
+        this.cancelRevive(reviverId, "out-of-range");
         continue;
       }
       const progress = (this.reviveProgress.get(reviverId) ?? 0) + deltaSeconds;
@@ -475,10 +520,13 @@ export class GameRoom extends Room<{ state: GameState }> {
           this.broadcast(MESSAGES.revived, {
             victim: victim.id, reviver: reviver.id, health: REVIVE_HEALTH,
           } satisfies RevivedMessage);
+          this.cancelRevive(reviverId, "completed");
+        } else {
+          this.cancelRevive(reviverId, "target-unavailable");
         }
-        this.cancelRevive(reviverId);
       } else {
         this.reviveProgress.set(reviverId, progress);
+        this.sendReviveStatus(reviverId, victimId, true, progress);
       }
     }
   }
@@ -711,7 +759,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.boxes?.removeStickyBombs(client.sessionId);
     this.botDifficulty.delete(client.sessionId);
     this.classLoadoutLocked.delete(client.sessionId);
-    this.cancelRevivesFor(client.sessionId);
+    this.cancelRevivesFor(client.sessionId, "player-unavailable");
     this.downedKillers.delete(client.sessionId);
   }
 }

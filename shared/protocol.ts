@@ -17,6 +17,7 @@ export const MESSAGES = {
   earlyRespawn: "earlyRespawn",
   downed: "downed",
   revived: "revived",
+  reviveStatus: "reviveStatus",
   grab: "grab",
   release: "release",
   throw: "throw",
@@ -142,6 +143,22 @@ export type DiedMessage = { victim: string; killer: string };
 export type DownedMessage = { victim: string; killer: string; bleedoutSeconds: number };
 /** Sent to everyone when a player is revived. */
 export type RevivedMessage = { victim: string; reviver: string; health: number };
+export type ReviveStatusReason =
+  | "released"
+  | "out-of-range"
+  | "damaged"
+  | "player-unavailable"
+  | "target-unavailable"
+  | "invalid-target"
+  | "completed";
+/** Sent only to the reviver; progress is authoritative and server-calculated. */
+export type ReviveStatusMessage = {
+  victimId: string;
+  active: boolean;
+  progressSeconds: number;
+  durationSeconds: number;
+  reason?: ReviveStatusReason;
+};
 /** Sent to everyone when a player respawns. */
 export type RespawnedMessage = { id: string; x: number; y: number; z: number };
 

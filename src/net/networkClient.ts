@@ -14,6 +14,7 @@ import {
   type DiedMessage,
   type DownedMessage,
   type RevivedMessage,
+  type ReviveStatusMessage,
   type ExplosiveMessage,
   type ExplosionMessage,
   type FractureMessage,
@@ -77,6 +78,7 @@ export type NetworkEvents = {
   onDied?: (died: DiedMessage) => void;
   onDowned?: (message: DownedMessage) => void;
   onRevived?: (message: RevivedMessage) => void;
+  onReviveStatus?: (message: ReviveStatusMessage) => void;
   onRagdoll?: (snapshot: RagdollSnapshot) => void;
   onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
@@ -432,6 +434,7 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
     room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));
     room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
+    room.onMessage(MESSAGES.reviveStatus, (message: ReviveStatusMessage) => this.events.onReviveStatus?.(message));
     room.onMessage(MESSAGES.respawned, (message: RespawnedMessage) =>
       this.events.onRespawned?.(message),
     );

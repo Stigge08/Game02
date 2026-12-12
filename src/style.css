@@ -286,6 +286,132 @@ button {
   background: var(--lime);
 }
 
+.revive-feedback {
+  position: absolute;
+  top: calc(50% + 42px);
+  left: 50%;
+  display: flex;
+  width: min(280px, calc(100vw - 40px));
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 1px solid #cbf27a70;
+  background: #172324e8;
+  color: var(--lime);
+  text-align: center;
+  transform: translateX(-50%);
+  box-shadow: 0 8px 28px #10202070;
+  pointer-events: none;
+}
+
+.revive-feedback[hidden] {
+  display: none;
+}
+
+.revive-feedback strong {
+  font: 700 10px var(--mono);
+  letter-spacing: 0.1em;
+}
+
+.revive-feedback span {
+  color: #dce6df;
+  font: 8px var(--mono);
+  letter-spacing: 0.06em;
+}
+
+.revive-progress-track {
+  height: 6px;
+  overflow: hidden;
+  background: #59665d;
+}
+
+.revive-progress-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--lime);
+  transition: width 80ms linear;
+}
+
+.downed-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #091311c9;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+
+.downed-screen[hidden] {
+  display: none;
+}
+
+.downed-card {
+  display: flex;
+  width: min(390px, 100%);
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 30px 26px;
+  border: 1px solid #cbf27a70;
+  background: #172324f2;
+  box-shadow: 0 18px 60px #0009;
+  text-align: center;
+}
+
+.downed-card h2 {
+  margin: 0;
+  color: var(--lime);
+  font: 800 34px/1 Impact, "Arial Narrow", sans-serif;
+  letter-spacing: 0.12em;
+}
+
+.downed-card p {
+  margin: 0;
+  color: var(--ink);
+  font: 12px var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.respawn-button {
+  min-width: 220px;
+  min-height: 56px;
+  padding: 14px 24px;
+  border: 1px solid var(--lime);
+  background: var(--lime);
+  color: #172324;
+  cursor: pointer;
+  font: 800 15px var(--mono);
+  letter-spacing: 0.12em;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.respawn-button:hover:not(:disabled) {
+  background: #e0ff9a;
+}
+
+.respawn-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.respawn-button:disabled {
+  border-color: #667269;
+  background: #46534b;
+  color: #c1cbc3;
+  cursor: not-allowed;
+}
+
+.respawn-hint {
+  color: #dce6df;
+  font: 10px/1.5 var(--mono);
+  letter-spacing: 0.05em;
+}
+
 .respawn-status {
   font-size: 11px;
   color: var(--lime);

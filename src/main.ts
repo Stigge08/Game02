@@ -170,6 +170,13 @@ const BLAST_RAGDOLL_IMPULSE = 45;
 // Recent firearm rays (own shots and replicated tracers) used to place online hit reactions.
 const recentShotRays: { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; at: number }[] = [];
 const SHOT_RAY_WINDOW_MS = 500;
+let reviveActive = false;
+let reviveRequestPending = false;
+let reviveNoticeUntil = 0;
+let reviveNoticeTitle = "";
+let reviveNoticeDetail = "";
+let earlyRespawnRequested = false;
+let localDownedScreenActive = false;
 network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
@@ -344,6 +351,18 @@ network = online.enabled
         );
       },
       onLocalState: (state) => {
+        if (!state.downed && (state.health > 0 || !state.alive)) {
+          earlyRespawnRequested = false;
+          downedScreen.hidden = true;
+          if (document.activeElement === respawnButton) respawnButton.blur();
+          if (localDownedScreenActive) {
+            localDownedScreenActive = false;
+            game.classList.remove("is-playing");
+            game.classList.add("is-paused");
+            pauseBanner.setAttribute("aria-hidden", "false");
+            gameMenu.openPauseMenu();
+          }
+        }
         const lost = playerHealth.health - state.health;
         if (lost > 0) damagePlayer(lost, true);
         else if (!state.downed && state.health > playerHealth.health) {
@@ -356,6 +375,15 @@ network = online.enabled
       },
       onRespawned: (respawned) => {
         if (respawned.id === network?.localId) {
+          earlyRespawnRequested = false;
+          downedScreen.hidden = true;
+          if (localDownedScreenActive) {
+            localDownedScreenActive = false;
+            game.classList.remove("is-playing");
+            game.classList.add("is-paused");
+            pauseBanner.setAttribute("aria-hidden", "false");
+            gameMenu.openPauseMenu();
+          }
           playerHealth.respawn();
           respawnStatus.hidden = true;
           respawnPlayer(respawned);
@@ -369,7 +397,10 @@ network = online.enabled
       },
       onDowned: (message) => {
         if (message.victim === network?.localId) {
-          setToast("DOWNED — HOLD T TO RESPAWN AFTER 3s", 3, `BLEED-OUT ${message.bleedoutSeconds}s`);
+          earlyRespawnRequested = false;
+          localDownedScreenActive = true;
+          if (pointerLocked) document.exitPointerLock();
+          setToast("DOWNED", 2, `BLEED-OUT ${message.bleedoutSeconds}s`);
         } else {
           downedRemotePlayers.add(message.victim);
         }
@@ -377,6 +408,46 @@ network = online.enabled
       onRevived: (message) => {
         downedRemotePlayers.delete(message.victim);
         if (message.victim === network?.localId) setToast("REVIVED — 80 HP", 2);
+      },
+      onReviveStatus: (message) => {
+        if (message.active) {
+          reviveActive = true;
+          reviveRequestPending = false;
+          reviveNoticeUntil = 0;
+          renderReviveFeedback(
+            "REVIVING",
+            `KEEP HOLDING F · ${message.progressSeconds.toFixed(1)} / ${message.durationSeconds.toFixed(1)}S`,
+            message.progressSeconds / message.durationSeconds,
+          );
+          return;
+        }
+        reviveActive = false;
+        reviveRequestPending = false;
+        if (message.reason === "released") {
+          reviveFeedback.hidden = true;
+          return;
+        }
+        if (message.reason === "completed") {
+          reviveFeedback.hidden = true;
+          setToast("REVIVE COMPLETE", 2, "PLAYER RESTORED TO 80 HP");
+          return;
+        }
+        const interruption = {
+          "out-of-range": ["REVIVE INTERRUPTED", "OUT OF RANGE — MOVE CLOSER"],
+          damaged: ["REVIVE INTERRUPTED", "DAMAGE INTERRUPTED THE REVIVE"],
+          "player-unavailable": ["REVIVE INTERRUPTED", "REVIVER UNAVAILABLE"],
+          "target-unavailable": ["REVIVE INTERRUPTED", "PLAYER IS NO LONGER DOWNED"],
+          "invalid-target": ["REVIVE FAILED", "NO VALID DOWNED PLAYER"],
+        } as const;
+        const notice = message.reason ? interruption[message.reason] : undefined;
+        if (notice) {
+          reviveNoticeTitle = notice[0];
+          reviveNoticeDetail = notice[1];
+          reviveNoticeUntil = performance.now() + 1800;
+          renderReviveFeedback(reviveNoticeTitle, reviveNoticeDetail, 0);
+        } else {
+          reviveFeedback.hidden = true;
+        }
       },
       onDied: (died) => {
         downedRemotePlayers.delete(died.victim);
@@ -434,7 +505,32 @@ const reloadStatus = getElement<HTMLElement>("#reload-status");
 const playerHealthDisplay = getElement<HTMLElement>("#player-health");
 const playerHealthBar = getElement<HTMLElement>("#player-health-bar");
 const respawnStatus = getElement<HTMLElement>("#respawn-status");
+const downedScreen = getElement<HTMLElement>("#downed-screen");
+const downedBleedout = getElement<HTMLElement>("#downed-bleedout");
+const respawnButton = getElement<HTMLButtonElement>("#respawn-button");
+const respawnHint = getElement<HTMLElement>("#respawn-hint");
+const reviveFeedback = getElement<HTMLElement>("#revive-feedback");
+const reviveFeedbackTitle = getElement<HTMLElement>("#revive-feedback-title");
+const reviveFeedbackDetail = getElement<HTMLElement>("#revive-feedback-detail");
+const reviveProgress = getElement<HTMLElement>("#revive-progress");
+const reviveProgressBar = getElement<HTMLElement>("#revive-progress-bar");
 const toast = getElement<HTMLElement>("#toast");
+
+function requestEarlyRespawn() {
+  const localState = network?.status === "online" ? network.localState : undefined;
+  if (
+    earlyRespawnRequested ||
+    !localState?.downed ||
+    (localState.bleedoutRemaining ?? 15) > 12
+  ) return;
+  earlyRespawnRequested = true;
+  respawnButton.disabled = true;
+  respawnButton.textContent = "RESPAWNING...";
+  respawnHint.textContent = "REQUEST SENT — WAITING FOR SERVER";
+  network?.requestEarlyRespawn();
+}
+
+respawnButton.addEventListener("click", requestEarlyRespawn);
 const toastDetail = getElement<HTMLElement>("#toast-detail");
 const performanceReadout = getElement<HTMLElement>("#performance-readout");
 const benchmarkStatus = getElement<HTMLElement>("#benchmark-status");
@@ -1095,6 +1191,48 @@ function setToast(message: string, duration = 1.3, detail = "") {
   gameHud.showToast(message, duration, detail);
 }
 
+function renderReviveFeedback(title: string, detail: string, progress: number) {
+  const normalized = Math.max(0, Math.min(1, progress));
+  reviveFeedbackTitle.textContent = title;
+  reviveFeedbackDetail.textContent = detail;
+  reviveProgressBar.style.width = `${normalized * 100}%`;
+  reviveProgress.setAttribute("aria-valuenow", String(Math.round(normalized * 100)));
+  reviveFeedback.hidden = false;
+}
+
+function nearestDownedPlayerWithinReviveRange(): string | undefined {
+  const origin = player.position;
+  let nearestId: string | undefined;
+  let nearestDistance = 2.5;
+  for (const id of downedRemotePlayers) {
+    const position = remotePlayerPositions.get(id);
+    if (!position) continue;
+    const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
+    if (distance <= nearestDistance) {
+      nearestDistance = distance;
+      nearestId = id;
+    }
+  }
+  return nearestId;
+}
+
+function updateRevivePrompt(now: number) {
+  if (reviveActive || reviveRequestPending) return;
+  if (now < reviveNoticeUntil) {
+    renderReviveFeedback(reviveNoticeTitle, reviveNoticeDetail, 0);
+    return;
+  }
+  if (!pointerLocked || (network?.status === "online" && network.localState.downed)) {
+    reviveFeedback.hidden = true;
+    return;
+  }
+  if (network?.status === "online" && nearestDownedPlayerWithinReviveRange()) {
+    renderReviveFeedback("HOLD F TO REVIVE", "WITHIN 2.5 M · HOLD F FOR 3 SECONDS", 0);
+  } else {
+    reviveFeedback.hidden = true;
+  }
+}
+
 function startReload() {
   if (isHoldingObject() || !weaponSystem.startReload()) {
     return;
@@ -1672,8 +1810,10 @@ function updateTransientEffects(delta: number) {
     }
   }
 
+  const serverDowned = localDownedScreenActive ||
+    (network?.status === "online" && network.localState.downed);
   if (
-    pointerLocked &&
+    (pointerLocked || serverDowned) &&
     !performanceMonitor.isBenchmarking &&
     playerHealth.dead
   ) {
@@ -1686,22 +1826,43 @@ function updateTransientEffects(delta: number) {
         : undefined;
     const localState = network?.status === "online" ? network.localState : undefined;
     const serverRespawn = localState !== undefined;
-    const downedOnline = localState?.downed ?? false;
+    const downedOnline = localDownedScreenActive || (localState?.downed ?? false);
     const respawned = playerHealth.update(
       delta,
       !serverRespawn && (!physicsPlayer || spawn !== undefined),
     );
+    const bleedoutRemaining = Math.max(0, localState?.bleedoutRemaining ?? 15);
+    const earlyRespawnReady = downedOnline && bleedoutRemaining <= 12;
     const countdownSeconds = downedOnline
-      ? Math.ceil(localState?.bleedoutRemaining ?? 0)
+      ? Math.ceil(bleedoutRemaining)
       : Math.ceil(playerHealth.respawnTimer);
+    downedScreen.hidden = !downedOnline;
+    if (downedOnline) {
+      downedBleedout.textContent = `BLEED-OUT: ${countdownSeconds}S`;
+      if (earlyRespawnRequested) {
+        respawnButton.disabled = true;
+        respawnButton.textContent = "RESPAWNING...";
+        respawnHint.textContent = "REQUEST SENT — WAITING FOR SERVER";
+      } else if (earlyRespawnReady) {
+        const shouldFocus = respawnButton.disabled;
+        respawnButton.disabled = false;
+        respawnButton.textContent = "RESPAWN";
+        respawnHint.textContent = "PRESS ENTER OR SPACE · T ALSO WORKS";
+        if (shouldFocus) respawnButton.focus({ preventScroll: true });
+      } else {
+        respawnButton.disabled = true;
+        respawnButton.textContent = `RESPAWN IN ${Math.max(1, Math.ceil(bleedoutRemaining - 12))}`;
+        respawnHint.textContent = "AVAILABLE AFTER 3 SECONDS · T ALSO WORKS";
+      }
+    } else {
+      earlyRespawnRequested = false;
+    }
     if (respawned) {
       respawnPlayer(spawn ?? player.spawnPoint);
       respawnStatus.hidden = true;
     } else {
       respawnStatus.textContent = downedOnline
-        ? countdownSeconds > 12
-          ? `DOWNED — BLEED-OUT ${countdownSeconds}S / EARLY RESPAWN IN ${Math.ceil(countdownSeconds - 12)}S`
-          : `DOWNED — BLEED-OUT ${countdownSeconds}S / PRESS T TO RESPAWN`
+        ? `DOWNED — BLEED-OUT ${countdownSeconds}S`
         : countdownSeconds > 0
           ? `RESPAWNING IN ${countdownSeconds}S`
           : serverRespawn
@@ -1756,7 +1917,9 @@ function resize() {
 }
 
 function requestPointerLock() {
-  if (!physicsReady) return;
+  const downed = localDownedScreenActive ||
+    (network?.status === "online" && network.localState.downed);
+  if (!physicsReady || downed) return;
   browserInput.requestPointerLock();
 }
 
@@ -1776,16 +1939,18 @@ browserInput = new BrowserInputAdapter(
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
       if (locked) network?.lockClassLoadout();
-      game.classList.toggle("is-playing", pointerLocked);
-      game.classList.toggle("is-paused", !pointerLocked);
-      pauseBanner.setAttribute("aria-hidden", String(pointerLocked));
+      const downed = localDownedScreenActive ||
+        (network?.status === "online" && network.localState.downed);
+      game.classList.toggle("is-playing", pointerLocked || downed);
+      game.classList.toggle("is-paused", !pointerLocked && !downed);
+      pauseBanner.setAttribute("aria-hidden", String(pointerLocked || downed));
       if (!pointerLocked) {
         fireHeld = false;
         aimHeld = false;
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
-        gameMenu.openPauseMenu();
+        if (!downed) gameMenu.openPauseMenu();
       }
       updateHud();
     },
@@ -1849,8 +2014,12 @@ browserInput = new BrowserInputAdapter(
     if (pointerLocked) document.exitPointerLock();
     return;
   }
-  if (!pointerLocked) return;
   const locallyDowned = network?.status === "online" && network.localState.downed;
+  if (locallyDowned && !event.repeat && event.code === "KeyT") {
+    requestEarlyRespawn();
+    return;
+  }
+  if (!pointerLocked) return;
   if (playerHealth.dead && !locallyDowned) return;
   if (event.code === "KeyB" && !event.repeat) {
     if (performanceMonitor.isBenchmarking) {
@@ -1871,26 +2040,13 @@ browserInput = new BrowserInputAdapter(
   }
 
   if (event.repeat) return;
-  if (locallyDowned) {
-    if (event.code === "KeyT") network?.requestEarlyRespawn();
-    return;
-  }
+  if (locallyDowned) return;
   if (event.code === "KeyF" && network?.status === "online") {
-    const origin = player.position;
-    let nearestId: string | undefined;
-    let nearestDistance = 2.5;
-    for (const id of downedRemotePlayers) {
-      const position = remotePlayerPositions.get(id);
-      if (!position) continue;
-      const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
-      if (distance <= nearestDistance) {
-        nearestDistance = distance;
-        nearestId = id;
-      }
-    }
+    const nearestId = nearestDownedPlayerWithinReviveRange();
     if (nearestId) {
+      reviveRequestPending = true;
+      renderReviveFeedback("REQUESTING REVIVE", "WAITING FOR SERVER CONFIRMATION", 0);
       network.startRevive(nearestId);
-      setToast("REVIVING — KEEP HOLDING F");
     }
     return;
   }
@@ -1971,12 +2127,16 @@ browserInput = new BrowserInputAdapter(
     onKeyUp: (event) => {
       browserInput.keys.delete(event.code);
       if (event.code === "KeyI") clearInspection();
-      if (event.code === "KeyF") network?.cancelRevive();
+      if (event.code === "KeyF") {
+        reviveRequestPending = false;
+        network?.cancelRevive();
+      }
     },
     onBlur: () => {
       fireHeld = false;
       aimHeld = false;
       browserInput.keys.clear();
+      reviveRequestPending = false;
       network?.cancelRevive();
       clearInspection();
       performanceMonitor.cancelBenchmark();
@@ -2006,6 +2166,7 @@ function animate(now: number) {
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
   remotePlayers?.update(performance.now() / 1000);
+  updateRevivePrompt(now);
   ragdollSystem?.update(delta);
   if (network) {
     const simulated = network.simulated
