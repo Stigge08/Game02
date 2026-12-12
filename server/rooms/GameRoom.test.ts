@@ -683,9 +683,19 @@ describe("game room", () => {
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       const deployed = localRoom.boxes.explosiveSnapshots().find((bomb) => bomb.kind === "stickyBomb");
       if (!deployed) throw new Error("Sticky bomb was not created");
+      await wait(100);
+      expect(owner.state.explosives.get(deployed.id)).toMatchObject({
+        ownerId: owner.sessionId,
+        lifecycle: "placed",
+        placementMode: "surface-attached",
+      });
       mover.send(MESSAGES.grabSticky, { stickyId: deployed.id });
       await wait(250);
-      expect(owner.state.explosives.get(deployed.id)?.holder).toBe(mover.sessionId);
+      expect(owner.state.explosives.get(deployed.id)).toMatchObject({
+        ownerId: owner.sessionId,
+        holder: mover.sessionId,
+        lifecycle: "held",
+      });
       mover.send(MESSAGES.detonateSticky, {});
       await wait(150);
       expect(owner.state.explosives.has(deployed.id)).toBe(true);
