@@ -46,9 +46,6 @@ export type PortableDeployableAction =
   | { type: "consume"; actorId: string }
   | { type: "destroy" };
 
-const hasIdentity = (state: PortableDeployableState): boolean =>
-  state.id.length > 0 && state.ownerId.length > 0;
-
 export function isPortableDeployableState(value: unknown): value is PortableDeployableState {
   if (typeof value !== "object" || value === null) return false;
   const state = value as Record<string, unknown>;
@@ -70,7 +67,7 @@ export function transitionPortableDeployable(
   state: PortableDeployableState,
   action: PortableDeployableAction,
 ): PortableDeployableState | undefined {
-  if (!hasIdentity(state) || !isPortableDeployableState(state)) return undefined;
+  if (!isPortableDeployableState(state)) return undefined;
 
   switch (action.type) {
     case "place":
