@@ -30,19 +30,11 @@ function createElements(): MenuElements {
     game: {
       classList: { add: vi.fn(), remove: vi.fn() },
     } as unknown as HTMLElement & { classList: DOMTokenList },
-    pauseMenu: {
-      hidden: true,
-    } as unknown as HTMLElement & { hidden: boolean },
-    resumeButton: {
-      addEventListener: vi.fn(),
-    } as unknown as HTMLButtonElement,
-    pauseSettingsButton: {
-      addEventListener: vi.fn(),
-    } as unknown as HTMLButtonElement,
+    playButton: { setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    playButtonLabel: {
+      textContent: "ENTER RANGE",
+    } as unknown as HTMLElement,
     resetSceneButton: {
-      addEventListener: vi.fn(),
-    } as unknown as HTMLButtonElement,
-    settingsCloseButton: {
       addEventListener: vi.fn(),
     } as unknown as HTMLButtonElement,
     sensitivityInput: {
@@ -101,7 +93,7 @@ function createElements(): MenuElements {
 }
 
 describe("GameMenu", () => {
-  it("opens and closes the settings dialog", () => {
+  it("switches between Deploy and Settings in the same menu", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
 
@@ -110,6 +102,7 @@ describe("GameMenu", () => {
 
     menu.closeSettings();
     expect(elements.settingsPanel.hidden).toBe(true);
+    expect(elements.classPanel.hidden).toBe(false);
   });
 
   it("gates diagnostics updates behind development mode", () => {
@@ -135,31 +128,28 @@ describe("GameMenu", () => {
     elements.devEnemiesInput.addEventListener = vi.fn((type, listener) => {
       listeners.set(type, listener as EventListener);
     });
-    new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onEnemies);
+    new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onEnemies);
     elements.devEnemiesInput.checked = false;
     listeners.get("change")?.({} as Event);
     expect(onEnemies).toHaveBeenCalledWith(false);
   });
 
-  it("opens settings from the in-match pause menu", () => {
+  it("opens the single menu on Deploy when gameplay pauses", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
-    menu.openPauseMenu();
-    menu.openSettingsFromPauseMenu();
-    expect(elements.pauseMenu.hidden).toBe(true);
-    expect(elements.settingsPanel.hidden).toBe(false);
+    menu.openDeployMenu();
+    expect(elements.classPanel.hidden).toBe(false);
+    expect(elements.settingsPanel.hidden).toBe(true);
+    expect(elements.game.classList.add).toHaveBeenCalledWith("menu-open");
   });
 
-  it("opens and closes the escape pause menu", () => {
+  it("keeps the top action label in sync with range state", () => {
     const elements = createElements();
-    const resume = vi.fn();
-    const menu = new GameMenu(elements, vi.fn(), resume);
-
-    menu.openPauseMenu();
-    expect(elements.pauseMenu.hidden).toBe(false);
-
-    menu.closePauseMenu();
-    expect(elements.pauseMenu.hidden).toBe(true);
+    const menu = new GameMenu(elements, vi.fn());
+    menu.setPlayButtonMode(true);
+    expect(elements.playButtonLabel.textContent).toBe("RESUME RANGE");
+    menu.setPlayButtonMode(false);
+    expect(elements.playButtonLabel.textContent).toBe("ENTER RANGE");
   });
 
   it("updates bot difficulty from 0 to 100 percent", () => {
@@ -171,7 +161,6 @@ describe("GameMenu", () => {
     });
     new GameMenu(
       elements,
-      vi.fn(),
       vi.fn(),
       vi.fn(),
       vi.fn(),

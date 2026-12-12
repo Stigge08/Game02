@@ -257,6 +257,47 @@ describe("physics combat", () => {
     }
   });
 
+  it("keeps enemy-shot ownership aligned when a developer target is removed", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const hits: number[] = [];
+      const combat = new PhysicsCombat(
+        sandbox.world,
+        sandbox.bodies,
+        (index) => hits.push(index),
+        () => {}, () => {}, () => {}, () => {},
+      );
+      combat.addTarget({ x: -4, y: 0, z: 0 });
+      combat.addTarget({ x: 0, y: 0, z: 0 });
+      combat.addTarget({ x: 4, y: 0, z: 0 });
+      const enemyShot = combat.launch(
+        "enemyBullet",
+        { x: 6, y: 1.2, z: 0 },
+        { x: -1, y: 0, z: 0 },
+        10,
+        2,
+      );
+      if (!enemyShot) throw new Error("Enemy bullet was not created");
+
+      combat.removeTarget(1);
+      for (let i = 0; i < 2; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(combat.projectiles.has(enemyShot.collider.handle)).toBe(true);
+      combat.clearEnemyProjectiles();
+
+      combat.launch("bullet", { x: 6, y: 1.2, z: 0 }, { x: -1, y: 0, z: 0 }, 75);
+      for (let i = 0; i < 5; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+
+      expect(hits).toEqual([1]);
+      expect(combat.projectiles.size).toBe(0);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("does not make the target hitboxes block the player", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

@@ -147,16 +147,8 @@ const canvas = getElement<HTMLCanvasElement>("#game-canvas");
 let network: NetworkPort | undefined;
 const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
-  getElement<HTMLElement>("#class-selection-note"),
+  getElement<HTMLTemplateElement>("#class-preview-template"),
   (classId, toolOptionIds) => network?.sendClassLoadout(classId, toolOptionIds),
-  {
-    preview: getElement<HTMLElement>("#class-preview"),
-    mark: getElement<HTMLElement>("#class-preview-mark"),
-    name: getElement<HTMLElement>("#class-detail-name"),
-    role: getElement<HTMLElement>("#class-detail-role"),
-    style: getElement<HTMLElement>("#class-detail-style"),
-    choices: getElement<HTMLElement>("#class-choice-list"),
-  },
 );
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
@@ -378,8 +370,8 @@ network = online.enabled
             localDownedScreenActive = false;
             game.classList.remove("is-playing");
             game.classList.add("is-paused");
-            pauseBanner.setAttribute("aria-hidden", "false");
-            gameMenu.openPauseMenu();
+            gameMenu.setPlayButtonMode(hasEnteredRange);
+            gameMenu.openDeployMenu();
           }
         }
         const lost = playerHealth.health - state.health;
@@ -396,16 +388,11 @@ network = online.enabled
         if (respawned.id === network?.localId) {
           earlyRespawnRequested = false;
           downedScreen.hidden = true;
-          if (localDownedScreenActive) {
-            localDownedScreenActive = false;
-            game.classList.remove("is-playing");
-            game.classList.add("is-paused");
-            pauseBanner.setAttribute("aria-hidden", "false");
-            gameMenu.openPauseMenu();
-          }
+          localDownedScreenActive = false;
           playerHealth.respawn();
           respawnStatus.hidden = true;
           respawnPlayer(respawned);
+          openDeployAfterRespawn();
         } else {
           remotePlayers?.snap(
             respawned.id,
@@ -520,7 +507,6 @@ const physicsMeshes: THREE.Mesh[] = [];
 playButton.disabled = true;
 physicsStatus.hidden = false;
 physicsStatus.textContent = "LOADING PHYSICS SANDBOX...";
-const pauseBanner = getElement<HTMLElement>("#pause-banner");
 const hitMarker = getElement<HTMLElement>("#hit-marker");
 const weaponName = getElement<HTMLElement>("#weapon-name");
 const weaponType = getElement<HTMLElement>("#weapon-type");
@@ -579,6 +565,7 @@ const settingsButton = getElement<HTMLButtonElement>("#settings-button");
 const classTabButton = getElement<HTMLButtonElement>("#class-tab");
 const developerTabButton = getElement<HTMLButtonElement>("#developer-tab");
 const classPanel = getElement<HTMLElement & { hidden: boolean }>("#class-panel");
+const playButtonLabel = getElement<HTMLElement>("#play-button-label");
 const mouseSensitivity = getElement<HTMLInputElement>(
   "#mouse-sensitivity",
 );
@@ -592,10 +579,6 @@ const devDiagnostics = getElement<
 >("#dev-diagnostics");
 const devPerformance = getElement<HTMLElement>("#dev-performance");
 const devPhysics = getElement<HTMLElement>("#dev-physics");
-const pauseMenu = getElement<HTMLElement & { hidden: boolean }>("#pause-menu");
-const resumeButton = getElement<HTMLButtonElement>("#resume-button");
-const pauseSettingsButton =
-  getElement<HTMLButtonElement>("#pause-settings-button");
 const resetSceneButton =
   getElement<HTMLButtonElement>("#reset-scene-button");
 const invincibleInput =
@@ -624,7 +607,9 @@ const assetClearButton = getElement<HTMLButtonElement>("#asset-clear");
 const assetStatus = getElement<HTMLElement>("#asset-status");
 const assetPlacement = getElement<HTMLElement & { hidden: boolean }>("#asset-placement");
 const placementMap = getElement<HTMLButtonElement>("#placement-map");
+const placementMapImage = getElement<HTMLCanvasElement>("#placement-map-image");
 const placementMarker = getElement<HTMLElement & { hidden: boolean }>("#placement-marker");
+const placementPreviewMark = getElement<HTMLElement>("#placement-preview-mark");
 const placementCoordinates = getElement<HTMLOutputElement>("#placement-coordinates");
 const placementConfirm = getElement<HTMLButtonElement>("#placement-confirm");
 const placementCancel = getElement<HTMLButtonElement>("#placement-cancel");
@@ -637,9 +622,9 @@ const tuningPromoteButton = getElement<HTMLButtonElement>("#tuning-promote");
 const tuningStatus = getElement<HTMLElement>("#tuning-status");
 let selectedDeveloperAsset: DeveloperAsset | undefined;
 let pendingAssetPlacement: { x: number; z: number } | undefined;
-let quickSpawnCount = 0;
 let developerAssetCounter = 0;
-const developerRagdollIds = new Set<string>();
+const MAX_DEVELOPER_RAGDOLLS = 8;
+const developerTargetIds = new Set<string>();
 const developerStaticMeshes: THREE.Mesh[] = [];
 const developerStaticColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 let devInvincible = import.meta.env.DEV;
@@ -655,9 +640,8 @@ const gameMenu = new GameMenu(
     developerTabButton,
     classPanel,
     game,
-    pauseMenu,
-    resumeButton,
-    pauseSettingsButton,
+    playButton,
+    playButtonLabel,
     resetSceneButton,
     sensitivityInput: mouseSensitivity,
     sensitivityOutput: mouseSensitivityOutput,
@@ -680,7 +664,6 @@ const gameMenu = new GameMenu(
     TUNING.player.mouseSensitivity = value;
     persistTuningPreset();
   },
-  () => requestPointerLock(),
   () => window.location.reload(),
   (enabled) => {
     devInvincible = enabled;
@@ -739,7 +722,7 @@ type TargetState = {
   health: number;
   respawnTimer: number;
   fireCooldown: number;
-  weaponSlot: 0 | 1 | 2;
+  weaponSlot: RagdollWeaponSlot;
 };
 type VectorTuple = [number, number, number];
 
@@ -827,6 +810,7 @@ const playerHealth = new PlayerHealth(100, 2.5);
 const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER, STICKY_BOMB]);
 
 let pointerLocked = false;
+let hasEnteredRange = false;
 let aimHeld = false;
 let fireHeld = false;
 let stickyBombMode: "bomb" | "detonator" = "bomb";
@@ -1112,16 +1096,29 @@ function spawnTargetRigs() {
       yaw: TARGET_YAW,
       powered: true,
     }, target.weaponSlot, target.bodyColor);
-    for (const [index, mesh] of ragdollSystem.meshes(target.id).entries()) {
-      worldInspector.register(mesh, {
-        objectId: `${target.id}-${RAGDOLL_PARTS[index].name}`,
-        materialId: "material-target-red",
-        clonedMaterial: true,
-      });
-      shotBlockers.push(mesh);
-    }
+    registerTargetRig(target);
     if (!target.root.visible) ragdollSystem.kill(target.id);
   }
+}
+
+function registerTargetRig(target: TargetState): void {
+  for (const [index, mesh] of ragdollSystem?.meshes(target.id).entries() ?? []) {
+    worldInspector.register(mesh, {
+      objectId: `${target.id}-${RAGDOLL_PARTS[index].name}`,
+      materialId: "material-target-red",
+      clonedMaterial: true,
+    });
+    shotBlockers.push(mesh);
+  }
+}
+
+function removeTargetRig(id: string): void {
+  for (const mesh of ragdollSystem?.meshes(id) ?? []) {
+    worldInspector.unregister(mesh);
+    const blockerIndex = shotBlockers.indexOf(mesh);
+    if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+  }
+  ragdollSystem?.remove(id);
 }
 
 function targetChest(target: TargetState) {
@@ -1701,6 +1698,14 @@ function respawnPlayer(
   updateHud();
 }
 
+function openDeployAfterRespawn(): void {
+  if (pointerLocked) document.exitPointerLock();
+  game.classList.remove("is-playing");
+  game.classList.add("is-paused");
+  gameMenu.setPlayButtonMode(hasEnteredRange);
+  gameMenu.openDeployMenu();
+}
+
 function updatePlayer(delta: number) {
   const forwardInput =
     Number(browserInput.keys.has("KeyW")) -
@@ -1962,6 +1967,7 @@ function updateTransientEffects(delta: number) {
     if (respawned) {
       respawnPlayer(spawn ?? player.spawnPoint);
       respawnStatus.hidden = true;
+      openDeployAfterRespawn();
     } else {
       respawnStatus.textContent = downedOnline
         ? `DOWNED — BLEED-OUT ${countdownSeconds}S`
@@ -2040,20 +2046,26 @@ browserInput = new BrowserInputAdapter(
     onRequestPointerLock: requestPointerLock,
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
-      if (locked) network?.lockClassLoadout();
-      if (locked) game.classList.remove("menu-open");
+      if (locked) {
+        hasEnteredRange = true;
+        network?.lockClassLoadout();
+        game.classList.remove("menu-open");
+        gameMenu.setPlayButtonMode(false);
+      }
       const downed = localDownedScreenActive ||
         (network?.status === "online" && network.localState.downed);
       game.classList.toggle("is-playing", pointerLocked || downed);
       game.classList.toggle("is-paused", !pointerLocked && !downed);
-      pauseBanner.setAttribute("aria-hidden", String(pointerLocked || downed));
       if (!pointerLocked) {
         fireHeld = false;
         aimHeld = false;
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
-        if (!downed) gameMenu.openPauseMenu();
+        if (!downed) {
+          gameMenu.setPlayButtonMode(hasEnteredRange);
+          gameMenu.openDeployMenu();
+        }
       }
       updateHud();
     },
@@ -2113,7 +2125,8 @@ browserInput = new BrowserInputAdapter(
     },
     onKeyDown: (event) => {
   if (event.code === "Escape") {
-    gameMenu.openPauseMenu();
+    gameMenu.setPlayButtonMode(hasEnteredRange);
+    gameMenu.openDeployMenu();
     if (pointerLocked) document.exitPointerLock();
     return;
   }
@@ -2599,7 +2612,7 @@ function syncDeveloperAssetAvailability(): void {
   const selected = Boolean(selectedDeveloperAsset);
   assetQuickSpawnButton.disabled = Boolean(reason) || !selected;
   assetPlaceButton.disabled = Boolean(reason) || !selected;
-  assetClearButton.disabled = Boolean(reason) || (!developerStaticMeshes.length && !developerRagdollIds.size && (physicsSandbox?.stressBoxCount ?? 0) === 0);
+  assetClearButton.disabled = Boolean(reason) || (!developerStaticMeshes.length && !developerTargetIds.size && (physicsSandbox?.stressBoxCount ?? 0) === 0);
   if (reason) assetStatus.textContent = reason;
   else if (!selected) assetStatus.textContent = "Select an asset to spawn or place it on the map.";
   else assetStatus.textContent = "Offline developer tools ready.";
@@ -2678,13 +2691,33 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
     physicsCombat.registerBox(index);
     addPhysicsMesh(index);
   } else if (asset.kind === "ragdoll") {
-    if (!ragdollSystem) return false;
-    if (!ragdollSystem.spawn(id, "player", { position: { x, y: 0, z }, yaw: 0, powered: true }, -1)) {
+    if (!ragdollSystem || !physicsCombat) return false;
+    if (developerTargetIds.size >= MAX_DEVELOPER_RAGDOLLS) {
       developerAssetCounter -= 1;
-      assetStatus.textContent = "Ragdoll spawn limit reached.";
+      assetStatus.textContent = `Target dummy limit reached (${MAX_DEVELOPER_RAGDOLLS}).`;
       return false;
     }
-    developerRagdollIds.add(id);
+    const practice = TARGET_DEFS.find((target) => !target.fires);
+    if (!practice) {
+      developerAssetCounter -= 1;
+      assetStatus.textContent = "No non-firing target profile is available.";
+      return false;
+    }
+    createTarget({ ...practice, id, x, z, motionRange: 0, motionSpeed: 0, weaponSlot: -1, fires: false });
+    const target = targets[targets.length - 1];
+    target.weaponSlot = -1;
+    target.bodyColor = 0x8fa3b8;
+    physicsCombat.addTarget(target.root.position);
+    if (!ragdollSystem.spawn(id, "target", { position: { x, y: 0, z }, yaw: TARGET_YAW, powered: true }, target.weaponSlot, target.bodyColor)) {
+      physicsCombat.removeTarget(targets.length - 1);
+      targets.pop();
+      scene.remove(target.root);
+      developerAssetCounter -= 1;
+      assetStatus.textContent = "Could not create the target dummy.";
+      return false;
+    }
+    registerTargetRig(target);
+    developerTargetIds.add(id);
   } else if (asset.kind === "cover") {
     addDeveloperStaticProp(id, { x, y: 0.7, z }, { x: 2.4, y: 1.4, z: 0.55 }, "material-cover-left");
   } else {
@@ -2703,8 +2736,8 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
       }, piece.size, piece.material);
     }
   }
-  assetStatus.textContent = `${asset.name} spawned at X ${x.toFixed(1)} / Z ${z.toFixed(1)}.`;
   syncDeveloperAssetAvailability();
+  assetStatus.textContent = `${asset.name} spawned at X ${x.toFixed(1)} / Z ${z.toFixed(1)}.`;
   return true;
 }
 
@@ -2713,6 +2746,86 @@ function closeAssetPlacement(): void {
   pendingAssetPlacement = undefined;
   placementMarker.hidden = true;
   placementConfirm.disabled = true;
+}
+
+function renderPlacementMap(): void {
+  const size = 768;
+  const mapCamera = new THREE.OrthographicCamera(-19, 19, 19, -19, 0.1, 120);
+  mapCamera.position.set(0, 55, 0);
+  mapCamera.up.set(0, 0, -1);
+  mapCamera.lookAt(0, 0, 0);
+  mapCamera.updateProjectionMatrix();
+  const target = new THREE.WebGLRenderTarget(size, size, {
+    format: THREE.RGBAFormat,
+    type: THREE.UnsignedByteType,
+    depthBuffer: true,
+  });
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+  const previousTarget = renderer.getRenderTarget();
+  const previousViewport = renderer.getViewport(new THREE.Vector4());
+  const previousScissor = renderer.getScissor(new THREE.Vector4());
+  const previousScissorTest = renderer.getScissorTest();
+  const previousClearColor = renderer.getClearColor(new THREE.Color());
+  const previousClearAlpha = renderer.getClearAlpha();
+  const previousAutoClear = renderer.autoClear;
+  const previousWeaponVisibility = weaponHolder.visible;
+  const previousFog = scene.fog;
+  const previousBrickFrustumCulled = brickRenderer?.mesh.frustumCulled;
+  const pixels = new Uint8Array(size * size * 4);
+  try {
+    weaponHolder.visible = false;
+    scene.fog = null;
+    if (brickRenderer) brickRenderer.mesh.frustumCulled = false;
+    renderer.setRenderTarget(target);
+    renderer.setViewport(0, 0, size, size);
+    renderer.setScissorTest(false);
+    renderer.autoClear = true;
+    renderer.setClearColor(0x111d1b, 1);
+    renderer.clear(true, true, true);
+    renderer.render(scene, mapCamera);
+    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    renderer.setViewport(previousViewport);
+    renderer.setScissor(previousScissor);
+    renderer.setScissorTest(previousScissorTest);
+    renderer.setClearColor(previousClearColor, previousClearAlpha);
+    renderer.autoClear = previousAutoClear;
+    weaponHolder.visible = previousWeaponVisibility;
+    scene.fog = previousFog;
+    if (brickRenderer && previousBrickFrustumCulled !== undefined) {
+      brickRenderer.mesh.frustumCulled = previousBrickFrustumCulled;
+    }
+    target.dispose();
+  }
+  placementMapImage.width = size;
+  placementMapImage.height = size;
+  const context = placementMapImage.getContext("2d");
+  if (!context) return;
+  const image = context.createImageData(size, size);
+  const rowLength = size * 4;
+  for (let row = 0; row < size; row += 1) {
+    const sourceStart = (size - row - 1) * rowLength;
+    image.data.set(pixels.subarray(sourceStart, sourceStart + rowLength), row * rowLength);
+  }
+  context.putImageData(image, 0, 0);
+
+  // The scene render is the map background. Draw the existing roof grid over it so low top-down
+  // geometry remains legible at the placement panel's small display size.
+  for (const brick of ARENA_BRICKS) {
+    if (brick.kind !== "roof" || bricks.value(brick.index) <= 0) continue;
+    const [x, , z] = brick.position;
+    const width = (brick.size[0] / 38) * size;
+    const height = (brick.size[2] / 38) * size;
+    const left = ((x + 19) / 38) * size - width / 2;
+    const top = ((z + 19) / 38) * size - height / 2;
+    const damaged = bricks.value(brick.index) < brick.maxIntegrity;
+    context.fillStyle = damaged ? "#75674f" : "#49584d";
+    context.fillRect(left, top, width, height);
+    context.strokeStyle = "#d8d0b380";
+    context.lineWidth = 0.6;
+    context.strokeRect(left, top, width, height);
+  }
 }
 
 function openAssetPlacement(): void {
@@ -2724,9 +2837,11 @@ function openAssetPlacement(): void {
   placementMarker.hidden = true;
   placementCoordinates.textContent = "Select a location on the range map.";
   placementConfirm.disabled = true;
+  placementPreviewMark.textContent = ASSET_GLYPHS[selectedDeveloperAsset.kind];
   getElement<HTMLElement>("#placement-title").textContent = `PLACE ${selectedDeveloperAsset.name.toUpperCase()}`;
   placementInstructions.textContent = `${selectedDeveloperAsset.description} Click the map to preview the location, then confirm.`;
   assetPlacement.hidden = false;
+  renderPlacementMap();
   placementMap.focus();
 }
 
@@ -2736,8 +2851,15 @@ function clearDeveloperAssets(): void {
     return;
   }
   clearStressBoxes();
-  for (const id of developerRagdollIds) ragdollSystem?.remove(id);
-  developerRagdollIds.clear();
+  for (let index = targets.length - 1; index >= 0; index -= 1) {
+    const target = targets[index];
+    if (!developerTargetIds.has(target.id)) continue;
+    removeTargetRig(target.id);
+    physicsCombat?.removeTarget(index);
+    scene.remove(target.root);
+    targets.splice(index, 1);
+    developerTargetIds.delete(target.id);
+  }
   for (const collider of developerStaticColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
   for (const mesh of developerStaticMeshes.splice(0)) {
     scene.remove(mesh);
@@ -2754,7 +2876,7 @@ function clearDeveloperAssets(): void {
     }
   }
   developerAssetCounter = 0;
-  assetStatus.textContent = "Spawned physics props, ragdolls, and blockout structures cleared.";
+  assetStatus.textContent = "Spawned physics props, target dummies, and blockout structures cleared.";
   syncDeveloperAssetAvailability();
 }
 
@@ -2762,10 +2884,7 @@ assetSearchInput.addEventListener("input", renderDeveloperAssetCatalog);
 assetCategorySelect.addEventListener("change", renderDeveloperAssetCatalog);
 assetQuickSpawnButton.addEventListener("click", () => {
   if (!selectedDeveloperAsset) return;
-  const slot = quickSpawnCount++;
-  const x = Math.max(-17, Math.min(17, player.position.x + ((slot % 5) - 2) * 1.4));
-  const z = Math.max(-17, Math.min(17, player.position.z - 3 - Math.floor(slot / 5) * 1.4));
-  spawnDeveloperAsset(selectedDeveloperAsset, x, z);
+  spawnDeveloperAsset(selectedDeveloperAsset, player.position.x, player.position.z);
 });
 assetPlaceButton.addEventListener("click", openAssetPlacement);
 assetClearButton.addEventListener("click", clearDeveloperAssets);
@@ -2774,9 +2893,12 @@ placementMap.addEventListener("click", (event) => {
   const bounds = placementMap.getBoundingClientRect();
   const u = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
   const v = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
-  pendingAssetPlacement = { x: (u - 0.5) * 36, z: (v - 0.5) * 36 };
-  placementMarker.style.left = `${u * 100}%`;
-  placementMarker.style.top = `${v * 100}%`;
+  const margin = selectedDeveloperAsset?.kind === "house" ? 2 : 0.5;
+  const x = Math.max(-19 + margin, Math.min(19 - margin, (u - 0.5) * 38));
+  const z = Math.max(-19 + margin, Math.min(19 - margin, (v - 0.5) * 38));
+  pendingAssetPlacement = { x, z };
+  placementMarker.style.left = `${(x / 38 + 0.5) * 100}%`;
+  placementMarker.style.top = `${(z / 38 + 0.5) * 100}%`;
   placementMarker.hidden = false;
   placementCoordinates.textContent = `PREVIEW · X ${pendingAssetPlacement.x.toFixed(1)} / Z ${pendingAssetPlacement.z.toFixed(1)}`;
   placementConfirm.disabled = false;

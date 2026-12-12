@@ -46,13 +46,13 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | G           | Throw a hand grenade only |
 | Hold I      | Inspect world object under crosshair         |
 | B           | Start/cancel fixed-view 10-second benchmark  |
-| Esc         | Release mouse / pause                        |
+| Esc         | Open the Deploy menu and release the mouse   |
 
 Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and structural destruction: every hut and building wall, support and roof is a grid of ~0.5 m bricks that firearms chip and explosives blast apart into small physical pieces, and sections that lose every path to the ground fall. Targets are physical ragdolls that react to every hit and go limp when killed; a stationary practice dummy that never shoots back stands just ahead and to the right of the main spawn. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
 
 The Settings menu includes **Bot difficulty**, a 0–100% slider defaulting to 10%. It scales only damage from target-fired weapons for the local player. Target fire, explosions and structural damage remain active at 0%; player weapons are unchanged.
 
-Settings now lives in a tab in the Nebulizer menu. In development builds, enable **Developer Mode** on the Deploy tab to reveal **Developer Settings**. The offline asset browser supports search, category filters, quick spawning and map placement for physics boxes, wooden barrels, powered player rigs, house blockouts and cover. Developer tuning presets are named and saved in this browser; **Promote & Export Defaults** also downloads validated JSON for review before changing source defaults. Asset spawning and weapon tuning are blocked while connecting to or playing on a server.
+The Nebulizer menu is shared by initial deployment, pausing and respawn; returning to it opens the Deploy tab. Settings lives in a tab, and the Deploy action stays at the top while the menu scrolls. In development builds, enable **Developer Mode** on the Deploy tab to reveal **Developer Settings**. The offline asset browser supports search, category filters, quick spawning at the player's position and placement on a rendered top-down view of the full arena. It includes physics boxes, wooden barrels, non-firing powered ragdolls, house blockouts and cover. Developer tuning presets are named and saved in this browser; **Promote & Export Defaults** also downloads validated JSON for review before changing source defaults. Asset spawning and weapon tuning are blocked while connecting to or playing on a server.
 
 ## Multiplayer prototype
 

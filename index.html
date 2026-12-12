@@ -159,7 +159,7 @@
           >
           <span><b>I</b> INSPECT (HOLD)</span>
           <span><b>B</b> BENCHMARK</span>
-          <span><b>ESC</b> RELEASE</span>
+          <span><b>ESC</b> OPEN DEPLOY MENU</span>
         </div>
 
         <div class="toast" id="toast" role="status"></div>
@@ -168,7 +168,12 @@
 
       <section class="start-screen" id="start-screen">
         <div class="start-panel">
-          <div class="start-kicker"><span></span> NEBULIZER / FIELD TEST 001</div>
+          <header class="menu-sticky-header">
+            <div class="start-kicker"><span></span> NEBULIZER / FIELD TEST 001</div>
+            <button id="play-button" type="button" class="primary-action">
+              <span id="play-button-label">ENTER RANGE</span><b aria-hidden="true">↗</b>
+            </button>
+          </header>
           <nav class="menu-tabs" role="tablist" aria-label="Nebulizer menu">
             <button id="class-tab" type="button" role="tab" aria-controls="class-panel" aria-selected="true">DEPLOY</button>
             <button id="settings-button" type="button" role="tab" aria-controls="settings-panel" aria-selected="false">SETTINGS</button>
@@ -182,19 +187,12 @@
               <span>SELECT ROLE</span>
               <small>PROFILE ONLY · NO CLASS LOCKS</small>
             </div>
-            <div class="class-selection-options" id="class-selection-options"></div>
-            <div class="class-detail">
-              <div class="class-preview" id="class-preview" aria-hidden="true" data-class-id="assault">
-                <svg class="class-preview-art" viewBox="0 0 220 240" role="presentation" focusable="false">
-                  <defs>
-                    <linearGradient id="preview-armor" x1="0" x2="1" y1="0" y2="1">
-                      <stop offset="0" stop-color="#e4f2c5" stop-opacity=".9" />
-                      <stop offset="1" stop-color="currentColor" stop-opacity=".55" />
-                    </linearGradient>
-                  </defs>
+            <template id="class-preview-template">
+              <div class="class-preview" aria-hidden="true">
+                <svg class="class-preview-art" viewBox="0 0 220 240" focusable="false">
                   <circle cx="110" cy="112" r="81" fill="currentColor" opacity=".08" />
                   <path d="M37 226c3-37 18-61 47-72l26-8 26 8c29 11 44 35 47 72H37Z" fill="#1c2a28" stroke="currentColor" stroke-width="3" />
-                  <path d="m75 157 35-12 35 12 22 69H53l22-69Z" fill="url(#preview-armor)" stroke="#d7ed9f" stroke-opacity=".75" stroke-width="2" />
+                  <path d="m75 157 35-12 35 12 22 69H53l22-69Z" fill="#91a17f" stroke="#d7ed9f" stroke-opacity=".75" stroke-width="2" />
                   <path d="M88 144v24l22 17 22-17v-24" fill="#b78d69" stroke="#293532" stroke-width="3" />
                   <path d="M69 94c0-34 17-57 41-57s41 23 41 57v28c0 25-18 44-41 44s-41-19-41-44V94Z" fill="#d4b28e" stroke="#172221" stroke-width="4" />
                   <path d="M62 91c0-42 20-67 48-67s48 25 48 67l-10 9H72l-10-9Z" fill="#536257" stroke="currentColor" stroke-width="4" />
@@ -204,17 +202,12 @@
                   <path d="m58 168 27 7m77-7-27 7M80 194h60m-54 15h48" stroke="#26332f" stroke-width="5" stroke-linecap="round" />
                   <path d="M53 203 32 226m135-23 21 23" stroke="currentColor" stroke-width="10" stroke-linecap="round" />
                 </svg>
-                <span id="class-preview-mark">A</span>
+                <span class="class-preview-mark"></span>
               </div>
-              <div><h2 id="class-detail-name">ASSAULT</h2><p id="class-detail-role"></p><p id="class-detail-style"></p></div>
-            </div>
-            <div class="class-choice-list" id="class-choice-list"></div>
-            <p class="class-selection-note" id="class-selection-note" aria-live="polite"></p>
+            </template>
+            <div class="class-selection-options" id="class-selection-options"></div>
           </section>
           <p id="physics-status" role="status" hidden></p>
-          <button id="play-button" type="button" class="primary-action">
-            <span>ENTER RANGE</span><b aria-hidden="true">↗</b>
-          </button>
           <button id="dev-mode-button" type="button" class="dev-mode-toggle" hidden>DEVELOPER MODE: OFF</button>
           </section>
           <section class="menu-panel settings-panel" id="settings-panel" role="tabpanel" aria-labelledby="settings-button" hidden>
@@ -223,6 +216,7 @@
             <input id="mouse-sensitivity" type="range" min="0.001" max="0.006" step="0.0001" value="0.0021" />
             <label for="bot-difficulty">Bot difficulty <output id="bot-difficulty-output">10%</output></label>
             <input id="bot-difficulty" type="range" min="0" max="100" step="1" value="10" />
+            <button id="reset-scene-button" type="button" class="settings-reset">RESET RANGE</button>
           </section>
           <section class="menu-panel dev-diagnostics" id="dev-diagnostics" role="tabpanel" aria-labelledby="developer-tab" aria-label="Developer settings" hidden>
             <strong>DEVELOPER SETTINGS</strong>
@@ -277,37 +271,19 @@
           </section>
           <div class="start-footer">
             <span>CLICK TO CAPTURE MOUSE</span>
-            <span>ESC TO PAUSE</span>
+            <span>ESC TO DEPLOY MENU</span>
           </div>
         </div>
 
         <div class="start-coordinate">LAT 36° / 04 — TEST SITE</div>
       </section>
-      <div class="pause-banner" id="pause-banner" aria-hidden="true">
-        <span>RANGE PAUSED</span>
-        <small>Click to resume</small>
-      </div>
-      <section
-        class="pause-menu"
-        id="pause-menu"
-        aria-label="Game menu"
-        role="dialog"
-        aria-modal="true"
-        hidden
-      >
-        <strong>RANGE MENU</strong>
-        <button id="resume-button" type="button">RESUME</button>
-        <button id="pause-settings-button" type="button">SETTINGS</button>
-        <button id="reset-scene-button" type="button">RESET SCENE</button>
-      </section>
       <section class="asset-placement" id="asset-placement" role="dialog" aria-modal="true" aria-labelledby="placement-title" hidden>
         <div class="placement-card">
           <div class="placement-heading"><strong id="placement-title">PLACE ASSET</strong><button id="placement-cancel" type="button">CANCEL</button></div>
           <p id="placement-instructions">Choose an open location on the top-down range map.</p>
-          <button id="placement-map" class="placement-map" type="button" aria-label="Top-down range map; select a placement location">
-            <span class="map-grid" aria-hidden="true"></span>
-            <span class="map-structures" aria-hidden="true"></span>
-            <span id="placement-marker" class="placement-marker" hidden></span>
+          <button id="placement-map" class="placement-map" type="button" aria-label="Top-down view of the full range; select an asset placement location">
+            <canvas id="placement-map-image" width="768" height="768" aria-hidden="true"></canvas>
+            <span id="placement-marker" class="placement-marker" hidden><span id="placement-preview-mark" aria-hidden="true"></span></span>
           </button>
           <div class="placement-footer"><output id="placement-coordinates">Select a location</output><button id="placement-confirm" type="button" disabled>CONFIRM SPAWN</button></div>
         </div>

@@ -15,15 +15,6 @@ const categoryNames: Record<string, string> = {
   launcher: "Launcher",
 };
 
-export type ClassDetailElements = {
-  preview: HTMLElement;
-  mark: HTMLElement;
-  name: HTMLElement;
-  role: HTMLElement;
-  style: HTMLElement;
-  choices: HTMLElement;
-};
-
 function readSavedClass(): SoldierClassId {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -36,16 +27,19 @@ function readSavedClass(): SoldierClassId {
   return "assault";
 }
 
-/** Pre-match role and default-loadout picker. Weapon access is shared; tool choices are class-specific. */
+function categoryLabel(category: string): string {
+  return categoryNames[category] ?? category;
+}
+
+/** Pre-match role picker; the selected card expands with its full supported class/loadout details. */
 export class SoldierClassSelection {
   private selectedId = readSavedClass();
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
 
   constructor(
     private readonly optionsElement: HTMLElement,
-    private readonly noteElement: HTMLElement,
+    private readonly previewTemplate: HTMLTemplateElement,
     private readonly onSelectionChange?: (classId: SoldierClassId, toolOptionIds: readonly string[]) => void,
-    private readonly details?: ClassDetailElements,
   ) {
     this.render();
     this.updateSelection();
@@ -66,26 +60,84 @@ export class SoldierClassSelection {
   private render(): void {
     this.optionsElement.replaceChildren();
     for (const definition of SOLDIER_CLASSES) {
+      const card = document.createElement("article");
+      card.className = "class-option";
+      card.dataset.classId = definition.id;
+      card.dataset.selected = "false";
+
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "class-option";
+      button.className = "class-option-toggle";
       button.dataset.classId = definition.id;
       button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-controls", `class-details-${definition.id}`);
 
       const title = document.createElement("strong");
       title.textContent = definition.name.toUpperCase();
       const loadout = getDefaultSoldierLoadout(definition.id);
-      const weapons = document.createElement("span");
       const primary = getWeaponDefinition(loadout.primaryWeaponId);
       const sidearm = getWeaponDefinition(loadout.sidearmWeaponId);
+      const weapons = document.createElement("span");
+      weapons.className = "class-option-summary";
       weapons.textContent = `${primary?.name ?? "Primary"} + ${sidearm?.name ?? "Sidearm"}`;
-      const tool = document.createElement("span");
-      tool.textContent = loadout.defaultToolOptionIds
+      const tools = document.createElement("span");
+      tools.className = "class-option-summary";
+      tools.textContent = loadout.defaultToolOptionIds
         .map((id) => loadout.toolOptions.find((option) => option.id === id)?.name ?? id)
         .join(" + ");
-      button.append(title, weapons, tool);
+
+      const details = document.createElement("div");
+      details.className = "class-option-details";
+      details.id = `class-details-${definition.id}`;
+      details.hidden = true;
+      details.append(this.previewTemplate.content.cloneNode(true));
+
+      const copy = document.createElement("div");
+      copy.className = "class-option-copy";
+      const name = document.createElement("h2");
+      name.className = "class-option-name";
+      name.textContent = definition.name.toUpperCase();
+      const role = document.createElement("p");
+      role.className = "class-option-role";
+      role.textContent = definition.role;
+      const style = document.createElement("p");
+      style.className = "class-option-style";
+      style.textContent = definition.intent;
+
+      const choices = document.createElement("div");
+      choices.className = "class-choice-list";
+      const choiceLabels = [
+        `PRIMARY · ${primary?.name ?? "UNASSIGNED"}`,
+        `SIDEARM · ${sidearm?.name ?? "UNASSIGNED"}`,
+      ];
+      for (const label of choiceLabels) {
+        const chip = document.createElement("span");
+        chip.textContent = label;
+        choices.append(chip);
+      }
+      for (const option of loadout.toolOptions) {
+        const chip = document.createElement("span");
+        const status = loadout.defaultToolOptionIds.includes(option.id)
+          ? "EQUIPPED"
+          : loadout.availableToolOptionIds.includes(option.id) ? "AVAILABLE" : "LOCKED";
+        const capabilities = option.capabilities.length ? ` · ${option.capabilities.join("; ")}` : "";
+        chip.textContent = `${status} · ${option.name} — ${option.summary}${capabilities}`;
+        choices.append(chip);
+      }
+
+      const categories = document.createElement("p");
+      categories.className = "class-option-categories";
+      const preferred = definition.primaryWeaponCategories.map(categoryLabel).join(", ");
+      const alternatives = definition.alternativeWeaponCategories.map(categoryLabel).join(", ") || "none";
+      categories.textContent = `PREFERRED · ${preferred}  /  ALTERNATIVES · ${alternatives}  /  EQUIPMENT SLOTS · ${loadout.maxEquippedToolOptions}`;
+      copy.append(name, role, style, choices, categories);
+      details.append(copy);
+
+      button.append(title, weapons, tools);
       button.addEventListener("click", () => this.select(definition.id));
-      this.optionsElement.append(button);
+      card.append(button, details);
+      this.optionsElement.append(card);
       this.buttons.set(definition.id, button);
     }
   }
@@ -105,37 +157,18 @@ export class SoldierClassSelection {
     const definition = SOLDIER_CLASSES.find((item) => item.id === this.selectedId);
     if (!definition) return;
     for (const [id, button] of this.buttons) {
-      button.setAttribute("aria-pressed", String(id === this.selectedId));
+      const optionDefinition = SOLDIER_CLASSES.find((item) => item.id === id);
+      const selected = id === this.selectedId;
+      button.setAttribute("aria-pressed", String(selected));
+      button.setAttribute("aria-expanded", String(selected));
+      const card = button.closest<HTMLElement>(".class-option");
+      if (card) card.dataset.selected = String(selected);
+      const details = card?.querySelector<HTMLElement>(".class-option-details");
+      if (details) details.hidden = !selected;
+      const preview = button.querySelector<HTMLElement>(".class-preview");
+      if (preview) preview.dataset.classId = id;
+      const mark = button.querySelector<HTMLElement>(".class-preview-mark");
+      if (mark) mark.textContent = optionDefinition?.name.slice(0, 1).toUpperCase() ?? "";
     }
-    const loadout = getDefaultSoldierLoadout(this.selectedId);
-    const alternatives = definition.alternativeWeaponCategories
-      .map((category) => categoryNames[category] ?? category)
-      .join(", ");
-    const defaultTools = loadout.defaultToolOptionIds
-      .map((id) => loadout.toolOptions.find((option) => option.id === id))
-      .filter((option) => option !== undefined);
-    const availableTools = loadout.toolOptions.map((option) => option.name).join(", ");
-    if (this.details) {
-      this.details.name.textContent = definition.name.toUpperCase();
-      this.details.mark.textContent = definition.name.slice(0, 1).toUpperCase();
-      this.details.preview.dataset.classId = definition.id;
-      this.details.role.textContent = definition.role;
-      this.details.style.textContent = definition.intent;
-      this.details.choices.replaceChildren();
-      const choices = [
-        "PRIMARY · " + (getWeaponDefinition(loadout.primaryWeaponId)?.name ?? "UNASSIGNED"),
-        "SIDEARM · " + (getWeaponDefinition(loadout.sidearmWeaponId)?.name ?? "UNASSIGNED"),
-        ...loadout.toolOptions.map((option) =>
-          (loadout.defaultToolOptionIds.includes(option.id) ? "EQUIPPED · " : "AVAILABLE · ") + option.name,
-        ),
-      ];
-      for (const label of choices) {
-        const chip = document.createElement("span");
-        chip.textContent = label;
-        this.details.choices.append(chip);
-      }
-    }
-    this.noteElement.textContent =
-      `${definition.role} Default weapons: ${getWeaponDefinition(loadout.primaryWeaponId)?.name} + SIDEKICK. Equipped tools: ${defaultTools.map((option) => option.name).join(", ")}. Available tools: ${availableTools}. Equipment slots: ${loadout.maxEquippedToolOptions}. Weapon categories are preferences, not restrictions. Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
   }
 }

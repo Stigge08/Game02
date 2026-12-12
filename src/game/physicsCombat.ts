@@ -113,6 +113,23 @@ export class PhysicsCombat {
     this.targets.push({ body, colliders });
   }
 
+  /** Removes a local developer target while preserving the indices of all later target hitboxes. */
+  removeTarget(index: number): void {
+    const target = this.targets[index];
+    if (!target) return;
+    for (const collider of target.colliders) this.targetHandles.delete(collider.handle);
+    this.world.removeRigidBody(target.body);
+    this.targets.splice(index, 1);
+    for (const [handle, targetIndex] of this.targetHandles) {
+      if (targetIndex > index) this.targetHandles.set(handle, targetIndex - 1);
+    }
+    for (const projectile of this.projectiles.values()) {
+      if (projectile.shooterIndex !== undefined && projectile.shooterIndex > index) {
+        projectile.shooterIndex -= 1;
+      }
+    }
+  }
+
   updateTarget(index: number, position: Vector, visible: boolean): void {
     const target = this.targets[index];
     target.body.setNextKinematicTranslation(position);
