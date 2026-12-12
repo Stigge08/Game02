@@ -913,3 +913,79 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+
+/* Soldier role profile picker (Stage 3). Selection is descriptive, not a gameplay lock. */
+.class-selection {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid #e8eee82b;
+}
+.class-selection-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--lime);
+  font: 700 9px var(--mono);
+  letter-spacing: .1em;
+}
+.class-selection-heading small {
+  color: #9eaca3;
+  font-size: 7px;
+  letter-spacing: .04em;
+}
+.class-selection-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.class-option {
+  min-height: 53px;
+  padding: 8px 9px;
+  border: 1px solid #e8eee82b;
+  background: #111a1b80;
+  color: #dce6df;
+  text-align: left;
+  cursor: pointer;
+}
+.class-option strong,
+.class-option span {
+  display: block;
+}
+.class-option strong {
+  font: 700 10px var(--mono);
+  letter-spacing: .06em;
+}
+.class-option span {
+  margin-top: 5px;
+  color: #9eaca3;
+  font: 8px/1.35 var(--mono);
+}
+.class-option[aria-pressed="true"] {
+  border-color: var(--lime);
+  background: #cbf27a14;
+  box-shadow: inset 2px 0 var(--lime);
+}
+.class-option:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.class-selection-note {
+  min-height: 31px;
+  margin-top: 8px !important;
+  color: #c6d0c8 !important;
+  font: 8px/1.5 var(--mono) !important;
+}
+@media (max-height: 760px) {
+  .start-panel {
+    max-height: 94vh;
+    overflow-y: auto;
+    margin: 0;
+    padding: 22px;
+  }
+  .start-panel h1 { font-size: 44px; margin-top: 15px; }
+  .class-selection { margin-top: 13px; padding-top: 11px; }
+  .class-option { min-height: 45px; }
+}
