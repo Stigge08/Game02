@@ -12,6 +12,11 @@ export const MESSAGES = {
   hit: "hit",
   died: "died",
   respawned: "respawned",
+  startRevive: "startRevive",
+  cancelRevive: "cancelRevive",
+  earlyRespawn: "earlyRespawn",
+  downed: "downed",
+  revived: "revived",
   grab: "grab",
   release: "release",
   throw: "throw",
@@ -36,6 +41,11 @@ export const MESSAGES = {
 
 export const PLAYER_MAX_HEALTH = 100;
 export const RESPAWN_DELAY_SECONDS = 2.5;
+export const BLEEDOUT_DURATION_SECONDS = 15;
+export const EARLY_RESPAWN_DELAY_SECONDS = 3;
+export const REVIVE_DURATION_SECONDS = 3;
+export const REVIVE_RANGE_METRES = 2.5;
+export const REVIVE_HEALTH = 80;
 
 // Server-side weapon rules, indexed by the weapon slot the client reports. The
 // client never sends damage; the server looks it up here.
@@ -133,6 +143,10 @@ export function isShotMessage(message: unknown): message is ShotMessage {
 export type HitMessage = { victim: string; damage: number; health: number; killed: boolean };
 /** Sent to everyone when a player dies. */
 export type DiedMessage = { victim: string; killer: string };
+/** Sent to everyone when a player enters the downed state. */
+export type DownedMessage = { victim: string; killer: string; bleedoutSeconds: number };
+/** Sent to everyone when a player is revived. */
+export type RevivedMessage = { victim: string; reviver: string; health: number };
 /** Sent to everyone when a player respawns. */
 export type RespawnedMessage = { id: string; x: number; y: number; z: number };
 
