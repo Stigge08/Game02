@@ -100,7 +100,9 @@ The first option shown for each class is the proposed default. Assault and Medic
 - The server must validate the player's class, tool ownership, action, range, cooldown, charges, deployment cap, target eligibility and relevant world state.
 - Clients send intent/request data only. They never supply trusted damage, healing, repair, ammunition, target selection or final outcomes.
 - The server owns online effects and replicated state. Clients present confirmed state and cosmetic feedback.
-- Deployables have stable IDs, an owner, a lifecycle, bounded lifetime/active count and cleanup on destruction, expiry, disconnect and applicable respawn transitions.
+- Deployables have stable IDs, an original owner, a current holder and a lifecycle, bounded lifetime/active count and cleanup on destruction, expiry, disconnect and applicable respawn transitions. Any player may pick up and reposition a placed portable deployable; this never transfers its original owner/credit. Active devices must be deactivated (and armed mines disarmed) before pickup. Consumed or destroyed objects cannot be picked up again.
+- Reuse the sticky-bomb implementation as the first physics reference for portable objects, but separate portable handling (pickup, carry, drop/throw, placement and cleanup) from sticky-specific surface attachment and explosion behavior. Medical packs, ammunition crates and proximity mines use physical placement; breach charges use surface attachment; sentries and compact artillery use anchored placement. Binoculars and the Repair Tool are handheld and do not use the portable-deployable lifecycle.
+- The engine-neutral transition contract is in `shared/portableDeployables.ts`. It describes lifecycle state only; Rapier bodies, placement checks, collision handling, effects and server replication remain simulation responsibilities.
 - Reuse existing combat, explosion, structural damage, health, ammunition and physics systems rather than creating parallel versions.
 - Keep shared rules engine-neutral. Do not put Three.js, DOM, Rapier handles or Colyseus schema objects in shared domain definitions.
 - Avoid building a general-purpose gadget/ECS framework. Add only the common contracts and lifecycle support demonstrated to be necessary by the first tools.
@@ -112,6 +114,8 @@ The first option shown for each class is the proposed default. Assault and Medic
 ### Stage 5.1 – Minimal tool-action foundation
 
 1. Inspect and reuse the existing protocol, player state, room validation, simulation and client networking seams.
+2. Define the engine-neutral portable-deployable lifecycle separately from tool-specific placement and effects. Preserve original owner identity when another player picks up an object; active devices require deactivation/disarming before pickup.
+
 2. Add the smallest shared contracts needed for class-tool requests, confirmed results and replicated tool/deployable state.
 3. Validate class/tool ownership on the server; do not trust a client-supplied class or effect values.
 4. Add per-player charges/cooldowns and bounded active-deployment tracking only where needed by the first implemented tools.
