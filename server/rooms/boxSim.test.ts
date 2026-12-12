@@ -127,6 +127,7 @@ describe("server box simulation", () => {
       run(sim, 0.65);
       const deployed = sim.explosiveSnapshots()[0];
       expect(deployed).toBeDefined();
+      expect(deployed).toMatchObject({ ownerId: "owner", lifecycle: "placed", placementMode: "surface-attached" });
       sim.addPlayer("other", { x: deployed.x - 0.5, y: 0, z: deployed.z });
       sim.setPose("other", { x: deployed.x - 0.5, y: 0, z: deployed.z, yaw: 0, pitch: 0 });
       expect(sim.grabStickyBomb("other", deployed.id)).toBe(true);
@@ -134,11 +135,15 @@ describe("server box simulation", () => {
       run(sim, 0.25);
       const held = sim.explosiveSnapshots()[0];
       expect(held.holder).toBe("other");
+      expect(held.ownerId).toBe("owner");
+      expect(held.lifecycle).toBe("held");
       expect(Math.abs(held.z - deployed.z)).toBeGreaterThan(0.2);
       expect(sim.detonateStickyBombs("other", () => {})).toBe(0);
       expect(sim.explosiveSnapshots()).toHaveLength(1);
       expect(sim.throwHeld("other", { x: 0, y: 0, z: -1 })).toBe(true);
       expect(sim.explosiveSnapshots()[0].holder).toBe("");
+      expect(sim.explosiveSnapshots()[0].ownerId).toBe("owner");
+      expect(sim.explosiveSnapshots()[0].lifecycle).toBe("in-flight");
       const explosions: { position: { x: number; y: number; z: number }; owner: string }[] = [];
       expect(sim.detonateStickyBombs("other", (event) => explosions.push(event))).toBe(0);
       expect(sim.detonateStickyBombs("owner", (event) => explosions.push(event))).toBe(1);

@@ -4,6 +4,8 @@ import {
   isStickyGrabMessage,
   isExplosiveMessage,
   isBotDifficultyMessage,
+  isClassLoadoutMessage,
+  isClassToolActionMessage,
   isPoseMessage,
   isShotMessage,
   isThrowMessage,
@@ -19,6 +21,8 @@ import {
   type DiedMessage,
   type ExplosiveMessage,
   type BotDifficultyMessage,
+  type ClassLoadoutMessage,
+  type ClassToolActionMessage,
   type ExplosionMessage,
   type FractureMessage,
   type HitMessage,
@@ -54,6 +58,7 @@ import {
   RagdollNetState,
 } from "../../shared/gameState.js";
 import { TARGET_YAW, targetBounds } from "../../shared/targets.js";
+import { getDefaultSoldierLoadout, isValidSoldierToolSelection } from "../../shared/soldierLoadouts.js";
 import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
@@ -87,6 +92,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly lastShotAt = new Map<string, number>();
   private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
   private readonly botDifficulty = new Map<string, number>();
+  private readonly classLoadoutLocked = new Set<string>();
   private readonly stickyAmmo = new Map<string, number>();
   private readonly stickyReloadReadyAt = new Map<string, number>();
   // Shots closer together than this share of the weapon's interval are dropped.
@@ -144,7 +150,61 @@ export class GameRoom extends Room<{ state: GameState }> {
         this.botDifficulty.set(client.sessionId, message.percent);
       }
     },
+    [MESSAGES.setClassLoadout]: (client: Client, message: ClassLoadoutMessage) =>
+      this.handleClassLoadout(client, message),
+    [MESSAGES.lockClassLoadout]: (client: Client) => {
+      if (this.state.players.has(client.sessionId)) this.classLoadoutLocked.add(client.sessionId);
+    },
+    [MESSAGES.useClassTool]: (client: Client, message: ClassToolActionMessage) =>
+      this.handleClassToolAction(client, message),
   };
+
+  private handleClassLoadout(client: Client, message: ClassLoadoutMessage) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    if (!isClassLoadoutMessage(message)) {
+      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_REQUEST" });
+      return;
+    }
+    if (this.classLoadoutLocked.has(client.sessionId)) {
+      client.send(MESSAGES.classLoadoutRejected, { reason: "LOADOUT_LOCKED" });
+      return;
+    }
+    if (!isValidSoldierToolSelection(message.classId, message.toolOptionIds)) {
+      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_LOADOUT" });
+      return;
+    }
+
+    player.classId = message.classId;
+    player.toolOptionIds.splice(0, player.toolOptionIds.length, ...message.toolOptionIds);
+    client.send(MESSAGES.classLoadoutConfirmed, {
+      classId: player.classId,
+      toolOptionIds: [...player.toolOptionIds],
+    });
+  }
+
+  private handleClassToolAction(client: Client, message: ClassToolActionMessage) {
+    const player = this.state.players.get(client.sessionId);
+    if (!isClassToolActionMessage(message)) {
+      client.send(MESSAGES.classToolRejected, { requestId: "", reason: "INVALID_REQUEST" });
+      return;
+    }
+    if (!player?.alive) {
+      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "PLAYER_NOT_ALIVE" });
+      return;
+    }
+    if (!player.toolOptionIds.includes(message.toolOptionId)) {
+      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "TOOL_NOT_EQUIPPED" });
+      return;
+    }
+
+    // Stage 5.1 validates authority and ownership only. Tool-specific handlers
+    // will execute effects in their own implementation stages.
+    client.send(MESSAGES.classToolValidated, {
+      requestId: message.requestId,
+      toolOptionId: message.toolOptionId,
+    });
+  }
 
   private handleExplosive(client: Client, message: ExplosiveMessage) {
     const shooter = this.state.players.get(client.sessionId);
@@ -516,12 +576,19 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   onJoin(client: Client) {
     const player = new PlayerState();
+    const defaultLoadout = getDefaultSoldierLoadout("assault");
     player.id = client.sessionId;
+    player.classId = defaultLoadout.classId;
+    player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
     this.state.players.set(client.sessionId, player);
     this.boxes?.addPlayer(client.sessionId, player);
     this.botDifficulty.set(client.sessionId, 10);
     this.stickyAmmo.set(client.sessionId, 5);
     client.send(MESSAGES.stickyAmmo, { ammo: 5 });
+    client.send(MESSAGES.classLoadoutConfirmed, {
+      classId: player.classId,
+      toolOptionIds: [...player.toolOptionIds],
+    });
   }
 
   onDispose() {
@@ -539,5 +606,6 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.stickyReloadReadyAt.delete(client.sessionId);
     this.boxes?.removeStickyBombs(client.sessionId);
     this.botDifficulty.delete(client.sessionId);
+    this.classLoadoutLocked.delete(client.sessionId);
   }
 }

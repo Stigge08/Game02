@@ -25,6 +25,13 @@ export const MESSAGES = {
   grabSticky: "grabSticky",
   stickyAmmo: "stickyAmmo",
   botDifficulty: "botDifficulty",
+  setClassLoadout: "setClassLoadout",
+  classLoadoutConfirmed: "classLoadoutConfirmed",
+  classLoadoutRejected: "classLoadoutRejected",
+  lockClassLoadout: "lockClassLoadout",
+  useClassTool: "useClassTool",
+  classToolValidated: "classToolValidated",
+  classToolRejected: "classToolRejected",
 } as const;
 
 export const PLAYER_MAX_HEALTH = 100;
@@ -153,6 +160,40 @@ export function isBotDifficultyMessage(message: unknown): message is BotDifficul
   const percent = (message as Record<string, unknown>).percent;
   return typeof percent === "number" && Number.isInteger(percent) && percent >= 0 && percent <= 100;
 }
+export type ClassLoadoutMessage = { classId: string; toolOptionIds: string[] };
+export type ClassLoadoutConfirmedMessage = { classId: string; toolOptionIds: string[] };
+export type ClassLoadoutRejectedMessage = { reason: "INVALID_REQUEST" | "INVALID_LOADOUT" | "LOADOUT_LOCKED" };
+export type ClassToolActionMessage = { requestId: string; toolOptionId: string };
+export type ClassToolActionValidatedMessage = { requestId: string; toolOptionId: string };
+export type ClassToolActionRejectedMessage = {
+  requestId: string;
+  reason: "INVALID_REQUEST" | "PLAYER_NOT_ALIVE" | "TOOL_NOT_EQUIPPED";
+};
+
+export function isClassLoadoutMessage(message: unknown): message is ClassLoadoutMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const loadout = message as Record<string, unknown>;
+  return typeof loadout.classId === "string" &&
+    loadout.classId.length > 0 &&
+    loadout.classId.length <= 32 &&
+    Array.isArray(loadout.toolOptionIds) &&
+    loadout.toolOptionIds.length <= 5 &&
+    loadout.toolOptionIds.every((id) =>
+      typeof id === "string" && id.length > 0 && id.length <= 64,
+    );
+}
+
+export function isClassToolActionMessage(message: unknown): message is ClassToolActionMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const request = message as Record<string, unknown>;
+  return typeof request.requestId === "string" &&
+    request.requestId.length > 0 &&
+    request.requestId.length <= 64 &&
+    typeof request.toolOptionId === "string" &&
+    request.toolOptionId.length > 0 &&
+    request.toolOptionId.length <= 64;
+}
+
 export type ExplosionMessage = { x: number; y: number; z: number };
 /**
  * Broadcast when bricks take authoritative damage, so clients can throw their local fracture

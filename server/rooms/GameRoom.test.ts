@@ -68,6 +68,83 @@ describe("game room", () => {
     await b.leave();
   });
 
+  it("validates and replicates class tool loadouts and checks tool ownership", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.joinOrCreate(GAME_ROOM);
+    const confirmed: { classId: string; toolOptionIds: string[] }[] = [];
+    const loadoutRejected: { reason: string }[] = [];
+    const validated: { requestId: string; toolOptionId: string }[] = [];
+    const actionRejected: { requestId: string; reason: string }[] = [];
+    room.onMessage(MESSAGES.classLoadoutConfirmed, (message) => confirmed.push(message));
+    room.onMessage(MESSAGES.classLoadoutRejected, (message) => loadoutRejected.push(message));
+    room.onMessage(MESSAGES.classToolValidated, (message) => validated.push(message));
+    room.onMessage(MESSAGES.classToolRejected, (message) => actionRejected.push(message));
+
+    try {
+      await wait(100);
+      const player = room.state.players.get(room.sessionId)!;
+      expect(player.classId).toBe("assault");
+      expect([...player.toolOptionIds]).toEqual(["breach-kit"]);
+
+      room.send(MESSAGES.setClassLoadout, {
+        classId: "support",
+        toolOptionIds: ["compact-artillery"],
+      });
+      await wait(150);
+      expect(player.classId).toBe("support");
+      expect([...player.toolOptionIds]).toEqual(["compact-artillery"]);
+      expect(confirmed.at(-1)).toEqual({
+        classId: "support",
+        toolOptionIds: ["compact-artillery"],
+      });
+
+      room.send(MESSAGES.useClassTool, {
+        requestId: "valid-tool-request",
+        toolOptionId: "compact-artillery",
+      });
+      room.send(MESSAGES.useClassTool, {
+        requestId: "wrong-class-tool",
+        toolOptionId: "repair-tool",
+      });
+      room.send(MESSAGES.useClassTool, {
+        requestId: "",
+        toolOptionId: "",
+      });
+      await wait(150);
+      expect(validated).toContainEqual({
+        requestId: "valid-tool-request",
+        toolOptionId: "compact-artillery",
+      });
+      expect(actionRejected).toContainEqual({
+        requestId: "wrong-class-tool",
+        reason: "TOOL_NOT_EQUIPPED",
+      });
+      expect(actionRejected).toContainEqual({
+        requestId: "",
+        reason: "INVALID_REQUEST",
+      });
+
+      room.send(MESSAGES.setClassLoadout, {
+        classId: "engineer",
+        toolOptionIds: ["compact-artillery"],
+      });
+      await wait(100);
+      expect(loadoutRejected).toContainEqual({ reason: "INVALID_LOADOUT" });
+      expect(player.classId).toBe("support");
+
+      room.send(MESSAGES.lockClassLoadout, {});
+      room.send(MESSAGES.setClassLoadout, {
+        classId: "engineer",
+        toolOptionIds: ["repair-tool"],
+      });
+      await wait(150);
+      expect(loadoutRejected).toContainEqual({ reason: "LOADOUT_LOCKED" });
+      expect(player.classId).toBe("support");
+    } finally {
+      await room.leave();
+    }
+  });
+
   it("applies server-validated damage, death and respawn", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);
@@ -601,14 +678,25 @@ describe("game room", () => {
         origin: { x: -10, y: EYE_HEIGHT, z: 12 },
         direction: { x: 1, y: 0, z: 0 },
       });
-      await wait(250);
+      await wait(650);
       const localRoom = matchMaker.getLocalRoomById(owner.roomId);
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       const deployed = localRoom.boxes.explosiveSnapshots().find((bomb) => bomb.kind === "stickyBomb");
       if (!deployed) throw new Error("Sticky bomb was not created");
+      mover.send(MESSAGES.pose, { ...pose, x: deployed.x - 0.5, y: 0, z: deployed.z });
+      await wait(100);
+      expect(owner.state.explosives.get(deployed.id)).toMatchObject({
+        ownerId: owner.sessionId,
+        lifecycle: "placed",
+        placementMode: "surface-attached",
+      });
       mover.send(MESSAGES.grabSticky, { stickyId: deployed.id });
       await wait(250);
-      expect(owner.state.explosives.get(deployed.id)?.holder).toBe(mover.sessionId);
+      expect(owner.state.explosives.get(deployed.id)).toMatchObject({
+        ownerId: owner.sessionId,
+        holder: mover.sessionId,
+        lifecycle: "held",
+      });
       mover.send(MESSAGES.detonateSticky, {});
       await wait(150);
       expect(owner.state.explosives.has(deployed.id)).toBe(true);

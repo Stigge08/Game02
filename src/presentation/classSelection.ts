@@ -27,7 +27,7 @@ function readSavedClass(): SoldierClassId {
   return "assault";
 }
 
-/** Pre-match role and default-loadout picker. Weapon choices remain shared; the special tool is class-fixed. */
+/** Pre-match role and default-loadout picker. Weapon access is shared; tool choices are class-specific. */
 export class SoldierClassSelection {
   private selectedId = readSavedClass();
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
@@ -35,6 +35,7 @@ export class SoldierClassSelection {
   constructor(
     private readonly optionsElement: HTMLElement,
     private readonly noteElement: HTMLElement,
+    private readonly onSelectionChange?: (classId: SoldierClassId, toolOptionIds: readonly string[]) => void,
   ) {
     this.render();
     this.updateSelection();
@@ -46,6 +47,10 @@ export class SoldierClassSelection {
 
   get selectedLoadout() {
     return getDefaultSoldierLoadout(this.selectedId);
+  }
+
+  get selectedToolOptionIds(): readonly string[] {
+    return this.selectedLoadout.defaultToolOptionIds;
   }
 
   private render(): void {
@@ -65,7 +70,9 @@ export class SoldierClassSelection {
       const sidearm = getWeaponDefinition(loadout.sidearmWeaponId);
       weapons.textContent = `${primary?.name ?? "Primary"} + ${sidearm?.name ?? "Sidearm"}`;
       const tool = document.createElement("span");
-      tool.textContent = loadout.specialTool.name;
+      tool.textContent = loadout.defaultToolOptionIds
+        .map((id) => loadout.toolOptions.find((option) => option.id === id)?.name ?? id)
+        .join(" + ");
       button.append(title, weapons, tool);
       button.addEventListener("click", () => this.select(definition.id));
       this.optionsElement.append(button);
@@ -81,6 +88,7 @@ export class SoldierClassSelection {
       // Keep selection live even when browser storage is unavailable.
     }
     this.updateSelection();
+    this.onSelectionChange?.(this.selectedId, this.selectedToolOptionIds);
   }
 
   private updateSelection(): void {
@@ -93,7 +101,11 @@ export class SoldierClassSelection {
     const alternatives = definition.alternativeWeaponCategories
       .map((category) => categoryNames[category] ?? category)
       .join(", ");
+    const defaultTools = loadout.defaultToolOptionIds
+      .map((id) => loadout.toolOptions.find((option) => option.id === id))
+      .filter((option) => option !== undefined);
+    const availableTools = loadout.toolOptions.map((option) => option.name).join(", ");
     this.noteElement.textContent =
-      `${definition.role} Default weapons: ${getWeaponDefinition(loadout.primaryWeaponId)?.name} + SIDEKICK. Fixed tool: ${loadout.specialTool.name} — ${loadout.specialTool.capabilities.join("; ")}. Weapon categories are preferences, not restrictions. Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
+      `${definition.role} Default weapons: ${getWeaponDefinition(loadout.primaryWeaponId)?.name} + SIDEKICK. Equipped tools: ${defaultTools.map((option) => option.name).join(", ")}. Available tools: ${availableTools}. Equipment slots: ${loadout.maxEquippedToolOptions}. Weapon categories are preferences, not restrictions. Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
   }
 }

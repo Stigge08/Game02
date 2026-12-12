@@ -1,4 +1,5 @@
 import type { PoseMessage } from "../../../shared/protocol.js";
+import type { SoldierClassId } from "../../../shared/soldierClasses.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -29,6 +30,9 @@ export interface NetworkPort {
   sendStickyGrab(stickyId: string): void;
   sendStickyReload(): void;
   sendBotDifficulty(percent: number): void;
+  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
+  lockClassLoadout(): void;
+  sendClassToolAction(toolOptionId: string): void;
   sendGrab(boxId: string): void;
   sendRelease(): void;
   sendThrow(direction: ThrowMessage["direction"]): void;

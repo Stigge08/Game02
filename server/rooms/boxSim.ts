@@ -9,6 +9,7 @@ import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
+import { transitionPortableDeployable, type PortableDeployableState } from "../../shared/portableDeployables.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -40,7 +41,10 @@ export type BoxSnapshot = {
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
 export type Explosion = { position: Vec3; owner: string };
-export type ExplosiveSnapshot = { id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string };
+export type ExplosiveSnapshot = {
+  id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
+  ownerId: string; lifecycle: string; placementMode: string;
+};
 
 type PlayerEntry = {
   body: RAPIER.RigidBody;
@@ -70,6 +74,7 @@ export class BoxSim {
     stuck?: boolean;
     holder?: string;
     previousVelocity: Vec3;
+    portableState?: PortableDeployableState;
   }>();
   private nextExplosiveId = 0;
   private readonly hooks: RAPIER.PhysicsHooks = {
@@ -236,7 +241,9 @@ export class BoxSim {
     const entry = [...this.explosives.entries()].find(([, bomb]) => bomb.id === stickyId && bomb.kind === "stickyBomb");
     if (!player || !player.alive || player.grab.heldIndex !== undefined || player.heldStickyBomb !== undefined || !entry) return false;
     const [handle, bomb] = entry;
-    if (bomb.holder) return false;
+    if (bomb.holder || !bomb.portableState) return false;
+    const portableState = transitionPortableDeployable(bomb.portableState, { type: "pick-up", actorId: id });
+    if (!portableState) return false;
     const center = bomb.body.translation();
     const eye = this.eye(player.pose);
     const dx = center.x - eye.x;
@@ -254,6 +261,7 @@ export class BoxSim {
     bomb.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     bomb.body.collider(0).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     bomb.holder = id;
+    bomb.portableState = portableState;
     bomb.stuck = false;
     player.heldStickyBomb = handle;
     return true;
@@ -263,9 +271,17 @@ export class BoxSim {
     const player = this.players.get(id);
     const handle = player?.heldStickyBomb;
     if (!player || handle === undefined) return false;
-    player.heldStickyBomb = undefined;
     const bomb = this.explosives.get(handle);
-    if (!bomb) return false;
+    if (!bomb) {
+      player.heldStickyBomb = undefined;
+      return false;
+    }
+    const portableState = bomb.portableState
+      ? transitionPortableDeployable(bomb.portableState, { type: "drop", actorId: id })
+      : undefined;
+    if (bomb.portableState && !portableState) return false;
+    player.heldStickyBomb = undefined;
+    bomb.portableState = portableState;
     bomb.holder = undefined;
     bomb.stuck = false;
     bomb.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
@@ -376,13 +392,23 @@ export class BoxSim {
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       body,
     );
+    const id = String(++this.nextExplosiveId);
     this.explosives.set(collider.handle, {
-      id: String(++this.nextExplosiveId),
+      id,
       owner,
       kind,
       body,
       remaining: config.lifetime,
       previousVelocity: velocity,
+      ...(kind === "stickyBomb" ? {
+        portableState: {
+          id,
+          kind: "sticky-bomb" as const,
+          ownerId: owner,
+          placementMode: "surface-attached" as const,
+          lifecycle: "in-flight" as const,
+        },
+      } : {}),
     });
     return true;
   }
@@ -417,8 +443,13 @@ export class BoxSim {
   }
 
   explosiveSnapshots(): ExplosiveSnapshot[] {
-    return [...this.explosives.values()].map(({ id, kind, body, holder }) => ({
+    return [...this.explosives.values()].map(({ id, kind, owner, body, holder, portableState }) => ({
       id, kind, ...body.translation(), holder: holder ?? "",
+      ...(portableState ? {
+        ownerId: portableState.ownerId,
+        lifecycle: portableState.lifecycle,
+        placementMode: portableState.placementMode,
+      } : { ownerId: owner, lifecycle: "in-flight" as const, placementMode: "physical" as const }),
     }));
   }
 
@@ -635,6 +666,9 @@ export class BoxSim {
         explosive.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
         explosive.body.collider(0).setActiveEvents(RAPIER.ActiveEvents.NONE);
         explosive.stuck = true;
+        if (explosive.portableState) {
+          explosive.portableState = transitionPortableDeployable(explosive.portableState, { type: "place" });
+        }
         continue;
       }
       if (!explosive.stuck) explosive.previousVelocity = explosive.body.linvel();

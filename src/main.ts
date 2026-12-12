@@ -133,9 +133,11 @@ function getElement<T extends Element>(selector: string): T {
 
 const game = getElement<HTMLElement>("#game");
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
+let network: NetworkPort | undefined;
 const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
   getElement<HTMLElement>("#class-selection-note"),
+  (classId, toolOptionIds) => network?.sendClassLoadout(classId, toolOptionIds),
 );
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
@@ -151,7 +153,7 @@ const serverTargets = new Map<string, TargetSnapshot>();
 const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
-const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string }>();
+const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string; ownerId: string; lifecycle: string; placementMode: string }>();
 // One brick model: authoritative offline, a mirror of server state while online.
 const bricks = new BrickIntegrity();
 const brickByCollider = new Map<number, number>();
@@ -166,11 +168,14 @@ const BLAST_RAGDOLL_IMPULSE = 45;
 // Recent firearm rays (own shots and replicated tracers) used to place online hit reactions.
 const recentShotRays: { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; at: number }[] = [];
 const SHOT_RAY_WINDOW_MS = 500;
-const network: NetworkPort | undefined = online.enabled
+network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
-        if (status === "online") network?.sendBotDifficulty(botDifficultyPercent);
+        if (status === "online") {
+          network?.sendBotDifficulty(botDifficultyPercent);
+          network?.sendClassLoadout(soldierClassSelection.selectedClassId, soldierClassSelection.selectedToolOptionIds);
+        }
         if (status === "connecting") {
           // The server replicates only damaged bricks, so start from a pristine structure.
           fractureDebris?.clear();
@@ -250,12 +255,15 @@ const network: NetworkPort | undefined = online.enabled
           mesh.position.set(position.x, position.y, position.z);
           scene.add(mesh);
           if (position.kind === "stickyBomb") shotBlockers.push(mesh);
-          projectile = { mesh, goal: new THREE.Vector3(), kind: position.kind, holder: position.holder };
+          projectile = { mesh, goal: new THREE.Vector3(), kind: position.kind, holder: position.holder, ownerId: position.ownerId, lifecycle: position.lifecycle, placementMode: position.placementMode };
           serverExplosives.set(id, projectile);
         }
         projectile.goal.set(position.x, position.y, position.z);
         projectile.kind = position.kind;
         projectile.holder = position.holder;
+        projectile.ownerId = position.ownerId;
+        projectile.lifecycle = position.lifecycle;
+        projectile.placementMode = position.placementMode;
         const isHeld = localId !== undefined && position.holder === localId;
         if (isHeld && !wasHeld) {
           setToast("STICKY BOMB HELD — E DROP / LEFT CLICK THROW");
@@ -1727,6 +1735,7 @@ browserInput = new BrowserInputAdapter(
     onRequestPointerLock: requestPointerLock,
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
+      if (locked) network?.lockClassLoadout();
       game.classList.toggle("is-playing", pointerLocked);
       game.classList.toggle("is-paused", !pointerLocked);
       pauseBanner.setAttribute("aria-hidden", String(pointerLocked));
