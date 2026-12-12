@@ -29,6 +29,8 @@ import {
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS } from "../shared/explosives";
+import { BARRELS } from "../shared/barrels";
+import { createBarrelModel } from "./adapters/rendering/three/barrelModels";
 import {
   RAGDOLL_LIFETIME_SECONDS,
   RAGDOLL_PARTS,
@@ -2107,10 +2109,32 @@ function heldServerBox(): number | undefined {
 function addPhysicsMesh(index: number) {
   if (!physicsSandbox) throw new Error("Physics sandbox is not initialized");
   const position = physicsSandbox.bodies[index].translation();
+  const id = physicsSandbox.boxIds[index];
+  const barrel = BARRELS.find((definition) => definition.id === id);
+  if (barrel) {
+    // The invisible cylinder is the raycast/pickup proxy; the procedural group is presentation only.
+    const proxy = new THREE.Mesh(
+      new THREE.CylinderGeometry(barrel.radius, barrel.radius, barrel.height, 12),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    );
+    proxy.position.set(position.x, position.y, position.z);
+    const model = createBarrelModel(barrel.kind);
+    model.position.y = -barrel.height / 2;
+    proxy.add(model);
+    scene.add(proxy);
+    worldInspector.register(proxy, {
+      objectId: barrel.id,
+      materialId: "material-physics-box",
+      clonedMaterial: false,
+    });
+    shotBlockers.push(proxy);
+    physicsMeshes.push(proxy);
+    return;
+  }
   const size = physicsSandbox.boxSizes[index];
   physicsMeshes.push(
     createBox(
-      physicsSandbox.boxIds[index],
+      id,
       [position.x, position.y, position.z],
       [size, size, size],
       physicsSandbox.boxMaterials[index] as WorldMaterialId,
