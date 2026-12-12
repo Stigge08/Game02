@@ -81,7 +81,7 @@ export function transitionPortableDeployable(
       return { ...state, lifecycle: "held", holderId: action.actorId };
     case "drop":
       if (state.lifecycle !== "held" || state.holderId !== action.actorId) return undefined;
-      return { ...state, lifecycle: "placed", holderId: undefined };
+      return { ...state, lifecycle: "in-flight", holderId: undefined };
     case "activate":
       if (state.lifecycle !== "placed" || !action.actorId) return undefined;
       return { ...state, lifecycle: "active" };
