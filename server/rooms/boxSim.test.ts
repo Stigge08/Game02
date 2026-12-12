@@ -12,6 +12,73 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
+  it("lets players grab and throw barrels through the box grab; standard barrels never explode", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.5);
+      const index = sim.indexOf("barrel-wood-1");
+      const start = position(sim, "barrel-wood-1");
+      expect(sim.damageBox(index, 10_000, "p")).toBeUndefined();
+      sim.addPlayer("p", { x: start.x, y: 0, z: start.z + 2 });
+      sim.setPose("p", { x: start.x, y: 0, z: start.z + 2, yaw: 0, pitch: -0.3 });
+      expect(sim.grab("p", "barrel-wood-1")).toBe(true);
+      expect(sim.holderOf(index)).toBe("p");
+      run(sim, 0.3);
+      expect(sim.throwHeld("p", { x: 0, y: 0.2, z: -1 })).toBe(true);
+      run(sim, 1.5);
+      expect(position(sim, "barrel-wood-1").z).toBeLessThan(start.z - 2);
+      expect(sim.snapshot(index).active).toBe(true);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("detonates an explosive barrel after enough firearm damage and credits the shooter", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.5);
+      const index = sim.indexOf("barrel-explosive-1");
+      const explosions: { owner: string; position: { x: number; y: number; z: number } }[] = [];
+      expect(sim.snapshot(index).burning).toBe(false);
+      expect(sim.damageBox(index, 75, "shooter")).toBe(75);
+      run(sim, 0.1);
+      expect(sim.snapshot(index).burning).toBe(true);
+      expect(explosions).toHaveLength(0);
+      expect(sim.damageBox(index, 75, "shooter")).toBe(0);
+      sim.step(STEP, () => {}, (event) => explosions.push(event));
+      expect(explosions[0]).toMatchObject({ owner: "shooter" });
+      expect(explosions[0].position.x).toBeCloseTo(7.5, 0);
+      expect(sim.snapshot(index).active).toBe(false);
+      expect(sim.grab("shooter", "barrel-explosive-1")).toBe(false);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it("chains nearby explosive barrels and pushes nearby boxes", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.5);
+      const ids = ["barrel-explosive-1", "barrel-explosive-2", "barrel-explosive-3"];
+      const wood = position(sim, "barrel-wood-1");
+      const explosions: { owner: string }[] = [];
+      sim.damageBox(sim.indexOf(ids[0]), 1_000, "shooter");
+      for (let i = 0; i < 60; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      expect(explosions).toHaveLength(3);
+      expect(explosions.every((event) => event.owner === "shooter")).toBe(true);
+      for (const id of ids) expect(sim.snapshot(sim.indexOf(id)).active).toBe(false);
+      // The wooden barrels stand far away and are untouched.
+      expect(position(sim, "barrel-wood-1").x).toBeCloseTo(wood.x);
+      // A blast at a box pushes it without detonating anything else.
+      const box = position(sim, "physics-target-box");
+      sim.applyBlastImpulse({ x: box.x - 1, y: box.y, z: box.z }, "p");
+      run(sim, 0.2);
+      expect(position(sim, "physics-target-box").x).toBeGreaterThan(box.x);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("blocks blasts and launcher rounds at the intact test structure", async () => {
     const sim = await BoxSim.create();
     try {

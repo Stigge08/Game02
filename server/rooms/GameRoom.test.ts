@@ -458,6 +458,40 @@ describe("game room", () => {
     }
   });
 
+  it("detonates an explosive barrel after two server-validated shots for every client", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create(GAME_ROOM);
+    const observer = await client.joinById(shooter.roomId);
+    const hits: { id: string; health?: number }[] = [];
+    const seen: { x: number; z: number }[] = [];
+    shooter.onMessage(MESSAGES.boxHit, (hit) => hits.push(hit));
+    observer.onMessage(MESSAGES.explosion, (explosion) => seen.push(explosion));
+    try {
+      const eye = { x: 7.5, y: EYE_HEIGHT, z: 9.4 };
+      shooter.send(MESSAGES.pose, { ...pose, x: eye.x, z: eye.z });
+      observer.send(MESSAGES.pose, { ...pose, x: -12, z: 11 });
+      await wait(400);
+      const shot = { weapon: 1, origin: eye, direction: { x: 0, y: 0.5 - EYE_HEIGHT, z: 13.5 - eye.z } };
+      shooter.send(MESSAGES.shot, shot);
+      await wait(300);
+      expect(hits).toEqual([expect.objectContaining({ id: "barrel-explosive-1", health: 50 })]);
+      expect(observer.state.boxes.get("barrel-explosive-1")!.active).toBe(true);
+      shooter.send(MESSAGES.shot, shot);
+      await wait(600);
+      expect(hits[1]).toMatchObject({ id: "barrel-explosive-1", health: 0 });
+      // The neighbouring explosive barrels are set off in a chain.
+      expect(seen).toHaveLength(3);
+      expect(seen[0].x).toBeCloseTo(7.5, 0);
+      for (const id of ["barrel-explosive-1", "barrel-explosive-2", "barrel-explosive-3"]) {
+        expect(observer.state.boxes.get(id)!.active).toBe(false);
+      }
+      expect(observer.state.boxes.get("barrel-wood-1")!.active).toBe(true);
+    } finally {
+      await observer.leave();
+      await shooter.leave();
+    }
+  });
+
   it("syncs server-owned targets and lets players shoot them", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create(GAME_ROOM);

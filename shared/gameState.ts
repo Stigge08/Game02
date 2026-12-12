@@ -56,6 +56,10 @@ export const BoxNetState = schema({
   qw: t.number().default(1),
   /** Session id of the player holding the box, or an empty string. */
   holder: t.string().default(""),
+  /** False once an explosive barrel has detonated; the box no longer collides or renders. */
+  active: t.boolean().default(true),
+  /** An explosive barrel that was hit is burning and will explode when its timer runs out. */
+  burning: t.boolean().default(false),
 });
 export type BoxNetState = SchemaType<typeof BoxNetState>;
 

@@ -7,6 +7,8 @@ import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
+import { BOXES } from "../../shared/physicsBoxes.js";
+import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -33,6 +35,8 @@ export type BoxSnapshot = {
   qz: number;
   qw: number;
   holder: string;
+  active: boolean;
+  burning: boolean;
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
 export type Explosion = { position: Vec3; owner: string };
@@ -54,6 +58,7 @@ export class BoxSim {
   private readonly targetColliders = new Map<number, string>();
   private readonly targets = new Map<string, RAPIER.RigidBody>();
   private readonly lastToucher: (string | undefined)[];
+  readonly barrels = new ExplosiveBarrels(BOXES);
   private readonly impactAt = new Map<number, number>();
   private readonly events = new RAPIER.EventQueue(true);
   private readonly explosives = new Map<number, {
@@ -208,7 +213,7 @@ export class BoxSim {
     const player = this.players.get(id);
     const index = this.indexOf(boxId);
     if (!player || !player.alive || index < 0 || player.grab.heldIndex !== undefined || player.heldStickyBomb !== undefined) return false;
-    if (this.holderOf(index)) return false;
+    if (this.holderOf(index) || !this.sandbox.bodies[index].isEnabled()) return false;
     const center = this.sandbox.bodies[index].translation();
     const eye = this.eye(player.pose);
     const dx = center.x - eye.x;
@@ -302,7 +307,7 @@ export class BoxSim {
       undefined,
       undefined,
       undefined,
-      (collider) => this.boxByCollider.has(collider.handle),
+      (collider) => this.boxByCollider.has(collider.handle) && this.sandbox.isColliderEnabled(collider.handle),
     );
     if (!hit) return undefined;
     const index = this.boxByCollider.get(hit.collider.handle);
@@ -322,7 +327,7 @@ export class BoxSim {
       undefined,
       undefined,
       undefined,
-      (collider) => this.boxByCollider.has(collider.handle),
+      (collider) => this.boxByCollider.has(collider.handle) && this.sandbox.isColliderEnabled(collider.handle),
     );
     if (!hit) return undefined;
     const index = this.boxByCollider.get(hit.collider.handle);
@@ -335,6 +340,16 @@ export class BoxSim {
     body.applyImpulse({ x: direction.x * impulse, y: direction.y * impulse, z: direction.z * impulse }, true);
     this.lastToucher[index] = shooter;
     return { impulse, speedChange: impulse / body.mass() };
+  }
+
+  /**
+   * Firearm or blast damage to a box. Only explosive barrels take damage; returns their remaining
+   * health (undefined for other boxes). The attacker is credited for a resulting detonation.
+   */
+  damageBox(index: number, damage: number, attacker: string, fuseSeconds = 0): number | undefined {
+    const health = this.barrels.damage(index, damage, fuseSeconds);
+    if (health !== undefined) this.lastToucher[index] = attacker;
+    return health;
   }
 
   launchExplosive(owner: string, kind: ExplosiveKind, origin: Vec3, direction: Vec3): boolean {
@@ -428,9 +443,11 @@ export class BoxSim {
 
   applyBlastImpulse(position: Vec3, owner: string): void {
     for (const [index, body] of this.sandbox.bodies.entries()) {
+      if (!body.isEnabled()) continue;
       const point = body.translation();
       const strength = this.blastStrength(position, point, body);
       if (strength <= 0) continue;
+      this.damageBox(index, EXPLOSIVE_BARREL.blastDamage * strength, owner, EXPLOSIVE_BARREL.chainFuseSeconds);
       for (const player of this.players.values()) {
         if (player.grab.heldIndex === index) player.grab.drop();
       }
@@ -444,6 +461,16 @@ export class BoxSim {
         : { x: x * force / length, y: y * force / length, z: z * force / length }, true);
       this.lastToucher[index] = owner;
     }
+  }
+
+  /** Removes a detonated barrel and explodes it with the shared explosive blast. */
+  private detonateBarrel(index: number, onExplosion: (explosion: Explosion) => void): void {
+    const position = { ...this.sandbox.bodies[index].translation() };
+    for (const player of this.players.values()) {
+      if (player.grab.heldIndex === index) player.grab.drop();
+    }
+    this.sandbox.setBoxEnabled(index, false);
+    this.explode(position, this.lastToucher[index] ?? "", onExplosion);
   }
 
   private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
@@ -503,6 +530,8 @@ export class BoxSim {
       qz: rotation.z,
       qw: rotation.w,
       holder: this.holderOf(index),
+      active: body.isEnabled(),
+      burning: this.barrels.isBurning(index),
     };
   }
 
@@ -615,6 +644,7 @@ export class BoxSim {
       this.sandbox.world.removeRigidBody(explosive.body);
       if (hit || explosive.kind === "grenade") this.explode(position, explosive.owner, onExplosion);
     }
+    for (const index of this.barrels.step(timestep)) this.detonateBarrel(index, onExplosion);
     this.speeds = this.sandbox.bodies.map((body) => {
       const velocity = body.linvel();
       return Math.hypot(velocity.x, velocity.y, velocity.z);

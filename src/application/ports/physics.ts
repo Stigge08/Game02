@@ -20,6 +20,7 @@ export interface PhysicsSandboxPort {
   readonly stressBoxCount: number;
   setNetworked(networked: boolean): void;
   setStaticColliderEnabled(index: number, enabled: boolean): void;
+  setBoxEnabled(index: number, enabled: boolean): void;
   isColliderEnabled(handle: number): boolean;
   addStressBox(position: PhysicsVector): boolean;
   removeStressBoxes(): number;

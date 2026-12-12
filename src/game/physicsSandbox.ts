@@ -13,6 +13,12 @@ import {
   STRESS_BOX_MASS,
   STRESS_BOX_SIZE,
 } from "../../shared/physicsBoxes.js";
+import {
+  BARREL_ANGULAR_DAMPING,
+  BARREL_LINEAR_DAMPING,
+  BARREL_RADIUS,
+  type BarrelKind,
+} from "../../shared/barrels.js";
 
 export {
   DEFAULT_BOX_FRICTION,
@@ -26,13 +32,13 @@ export {
 
 const MAX_STEPS_PER_FRAME = 5;
 
-type BoxMaterial = { friction?: number; restitution?: number };
+type BoxMaterial = { friction?: number; restitution?: number; barrel?: BarrelKind };
 
 export class PhysicsSandbox implements PhysicsSandboxPort {
   private accumulator = 0;
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
-  private readonly disabledStaticColliders = new Set<number>();
+  private readonly disabledColliders = new Set<number>();
   readonly boxSizes: number[] = BOXES.map((box) => box.size);
   readonly boxIds: string[] = BOXES.map((box) => box.id);
   readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
@@ -67,8 +73,8 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
         ),
       ));
     }
-    this.bodies = BOXES.map(({ position, mass, size, friction, restitution }) =>
-      this.createBox(position, mass, size, { friction, restitution }),
+    this.bodies = BOXES.map(({ position, mass, size, friction, restitution, barrel }) =>
+      this.createBox(position, mass, size, { friction, restitution, barrel }),
     );
   }
 
@@ -76,12 +82,24 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     const collider = this.staticColliders[index];
     if (!collider) throw new RangeError(`Unknown static collider: ${index}`);
     collider.setEnabled(enabled);
-    if (enabled) this.disabledStaticColliders.delete(collider.handle);
-    else this.disabledStaticColliders.add(collider.handle);
+    if (enabled) this.disabledColliders.delete(collider.handle);
+    else this.disabledColliders.add(collider.handle);
   }
 
   isColliderEnabled(handle: number): boolean {
-    return !this.disabledStaticColliders.has(handle);
+    return !this.disabledColliders.has(handle);
+  }
+
+  /** Removes a box from simulation and queries, e.g. a detonated explosive barrel, or restores it. */
+  setBoxEnabled(index: number, enabled: boolean): void {
+    const body = this.bodies[index];
+    if (!body) throw new RangeError(`Unknown box: ${index}`);
+    const collider = body.collider(0);
+    body.setEnabled(enabled);
+    collider.setEnabled(enabled);
+    // Rapier keeps disabled colliders in scene queries until the next step; see isColliderEnabled.
+    if (enabled) this.disabledColliders.delete(collider.handle);
+    else this.disabledColliders.add(collider.handle);
   }
 
   /** Networked boxes are driven by server snapshots, so locally they only act as obstacles. */
@@ -139,15 +157,17 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     size: number,
     material: BoxMaterial = {},
   ): RAPIER.RigidBody {
-    const body = this.world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic().setTranslation(
-        position.x,
-        position.y,
-        position.z,
-      ),
+    const desc = RAPIER.RigidBodyDesc.dynamic().setTranslation(
+      position.x,
+      position.y,
+      position.z,
     );
+    if (material.barrel) desc.setLinearDamping(BARREL_LINEAR_DAMPING).setAngularDamping(BARREL_ANGULAR_DAMPING);
+    const body = this.world.createRigidBody(desc);
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2)
+      (material.barrel
+        ? RAPIER.ColliderDesc.cylinder(size / 2, BARREL_RADIUS)
+        : RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2))
         .setMass(mass)
         .setFriction(material.friction ?? DEFAULT_BOX_FRICTION)
         .setRestitution(material.restitution ?? DEFAULT_BOX_RESTITUTION)

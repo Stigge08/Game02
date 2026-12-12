@@ -16,7 +16,8 @@ export type PhysicsProjectile = {
   previousVelocity: Vector;
   stuck?: boolean;
 };
-export type BoxHit = { index: number; impulse: number; speedChange: number };
+/** `damage` is the firearm damage carried by the bullet; 0 for launcher rounds, whose blast deals damage. */
+export type BoxHit = { index: number; impulse: number; speedChange: number; damage: number };
 
 const PROJECTILES = {
   bullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
@@ -66,7 +67,7 @@ export class PhysicsCombat {
     private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
     private readonly onExplosion: (position: Vector, kind: ProjectileKind) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
-    private readonly onBoxBlast: (index: number) => void,
+    private readonly onBoxBlast: (index: number, strength: number) => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
     private readonly onBoxHit?: (hit: BoxHit) => void,
     private readonly onBulletImpact?: (colliderHandle: number, damage: number, projectile: PhysicsProjectile) => void,
@@ -198,7 +199,12 @@ export class PhysicsCombat {
         const previous = projectile.previousVelocity;
         const mass = PROJECTILES[projectile.kind].mass;
         const impulse = mass * Math.hypot(previous.x - velocity.x, previous.y - velocity.y, previous.z - velocity.z);
-        this.onBoxHit?.({ index: boxIndex, impulse, speedChange: impulse / this.boxes[boxIndex].mass() });
+        this.onBoxHit?.({
+          index: boxIndex,
+          impulse,
+          speedChange: impulse / this.boxes[boxIndex].mass(),
+          damage: projectile.kind === "bullet" ? projectile.damage : 0,
+        });
       }
       this.remove(projectile);
       if (projectile.kind === "impactGrenade" || projectile.kind === "enemyImpactGrenade") this.explode(position, projectile.kind);
@@ -354,12 +360,18 @@ export class PhysicsCombat {
     return 1 - distance / BLAST_RADIUS;
   }
 
+  /** Detonates a non-projectile explosive (an explosive barrel) with the sticky bomb's blast. */
+  explodeAt(position: Vector): void {
+    this.explode(position, "stickyBomb");
+  }
+
   private explode(position: Vector, kind: ProjectileKind): void {
     for (const [index, body] of this.boxes.entries()) {
+      if (!body.isEnabled()) continue;
       const point = body.translation();
       const strength = this.blastStrength(position, point, body);
       if (strength <= 0) continue;
-      this.onBoxBlast(index);
+      this.onBoxBlast(index, strength);
       const x = point.x - position.x;
       const y = point.y - position.y;
       const z = point.z - position.z;

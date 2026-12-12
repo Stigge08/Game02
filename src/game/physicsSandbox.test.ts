@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { BOXES } from "../../shared/physicsBoxes";
+import { BARREL_RADIUS } from "../../shared/barrels";
 import {
   createPhysicsSandbox,
   MAX_STRESS_BOXES,
@@ -195,6 +198,52 @@ describe("physics sandbox", () => {
         expect(body.translation().y).toBeGreaterThan(0.2);
         expect(Math.hypot(body.linvel().x, body.linvel().y, body.linvel().z)).toBeLessThan(0.5);
       }
+    } finally {
+      sandbox.world.free();
+    }
+  });
+  it("builds barrels as upright cylinders that stand still and roll on their side", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const barrels = BOXES.flatMap((box, index) => box.barrel ? [index] : []);
+      expect(barrels.length).toBeGreaterThan(0);
+      for (const index of barrels) {
+        expect(sandbox.bodies[index].collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
+      }
+      const [standing, rolling] = barrels.map((index) => sandbox.bodies[index]);
+      const start = { ...standing.translation() };
+      // Lay the second barrel on its side (axis along x) and push it sideways along z.
+      rolling.setTranslation({ x: 0, y: BARREL_RADIUS + 0.01, z: 12 }, true);
+      rolling.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true);
+      rolling.setLinvel({ x: 0, y: 0, z: 3 }, true);
+      for (let i = 0; i < 60; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const standingNow = standing.translation();
+      expect(Math.hypot(standingNow.x - start.x, standingNow.z - start.z)).toBeLessThan(0.01);
+      expect(rolling.translation().z).toBeGreaterThan(13);
+      expect(rolling.translation().y).toBeCloseTo(BARREL_RADIUS, 1);
+      // Rolling, not sliding: it spins about its own axis at roughly v / r.
+      expect(Math.abs(rolling.angvel().x)).toBeGreaterThan(2);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("removes a disabled box from simulation and scene queries", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const index = BOXES.findIndex((box) => box.barrel === "explosive");
+      const body = sandbox.bodies[index];
+      const { x, y, z } = body.translation();
+      const ray = new RAPIER.Ray({ x: x - 3, y, z }, { x: 1, y: 0, z: 0 });
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(sandbox.world.castRay(ray, 3.3, true)?.collider.handle).toBe(body.collider(0).handle);
+      sandbox.setBoxEnabled(index, false);
+      expect(sandbox.isColliderEnabled(body.collider(0).handle)).toBe(false);
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(sandbox.world.castRay(ray, 3.3, true)).toBeNull();
+      expect(body.translation().y).toBeCloseTo(y);
+      sandbox.setBoxEnabled(index, true);
+      expect(sandbox.isColliderEnabled(body.collider(0).handle)).toBe(true);
     } finally {
       sandbox.world.free();
     }

@@ -39,6 +39,9 @@ export type BoxSnapshot = {
   qz: number;
   qw: number;
   holder: string;
+  /** False once an explosive barrel has detonated. */
+  active: boolean;
+  burning: boolean;
 };
 
 export type NetworkEvents = {
@@ -343,6 +346,8 @@ export class NetworkClient implements NetworkPort {
         qz: box.qz,
         qw: box.qw,
         holder: box.holder,
+        active: box.active,
+        burning: box.burning,
       });
     callbacks.onAdd("boxes", (box, id) => {
       emitBox(id, box);
