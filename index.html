@@ -222,51 +222,67 @@
             <strong>DEVELOPER SETTINGS</strong>
             <span id="dev-performance">FPS -- · -- ms</span>
             <span id="dev-physics">PHYSICS --</span>
-            <label class="dev-toggle"><input id="dev-invincible" type="checkbox" /> Invincible (offline)</label>
-            <label class="dev-toggle"><input id="dev-enemies" type="checkbox" checked /> Enemies enabled (offline)</label>
-            <label for="dev-weapon">Weapon</label>
-            <select id="dev-weapon"><option value="0">ARC CARBINE</option><option value="1">SIDEKICK</option></select>
-            <div class="dev-fields">
-              <label>Damage<input id="dev-damage" type="number" min="0" max="1000" step="1" value="75" /></label>
-              <label>Fire rate<input id="dev-fire-rate" type="number" min="0.1" max="50" step="0.1" value="8.5" /></label>
-              <label>Reload<input id="dev-reload" type="number" min="0" max="20" step="0.05" value="1.35" /></label>
-            </div>
-            <button id="dev-weapon-apply" type="button">APPLY WEAPON TUNE</button>
-            <span id="dev-mode-status">OFFLINE TUNING ONLY</span>
-            <section class="dev-section" aria-labelledby="asset-spawner-title">
-              <div class="dev-section-heading"><strong id="asset-spawner-title">ASSET SPAWNER</strong><span>OFFLINE ONLY</span></div>
-              <label for="asset-search">Search assets</label>
-              <input id="asset-search" type="search" placeholder="BOX, BARREL, RAGDOLL…" />
-              <label for="asset-category">Category</label>
-              <select id="asset-category">
-                <option value="all">All categories</option>
-                <option value="physics">Physics</option>
-                <option value="characters">Characters</option>
-                <option value="structures">Structures</option>
-                <option value="props">Environment</option>
-                <option value="testing">Testing</option>
-              </select>
-              <div id="asset-catalog" class="asset-catalog" aria-live="polite"></div>
-              <p id="asset-description" class="asset-description">Choose an asset to see its details.</p>
-              <div class="asset-actions">
-                <button id="asset-quick-spawn" type="button" disabled>QUICK SPAWN</button>
-                <button id="asset-place" type="button" disabled>PLACE ON MAP</button>
-                <button id="asset-clear" type="button">CLEAR SPAWNED</button>
-              </div>
-              <span id="asset-status" role="status"></span>
+            <nav class="dev-subtabs" role="tablist" aria-label="Developer tools">
+              <button id="dev-overview-tab" type="button" role="tab" aria-controls="dev-overview-panel" aria-selected="true">OPTIONS</button>
+              <button id="dev-weapons-tab" type="button" role="tab" aria-controls="dev-weapons-panel" aria-selected="false">WEAPONS</button>
+              <button id="dev-map-tab" type="button" role="tab" aria-controls="dev-map-panel" aria-selected="false">MAP EDITOR</button>
+            </nav>
+            <section id="dev-overview-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-overview-tab">
+              <label class="dev-toggle"><input id="dev-invincible" type="checkbox" /> Invincible (offline)</label>
+              <label class="dev-toggle"><input id="dev-enemies" type="checkbox" checked /> Enemies enabled (offline)</label>
+              <span id="dev-mode-status">OFFLINE TUNING ONLY</span>
             </section>
-            <section class="dev-section" aria-labelledby="tuning-presets-title">
-              <div class="dev-section-heading"><strong id="tuning-presets-title">TUNING PRESETS</strong><span>LOCAL TO THIS BROWSER</span></div>
-              <label for="tuning-preset-name">Preset name</label>
-              <input id="tuning-preset-name" type="text" maxlength="32" value="My tuning" placeholder="Name to save or load" />
-              <small>Save stores this name. Load restores a preset with the same name.</small>
-              <div class="asset-actions">
-                <button id="tuning-save" type="button">SAVE PRESET</button>
-                <button id="tuning-load" type="button">LOAD PRESET</button>
-                <button id="tuning-reset" type="button">RESET</button>
-                <button id="tuning-promote" type="button">PROMOTE &amp; EXPORT DEFAULTS</button>
+            <section id="dev-weapons-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-weapons-tab" hidden>
+              <strong>WEAPON TUNING</strong>
+              <label for="dev-weapon">Weapon</label>
+              <select id="dev-weapon"><option value="0">ARC CARBINE</option><option value="1">SIDEKICK</option></select>
+              <div class="dev-fields">
+                <label>Damage<input id="dev-damage" type="number" min="0" max="1000" step="1" value="75" /></label>
+                <label>Fire rate<input id="dev-fire-rate" type="number" min="0.1" max="50" step="0.1" value="8.5" /></label>
+                <label>Reload<input id="dev-reload" type="number" min="0" max="20" step="0.05" value="1.35" /></label>
               </div>
-              <span id="tuning-status" role="status"></span>
+              <button id="dev-weapon-apply" type="button">APPLY WEAPON TUNE</button>
+              <section class="dev-section" aria-labelledby="tuning-presets-title">
+                <div class="dev-section-heading"><strong id="tuning-presets-title">TUNING PRESETS</strong><span>LOCAL TO THIS BROWSER</span></div>
+                <label for="tuning-preset-name">Preset name</label>
+                <input id="tuning-preset-name" type="text" maxlength="32" value="My tuning" placeholder="Name to save or load" />
+                <small>Save stores this name. Load restores a preset with the same name.</small>
+                <div class="asset-actions">
+                  <button id="tuning-save" type="button">SAVE PRESET</button>
+                  <button id="tuning-load" type="button">LOAD PRESET</button>
+                  <button id="tuning-reset" type="button">RESET</button>
+                  <button id="tuning-promote" type="button">PROMOTE &amp; EXPORT DEFAULTS</button>
+                </div>
+                <span id="tuning-status" role="status"></span>
+              </section>
+            </section>
+            <section id="dev-map-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-map-tab" hidden>
+              <div class="dev-section-heading"><strong>MAP EDITOR</strong><span>OFFLINE ONLY</span></div>
+              <div class="map-editor">
+                <aside class="map-editor-library">
+                  <label for="asset-search">Search assets</label>
+                  <input id="asset-search" type="search" placeholder="BOX, BARREL, RAGDOLL…" />
+                  <label for="asset-category">Category</label>
+                  <select id="asset-category">
+                    <option value="all">All categories</option>
+                    <option value="physics">Physics</option>
+                    <option value="characters">Characters</option>
+                    <option value="structures">Structures</option>
+                    <option value="props">Environment</option>
+                    <option value="testing">Testing</option>
+                  </select>
+                  <div id="asset-catalog" class="asset-catalog" aria-live="polite"></div>
+                  <p id="asset-description" class="asset-description">Select one or more assets, then click the map.</p>
+                </aside>
+                <div class="map-editor-map-column">
+                  <p id="asset-status" role="status">Choose assets, then click a map location to preview the group.</p>
+                  <div id="placement-map" class="placement-map" role="application" aria-label="Top-down range map. Click to preview selected assets; drag placed markers to move them.">
+                    <canvas id="placement-map-image" width="768" height="768" aria-hidden="true"></canvas>
+                    <div id="placement-markers" class="placement-markers"></div>
+                  </div>
+                  <div class="placement-footer"><output id="placement-coordinates">Select assets and click the map</output><div class="asset-actions"><button id="placement-reset" type="button">RESET PLACEMENTS</button><button id="placement-confirm" type="button" disabled>ADD TO MAP</button></div></div>
+                </div>
+              </div>
             </section>
           </section>
           <div class="start-footer">
@@ -276,17 +292,6 @@
         </div>
 
         <div class="start-coordinate">LAT 36° / 04 — TEST SITE</div>
-      </section>
-      <section class="asset-placement" id="asset-placement" role="dialog" aria-modal="true" aria-labelledby="placement-title" hidden>
-        <div class="placement-card">
-          <div class="placement-heading"><strong id="placement-title">PLACE ASSET</strong><button id="placement-cancel" type="button">CANCEL</button></div>
-          <p id="placement-instructions">Choose an open location on the top-down range map.</p>
-          <button id="placement-map" class="placement-map" type="button" aria-label="Top-down view of the full range; select an asset placement location">
-            <canvas id="placement-map-image" width="768" height="768" aria-hidden="true"></canvas>
-            <span id="placement-marker" class="placement-marker" hidden><span id="placement-preview-mark" aria-hidden="true"></span></span>
-          </button>
-          <div class="placement-footer"><output id="placement-coordinates">Select a location</output><button id="placement-confirm" type="button" disabled>CONFIRM SPAWN</button></div>
-        </div>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

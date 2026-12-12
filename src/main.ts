@@ -26,10 +26,13 @@ import {
   BrickIntegrity,
   brickBlastHits,
   connectedGroups,
+  fractureStructure,
   firearmBrickDamage,
   MAX_FRACTURE_PIECES,
+  type Brick,
   type BrickChange,
 } from "../shared/fracture";
+import { createSandboxBuilding } from "../shared/structures";
 import { BLAST_RADIUS } from "../shared/explosives";
 import { BOXES } from "../shared/physicsBoxes";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../shared/barrels";
@@ -56,7 +59,7 @@ import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
 import { GameMenu } from "./presentation/menu";
-import { searchDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
+import { getDeveloperAssets, searchDeveloperAssets, subscribeDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
 import {
   DEFAULT_TUNING_PRESET,
   hasTuningPreset,
@@ -170,6 +173,8 @@ const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3
 // One brick model: authoritative offline, a mirror of server state while online.
 const bricks = new BrickIntegrity();
 const brickByCollider = new Map<number, number>();
+const developerHouseByCollider = new Map<number, { house: DeveloperHouse; brickIndex: number }>();
+const developerHouses = new Map<string, DeveloperHouse>();
 let brickColliderBase = -1;
 // Fracture impacts from the server, used to throw local pieces away from the hit.
 const recentFractureImpacts: (FractureImpactPort & { at: number })[] = [];
@@ -496,7 +501,7 @@ let physicsGrab: PhysicsGrabPort | undefined;
 let physicsCombat: PhysicsCombat | undefined;
 // Offline barrel health; online the server owns it and replicates detonation through box state.
 const explosiveBarrels = new ExplosiveBarrels(BOXES);
-let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep">) | undefined;
+let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep" | "registerBricks" | "clearBricks" | "unregisterBricks" | "spawnDestroyed" | "spawnIsland">) | undefined;
 let ragdollSystem: RagdollSystem | undefined;
 let brickRenderer: BrickRenderer | undefined;
 let pieceRenderer: FracturePieceRenderer | undefined;
@@ -601,32 +606,37 @@ const assetSearchInput = getElement<HTMLInputElement>("#asset-search");
 const assetCategorySelect = getElement<HTMLSelectElement>("#asset-category");
 const assetCatalogElement = getElement<HTMLElement>("#asset-catalog");
 const assetDescription = getElement<HTMLElement>("#asset-description");
-const assetQuickSpawnButton = getElement<HTMLButtonElement>("#asset-quick-spawn");
-const assetPlaceButton = getElement<HTMLButtonElement>("#asset-place");
-const assetClearButton = getElement<HTMLButtonElement>("#asset-clear");
 const assetStatus = getElement<HTMLElement>("#asset-status");
-const assetPlacement = getElement<HTMLElement & { hidden: boolean }>("#asset-placement");
-const placementMap = getElement<HTMLButtonElement>("#placement-map");
+let lastDeveloperBlockReason: string | undefined;
+const placementMap = getElement<HTMLElement>("#placement-map");
 const placementMapImage = getElement<HTMLCanvasElement>("#placement-map-image");
-const placementMarker = getElement<HTMLElement & { hidden: boolean }>("#placement-marker");
-const placementPreviewMark = getElement<HTMLElement>("#placement-preview-mark");
+const placementMarkers = getElement<HTMLElement>("#placement-markers");
 const placementCoordinates = getElement<HTMLOutputElement>("#placement-coordinates");
 const placementConfirm = getElement<HTMLButtonElement>("#placement-confirm");
-const placementCancel = getElement<HTMLButtonElement>("#placement-cancel");
-const placementInstructions = getElement<HTMLElement>("#placement-instructions");
+const placementReset = getElement<HTMLButtonElement>("#placement-reset");
 const tuningPresetName = getElement<HTMLInputElement>("#tuning-preset-name");
 const tuningSaveButton = getElement<HTMLButtonElement>("#tuning-save");
 const tuningLoadButton = getElement<HTMLButtonElement>("#tuning-load");
 const tuningResetButton = getElement<HTMLButtonElement>("#tuning-reset");
 const tuningPromoteButton = getElement<HTMLButtonElement>("#tuning-promote");
 const tuningStatus = getElement<HTMLElement>("#tuning-status");
-let selectedDeveloperAsset: DeveloperAsset | undefined;
-let pendingAssetPlacement: { x: number; z: number } | undefined;
+const selectedDeveloperAssets = new Set<string>();
+const pendingAssetPlacements: { asset: DeveloperAsset; x: number; z: number }[] = [];
 let developerAssetCounter = 0;
 const MAX_DEVELOPER_RAGDOLLS = 8;
+const MAX_DEVELOPER_HOUSES = 4;
 const developerTargetIds = new Set<string>();
 const developerStaticMeshes: THREE.Mesh[] = [];
 const developerStaticColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
+const developerPlacedAssets = new Map<string, PlacedDeveloperAsset>();
+let draggingAssetId: string | undefined;
+let draggingPointerId: number | undefined;
+let draggedMarker = false;
+const developerTabs = [
+  { button: getElement<HTMLButtonElement>("#dev-overview-tab"), panel: getElement<HTMLElement>("#dev-overview-panel"), id: "overview" },
+  { button: getElement<HTMLButtonElement>("#dev-weapons-tab"), panel: getElement<HTMLElement>("#dev-weapons-panel"), id: "weapons" },
+  { button: getElement<HTMLButtonElement>("#dev-map-tab"), panel: getElement<HTMLElement>("#dev-map-panel"), id: "map" },
+] as const;
 let devInvincible = import.meta.env.DEV;
 invincibleInput.checked = devInvincible;
 if (devInvincible) {
@@ -723,6 +733,23 @@ type TargetState = {
   respawnTimer: number;
   fireCooldown: number;
   weaponSlot: RagdollWeaponSlot;
+};
+type DeveloperHouse = {
+  id: string;
+  x: number;
+  z: number;
+  bricks: Brick[];
+  debrisBricks: readonly Brick[];
+  integrity: BrickIntegrity;
+  renderer: BrickRenderer;
+  colliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[];
+};
+type PlacedDeveloperAsset = {
+  id: string;
+  asset: DeveloperAsset;
+  x: number;
+  z: number;
+  moveTo: (x: number, z: number) => void;
 };
 type VectorTuple = [number, number, number];
 
@@ -1032,8 +1059,8 @@ function buildArena() {
     scene,
     brickColor,
     toonMaterial(0xffffff),
-    ARENA_BRICKS.length + MAX_FRACTURE_PIECES,
-    MAX_FRACTURE_PIECES,
+    ARENA_BRICKS.length + MAX_FRACTURE_PIECES * 4 + MAX_DEVELOPER_HOUSES * 512,
+    MAX_FRACTURE_PIECES * 4,
   );
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
 
@@ -1447,6 +1474,14 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     if (!collider) throw new Error(`Missing brick collider: ${index}`);
     return combat.blastStrength(position, point, undefined, collider.handle) > 0;
   });
+  if (network?.status !== "online") {
+    for (const house of developerHouses.values()) {
+      const hits = brickBlastHits(position, house.integrity, (index, point) =>
+        combat.blastStrength(position, point, undefined, house.colliders[index].handle) > 0,
+      );
+      applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
+    }
+  }
   pushCosmeticsFromBlast(position);
   for (const target of targets) {
     if (!target.root.visible) continue;
@@ -2609,27 +2644,26 @@ function developerToolBlockReason(): string | undefined {
 
 function syncDeveloperAssetAvailability(): void {
   const reason = developerToolBlockReason();
-  const selected = Boolean(selectedDeveloperAsset);
-  assetQuickSpawnButton.disabled = Boolean(reason) || !selected;
-  assetPlaceButton.disabled = Boolean(reason) || !selected;
-  assetClearButton.disabled = Boolean(reason) || (!developerStaticMeshes.length && !developerTargetIds.size && (physicsSandbox?.stressBoxCount ?? 0) === 0);
-  if (reason) assetStatus.textContent = reason;
-  else if (!selected) assetStatus.textContent = "Select an asset to spawn or place it on the map.";
-  else assetStatus.textContent = "Offline developer tools ready.";
+  placementConfirm.disabled = Boolean(reason) || !pendingAssetPlacements.length;
+  placementReset.disabled = Boolean(reason) || (!developerPlacedAssets.size && !pendingAssetPlacements.length);
+  if (reason) {
+    assetStatus.textContent = reason;
+    lastDeveloperBlockReason = reason;
+  } else if (lastDeveloperBlockReason) {
+    assetStatus.textContent = "Select one or more assets, then click the map.";
+    lastDeveloperBlockReason = undefined;
+  }
 }
 
 function renderDeveloperAssetCatalog(): void {
   const category = assetCategorySelect.value as AssetCategory | "all";
-  const assets = searchDeveloperAssets(assetSearchInput.value, category);
-  if (selectedDeveloperAsset && !assets.some((asset) => asset.id === selectedDeveloperAsset?.id)) {
-    selectedDeveloperAsset = undefined;
-  }
+  const assets = searchDeveloperAssets(assetSearchInput.value, category, getDeveloperAssets());
   assetCatalogElement.replaceChildren();
   for (const asset of assets) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "asset-card";
-    card.setAttribute("aria-pressed", String(asset.id === selectedDeveloperAsset?.id));
+    card.setAttribute("aria-pressed", String(selectedDeveloperAssets.has(asset.id)));
     card.setAttribute("aria-label", `${asset.name}. ${asset.description}`);
     const thumb = document.createElement("span");
     thumb.className = `asset-thumb ${asset.thumbnail}`;
@@ -2639,8 +2673,11 @@ function renderDeveloperAssetCatalog(): void {
     name.textContent = asset.name.toUpperCase();
     card.append(thumb, name);
     card.addEventListener("click", () => {
-      selectedDeveloperAsset = asset;
-      assetDescription.textContent = asset.description;
+      if (selectedDeveloperAssets.has(asset.id)) selectedDeveloperAssets.delete(asset.id);
+      else selectedDeveloperAssets.add(asset.id);
+      assetDescription.textContent = selectedDeveloperAssets.size
+        ? `${selectedDeveloperAssets.size} asset type${selectedDeveloperAssets.size === 1 ? "" : "s"} selected. ${asset.description}`
+        : "Select one or more assets, then click the map.";
       renderDeveloperAssetCatalog();
       syncDeveloperAssetAvailability();
     });
@@ -2652,7 +2689,7 @@ function renderDeveloperAssetCatalog(): void {
     empty.textContent = "No assets match this search.";
     assetCatalogElement.append(empty);
   }
-  assetDescription.textContent = selectedDeveloperAsset?.description ?? "Choose an asset to see its details.";
+  if (!selectedDeveloperAssets.size) assetDescription.textContent = "Select one or more assets, then click the map.";
   syncDeveloperAssetAvailability();
 }
 
@@ -2661,14 +2698,81 @@ function addDeveloperStaticProp(
   position: { x: number; y: number; z: number },
   size: { x: number; y: number; z: number },
   material: WorldMaterialId,
-): void {
-  if (!physicsSandbox) return;
+): { mesh: THREE.Mesh; collider: ReturnType<PhysicsSandbox["addStaticBoxCollider"]> } | undefined {
+  if (!physicsSandbox) return undefined;
   const mesh = createBox(id, [position.x, position.y, position.z], [size.x, size.y, size.z], material, {
     collidable: false,
     blocksShots: true,
   });
   developerStaticMeshes.push(mesh);
-  developerStaticColliders.push(physicsSandbox.addStaticBoxCollider(position, size));
+  const collider = physicsSandbox.addStaticBoxCollider(position, size);
+  developerStaticColliders.push(collider);
+  return { mesh, collider };
+}
+
+function registerDeveloperPlacement(asset: DeveloperAsset, id: string, x: number, z: number, moveTo: (x: number, z: number) => void): void {
+  developerPlacedAssets.set(id, { id, asset, x, z, moveTo });
+  renderPlacementMarkers();
+  syncDeveloperAssetAvailability();
+}
+
+function createDeveloperHouse(id: string, x: number, z: number): DeveloperHouse | undefined {
+  if (!physicsSandbox || !fractureDebris || !pieceRenderer) return undefined;
+  const sandbox = physicsSandbox;
+  if (developerHouses.size >= MAX_DEVELOPER_HOUSES) {
+    assetStatus.textContent = `House limit reached (${MAX_DEVELOPER_HOUSES}).`;
+    return undefined;
+  }
+  const definition = createSandboxBuilding(id, x, z, 4.4, 4.8, 2.4, 4.8, 5.2, 2.5, 0.2);
+  const houseBricks = fractureStructure(definition.components);
+  const integrity = new BrickIntegrity(houseBricks);
+  const brickColor = (materialId: string) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295;
+  const houseRenderer = new BrickRenderer(scene, houseBricks, brickColor, toonMaterial(0xffffff));
+  houseRenderer.mesh.name = `developer-house-${id}`;
+  shotBlockers.push(houseRenderer.mesh);
+  worldInspector.register(houseRenderer.mesh, { objectId: `developer-house-${id}`, materialId: "material-structure-wall", clonedMaterial: false });
+  const colliders = houseBricks.map((brick) => sandbox.addStaticBoxCollider(
+    { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
+    { x: brick.size[0], y: brick.size[1], z: brick.size[2] },
+  ));
+  const house: DeveloperHouse = {
+    id, x, z, bricks: houseBricks, debrisBricks: fractureDebris.registerBricks(houseBricks), integrity, renderer: houseRenderer, colliders,
+  };
+  colliders.forEach((collider, brickIndex) => {
+    developerHouseByCollider.set(collider.handle, { house, brickIndex });
+  });
+  developerHouses.set(id, house);
+  return house;
+}
+
+function moveDeveloperHouse(house: DeveloperHouse, x: number, z: number): void {
+  const dx = x - house.x;
+  const dz = z - house.z;
+  house.x = x;
+  house.z = z;
+  house.bricks.forEach((brick, index) => {
+    const position: [number, number, number] = [brick.position[0] + dx, brick.position[1], brick.position[2] + dz];
+    brick.position = position;
+    house.debrisBricks[index].position = [...position];
+    house.renderer.setBrickPosition(index, position, house.integrity.value(index) > 0);
+    house.colliders[index].setTranslation({ x: position[0], y: position[1], z: position[2] });
+  });
+}
+
+function applyDeveloperHouseDamage(house: DeveloperHouse, hits: readonly { index: number; damage: number }[], impact: FractureImpactPort): void {
+  const changes = house.integrity.applyDamages(hits);
+  const destroyed: number[] = [];
+  const detached: number[] = [];
+  for (const change of changes) {
+    house.renderer.setBrick(change.index, change.value);
+    physicsSandbox?.setColliderEnabled(house.colliders[change.index], change.value > 0);
+    if (change.previous > 0 && change.value <= 0) (change.value === 0 ? destroyed : detached).push(change.index);
+  }
+  const debrisIndices = (indexes: readonly number[]) => indexes.map((index) => house.debrisBricks[index].index);
+  if (destroyed.length) fractureDebris?.spawnDestroyed(debrisIndices(destroyed), impact);
+  for (const group of connectedGroups(detached, house.integrity.adjacency)) {
+    fractureDebris?.spawnIsland(debrisIndices(group), impact);
+  }
 }
 
 function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boolean {
@@ -2690,6 +2794,13 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
     const index = physicsSandbox.bodies.length - 1;
     physicsCombat.registerBox(index);
     addPhysicsMesh(index);
+    registerDeveloperPlacement(asset, id, x, z, (nextX, nextZ) => {
+      if (physicsGrab?.heldIndex === index) physicsGrab.drop();
+      const body = physicsSandbox!.bodies[index];
+      body.setTranslation({ x: nextX, y, z: nextZ }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    });
   } else if (asset.kind === "ragdoll") {
     if (!ragdollSystem || !physicsCombat) return false;
     if (developerTargetIds.size >= MAX_DEVELOPER_RAGDOLLS) {
@@ -2718,34 +2829,37 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
     }
     registerTargetRig(target);
     developerTargetIds.add(id);
+    const targetIndex = targets.length - 1;
+    registerDeveloperPlacement(asset, id, x, z, (nextX, nextZ) => {
+      const state = targets[targetIndex];
+      if (!state || !ragdollSystem || !physicsCombat) return;
+      removeTargetRig(state.id);
+      state.root.position.set(nextX, 0, nextZ);
+      state.health = TARGET_RULES.health;
+      state.respawnTimer = 0;
+      state.root.visible = true;
+      physicsCombat.updateTarget(targetIndex, state.root.position, true);
+      ragdollSystem.spawn(state.id, "target", { position: { x: nextX, y: 0, z: nextZ }, yaw: TARGET_YAW, powered: true }, state.weaponSlot, state.bodyColor);
+      registerTargetRig(state);
+    });
   } else if (asset.kind === "cover") {
-    addDeveloperStaticProp(id, { x, y: 0.7, z }, { x: 2.4, y: 1.4, z: 0.55 }, "material-cover-left");
+    const prop = addDeveloperStaticProp(id, { x, y: 0.7, z }, { x: 2.4, y: 1.4, z: 0.55 }, "material-cover-left");
+    if (!prop) return false;
+    registerDeveloperPlacement(asset, id, x, z, (nextX, nextZ) => {
+      prop.mesh.position.set(nextX, 0.7, nextZ);
+      prop.collider.setTranslation({ x: nextX, y: 0.7, z: nextZ });
+    });
   } else {
-    const pieces = [
-      { offset: { x: 0, y: 0.95, z: -1.7 }, size: { x: 3.8, y: 1.9, z: 0.18 }, material: "material-structure-wall" as const },
-      { offset: { x: 0, y: 0.95, z: 1.7 }, size: { x: 3.8, y: 1.9, z: 0.18 }, material: "material-structure-wall" as const },
-      { offset: { x: -1.8, y: 0.95, z: 0 }, size: { x: 0.18, y: 1.9, z: 3.2 }, material: "material-structure-wall" as const },
-      { offset: { x: 1.8, y: 0.95, z: 0 }, size: { x: 0.18, y: 1.9, z: 3.2 }, material: "material-structure-wall" as const },
-      { offset: { x: 0, y: 2, z: 0 }, size: { x: 4, y: 0.2, z: 3.7 }, material: "material-structure-roof" as const },
-    ];
-    for (const [index, piece] of pieces.entries()) {
-      addDeveloperStaticProp(`${id}-${index + 1}`, {
-        x: x + piece.offset.x,
-        y: piece.offset.y,
-        z: z + piece.offset.z,
-      }, piece.size, piece.material);
+    const house = createDeveloperHouse(id, x, z);
+    if (!house) {
+      developerAssetCounter -= 1;
+      return false;
     }
+    registerDeveloperPlacement(asset, id, x, z, (nextX, nextZ) => moveDeveloperHouse(house, nextX, nextZ));
   }
   syncDeveloperAssetAvailability();
   assetStatus.textContent = `${asset.name} spawned at X ${x.toFixed(1)} / Z ${z.toFixed(1)}.`;
   return true;
-}
-
-function closeAssetPlacement(): void {
-  assetPlacement.hidden = true;
-  pendingAssetPlacement = undefined;
-  placementMarker.hidden = true;
-  placementConfirm.disabled = true;
 }
 
 function renderPlacementMap(): void {
@@ -2828,23 +2942,6 @@ function renderPlacementMap(): void {
   }
 }
 
-function openAssetPlacement(): void {
-  if (!selectedDeveloperAsset || developerToolBlockReason()) {
-    syncDeveloperAssetAvailability();
-    return;
-  }
-  pendingAssetPlacement = undefined;
-  placementMarker.hidden = true;
-  placementCoordinates.textContent = "Select a location on the range map.";
-  placementConfirm.disabled = true;
-  placementPreviewMark.textContent = ASSET_GLYPHS[selectedDeveloperAsset.kind];
-  getElement<HTMLElement>("#placement-title").textContent = `PLACE ${selectedDeveloperAsset.name.toUpperCase()}`;
-  placementInstructions.textContent = `${selectedDeveloperAsset.description} Click the map to preview the location, then confirm.`;
-  assetPlacement.hidden = false;
-  renderPlacementMap();
-  placementMap.focus();
-}
-
 function clearDeveloperAssets(): void {
   if (developerToolBlockReason()) {
     syncDeveloperAssetAvailability();
@@ -2860,6 +2957,18 @@ function clearDeveloperAssets(): void {
     targets.splice(index, 1);
     developerTargetIds.delete(target.id);
   }
+  for (const house of developerHouses.values()) {
+    for (const collider of house.colliders) {
+      developerHouseByCollider.delete(collider.handle);
+      physicsSandbox?.removeStaticBoxCollider(collider);
+    }
+    fractureDebris?.unregisterBricks(house.debrisBricks.map((brick) => brick.index));
+    worldInspector.unregister(house.renderer.mesh);
+    const blockerIndex = shotBlockers.indexOf(house.renderer.mesh);
+    if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+    house.renderer.dispose();
+  }
+  developerHouses.clear();
   for (const collider of developerStaticColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
   for (const mesh of developerStaticMeshes.splice(0)) {
     scene.remove(mesh);
@@ -2875,45 +2984,171 @@ function clearDeveloperAssets(): void {
       }
     }
   }
+  developerPlacedAssets.clear();
+  pendingAssetPlacements.length = 0;
   developerAssetCounter = 0;
-  assetStatus.textContent = "Spawned physics props, target dummies, and blockout structures cleared.";
+  renderPlacementMarkers();
+  renderPlacementMap();
+  placementCoordinates.textContent = "Select assets and click the map";
+  assetStatus.textContent = "Developer placements reset. The range is ready for new assets.";
   syncDeveloperAssetAvailability();
 }
 
-assetSearchInput.addEventListener("input", renderDeveloperAssetCatalog);
-assetCategorySelect.addEventListener("change", renderDeveloperAssetCatalog);
-assetQuickSpawnButton.addEventListener("click", () => {
-  if (!selectedDeveloperAsset) return;
-  spawnDeveloperAsset(selectedDeveloperAsset, player.position.x, player.position.z);
-});
-assetPlaceButton.addEventListener("click", openAssetPlacement);
-assetClearButton.addEventListener("click", clearDeveloperAssets);
-placementMap.addEventListener("click", (event) => {
-  if (developerToolBlockReason()) return;
+function renderPlacementMarkers(): void {
+  placementMarkers.replaceChildren();
+  for (const placement of developerPlacedAssets.values()) {
+    const marker = document.createElement("button");
+    marker.type = "button";
+    marker.className = `asset-map-marker placed-asset-marker asset-kind-${placement.asset.kind}`;
+    marker.dataset.placedId = placement.id;
+    marker.textContent = ASSET_GLYPHS[placement.asset.kind];
+    marker.title = `${placement.asset.name} · drag to move`;
+    marker.setAttribute("aria-label", `${placement.asset.name}, placed at X ${placement.x.toFixed(1)} Z ${placement.z.toFixed(1)}. Drag to move.`);
+    marker.style.left = `${((placement.x + 19) / 38) * 100}%`;
+    marker.style.top = `${((placement.z + 19) / 38) * 100}%`;
+    placementMarkers.append(marker);
+  }
+  pendingAssetPlacements.forEach((placement, index) => {
+    const marker = document.createElement("span");
+    marker.className = `asset-map-marker draft-asset-marker asset-kind-${placement.asset.kind}`;
+    marker.textContent = ASSET_GLYPHS[placement.asset.kind];
+    marker.title = `Preview ${placement.asset.name}`;
+    marker.style.left = `${((placement.x + 19) / 38) * 100}%`;
+    marker.style.top = `${((placement.z + 19) / 38) * 100}%`;
+    marker.dataset.draftIndex = String(index);
+    placementMarkers.append(marker);
+  });
+}
+
+function coordinatesOnMap(clientX: number, clientY: number, margin = 0.5): { x: number; z: number } {
   const bounds = placementMap.getBoundingClientRect();
-  const u = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-  const v = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
-  const margin = selectedDeveloperAsset?.kind === "house" ? 2 : 0.5;
-  const x = Math.max(-19 + margin, Math.min(19 - margin, (u - 0.5) * 38));
-  const z = Math.max(-19 + margin, Math.min(19 - margin, (v - 0.5) * 38));
-  pendingAssetPlacement = { x, z };
-  placementMarker.style.left = `${(x / 38 + 0.5) * 100}%`;
-  placementMarker.style.top = `${(z / 38 + 0.5) * 100}%`;
-  placementMarker.hidden = false;
-  placementCoordinates.textContent = `PREVIEW · X ${pendingAssetPlacement.x.toFixed(1)} / Z ${pendingAssetPlacement.z.toFixed(1)}`;
-  placementConfirm.disabled = false;
+  const u = Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width));
+  const v = Math.max(0, Math.min(1, (clientY - bounds.top) / bounds.height));
+  return {
+    x: Math.max(-19 + margin, Math.min(19 - margin, (u - 0.5) * 38)),
+    z: Math.max(-19 + margin, Math.min(19 - margin, (v - 0.5) * 38)),
+  };
+}
+
+function assetPlacementMargin(asset: DeveloperAsset): number {
+  return asset.kind === "house" ? 2.8 : 0.6;
+}
+
+placementMap.addEventListener("click", (event) => {
+  if (draggedMarker) {
+    draggedMarker = false;
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : undefined;
+  if (target?.closest(".placed-asset-marker") || developerToolBlockReason()) return;
+  const assets = getDeveloperAssets().filter((asset) => selectedDeveloperAssets.has(asset.id));
+  if (!assets.length) {
+    assetStatus.textContent = "Select one or more assets from the library first.";
+    return;
+  }
+  if (pendingAssetPlacements.length + assets.length > 32) {
+    assetStatus.textContent = "Place up to 32 assets at a time; add the current preview first.";
+    return;
+  }
+  const point = coordinatesOnMap(event.clientX, event.clientY, 0.5);
+  const columns = Math.ceil(Math.sqrt(assets.length));
+  const spacing = assets.some((asset) => asset.kind === "house") ? 6 : 1.8;
+  assets.forEach((asset, index) => {
+    const row = Math.floor(index / columns);
+    const column = index % columns;
+    const margin = assetPlacementMargin(asset);
+    const x = Math.max(-19 + margin, Math.min(19 - margin, point.x + (column - (Math.min(columns, assets.length) - 1) / 2) * spacing));
+    const z = Math.max(-19 + margin, Math.min(19 - margin, point.z + row * spacing));
+    pendingAssetPlacements.push({ asset, x, z });
+  });
+  placementCoordinates.textContent = `${pendingAssetPlacements.length} asset preview${pendingAssetPlacements.length === 1 ? "" : "s"} · click again to add another group`;
+  assetStatus.textContent = `Previewing ${assets.length} asset${assets.length === 1 ? "" : "s"}. Drag placed markers to move existing assets.`;
+  renderPlacementMarkers();
+  syncDeveloperAssetAvailability();
 });
 placementConfirm.addEventListener("click", () => {
-  if (!selectedDeveloperAsset || !pendingAssetPlacement) return;
-  if (spawnDeveloperAsset(selectedDeveloperAsset, pendingAssetPlacement.x, pendingAssetPlacement.z)) closeAssetPlacement();
-});
-placementCancel.addEventListener("click", closeAssetPlacement);
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !assetPlacement.hidden) {
-    event.preventDefault();
-    closeAssetPlacement();
+  if (developerToolBlockReason() || !pendingAssetPlacements.length) return;
+  const placements = pendingAssetPlacements.splice(0);
+  let added = 0;
+  for (const placement of placements) {
+    if (spawnDeveloperAsset(placement.asset, placement.x, placement.z)) added += 1;
   }
+  placementCoordinates.textContent = "Select assets and click the map";
+  renderPlacementMap();
+  assetStatus.textContent = `Added ${added} of ${placements.length} previewed assets. Continue placing or reset the map.`;
+  renderPlacementMarkers();
+  syncDeveloperAssetAvailability();
 });
+placementReset.addEventListener("click", clearDeveloperAssets);
+placementMarkers.addEventListener("pointerdown", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const marker = event.target.closest<HTMLButtonElement>(".placed-asset-marker[data-placed-id]");
+  if (!marker) return;
+  const id = marker.dataset.placedId;
+  if (!id) return;
+  draggingAssetId = id;
+  draggingPointerId = event.pointerId;
+  draggedMarker = true;
+  marker.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+placementMap.addEventListener("pointermove", (event) => {
+  if (!draggingAssetId || draggingPointerId !== event.pointerId) return;
+  const placement = developerPlacedAssets.get(draggingAssetId);
+  const marker = placementMarkers.querySelector<HTMLButtonElement>(`[data-placed-id="${CSS.escape(draggingAssetId)}"]`);
+  if (!placement || !marker) return;
+  const { x, z } = coordinatesOnMap(event.clientX, event.clientY, assetPlacementMargin(placement.asset));
+  marker.style.left = `${((x + 19) / 38) * 100}%`;
+  marker.style.top = `${((z + 19) / 38) * 100}%`;
+  placementCoordinates.textContent = `MOVE ${placement.asset.name.toUpperCase()} · X ${x.toFixed(1)} / Z ${z.toFixed(1)}`;
+});
+placementMap.addEventListener("pointerup", (event) => {
+  if (!draggingAssetId || draggingPointerId !== event.pointerId) return;
+  const placement = developerPlacedAssets.get(draggingAssetId);
+  if (placement) {
+    const { x, z } = coordinatesOnMap(event.clientX, event.clientY, assetPlacementMargin(placement.asset));
+    placement.moveTo(x, z);
+    placement.x = x;
+    placement.z = z;
+    renderPlacementMap();
+    assetStatus.textContent = `Moved ${placement.asset.name} to X ${x.toFixed(1)} / Z ${z.toFixed(1)}.`;
+  }
+  draggingAssetId = undefined;
+  draggingPointerId = undefined;
+  renderPlacementMarkers();
+  syncDeveloperAssetAvailability();
+});
+placementMap.addEventListener("pointercancel", () => {
+  draggingAssetId = undefined;
+  draggingPointerId = undefined;
+  renderPlacementMarkers();
+});
+assetSearchInput.addEventListener("input", renderDeveloperAssetCatalog);
+assetCategorySelect.addEventListener("change", renderDeveloperAssetCatalog);
+subscribeDeveloperAssets(renderDeveloperAssetCatalog);
+for (const [index, tab] of developerTabs.entries()) {
+  tab.button.addEventListener("click", () => {
+    developerTabs.forEach((entry, entryIndex) => {
+      const selected = index === entryIndex;
+      entry.button.setAttribute("aria-selected", String(selected));
+      entry.panel.hidden = !selected;
+    });
+    if (tab.id === "map") {
+      renderDeveloperAssetCatalog();
+      renderPlacementMap();
+      renderPlacementMarkers();
+    }
+  });
+  tab.button.addEventListener("keydown", (event) => {
+    const key = (event as KeyboardEvent).key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+    event.preventDefault();
+    const next = key === "Home" ? 0 : key === "End" ? developerTabs.length - 1
+      : (index + (key === "ArrowRight" ? 1 : developerTabs.length - 1)) % developerTabs.length;
+    developerTabs[next].button.focus();
+    developerTabs[next].button.click();
+  });
+}
 devModeButton.addEventListener("click", () => queueMicrotask(syncDeveloperAssetAvailability));
 
 function namedTuningAction(action: "save" | "load" | "reset" | "promote"): void {
@@ -3061,20 +3296,33 @@ async function start() {
       },
       (colliderHandle, damage, projectile) => {
         const index = brickByCollider.get(colliderHandle);
-        if (index === undefined || network?.status === "online") return;
-        const brick = ARENA_BRICKS[index];
         const velocity = projectile.previousVelocity;
         const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 1;
         const structural = firearmBrickDamage(damage);
-        damageBricksLocally([{ index, damage: structural }], {
-          origin: {
+        if (network?.status === "online") return;
+        const impact: FractureImpactPort = { origin: { x: 0, y: 0, z: 0 }, strength: BULLET_FRACTURE_STRENGTH };
+        if (index !== undefined) {
+          const brick = ARENA_BRICKS[index];
+          impact.origin = {
             x: brick.position[0] - (velocity.x / speed) * 0.5,
             y: brick.position[1] - (velocity.y / speed) * 0.5,
             z: brick.position[2] - (velocity.z / speed) * 0.5,
-          },
-          strength: BULLET_FRACTURE_STRENGTH,
-        });
-        setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
+          };
+          damageBricksLocally([{ index, damage: structural }], impact);
+          setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
+          return;
+        }
+        const developerBrick = developerHouseByCollider.get(colliderHandle);
+        if (!developerBrick) return;
+        const { house, brickIndex } = developerBrick;
+        const brick = house.bricks[brickIndex];
+        impact.origin = {
+          x: brick.position[0] - (velocity.x / speed) * 0.5,
+          y: brick.position[1] - (velocity.y / speed) * 0.5,
+          z: brick.position[2] - (velocity.z / speed) * 0.5,
+        };
+        applyDeveloperHouseDamage(house, [{ index: brickIndex, damage: structural }], impact);
+        setToast("STRUCTURE DAMAGED", 1, `${house.id} — ${structural} DAMAGE`);
       },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { DEVELOPER_ASSETS, searchDeveloperAssets } from "./assetCatalog";
+import { describe, expect, it, vi } from "vitest";
+import { DEVELOPER_ASSETS, getDeveloperAssets, registerDeveloperAsset, searchDeveloperAssets, subscribeDeveloperAssets } from "./assetCatalog";
 
 describe("developer asset catalog", () => {
   it("searches descriptions and names within an optional category", () => {
@@ -11,5 +11,16 @@ describe("developer asset catalog", () => {
   it("has unique asset ids and thumbnail classes", () => {
     expect(new Set(DEVELOPER_ASSETS.map((asset) => asset.id)).size).toBe(DEVELOPER_ASSETS.length);
     expect(DEVELOPER_ASSETS.every((asset) => asset.thumbnail.startsWith("asset-thumb-"))).toBe(true);
+  });
+
+  it("notifies the editor registry when a new asset is registered", () => {
+    const changed = vi.fn();
+    const unsubscribe = subscribeDeveloperAssets(changed);
+    const asset = { id: "test-prop", name: "Test Prop", category: "props" as const, description: "Registry test asset.", thumbnail: "asset-thumb-box", kind: "box" as const };
+    registerDeveloperAsset(asset);
+    unsubscribe();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(getDeveloperAssets()).toContainEqual(asset);
+    expect(searchDeveloperAssets("test prop").map((entry) => entry.id)).toContain("test-prop");
   });
 });

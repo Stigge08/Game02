@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ARENA_BOXES, ARENA_COLLIDERS, BRICK_COLLIDERS, SHOT_BLOCKERS, boxBounds } from "./arena.js";
 import { SPAWN_POINTS } from "./protocol.js";
-import { ARENA_STRUCTURE, SANDBOX_BUILDINGS, STRUCTURAL_MATERIALS, TEST_STRUCTURE } from "./structures.js";
-import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBounds } from "./fracture.js";
+import { ARENA_STRUCTURE, createSandboxBuilding, SANDBOX_BUILDINGS, STRUCTURAL_MATERIALS, TEST_STRUCTURE } from "./structures.js";
+import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBounds, fractureStructure } from "./fracture.js";
 import { canOccupy } from "../src/game/collision.js";
 
 const SOLID = [...ARENA_COLLIDERS, ...BRICK_COLLIDERS];
@@ -44,6 +44,18 @@ describe("test structure", () => {
 });
 
 describe("sandbox buildings", () => {
+  it("creates a reusable destructible house placeholder for developer placement", () => {
+    const placeholder = createSandboxBuilding("dev-house-test", 0, 0, 4.4, 4.8, 2.4, 4.8, 5.2, 2.5, 0.2);
+    const bricks = fractureStructure(placeholder.components);
+    const integrity = new BrickIntegrity(bricks);
+    expect(placeholder.components.some((component) => component.kind === "roof")).toBe(true);
+    expect(bricks.length).toBeGreaterThan(100);
+    const grounded = bricks.filter((brick) => brick.grounded);
+    const changes = integrity.applyDamages(grounded.map((brick) => ({ index: brick.index, damage: 1_000 })));
+    expect(integrity.intactCount).toBe(0);
+    expect(changes.some((change) => change.value === BRICK_DETACHED)).toBe(true);
+  });
+
   it("provides enterable interiors, intact walls and clear player spawns", () => {
     for (const [x, z, front] of [[-12, -9, -5.15], [12, -11.2, -7.75]]) {
       for (const point of [{ x, z }, { x, z: front }]) {
