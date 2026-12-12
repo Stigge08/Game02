@@ -1,4 +1,4 @@
-import { getSoldierClassDefinition, SOLDIER_CLASSES, type SoldierClassId } from "./soldierClasses.js";
+import { getSoldierClassDefinition, type SoldierClassId } from "./soldierClasses.js";
 import { WEAPON_CATALOGUE, type WeaponId } from "./weapons.js";
 
 /**
