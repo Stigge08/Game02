@@ -41,7 +41,8 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Mouse wheel or 1 / 2 / 3 / 4 | Cycle/select weapons and sticky bombs |
 | E           | Grab/drop a nearby physics box or sticky bomb |
 | Hold F      | Revive the nearest downed player within 2.5 m; on-screen progress confirms the server-side action |
-| T (while downed) | Respawn after the 3-second minimum downed time |
+| Respawn button (while downed) | Click, or focus and press Enter / Space; enabled after 3 seconds |
+| T (while downed) | Optional early-respawn shortcut after 3 seconds |
 | G           | Throw a hand grenade only |
 | Hold I      | Inspect world object under crosshair         |
 | B           | Start/cancel fixed-view 10-second benchmark  |
