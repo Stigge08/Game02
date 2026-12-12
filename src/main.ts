@@ -471,6 +471,7 @@ const gameMenu = new GameMenu(
     devPerformance,
     devPhysics,
     invincibleInput,
+    devEnemiesInput,
     weaponSelect,
     weaponDamageInput,
     weaponFireRateInput,
@@ -511,6 +512,7 @@ const gameMenu = new GameMenu(
     botDifficultyPercent = percent;
     network?.sendBotDifficulty(percent);
   },
+  (enabled) => setDevEnemiesEnabled(enabled),
 );
 if (import.meta.env.DEV) devModeButton.hidden = false;
 const performanceMonitor = new PerformanceMonitor(
@@ -1539,6 +1541,28 @@ function reactToServerTargetHit(target: TargetState) {
   ragdollSystem?.flash(target.id);
 }
 
+function setDevEnemiesEnabled(enabled: boolean) {
+  if (!import.meta.env.DEV) return;
+  if (network?.status === "online") {
+    devEnemiesInput.checked = true;
+    devModeStatus.textContent = "ENEMY TOGGLE DISABLED ONLINE — SERVER AUTHORITY";
+    setToast("ENEMY TOGGLE IS OFFLINE-ONLY");
+    return;
+  }
+  for (const [index, target] of targets.entries()) {
+    if (!target.def.fires) continue;
+    target.respawnTimer = 0;
+    target.root.visible = enabled;
+    target.health = TARGET_RULES.health;
+    target.fireCooldown = 0.5;
+    for (const mesh of ragdollSystem?.meshes(target.id) ?? []) mesh.visible = enabled;
+    if (enabled) reviveTarget(target);
+    else ragdollSystem?.kill(target.id);
+    physicsCombat?.updateTarget(index, target.root.position, enabled);
+  }
+  devModeStatus.textContent = enabled ? "ENEMIES ENABLED (OFFLINE)" : "ENEMIES DISABLED (OFFLINE)";
+}
+
 function reviveTarget(target: TargetState) {
   ragdollSystem?.revive(target.id, { x: target.root.position.x, y: 0, z: target.root.position.z }, TARGET_YAW);
 }
@@ -1566,6 +1590,7 @@ function updateTargets(delta: number) {
     }
 
     if (
+      devEnemiesInput.checked &&
       target.def.fires &&
       target.root.visible &&
       !playerHealth.dead &&
