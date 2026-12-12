@@ -171,6 +171,6 @@ export function isValidSoldierToolSelection(classId: unknown, toolOptionIds: unk
   if (new Set(toolOptionIds).size !== toolOptionIds.length) return false;
 
   return toolOptionIds.every((id) =>
-    configuration.availableToolOptionIds.includes(id as SoldierToolOptionId),
+    configuration.availableToolOptionIds.some((availableId) => availableId === id),
   );
 }
