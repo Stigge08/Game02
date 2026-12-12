@@ -29,7 +29,7 @@ export const BARREL_RULES = {
     maxHealth: 100,
     friction: 0.72,
     restitution: 0.12,
-    blastDamage: 100,
+    blastDamage: 140,
     blastRadius: 4,
   },
 } as const;
