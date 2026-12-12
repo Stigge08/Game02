@@ -39,7 +39,7 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Left mouse  | Fire/use; throw a held box or sticky bomb; use the selected sticky-bomb mode |
 | R           | Reload (sticky bombs refill to 5; deployed bombs stay) |
 | Mouse wheel or 1 / 2 / 3 / 4 | Cycle/select weapons and sticky bombs |
-| E           | Grab/drop a nearby physics box, barrel or sticky bomb |
+| E           | Grab/drop a nearby physics object (box, barrel or sticky bomb) |
 | G           | Throw a hand grenade only |
 | Hold I      | Inspect world object under crosshair         |
 | B           | Start/cancel fixed-view 10-second benchmark  |
