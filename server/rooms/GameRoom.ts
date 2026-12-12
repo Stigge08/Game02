@@ -401,9 +401,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.broadcast(MESSAGES.downed, {
         victim: victim.id, killer: killerId, bleedoutSeconds: BLEEDOUT_DURATION_SECONDS,
       } satisfies DownedMessage);
-      return false;
+      return;
     }
-    return false;
   }
 
   private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
@@ -548,7 +547,6 @@ export class GameRoom extends Room<{ state: GameState }> {
 
       this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point));
-      const shooter = this.state.players.get(owner);
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
       const blastImpulse = (point: Vec3, strength: number): Vec3 => {
         const x = point.x - position.x;
