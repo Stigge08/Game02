@@ -11,6 +11,35 @@ import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBlastHits, firearmBr
 import { DEBRIS_GROUP, RAGDOLL_GROUP } from "./physicsGroups";
 
 describe("physics combat", () => {
+  it("allows a stuck sticky bomb to be picked up, moved and thrown again", async () => {
+    const sandbox = await createPhysicsSandbox([
+      { minX: -0.1, maxX: 0.1, minY: 0, maxY: 3, minZ: -1, maxZ: 1 },
+    ]);
+    try {
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      const bomb = combat.launch("stickyBomb", { x: -2, y: 1.2, z: 0 }, { x: 1, y: 0, z: 0 });
+      if (!bomb) throw new Error("Sticky bomb was not created");
+      const advance = (steps: number, beforeStep?: () => void) => {
+        for (let i = 0; i < steps; i += 1) {
+          sandbox.step(PHYSICS_TIMESTEP, beforeStep, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+        }
+      };
+      advance(20);
+      expect(bomb.stuck).toBe(true);
+      expect(combat.grabStickyBomb(bomb.collider.handle)).toBe(true);
+      expect(combat.grabStickyBomb(bomb.collider.handle)).toBe(false);
+      const stuckX = bomb.body.translation().x;
+      advance(24, () => combat.updateStickyBomb({ x: -1.5, y: 1.2, z: 0 }, { x: -2, y: 1.2, z: 0 }));
+      expect(bomb.body.translation().x).toBeLessThan(stuckX - 0.2);
+      expect(combat.throwStickyBomb({ x: -1, y: 0, z: 0 })).toBe(true);
+      expect(combat.heldStickyBomb).toBeUndefined();
+      expect(bomb.body.gravityScale()).toBe(1);
+      expect(bomb.body.linvel().x).toBeLessThan(-5);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("chips bricks with bullets and blasts holes in both buildings without collapsing them", async () => {
     const sandbox = await createPhysicsSandbox([...ARENA_COLLIDERS, ...BRICK_COLLIDERS]);
     try {

@@ -19,6 +19,10 @@ export const MESSAGES = {
   explosive: "explosive",
   explosion: "explosion",
   explosiveRejected: "explosiveRejected",
+  detonateSticky: "detonateSticky",
+  reloadSticky: "reloadSticky",
+  grabSticky: "grabSticky",
+  stickyAmmo: "stickyAmmo",
   botDifficulty: "botDifficulty",
 } as const;
 
@@ -126,6 +130,13 @@ export type RespawnedMessage = { id: string; x: number; y: number; z: number };
 export const GRAB_REACH = 3.5;
 
 export type GrabMessage = { boxId: string };
+export type StickyGrabMessage = { stickyId: string };
+
+export function isStickyGrabMessage(message: unknown): message is StickyGrabMessage {
+  return typeof message === "object" && message !== null &&
+    typeof (message as Record<string, unknown>).stickyId === "string" &&
+    (message as Record<string, unknown>).stickyId !== "";
+}
 export type ThrowMessage = { direction: { x: number; y: number; z: number } };
 export type ExplosiveMessage = {
   kind: ExplosiveKind;
@@ -164,6 +175,6 @@ export function isThrowMessage(message: unknown): message is ThrowMessage {
 export function isExplosiveMessage(message: unknown): message is ExplosiveMessage {
   if (typeof message !== "object" || message === null) return false;
   const explosive = message as Record<string, unknown>;
-  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade") &&
+  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade" || explosive.kind === "stickyBomb") &&
     isVector(explosive.origin) && isVector(explosive.direction);
 }

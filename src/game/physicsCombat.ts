@@ -4,7 +4,7 @@ import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP, isCosmeticGroup } from "./physicsGroups";
 
 type Vector = { x: number; y: number; z: number };
-export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "enemyBullet" | "enemyImpactGrenade";
+export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "stickyBomb" | "enemyBullet" | "enemyImpactGrenade";
 export type PhysicsProjectile = {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -13,6 +13,7 @@ export type PhysicsProjectile = {
   remaining: number;
   shooterIndex?: number;
   previousVelocity: Vector;
+  stuck?: boolean;
 };
 export type BoxHit = { index: number; impulse: number; speedChange: number };
 
@@ -20,6 +21,7 @@ const PROJECTILES = {
   bullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
   impactGrenade: EXPLOSIVE_RULES.impactGrenade,
   grenade: EXPLOSIVE_RULES.grenade,
+  stickyBomb: EXPLOSIVE_RULES.stickyBomb,
   enemyBullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
   enemyImpactGrenade: EXPLOSIVE_RULES.impactGrenade,
 } as const;
@@ -37,6 +39,7 @@ export class PhysicsCombat {
   private readonly targetHandles = new Map<number, number>();
   private readonly boxHandles = new Map<number, number>();
   private paused = false;
+  private heldStickyBomb?: PhysicsProjectile;
   private elapsed = 0;
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
@@ -44,6 +47,7 @@ export class PhysicsCombat {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
       const other = projectile?.collider.handle === a ? b : a;
+      if (projectile?.kind === "stickyBomb" && projectile === this.heldStickyBomb) return null;
       if (
         (projectile?.kind === "enemyBullet" || projectile?.kind === "enemyImpactGrenade") &&
         this.targetHandles.get(other) === projectile.shooterIndex
@@ -131,11 +135,13 @@ export class PhysicsCombat {
         .setCanSleep(false),
     );
     const collider = this.world.createCollider(
-      RAPIER.ColliderDesc.ball(config.radius)
+      (kind === "stickyBomb"
+        ? RAPIER.ColliderDesc.cuboid(0.12, 0.07, 0.045)
+        : RAPIER.ColliderDesc.ball(config.radius))
         .setMass(config.mass)
         .setRestitution(kind === "grenade" ? 0.45 : 0)
         .setCollisionGroups(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? ENEMY_PROJECTILE_GROUP : PROJECTILE_GROUP)
-        .setActiveHooks(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : RAPIER.ActiveHooks.NONE)
+        .setActiveHooks(kind === "enemyBullet" || kind === "enemyImpactGrenade" || kind === "stickyBomb" ? RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : RAPIER.ActiveHooks.NONE)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       body,
     );
@@ -156,13 +162,22 @@ export class PhysicsCombat {
       if (!started) return;
       this.handleBoxTargetImpact(a, b);
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
-      if (projectile && projectile.kind !== "grenade" && !impacts.has(projectile)) {
+      if (projectile && projectile.kind !== "grenade" && !projectile.stuck && !impacts.has(projectile)) {
         impacts.set(projectile, a === projectile.collider.handle ? b : a);
       }
     });
     for (const [projectile, other] of impacts) {
       if (!this.projectiles.has(projectile.collider.handle)) continue;
       const position = projectile.body.translation();
+      if (projectile.kind === "stickyBomb") {
+        projectile.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        projectile.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        projectile.body.setGravityScale(0, true);
+        projectile.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+        projectile.collider.setActiveEvents(RAPIER.ActiveEvents.NONE);
+        projectile.stuck = true;
+        continue;
+      }
       const hitDirection = projectile.body.linvel();
       const target = this.targetHandles.get(other);
       const boxIndex = this.boxHandles.get(other);
@@ -189,6 +204,7 @@ export class PhysicsCombat {
       return Math.hypot(velocity.x, velocity.y, velocity.z);
     });
     for (const projectile of this.projectiles.values()) {
+      if (projectile.stuck) continue;
       projectile.previousVelocity = projectile.body.linvel();
       projectile.remaining -= delta;
       if (projectile.remaining <= 0) {
@@ -219,6 +235,78 @@ export class PhysicsCombat {
       velocity,
       box.translation(),
     );
+  }
+
+  get heldStickyBomb(): PhysicsProjectile | undefined {
+    return this.heldStickyBomb;
+  }
+
+  /** Turns a deployed, stuck bomb back into a movable dynamic body. */
+  grabStickyBomb(colliderHandle: number): boolean {
+    const bomb = this.projectiles.get(colliderHandle);
+    if (!bomb || bomb.kind !== "stickyBomb" || this.heldStickyBomb || this.paused) return false;
+    bomb.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    bomb.body.setGravityScale(0, true);
+    bomb.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    bomb.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    bomb.collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+    bomb.stuck = false;
+    this.heldStickyBomb = bomb;
+    return true;
+  }
+
+  /** Follows the player's hand using bounded velocity, retaining normal collision response. */
+  updateStickyBomb(anchor: Vector, holder: Vector): boolean {
+    const bomb = this.heldStickyBomb;
+    if (!bomb) return false;
+    const position = bomb.body.translation();
+    if (Math.hypot(position.x - holder.x, position.y - holder.y, position.z - holder.z) > 4.5) {
+      this.dropStickyBomb();
+      return false;
+    }
+    const vx = (anchor.x - position.x) * 10;
+    const vy = (anchor.y - position.y) * 10;
+    const vz = (anchor.z - position.z) * 10;
+    const scale = Math.min(1, 8 / (Math.hypot(vx, vy, vz) || 1));
+    bomb.body.setLinvel({ x: vx * scale, y: vy * scale, z: vz * scale }, true);
+    return true;
+  }
+
+  dropStickyBomb(): boolean {
+    const bomb = this.heldStickyBomb;
+    if (!bomb) return false;
+    this.heldStickyBomb = undefined;
+    bomb.body.setGravityScale(1, true);
+    bomb.collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+    bomb.stuck = false;
+    return true;
+  }
+
+  throwStickyBomb(direction: Vector): boolean {
+    const bomb = this.heldStickyBomb;
+    if (!bomb) return false;
+    const length = Math.hypot(direction.x, direction.y, direction.z);
+    if (!Number.isFinite(length) || length < 1e-6) return false;
+    this.dropStickyBomb();
+    const impulse = bomb.body.mass() * 10 / length;
+    bomb.body.applyImpulse({ x: direction.x * impulse, y: direction.y * impulse, z: direction.z * impulse }, true);
+    return true;
+  }
+
+  detonateStickyBombs(): number {
+    const bombs = [...this.projectiles.values()].filter((projectile) => projectile.kind === "stickyBomb");
+    for (const bomb of bombs) {
+      const position = bomb.body.translation();
+      this.remove(bomb);
+      this.explode(position, "stickyBomb");
+    }
+    return bombs.length;
+  }
+
+  clearStickyBombs(): number {
+    const bombs = [...this.projectiles.values()].filter((projectile) => projectile.kind === "stickyBomb");
+    for (const bomb of bombs) this.remove(bomb);
+    return bombs.length;
   }
 
   clearEnemyProjectiles(): void {
@@ -269,6 +357,7 @@ export class PhysicsCombat {
 
   private remove(projectile: PhysicsProjectile): void {
     const position = projectile.body.translation();
+    if (this.heldStickyBomb === projectile) this.heldStickyBomb = undefined;
     this.projectiles.delete(projectile.collider.handle);
     this.world.removeRigidBody(projectile.body);
     this.onRemove(projectile, position);

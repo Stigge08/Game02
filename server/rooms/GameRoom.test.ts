@@ -552,6 +552,43 @@ describe("game room", () => {
     await b.leave();
   }, 10_000);
 
+  it("lets a different player move a sticky bomb but only its thrower can detonate it", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create(GAME_ROOM);
+    const mover = await client.joinById(owner.roomId);
+    const explosions: { x: number; y: number; z: number }[] = [];
+    owner.onMessage(MESSAGES.explosion, (position) => explosions.push(position));
+    try {
+      owner.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
+      mover.send(MESSAGES.pose, { ...pose, x: -9, z: 12 });
+      await wait(250);
+      owner.send(MESSAGES.explosive, {
+        kind: "stickyBomb",
+        origin: { x: -10, y: EYE_HEIGHT, z: 12 },
+        direction: { x: 1, y: 0, z: 0 },
+      });
+      await wait(250);
+      const localRoom = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
+      const deployed = localRoom.boxes.explosiveSnapshots().find((bomb) => bomb.kind === "stickyBomb");
+      if (!deployed) throw new Error("Sticky bomb was not created");
+      mover.send(MESSAGES.grabSticky, { stickyId: deployed.id });
+      await wait(250);
+      expect(owner.state.explosives.get(deployed.id)?.holder).toBe(mover.sessionId);
+      mover.send(MESSAGES.detonateSticky, {});
+      await wait(150);
+      expect(owner.state.explosives.has(deployed.id)).toBe(true);
+      expect(explosions).toHaveLength(0);
+      owner.send(MESSAGES.detonateSticky, {});
+      await wait(250);
+      expect(owner.state.explosives.has(deployed.id)).toBe(false);
+      expect(explosions).toHaveLength(1);
+    } finally {
+      await owner.leave();
+      await mover.leave();
+    }
+  });
+
   it("synchronizes explosives and applies server blast damage", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const a = await client.create(GAME_ROOM);
@@ -620,6 +657,49 @@ describe("game room", () => {
       await lateClient.disconnect();
       await a.leave();
       await b.leave();
+    }
+  }, 10_000);
+
+  it("limits sticky bombs to five, refills on reload without clearing them, then detonates the batch", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const player = await client.create(GAME_ROOM);
+    const ammo: number[] = [];
+    const rejected: string[] = [];
+    const explosions: { x: number; y: number; z: number }[] = [];
+    player.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => ammo.push(message.ammo));
+    player.onMessage(MESSAGES.explosiveRejected, (message: string) => rejected.push(message));
+    player.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
+    try {
+      player.send(MESSAGES.pose, { ...pose, x: 8.5, z: 3.7 });
+      await wait(250);
+      const bomb = {
+        kind: "stickyBomb",
+        origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
+        direction: { x: 0, y: 0, z: -1 },
+      };
+      for (let i = 0; i < 5; i += 1) {
+        player.send(MESSAGES.explosive, bomb);
+        await wait(300);
+      }
+      await wait(250);
+      expect(ammo.at(-1)).toBe(0);
+      expect(player.state.explosives.size).toBe(5);
+      player.send(MESSAGES.explosive, bomb);
+      await wait(150);
+      expect(rejected).toContain("NO STICKY BOMBS — RELOAD");
+
+      await wait(1_200);
+      player.send(MESSAGES.reloadSticky, {});
+      await wait(150);
+      expect(ammo.at(-1)).toBe(5);
+      expect(player.state.explosives.size).toBe(5);
+
+      player.send(MESSAGES.detonateSticky, {});
+      await wait(350);
+      expect(explosions).toHaveLength(5);
+      expect(player.state.explosives.size).toBe(0);
+    } finally {
+      await player.leave();
     }
   }, 10_000);
 });

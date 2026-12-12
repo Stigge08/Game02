@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBotDifficultyMessage, isPoseMessage, isShotMessage } from "./protocol.js";
+import { isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage, isStickyGrabMessage } from "./protocol.js";
 
 describe("pose message", () => {
   it("accepts finite numeric poses and rejects anything else", () => {
@@ -27,6 +27,15 @@ describe("shot message", () => {
   });
 });
 
+describe("sticky explosive message", () => {
+  it("accepts sticky bombs and rejects malformed requests", () => {
+    const message = { kind: "stickyBomb", origin: { x: 0, y: 1.7, z: 0 }, direction: { x: 0, y: 0, z: -1 } };
+    expect(isExplosiveMessage(message)).toBe(true);
+    expect(isExplosiveMessage({ ...message, kind: "unknown" })).toBe(false);
+    expect(isExplosiveMessage({ ...message, direction: { x: 0, y: Infinity, z: 0 } })).toBe(false);
+  });
+});
+
 describe("bot difficulty message", () => {
   it("accepts only whole percentages from 0 through 100", () => {
     expect(isBotDifficultyMessage({ percent: 0 })).toBe(true);
@@ -36,5 +45,14 @@ describe("bot difficulty message", () => {
     expect(isBotDifficultyMessage({ percent: -1 })).toBe(false);
     expect(isBotDifficultyMessage({ percent: 101 })).toBe(false);
     expect(isBotDifficultyMessage(null)).toBe(false);
+  });
+});
+
+describe("sticky bomb pickup message", () => {
+  it("accepts a non-empty sticky bomb id only", () => {
+    expect(isStickyGrabMessage({ stickyId: "12" })).toBe(true);
+    expect(isStickyGrabMessage({ stickyId: "" })).toBe(false);
+    expect(isStickyGrabMessage({ stickyId: 12 })).toBe(false);
+    expect(isStickyGrabMessage(null)).toBe(false);
   });
 });

@@ -40,6 +40,8 @@ export const ExplosiveNetState = schema({
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
+  /** Session id of the player currently holding this explosive, or empty. */
+  holder: t.string().default(""),
 });
 export type ExplosiveNetState = SchemaType<typeof ExplosiveNetState>;
 

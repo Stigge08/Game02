@@ -1,6 +1,7 @@
 import { Client, CloseCode, Room } from "colyseus";
 import {
   isGrabMessage,
+  isStickyGrabMessage,
   isExplosiveMessage,
   isBotDifficultyMessage,
   isPoseMessage,
@@ -26,6 +27,7 @@ import {
   type ShotMessage,
   type ThrowMessage,
   type GrabMessage,
+  type StickyGrabMessage,
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
 import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
@@ -85,6 +87,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly lastShotAt = new Map<string, number>();
   private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
   private readonly botDifficulty = new Map<string, number>();
+  private readonly stickyAmmo = new Map<string, number>();
+  private readonly stickyReloadReadyAt = new Map<string, number>();
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
@@ -112,6 +116,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
       if (isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
     },
+    [MESSAGES.grabSticky]: (client: Client, message: StickyGrabMessage) => {
+      if (isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
+    },
     [MESSAGES.release]: (client: Client) => {
       this.boxes?.release(client.sessionId);
     },
@@ -120,6 +127,18 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
     [MESSAGES.explosive]: (client: Client, message: ExplosiveMessage) => this.handleExplosive(client, message),
+    [MESSAGES.detonateSticky]: (client: Client) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player?.alive || !this.boxes) return;
+      this.boxes.detonateStickyBombs(client.sessionId, (explosion) => this.applyExplosion(explosion.position, explosion.owner));
+    },
+    [MESSAGES.reloadSticky]: (client: Client) => {
+      const player = this.state.players.get(client.sessionId);
+      const now = Date.now();
+      if (!player?.alive || (this.stickyAmmo.get(client.sessionId) ?? 5) >= 5 || now < (this.stickyReloadReadyAt.get(client.sessionId) ?? 0)) return;
+      this.stickyAmmo.set(client.sessionId, 5);
+      client.send(MESSAGES.stickyAmmo, { ammo: 5 });
+    },
     [MESSAGES.botDifficulty]: (client: Client, message: BotDifficultyMessage) => {
       if (isBotDifficultyMessage(message) && this.state.players.has(client.sessionId)) {
         this.botDifficulty.set(client.sessionId, message.percent);
@@ -136,6 +155,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     const ray = prepareShot({ weapon: 0, origin: message.origin, direction: message.direction }, shooter);
     const now = Date.now();
     const last = this.lastExplosiveAt.get(client.sessionId);
+    if (message.kind === "stickyBomb" && (this.stickyAmmo.get(client.sessionId) ?? 5) <= 0) {
+      client.send(MESSAGES.explosiveRejected, "NO STICKY BOMBS — RELOAD");
+      return;
+    }
     if (!ray || !acceptExplosiveRequest(
       last?.[message.kind],
       now,
@@ -150,6 +173,12 @@ export class GameRoom extends Room<{ state: GameState }> {
       return;
     }
     this.lastExplosiveAt.set(client.sessionId, { ...last, [message.kind]: now });
+    if (message.kind === "stickyBomb") {
+      const ammo = Math.max(0, (this.stickyAmmo.get(client.sessionId) ?? 5) - 1);
+      this.stickyAmmo.set(client.sessionId, ammo);
+      this.stickyReloadReadyAt.set(client.sessionId, now + 1250);
+      client.send(MESSAGES.stickyAmmo, { ammo });
+    }
     if (message.kind === "impactGrenade") {
       this.broadcast(MESSAGES.weaponEffect, {
         kind: "launcher", shooterId: client.sessionId,
@@ -473,6 +502,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     const spawn = this.pickSpawn();
     if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
     this.ragdolls.remove(id);
+    this.boxes?.removeStickyBombs(id);
+    this.stickyAmmo.set(id, 5);
+    this.stickyReloadReadyAt.delete(id);
+    this.clients.find((client) => client.sessionId === id)?.send(MESSAGES.stickyAmmo, { ammo: 5 });
     this.boxes?.setAlive(id, true, spawn);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
@@ -485,6 +518,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.state.players.set(client.sessionId, player);
     this.boxes?.addPlayer(client.sessionId, player);
     this.botDifficulty.set(client.sessionId, 10);
+    this.stickyAmmo.set(client.sessionId, 5);
+    client.send(MESSAGES.stickyAmmo, { ammo: 5 });
   }
 
   onDispose() {
@@ -498,6 +533,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
     this.lastExplosiveAt.delete(client.sessionId);
+    this.stickyAmmo.delete(client.sessionId);
+    this.stickyReloadReadyAt.delete(client.sessionId);
+    this.boxes?.removeStickyBombs(client.sessionId);
     this.botDifficulty.delete(client.sessionId);
   }
 }
