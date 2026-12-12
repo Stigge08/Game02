@@ -48,6 +48,12 @@ export const BARRELS: readonly BarrelDef[] = [
     position: { x: 7.5, y: 0.46, z: 2.5 },
     ...BARREL_RULES.explosive,
   },
+  {
+    id: "barrel-explosive-02",
+    kind: "explosive",
+    position: { x: 6.4, y: 0.46, z: 2.5 },
+    ...BARREL_RULES.explosive,
+  },
 ];
 
 /** Damage is clamped so replicated health can never become negative. */
