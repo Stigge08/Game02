@@ -180,27 +180,116 @@ describe("game room", () => {
 
     shooter.send(MESSAGES.shot, shot(1));
     await wait(200);
-    expect(hits[1]).toMatchObject({ killed: true, health: 0 });
-    expect(deaths).toEqual([{ victim: victim.sessionId, killer: shooter.sessionId }]);
-    const dead = shooter.state.players.get(victim.sessionId)!;
-    expect(dead).toMatchObject({ alive: false, deaths: 1 });
-    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(1);
+    expect(hits[1]).toMatchObject({ killed: false, health: 0 });
+    expect(deaths).toHaveLength(0);
+    const downed = shooter.state.players.get(victim.sessionId)!;
+    expect(downed).toMatchObject({ alive: true, downed: true, health: 0, deaths: 0 });
+    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(0);
 
-    // Dead players cannot move or be shot again.
+    // A downed player cannot move or be targeted again.
     victim.send(MESSAGES.pose, { ...pose, x: -3, z: 5 });
     shooter.send(MESSAGES.shot, shot(1));
     await wait(300);
-    expect(dead.x).toBe(-5);
+    expect(downed.x).toBe(-5);
     expect(hits).toHaveLength(2);
 
-    await wait(RESPAWN_DELAY_SECONDS * 1000);
+    // The downed player can request an early respawn after three seconds.
+    await wait(3100);
+    victim.send(MESSAGES.earlyRespawn, {});
+    await wait(RESPAWN_DELAY_SECONDS * 1000 + 200);
+    expect(deaths).toHaveLength(1);
     expect(respawns).toHaveLength(1);
-    expect(dead).toMatchObject({ alive: true, health: PLAYER_MAX_HEALTH });
-    expect(SPAWN_POINTS.some((spawn) => spawn.x === dead.x && spawn.z === dead.z)).toBe(true);
+    expect(downed).toMatchObject({ alive: true, downed: false, health: PLAYER_MAX_HEALTH, deaths: 1 });
+    expect(SPAWN_POINTS.some((spawn) => spawn.x === downed.x && spawn.z === downed.z)).toBe(true);
 
     await shooter.leave();
     await victim.leave();
-  });
+  }, 10_000);
+
+  it("revives a downed player after three uninterrupted seconds within range", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const reviver = await client.create(GAME_ROOM);
+    const victim = await client.joinById(reviver.roomId);
+    const attacker = await client.joinById(reviver.roomId);
+    const revived: { victim: string; reviver: string; health: number }[] = [];
+    reviver.onMessage(MESSAGES.revived, (message) => revived.push(message));
+    try {
+      reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
+      victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
+      attacker.send(MESSAGES.pose, { ...pose, x: -10, z: 5 });
+      await wait(250);
+      const shot = (weapon: number, x = -7.4) => ({
+        weapon,
+        origin: { x, y: EYE_HEIGHT, z: 5 },
+        direction: { x: 1, y: 0, z: 0 },
+      });
+      reviver.send(MESSAGES.shot, shot(0));
+      await wait(200);
+      reviver.send(MESSAGES.shot, shot(1));
+      await wait(250);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: true, health: 0,
+      });
+
+      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
+      await wait(1000);
+      attacker.send(MESSAGES.shot, shot(0, -10));
+      await wait(250);
+      expect(reviver.state.players.get(reviver.sessionId)!.health).toBe(25);
+      await wait(2100);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: true, health: 0,
+      });
+
+      // The interrupted attempt can be restarted after the damage event.
+      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
+      await wait(3300);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: false, health: 80, deaths: 0,
+      });
+      expect(revived).toContainEqual({
+        victim: victim.sessionId, reviver: reviver.sessionId, health: 80,
+      });
+    } finally {
+      await reviver.leave();
+      await victim.leave();
+      await attacker.leave();
+    }
+  }, 12_000);
+
+  it("cancels a revive when the reviver leaves the 2.5 m radius", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const reviver = await client.create(GAME_ROOM);
+    const victim = await client.joinById(reviver.roomId);
+    try {
+      reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
+      victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
+      await wait(250);
+      const shot = (weapon: number) => ({
+        weapon,
+        origin: { x: -7.4, y: EYE_HEIGHT, z: 5 },
+        direction: { x: 1, y: 0, z: 0 },
+      });
+      reviver.send(MESSAGES.shot, shot(0));
+      await wait(200);
+      reviver.send(MESSAGES.shot, shot(1));
+      await wait(250);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: true, health: 0,
+      });
+
+      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
+      await wait(1000);
+      reviver.send(MESSAGES.pose, { ...pose, x: -9.5, z: 5 });
+      await wait(2200);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: true, health: 0,
+      });
+    } finally {
+      await reviver.leave();
+      await victim.leave();
+    }
+  }, 8_000);
 
   it("blocks online shots through the intact test structure and chips the brick it hits", async () => {
     const client = new Client(`http://localhost:${PORT}`);

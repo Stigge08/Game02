@@ -12,6 +12,11 @@ export const MESSAGES = {
   hit: "hit",
   died: "died",
   respawned: "respawned",
+  startRevive: "startRevive",
+  cancelRevive: "cancelRevive",
+  earlyRespawn: "earlyRespawn",
+  downed: "downed",
+  revived: "revived",
   grab: "grab",
   release: "release",
   throw: "throw",
@@ -133,6 +138,10 @@ export function isShotMessage(message: unknown): message is ShotMessage {
 export type HitMessage = { victim: string; damage: number; health: number; killed: boolean };
 /** Sent to everyone when a player dies. */
 export type DiedMessage = { victim: string; killer: string };
+/** Sent to everyone when a player enters the downed state. */
+export type DownedMessage = { victim: string; killer: string; bleedoutSeconds: number };
+/** Sent to everyone when a player is revived. */
+export type RevivedMessage = { victim: string; reviver: string; health: number };
 /** Sent to everyone when a player respawns. */
 export type RespawnedMessage = { id: string; x: number; y: number; z: number };
 

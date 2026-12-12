@@ -90,7 +90,7 @@ describe("network client", () => {
   it("delivers server-decided hits, deaths and local state to clients", async () => {
     const hits: { damage: number; killed: boolean }[] = [];
     const alive: [string, boolean][] = [];
-    const states: { health: number; alive: boolean }[] = [];
+    const states: { health: number; alive: boolean; downed: boolean }[] = [];
     const shooter = new NetworkClient(URL, {
       onHit: (hit) => hits.push(hit),
       onRemoteAlive: (id, isAlive) => alive.push([id, isAlive]),
@@ -118,14 +118,22 @@ describe("network client", () => {
       direction: { x: 1, y: 0, z: 0 },
     });
     await wait(200);
-    expect(hits.at(-1)).toMatchObject({ killed: true });
-    expect(victim.localState).toMatchObject({ health: 0, alive: false, deaths: 1 });
+    expect(hits.at(-1)).toMatchObject({ killed: false, health: 0 });
+    expect(victim.localState).toMatchObject({ health: 0, alive: true, downed: true, deaths: 0 });
+    expect(shooter.localState.kills).toBe(0);
+    expect(alive).toEqual([]);
+    expect(states.at(-1)).toMatchObject({ alive: true, downed: true });
+
+    await wait(3100);
+    victim.requestEarlyRespawn();
+    await wait(2_700);
+    expect(victim.localState).toMatchObject({ health: 100, alive: true, downed: false, deaths: 1 });
     expect(shooter.localState.kills).toBe(1);
-    expect(alive).toEqual([[victim.localId, false]]);
-    expect(states.at(-1)).toMatchObject({ alive: false });
+    expect(alive).toContainEqual([victim.localId, false]);
+    expect(states.at(-1)).toMatchObject({ alive: true, downed: false });
     await shooter.disconnect();
     await victim.disconnect();
-  });
+  }, 10_000);
 
   it("delivers validated remote firearm and launcher effects without echoing the shooter", async () => {
     const remoteEffects: WeaponEffectMessage[] = [];

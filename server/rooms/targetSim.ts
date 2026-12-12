@@ -9,7 +9,7 @@ import {
 } from "../../shared/targets.js";
 import { playerBounds, rayBoxDistance, type Vec3 } from "./hitscan.js";
 
-export type SimPlayer = Vec3 & { id: string; alive: boolean };
+export type SimPlayer = Vec3 & { id: string; alive: boolean; downed?: boolean };
 export type SimTarget = {
   def: TargetDef;
   x: number;
@@ -92,7 +92,7 @@ export class TargetSim {
     onExplosion: (position: Vec3, owner: string) => void = () => {},
   ): void {
     this.time += delta;
-    const living = players.filter((player) => player.alive);
+    const living = players.filter((player) => player.alive && !player.downed);
     for (const target of this.targets) {
       Object.assign(target, targetPosition(target.def, this.time));
       if (!target.alive) {

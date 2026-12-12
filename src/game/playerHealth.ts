@@ -37,6 +37,15 @@ export class PlayerHealth {
     return true;
   }
 
+  /** Restores a server-selected nonzero health value after a revive. */
+  revive(health: number): void {
+    if (!Number.isFinite(health) || health <= 0 || health > this.maxHealth) {
+      throw new RangeError("Revive health must be positive and no greater than maximum health");
+    }
+    this.currentHealth = health;
+    this.remainingRespawnTime = 0;
+  }
+
   /** Restores full health immediately, for when the server decides the respawn. */
   respawn(): void {
     this.currentHealth = this.maxHealth;

@@ -32,10 +32,21 @@ describe("player health", () => {
     expect(player.health).toBe(90);
   });
 
-  it("rejects invalid damage and elapsed time", () => {
+  it("restores server-selected health after a revive", () => {
+    const player = new PlayerHealth(100, 2.5);
+    player.damage(100);
+    player.revive(80);
+    expect(player.health).toBe(80);
+    expect(player.dead).toBe(false);
+    expect(player.respawnTimer).toBe(0);
+  });
+
+  it("rejects invalid damage, revive health and elapsed time", () => {
     const player = new PlayerHealth(100, 2.5);
     expect(() => player.damage(-1)).toThrow(RangeError);
     expect(() => player.damage(NaN)).toThrow(RangeError);
+    expect(() => player.revive(0)).toThrow(RangeError);
+    expect(() => player.revive(101)).toThrow(RangeError);
     expect(() => player.update(-1)).toThrow(RangeError);
     expect(() => player.update(Infinity)).toThrow(RangeError);
   });

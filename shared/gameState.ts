@@ -11,6 +11,8 @@ export const PlayerState = schema({
   pitch: t.number().default(0),
   health: t.number().default(100),
   alive: t.boolean().default(true),
+  downed: t.boolean().default(false),
+  bleedoutRemaining: t.number().default(0),
   kills: t.number().default(0),
   deaths: t.number().default(0),
 });

@@ -125,16 +125,30 @@ The first option shown for each class is the proposed default. Assault and Medic
 
 **Exit gate:** a tool action can be requested and confirmed through a narrow, tested path; invalid or spoofed requests cannot produce gameplay effects. Do not build a speculative universal gadget framework.
 
-### Stage 5.2 – Medic: downed state, revive and medical packs
+### Stage 5.2A – Medic: downed state and revive
 
-- Add a distinct downed state between taking lethal damage and final death/respawn. Define bleed-out duration, movement/weapon restrictions and what happens when the timer expires.
-- A valid teammate can revive a downed player through a timed, range-limited interaction. Damage, leaving range, target state changes or other defined interruptions cancel the revive.
-- Revive restores a deliberately limited amount of health and returns the player to active state; it must not duplicate deaths, kills or respawn rewards.
-- Add throwable medical packs with server-owned trajectory/impact or pickup resolution, limited charges and bounded lifetime. A pack heals eligible players only once and cannot exceed maximum health.
-- Replicate downed/revive/health/medical-pack state to existing and late-joining clients.
-- Add tests for simultaneous revive attempts, bleed-out races, disconnects, invalid targets, repeated pack hits and health caps.
+- Lethal player damage enters a distinct downed state rather than immediately counting a death.
+- Downed players cannot move, fire, use class tools or manipulate physics objects. They remain present in the world and can be revived.
+- Bleed-out lasts 15 seconds. After 3 seconds downed, the player may request an early respawn; normal respawn delay then applies.
+- Revive takes 3 uninterrupted seconds within 2.5 metres. Damage to either participant, leaving range, either player becoming unavailable, or the target no longer being downed interrupts the attempt.
+- Successful revive restores 80 HP and clears the downed timer. A final death is counted only when bleed-out expires or the downed player requests early respawn. The original downing attacker receives kill credit only when final death occurs.
+- Until team identity exists, all players are treated as teammates for revive eligibility. Any active player may revive any downed player.
+- The server owns downed state, bleed-out, revive progress, range checks, interruptions, final death and health. Clients send intent only.
+- Current implementation scope: online server lifecycle, replicated downed fields/events, held-F revive interaction and T early-respawn control. Offline downed/revive parity and downed remote-player animation/presentation remain outstanding.
 
-**Exit gate:** two online clients can down, revive and heal each other consistently; offline play follows the same rules.
+**Exit gate:** automated tests cover lethal damage, bleed-out, early respawn and successful revive; two-client browser verification confirms range and interruption behaviour. Offline play uses the same lifecycle rules before this stage is considered complete.
+
+### Stage 5.2B – Medic: Medical Kit
+
+- Medical Kit is a passive area-healing deployable. It can be thrown or placed and uses the shared portable-object pickup/reposition lifecycle.
+- Healing radius: 2 metres. Players within range recover 10 HP per second, capped at 100 HP.
+- Standard kit has one player-heal charge; upgraded kit has three. A charge is consumed the first time a unique player actually receives health from that kit, not for each health point. A player already served by that kit cannot consume another charge by leaving and re-entering.
+- Any player may pick up and reposition a kit while it has remaining charges; its original owner ID remains unchanged.
+- The server owns position/placement, radius checks, healing, per-player charge accounting and removal. Clients send interaction intent only.
+- When all charges are consumed, the kit is removed from authoritative world state and disappears for every client. A kit does not consume a charge when a full-health player enters its radius.
+- Reuse the portable deployable foundation and existing player health rules; do not create a second generic object framework. The Medical Kit's passive healing does not require an active/deactivation interaction.
+
+**Exit gate:** standard and upgraded kits heal the expected number of unique players, never exceed 100 HP or double-charge repeat exposure, can be repositioned by another player, and disappear consistently when depleted.
 
 ### Stage 5.3 – Support: ammunition crate and compact artillery
 

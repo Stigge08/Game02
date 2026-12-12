@@ -12,6 +12,8 @@ import {
   type ClassToolActionRejectedMessage,
   type BotDifficultyMessage,
   type DiedMessage,
+  type DownedMessage,
+  type RevivedMessage,
   type ExplosiveMessage,
   type ExplosionMessage,
   type FractureMessage,
@@ -31,7 +33,7 @@ export type BrickUpdate = { index: number; value: number };
 
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
-export type LocalPlayerState = { health: number; alive: boolean; kills: number; deaths: number };
+export type LocalPlayerState = { health: number; alive: boolean; downed: boolean; bleedoutRemaining: number; kills: number; deaths: number };
 export type PlayerClassLoadoutSnapshot = { classId: SoldierClassId; toolOptionIds: string[] };
 
 export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: RagdollWeaponSlot };
@@ -73,11 +75,14 @@ export type NetworkEvents = {
   onProjectileRemove?: (id: string) => void;
   onHit?: (hit: HitMessage) => void;
   onDied?: (died: DiedMessage) => void;
+  onDowned?: (message: DownedMessage) => void;
+  onRevived?: (message: RevivedMessage) => void;
   onRagdoll?: (snapshot: RagdollSnapshot) => void;
   onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
+  onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
   onRemoteJoin?: (id: string, pose: PoseMessage) => void;
   onRemoteLeave?: (id: string) => void;
@@ -119,8 +124,9 @@ export class NetworkClient implements NetworkPort {
   private lastSent?: PoseMessage;
   private readonly remoteIds = new Set<string>();
   private readonly remoteAlive = new Map<string, boolean>();
+  private readonly remoteDowned = new Map<string, boolean>();
   private nextToolRequestId = 0;
-  private local: LocalPlayerState = { health: 100, alive: true, kills: 0, deaths: 0 };
+  private local: LocalPlayerState = { health: 100, alive: true, downed: false, bleedoutRemaining: 0, kills: 0, deaths: 0 };
 
   constructor(
     private readonly url: string,
@@ -162,6 +168,10 @@ export class NetworkClient implements NetworkPort {
   sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
+
+  startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
+  cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }
+  requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }
 
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
     this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds] });
@@ -237,6 +247,7 @@ export class NetworkClient implements NetworkPort {
     this.room = undefined;
     this.remoteIds.clear();
     this.remoteAlive.clear();
+    this.remoteDowned.clear();
     this.lastSent = undefined;
     if (room) await room.leave();
     this.setStatus("offline");
@@ -259,6 +270,8 @@ export class NetworkClient implements NetworkPort {
           this.local = {
             health: player.health,
             alive: player.alive,
+            downed: player.downed,
+            bleedoutRemaining: player.bleedoutRemaining,
             kills: player.kills,
             deaths: player.deaths,
           };
@@ -269,6 +282,8 @@ export class NetworkClient implements NetworkPort {
       }
       this.remoteIds.add(id);
       this.remoteAlive.set(id, player.alive);
+      this.remoteDowned.set(id, player.downed);
+      this.events.onRemoteDowned?.(id, player.downed);
       this.events.onRemoteJoin?.(id, poseOf(player));
       if (!player.alive) this.events.onRemoteAlive?.(id, false);
       callbacks.onChange(player, () => {
@@ -276,6 +291,10 @@ export class NetworkClient implements NetworkPort {
         if (this.remoteAlive.get(id) !== player.alive) {
           this.remoteAlive.set(id, player.alive);
           this.events.onRemoteAlive?.(id, player.alive);
+        }
+        if (this.remoteDowned.get(id) !== player.downed) {
+          this.remoteDowned.set(id, player.downed);
+          this.events.onRemoteDowned?.(id, player.downed);
         }
         const pose = poseOf(player);
         this.simulator.run(() => {
@@ -285,6 +304,7 @@ export class NetworkClient implements NetworkPort {
     });
     callbacks.onRemove("players", (_player, id) => {
       this.remoteAlive.delete(id);
+      this.remoteDowned.delete(id);
       if (this.remoteIds.delete(id)) this.events.onRemoteLeave?.(id);
     });
     const emitTarget = (id: string, target: { x: number; z: number; health: number; alive: boolean; weaponSlot: number }) =>
@@ -410,6 +430,8 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.boxHit, (message: BoxHitMessage) => this.events.onBoxHit?.(message));
     room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));
     room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
+    room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));
+    room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
     room.onMessage(MESSAGES.respawned, (message: RespawnedMessage) =>
       this.events.onRespawned?.(message),
     );
@@ -417,6 +439,8 @@ export class NetworkClient implements NetworkPort {
       if (this.room !== room) return;
       for (const id of this.remoteIds) this.events.onRemoteLeave?.(id);
       this.remoteIds.clear();
+      this.remoteAlive.clear();
+      this.remoteDowned.clear();
       this.room = undefined;
       this.setStatus("offline", "Connection closed");
     });

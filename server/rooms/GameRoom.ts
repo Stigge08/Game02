@@ -19,6 +19,8 @@ import {
   WEAPON_RULES,
   type BoxHitMessage,
   type DiedMessage,
+  type DownedMessage,
+  type RevivedMessage,
   type ExplosiveMessage,
   type BotDifficultyMessage,
   type ClassLoadoutMessage,
@@ -62,7 +64,15 @@ import { getDefaultSoldierLoadout, isValidSoldierToolSelection } from "../../sha
 import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
+  BLEEDOUT_DURATION_SECONDS,
+  REVIVE_DURATION_SECONDS,
+  REVIVE_RANGE_METRES,
+  REVIVE_HEALTH,
   damagePlayerState,
+  tickDownedPlayerState,
+  canEarlyRespawnPlayer,
+  finishDownedPlayerState,
+  revivePlayerState,
   respawnPlayerState,
 } from "../application/playerLifecycle.js";
 import {
@@ -95,6 +105,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly classLoadoutLocked = new Set<string>();
   private readonly stickyAmmo = new Map<string, number>();
   private readonly stickyReloadReadyAt = new Map<string, number>();
+  private readonly reviveTargets = new Map<string, string>();
+  private readonly reviveProgress = new Map<string, number>();
+  private readonly downedKillers = new Map<string, string>();
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
@@ -103,7 +116,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   messages = {
     [MESSAGES.pose]: (client: Client, message: PoseMessage) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !player.alive || !isPoseMessage(message)) return;
+      if (!player || !player.alive || player.downed || !isPoseMessage(message)) return;
       const now = Date.now();
       const lastAt = this.lastPoseAt.get(client.sessionId);
       this.lastPoseAt.set(client.sessionId, now);
@@ -120,28 +133,35 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.boxes?.setPose(client.sessionId, pose);
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
-      if (isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed && isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
     },
     [MESSAGES.grabSticky]: (client: Client, message: StickyGrabMessage) => {
-      if (isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed && isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
     },
     [MESSAGES.release]: (client: Client) => {
-      this.boxes?.release(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed) this.boxes?.release(client.sessionId);
     },
     [MESSAGES.throw]: (client: Client, message: ThrowMessage) => {
-      if (isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
+      const player = this.state.players.get(client.sessionId);
+      if (player?.alive && !player.downed && isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
+    [MESSAGES.startRevive]: (client: Client, message: { victimId: string }) => this.startRevive(client, message),
+    [MESSAGES.cancelRevive]: (client: Client) => this.cancelRevive(client.sessionId),
+    [MESSAGES.earlyRespawn]: (client: Client) => this.requestEarlyRespawn(client),
     [MESSAGES.explosive]: (client: Client, message: ExplosiveMessage) => this.handleExplosive(client, message),
     [MESSAGES.detonateSticky]: (client: Client) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player?.alive || !this.boxes) return;
+      if (!player?.alive || player.downed || !this.boxes) return;
       this.boxes.detonateStickyBombs(client.sessionId, (explosion) => this.applyExplosion(explosion.position, explosion.owner));
     },
     [MESSAGES.reloadSticky]: (client: Client) => {
       const player = this.state.players.get(client.sessionId);
       const now = Date.now();
-      if (!player?.alive || (this.stickyAmmo.get(client.sessionId) ?? 5) >= 5 || now < (this.stickyReloadReadyAt.get(client.sessionId) ?? 0)) return;
+      if (!player?.alive || player.downed || (this.stickyAmmo.get(client.sessionId) ?? 5) >= 5 || now < (this.stickyReloadReadyAt.get(client.sessionId) ?? 0)) return;
       this.stickyAmmo.set(client.sessionId, 5);
       client.send(MESSAGES.stickyAmmo, { ammo: 5 });
     },
@@ -189,7 +209,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       client.send(MESSAGES.classToolRejected, { requestId: "", reason: "INVALID_REQUEST" });
       return;
     }
-    if (!player?.alive) {
+    if (!player?.alive || player.downed) {
       client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "PLAYER_NOT_ALIVE" });
       return;
     }
@@ -208,7 +228,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private handleExplosive(client: Client, message: ExplosiveMessage) {
     const shooter = this.state.players.get(client.sessionId);
-    if (!shooter || !shooter.alive || !isExplosiveMessage(message) || !this.boxes) {
+    if (!shooter || !shooter.alive || shooter.downed || !isExplosiveMessage(message) || !this.boxes) {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
       return;
     }
@@ -248,7 +268,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private handleShot(client: Client, message: ShotMessage) {
     const shooter = this.state.players.get(client.sessionId);
-    if (!shooter || !shooter.alive || !isShotMessage(message)) return;
+    if (!shooter || !shooter.alive || shooter.downed || !isShotMessage(message)) return;
     const rule = WEAPON_RULES[message.weapon];
     const now = Date.now();
     const last = this.lastShotAt.get(client.sessionId);
@@ -257,7 +277,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
     const candidates: ShotTarget[] = [];
     for (const other of this.state.players.values()) {
-      if (other.id !== shooter.id && other.alive) {
+      if (other.id !== shooter.id && other.alive && !other.downed) {
         candidates.push({ id: other.id, bounds: playerBounds(other) });
       }
     }
@@ -320,13 +340,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const victim = this.state.players.get(hit.id);
     if (!victim) return;
-    const killed = this.damagePlayer(victim, rule.damage, shooter.id, shotImpulse);
-    if (killed) shooter.kills += 1;
+    this.damagePlayer(victim, rule.damage, shooter.id);
     client.send(MESSAGES.hit, {
       victim: victim.id,
       damage: rule.damage,
       health: victim.health,
-      killed,
+      killed: false,
     } satisfies HitMessage);
   }
 
@@ -369,18 +388,103 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_YAW, impulse, target.weaponSlot);
   }
 
-  /** Applies damage to a player and handles death. Returns true when this damage killed them. */
-  private damagePlayer(victim: PlayerState, damage: number, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }): boolean {
-    const killed = damagePlayerState(victim, damage);
-    if (!killed) return false;
+  /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
+  private damagePlayer(victim: PlayerState, damage: number, killerId: string): void {
+    if (!victim.alive || !Number.isFinite(damage) || damage <= 0) return;
+    this.cancelRevivesFor(victim.id);
+    if (victim.downed) return;
+    const wasDowned = damagePlayerState(victim, damage);
+    if (wasDowned) {
+      this.boxes?.release(victim.id);
+      this.downedKillers.set(victim.id, killerId);
+      this.cancelRevivesFor(victim.id);
+      this.broadcast(MESSAGES.downed, {
+        victim: victim.id, killer: killerId, bleedoutSeconds: BLEEDOUT_DURATION_SECONDS,
+      } satisfies DownedMessage);
+      return;
+    }
+  }
+
+  private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
+    if (!finishDownedPlayerState(victim)) return;
+    this.cancelRevivesFor(victim.id);
+    this.downedKillers.delete(victim.id);
+    const killer = this.state.players.get(killerId);
+    if (killer && killer.id !== victim.id) killer.kills += 1;
     this.boxes?.setAlive(victim.id, false);
     this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
     this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
-    return true;
+  }
+
+  private startRevive(client: Client, message: { victimId: string }) {
+    const reviver = this.state.players.get(client.sessionId);
+    const victim = typeof message?.victimId === "string" ? this.state.players.get(message.victimId) : undefined;
+    if (!reviver?.alive || reviver.downed || !victim?.alive || !victim.downed || victim.id === reviver.id) return;
+    const dx = reviver.x - victim.x;
+    const dy = reviver.y - victim.y;
+    const dz = reviver.z - victim.z;
+    if (dx * dx + dy * dy + dz * dz > REVIVE_RANGE_METRES * REVIVE_RANGE_METRES) return;
+    this.reviveTargets.set(reviver.id, victim.id);
+    this.reviveProgress.set(reviver.id, 0);
+  }
+
+  private cancelRevive(reviverId: string) {
+    this.reviveTargets.delete(reviverId);
+    this.reviveProgress.delete(reviverId);
+  }
+
+  private cancelRevivesFor(playerId: string) {
+    this.cancelRevive(playerId);
+    for (const [reviverId, victimId] of this.reviveTargets) {
+      if (victimId === playerId) this.cancelRevive(reviverId);
+    }
+  }
+
+  private requestEarlyRespawn(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !canEarlyRespawnPlayer(player)) return;
+    this.finishPlayerDeath(player, this.downedKillers.get(player.id) ?? "");
+  }
+
+  private tickPlayerLifecycle(deltaSeconds: number) {
+    for (const player of this.state.players.values()) {
+      if (!player.downed) continue;
+      const expired = tickDownedPlayerState(player, deltaSeconds);
+      player.bleedoutRemaining = Math.max(0, player.bleedoutRemaining);
+      if (expired) this.finishPlayerDeath(player, this.downedKillers.get(player.id) ?? "");
+    }
+    for (const [reviverId, victimId] of this.reviveTargets) {
+      const reviver = this.state.players.get(reviverId);
+      const victim = this.state.players.get(victimId);
+      if (!reviver?.alive || reviver.downed || !victim?.alive || !victim.downed) {
+        this.cancelRevive(reviverId);
+        continue;
+      }
+      const dx = reviver.x - victim.x;
+      const dy = reviver.y - victim.y;
+      const dz = reviver.z - victim.z;
+      if (dx * dx + dy * dy + dz * dz > REVIVE_RANGE_METRES * REVIVE_RANGE_METRES) {
+        this.cancelRevive(reviverId);
+        continue;
+      }
+      const progress = (this.reviveProgress.get(reviverId) ?? 0) + deltaSeconds;
+      if (progress >= REVIVE_DURATION_SECONDS) {
+        if (revivePlayerState(victim)) {
+          this.downedKillers.delete(victim.id);
+          this.broadcast(MESSAGES.revived, {
+            victim: victim.id, reviver: reviver.id, health: REVIVE_HEALTH,
+          } satisfies RevivedMessage);
+        }
+        this.cancelRevive(reviverId);
+      } else {
+        this.reviveProgress.set(reviverId, progress);
+      }
+    }
   }
 
   private tick(deltaMs: number) {
+    this.tickPlayerLifecycle(deltaMs / 1000);
     const players = [...this.state.players.values()];
     const boxes = this.boxes;
     this.sim.update(
@@ -443,7 +547,6 @@ export class GameRoom extends Room<{ state: GameState }> {
 
       this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point));
-      const shooter = this.state.players.get(owner);
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
       const blastImpulse = (point: Vec3, strength: number): Vec3 => {
         const x = point.x - position.x;
@@ -472,10 +575,9 @@ export class GameRoom extends Room<{ state: GameState }> {
           ? scaleBotDamage(rawDamage, this.botDifficulty.get(player.id) ?? 10)
           : rawDamage;
         if (damage === 0) continue;
-        const killed = this.damagePlayer(player, damage, owner, blastImpulse(point, strength));
-        if (killed && shooter && shooter.id !== player.id) shooter.kills += 1;
+        this.damagePlayer(player, damage, owner);
         if (client && player.id !== owner) {
-          client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed } satisfies HitMessage);
+          client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed: false } satisfies HitMessage);
         }
       }
       if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH);
@@ -563,6 +665,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!player) return;
     const spawn = this.pickSpawn();
     if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
+    player.downed = false;
+    player.bleedoutRemaining = 0;
     this.ragdolls.remove(id);
     this.boxes?.removeStickyBombs(id);
     this.stickyAmmo.set(id, 5);
@@ -607,5 +711,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.boxes?.removeStickyBombs(client.sessionId);
     this.botDifficulty.delete(client.sessionId);
     this.classLoadoutLocked.delete(client.sessionId);
+    this.cancelRevivesFor(client.sessionId);
+    this.downedKillers.delete(client.sessionId);
   }
 }

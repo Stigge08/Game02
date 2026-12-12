@@ -11,6 +11,8 @@ export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 export type LocalPlayerSnapshot = {
   health: number;
   alive: boolean;
+  downed: boolean;
+  bleedoutRemaining: number;
   kills: number;
   deaths: number;
 };
@@ -30,6 +32,9 @@ export interface NetworkPort {
   sendStickyGrab(stickyId: string): void;
   sendStickyReload(): void;
   sendBotDifficulty(percent: number): void;
+  startRevive(victimId: string): void;
+  cancelRevive(): void;
+  requestEarlyRespawn(): void;
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): void;
