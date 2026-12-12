@@ -94,6 +94,7 @@ describe("server player lifecycle", () => {
   it("respawns a dead player at the selected spawn", () => {
     const player = createPlayer();
     damagePlayerState(player, 100);
+    finishDownedPlayerState(player);
     expect(respawnPlayerState(player, { x: 7, y: 1, z: -3 }, 100)).toBe(true);
     expect(player).toMatchObject({
       health: 100,
