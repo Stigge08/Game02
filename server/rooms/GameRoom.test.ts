@@ -678,11 +678,12 @@ describe("game room", () => {
         origin: { x: -10, y: EYE_HEIGHT, z: 12 },
         direction: { x: 1, y: 0, z: 0 },
       });
-      await wait(250);
+      await wait(650);
       const localRoom = matchMaker.getLocalRoomById(owner.roomId);
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       const deployed = localRoom.boxes.explosiveSnapshots().find((bomb) => bomb.kind === "stickyBomb");
       if (!deployed) throw new Error("Sticky bomb was not created");
+      mover.send(MESSAGES.pose, { ...pose, x: deployed.x - 0.5, y: 0, z: deployed.z });
       await wait(100);
       expect(owner.state.explosives.get(deployed.id)).toMatchObject({
         ownerId: owner.sessionId,
