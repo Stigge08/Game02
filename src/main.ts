@@ -342,6 +342,11 @@ network = online.enabled
       onLocalState: (state) => {
         const lost = playerHealth.health - state.health;
         if (lost > 0) damagePlayer(lost, true);
+        else if (!state.downed && state.health > playerHealth.health) {
+          playerHealth.revive(state.health);
+          respawnStatus.hidden = true;
+          updateHud();
+        }
       },
       onRespawned: (respawned) => {
         if (respawned.id === network?.localId) {
@@ -1853,9 +1858,28 @@ browserInput = new BrowserInputAdapter(
   }
 
   if (event.repeat) return;
-
-  if (event.code === "KeyT" && network?.status === "online" && network.localState.downed) {
-    network.requestEarlyRespawn();
+  if (locallyDowned) {
+    if (event.code === "KeyT") network?.requestEarlyRespawn();
+    return;
+  }
+  if (event.code === "KeyF" && network?.status === "online") {
+    const origin = camera.position;
+    const localFeetY = origin.y - EYE_HEIGHT;
+    let nearestId: string | undefined;
+    let nearestDistance = 2.5;
+    for (const id of downedRemotePlayers) {
+      const position = remotePlayerPositions.get(id);
+      if (!position) continue;
+      const distance = Math.hypot(position.x - origin.x, position.y - localFeetY, position.z - origin.z);
+      if (distance <= nearestDistance) {
+        nearestDistance = distance;
+        nearestId = id;
+      }
+    }
+    if (nearestId) {
+      network.startRevive(nearestId);
+      setToast("REVIVING — KEEP HOLDING F");
+    }
     return;
   }
   if (event.code === "KeyI") {
