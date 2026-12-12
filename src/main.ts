@@ -170,6 +170,11 @@ const BLAST_RAGDOLL_IMPULSE = 45;
 // Recent firearm rays (own shots and replicated tracers) used to place online hit reactions.
 const recentShotRays: { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; at: number }[] = [];
 const SHOT_RAY_WINDOW_MS = 500;
+let reviveActive = false;
+let reviveRequestPending = false;
+let reviveNoticeUntil = 0;
+let reviveNoticeTitle = "";
+let reviveNoticeDetail = "";
 network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
@@ -378,6 +383,46 @@ network = online.enabled
         downedRemotePlayers.delete(message.victim);
         if (message.victim === network?.localId) setToast("REVIVED — 80 HP", 2);
       },
+      onReviveStatus: (message) => {
+        if (message.active) {
+          reviveActive = true;
+          reviveRequestPending = false;
+          reviveNoticeUntil = 0;
+          renderReviveFeedback(
+            "REVIVING",
+            `KEEP HOLDING F · ${message.progressSeconds.toFixed(1)} / ${message.durationSeconds.toFixed(1)}S`,
+            message.progressSeconds / message.durationSeconds,
+          );
+          return;
+        }
+        reviveActive = false;
+        reviveRequestPending = false;
+        if (message.reason === "released") {
+          reviveFeedback.hidden = true;
+          return;
+        }
+        if (message.reason === "completed") {
+          reviveFeedback.hidden = true;
+          setToast("REVIVE COMPLETE", 2, "PLAYER RESTORED TO 80 HP");
+          return;
+        }
+        const interruption = {
+          "out-of-range": ["REVIVE INTERRUPTED", "OUT OF RANGE — MOVE CLOSER"],
+          damaged: ["REVIVE INTERRUPTED", "DAMAGE INTERRUPTED THE REVIVE"],
+          "player-unavailable": ["REVIVE INTERRUPTED", "REVIVER UNAVAILABLE"],
+          "target-unavailable": ["REVIVE INTERRUPTED", "PLAYER IS NO LONGER DOWNED"],
+          "invalid-target": ["REVIVE FAILED", "NO VALID DOWNED PLAYER"],
+        } as const;
+        const notice = message.reason ? interruption[message.reason] : undefined;
+        if (notice) {
+          reviveNoticeTitle = notice[0];
+          reviveNoticeDetail = notice[1];
+          reviveNoticeUntil = performance.now() + 1800;
+          renderReviveFeedback(reviveNoticeTitle, reviveNoticeDetail, 0);
+        } else {
+          reviveFeedback.hidden = true;
+        }
+      },
       onDied: (died) => {
         downedRemotePlayers.delete(died.victim);
         const remote = remotePlayers;
@@ -434,6 +479,11 @@ const reloadStatus = getElement<HTMLElement>("#reload-status");
 const playerHealthDisplay = getElement<HTMLElement>("#player-health");
 const playerHealthBar = getElement<HTMLElement>("#player-health-bar");
 const respawnStatus = getElement<HTMLElement>("#respawn-status");
+const reviveFeedback = getElement<HTMLElement>("#revive-feedback");
+const reviveFeedbackTitle = getElement<HTMLElement>("#revive-feedback-title");
+const reviveFeedbackDetail = getElement<HTMLElement>("#revive-feedback-detail");
+const reviveProgress = getElement<HTMLElement>("#revive-progress");
+const reviveProgressBar = getElement<HTMLElement>("#revive-progress-bar");
 const toast = getElement<HTMLElement>("#toast");
 const toastDetail = getElement<HTMLElement>("#toast-detail");
 const performanceReadout = getElement<HTMLElement>("#performance-readout");
@@ -1093,6 +1143,48 @@ function updateHud() {
 
 function setToast(message: string, duration = 1.3, detail = "") {
   gameHud.showToast(message, duration, detail);
+}
+
+function renderReviveFeedback(title: string, detail: string, progress: number) {
+  const normalized = Math.max(0, Math.min(1, progress));
+  reviveFeedbackTitle.textContent = title;
+  reviveFeedbackDetail.textContent = detail;
+  reviveProgressBar.style.width = `${normalized * 100}%`;
+  reviveProgress.setAttribute("aria-valuenow", String(Math.round(normalized * 100)));
+  reviveFeedback.hidden = false;
+}
+
+function nearestDownedPlayerWithinReviveRange(): string | undefined {
+  const origin = player.position;
+  let nearestId: string | undefined;
+  let nearestDistance = 2.5;
+  for (const id of downedRemotePlayers) {
+    const position = remotePlayerPositions.get(id);
+    if (!position) continue;
+    const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
+    if (distance <= nearestDistance) {
+      nearestDistance = distance;
+      nearestId = id;
+    }
+  }
+  return nearestId;
+}
+
+function updateRevivePrompt(now: number) {
+  if (reviveActive || reviveRequestPending) return;
+  if (now < reviveNoticeUntil) {
+    renderReviveFeedback(reviveNoticeTitle, reviveNoticeDetail, 0);
+    return;
+  }
+  if (!pointerLocked || (network?.status === "online" && network.localState.downed)) {
+    reviveFeedback.hidden = true;
+    return;
+  }
+  if (network?.status === "online" && nearestDownedPlayerWithinReviveRange()) {
+    renderReviveFeedback("HOLD F TO REVIVE", "WITHIN 2.5 M · HOLD F FOR 3 SECONDS", 0);
+  } else {
+    reviveFeedback.hidden = true;
+  }
 }
 
 function startReload() {
@@ -1876,21 +1968,11 @@ browserInput = new BrowserInputAdapter(
     return;
   }
   if (event.code === "KeyF" && network?.status === "online") {
-    const origin = player.position;
-    let nearestId: string | undefined;
-    let nearestDistance = 2.5;
-    for (const id of downedRemotePlayers) {
-      const position = remotePlayerPositions.get(id);
-      if (!position) continue;
-      const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
-      if (distance <= nearestDistance) {
-        nearestDistance = distance;
-        nearestId = id;
-      }
-    }
+    const nearestId = nearestDownedPlayerWithinReviveRange();
     if (nearestId) {
+      reviveRequestPending = true;
+      renderReviveFeedback("REQUESTING REVIVE", "WAITING FOR SERVER CONFIRMATION", 0);
       network.startRevive(nearestId);
-      setToast("REVIVING — KEEP HOLDING F");
     }
     return;
   }
@@ -1971,12 +2053,16 @@ browserInput = new BrowserInputAdapter(
     onKeyUp: (event) => {
       browserInput.keys.delete(event.code);
       if (event.code === "KeyI") clearInspection();
-      if (event.code === "KeyF") network?.cancelRevive();
+      if (event.code === "KeyF") {
+        reviveRequestPending = false;
+        network?.cancelRevive();
+      }
     },
     onBlur: () => {
       fireHeld = false;
       aimHeld = false;
       browserInput.keys.clear();
+      reviveRequestPending = false;
       network?.cancelRevive();
       clearInspection();
       performanceMonitor.cancelBenchmark();
@@ -2006,6 +2092,7 @@ function animate(now: number) {
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
   remotePlayers?.update(performance.now() / 1000);
+  updateRevivePrompt(now);
   ragdollSystem?.update(delta);
   if (network) {
     const simulated = network.simulated
