@@ -346,6 +346,14 @@ network = online.enabled
           );
         }
       },
+      onDowned: (message) => {
+        if (message.victim === network?.localId) {
+          setToast("DOWNED — WAIT FOR A MEDIC OR RESPAWN", 3, `BLEED-OUT ${message.bleedoutSeconds}s`);
+        }
+      },
+      onRevived: (message) => {
+        if (message.victim === network?.localId) setToast("REVIVED — 80 HP", 2);
+      },
       onDied: (died) => {
         const remote = remotePlayers;
         remote?.setAlive(died.victim, false);
