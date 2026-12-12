@@ -1183,6 +1183,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     localBarrelHealth.set(barrel.id, health);
     if (health === 0) {
       body.collider(0).setEnabled(false);
+      if (physicsGrab?.heldIndex === index) physicsGrab.drop();
       if (index >= 0 && physicsMeshes[index]) physicsMeshes[index].visible = false;
       handleExplosion(point, "impactGrenade");
     }
@@ -2303,6 +2304,7 @@ async function start() {
           if (health === 0) {
             const position = physicsSandbox.bodies[barrelIndex].translation();
             physicsSandbox.bodies[barrelIndex].collider(0).setEnabled(false);
+            if (physicsGrab?.heldIndex === barrelIndex) physicsGrab.drop();
             physicsMeshes[barrelIndex].visible = false;
             handleExplosion({ x: position.x, y: position.y, z: position.z }, "impactGrenade");
           }
