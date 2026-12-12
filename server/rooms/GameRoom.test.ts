@@ -180,23 +180,27 @@ describe("game room", () => {
 
     shooter.send(MESSAGES.shot, shot(1));
     await wait(200);
-    expect(hits[1]).toMatchObject({ killed: true, health: 0 });
-    expect(deaths).toEqual([{ victim: victim.sessionId, killer: shooter.sessionId }]);
-    const dead = shooter.state.players.get(victim.sessionId)!;
-    expect(dead).toMatchObject({ alive: false, deaths: 1 });
-    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(1);
+    expect(hits[1]).toMatchObject({ killed: false, health: 0 });
+    expect(deaths).toHaveLength(0);
+    const downed = shooter.state.players.get(victim.sessionId)!;
+    expect(downed).toMatchObject({ alive: true, downed: true, health: 0, deaths: 0 });
+    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(0);
 
-    // Dead players cannot move or be shot again.
+    // A downed player cannot move or be targeted again.
     victim.send(MESSAGES.pose, { ...pose, x: -3, z: 5 });
     shooter.send(MESSAGES.shot, shot(1));
     await wait(300);
-    expect(dead.x).toBe(-5);
+    expect(downed.x).toBe(-5);
     expect(hits).toHaveLength(2);
 
-    await wait(RESPAWN_DELAY_SECONDS * 1000);
+    // The downed player can request an early respawn after three seconds.
+    await wait(3100);
+    victim.send(MESSAGES.earlyRespawn, {});
+    await wait(RESPAWN_DELAY_SECONDS * 1000 + 200);
+    expect(deaths).toHaveLength(1);
     expect(respawns).toHaveLength(1);
-    expect(dead).toMatchObject({ alive: true, health: PLAYER_MAX_HEALTH });
-    expect(SPAWN_POINTS.some((spawn) => spawn.x === dead.x && spawn.z === dead.z)).toBe(true);
+    expect(downed).toMatchObject({ alive: true, downed: false, health: PLAYER_MAX_HEALTH, deaths: 1 });
+    expect(SPAWN_POINTS.some((spawn) => spawn.x === downed.x && spawn.z === downed.z)).toBe(true);
 
     await shooter.leave();
     await victim.leave();
