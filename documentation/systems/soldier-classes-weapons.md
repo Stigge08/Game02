@@ -81,18 +81,21 @@ Each class has a recognizable role and a class-specific pool of special-tool opt
 | --- | --- | --- | --- |
 | Assault | Breach Kit | To be designed | Breach Kit deploys a charge to damage destructible structures and create entry routes, reusing existing explosion and structural-damage rules. |
 | Medic | Medical Kit | To be designed | Revive downed teammates and throw medical packs to restore health. |
-| Support | Ammo Supply Kit | To be designed | Deploy an ammunition resupply point that replenishes nearby teammates' ammunition through an explicit interaction. |
-| Engineer | Sentry Gun Kit | Repair & Resupply Tool | Sentry deploys a stationary automated defensive turret that detects and engages valid enemy targets within configured range and line of sight. Repair & Resupply repairs eligible friendly structures/equipment and provides ammunition to nearby teammates. |
-| Recon | Proximity Mine Kit | To be designed | Place proximity mines that detect and damage enemies, while supporting observation/target information. |
+| Support | Ammo Supply Kit | Compact Artillery | Deploy an ammunition resupply point for explicit teammate interaction, or deploy a compact artillery system for indirect area fire. |
+| Engineer | Sentry Gun Kit | Repair Tool | Sentry deploys a stationary automated defensive turret that detects and engages valid enemy targets within configured range and line of sight. Repair Tool restores eligible friendly structures, equipment and deployables without exceeding their original integrity/health. |
+| Recon | Proximity Mine Kit | Binoculars | Place proximity mines that detect and damage enemies, or use binoculars for long-range observation and target information. |
 
-The first option shown for each class is the initial/default proposal, not a restriction on future choices. The second options for Assault, Medic, Support and Recon remain deliberate design work; do not invent them during implementation. The end-state requirement is **at least two implemented, selectable options for every class**. These are gameplay requirements, not claims that the abilities are already functional. The loadout data and selection UI exist; the actual tool effects remain planned until implemented, tested and integrated through offline and authoritative online gameplay paths.
+The first option shown for each class is the proposed default. Assault and Medic option 2 remain deliberate design work; do not invent them during implementation. Support, Engineer and Recon now have two named options each. The end-state requirement is **at least two implemented, selectable options for every class**. These are gameplay requirements, not claims that the abilities are already functional. The loadout data and selection UI exist; the actual tool effects remain planned until implemented, tested and integrated through offline and authoritative online gameplay paths.
 
 ### Shared rules for class-tool options
 
-- Each class has its own option pool and must have at least two implemented, selectable options at the Stage 5 end gate.
-- A player equips one class-tool option at a time. The selection is part of the class loadout; changing it follows the game's loadout/respawn rules rather than granting both options simultaneously.
+- Represent each class's tool choices as a data-driven array of option definitions. Each entry has a stable ID, display name and the data needed by loadout UI/gameplay; do not hard-code option lists separately in UI code.
+- Keep the option catalogue separate from selection and availability policy. A class definition should identify its options and a `defaultOptionId`; the player's loadout stores the one selected option.
+- For the initial prototype, make all listed options available by default. This is a configurable policy, not a permanent design commitment: a later change can add unlock requirements or mark options unavailable without changing the selection system.
+- Validate on the server that the selected option exists in the player's class option array and is currently available. Never trust a client-supplied option definition or availability state.
+- A player equips one class-tool option at a time. The selection is part of the class loadout; changing it follows the game's loadout/respawn rules rather than granting multiple options simultaneously.
 - Options remain class-specific; players cannot equip another class's option.
-- The default option is selected automatically when no alternative is chosen.
+- Each class must have at least two implemented, selectable options at the Stage 5 end gate.
 - Tools have explicit charges, cooldowns, interaction rules and/or active-deployment limits. Values are tuning decisions, not assumed final balance.
 - The server must validate the player's class, tool ownership, action, range, cooldown, charges, deployment cap, target eligibility and relevant world state.
 - Clients send intent/request data only. They never supply trusted damage, healing, repair, ammunition, target selection or final outcomes.
@@ -129,7 +132,9 @@ The first option shown for each class is the initial/default proposal, not a res
 
 **Exit gate:** two online clients can down, revive and heal each other consistently; offline play follows the same rules.
 
-### Stage 5.3 – Support: ammunition supply crate
+### Stage 5.3 – Support: ammunition crate and compact artillery
+
+**Ammo Supply Kit**
 
 - Deploy a physical or interactable ammunition crate at a validated location.
 - Players explicitly interact to replenish eligible weapon ammunition; no passive or repeated frame-based grants.
@@ -137,11 +142,18 @@ The first option shown for each class is the initial/default proposal, not a res
 - Replicate crate state and make use atomic so simultaneous requests cannot duplicate ammunition.
 - Clean up on destruction, expiry, owner disconnect and relevant respawn lifecycle.
 
-**Exit gate:** multiple players can use a crate without duplicated ammunition or exceeding weapon capacity.
+**Compact Artillery**
 
-### Stage 5.4 – Engineer: sentry gun and repair/resupply alternatives
+- Provide Support as a second selectable class-tool option: a compact, deployable indirect-fire weapon.
+- Define its placement, aiming, firing input, projectile/explosion behaviour, ammunition, reload/cooldown, deployment limit and lifecycle before implementation.
+- Reuse existing authoritative projectile, explosion and structural-damage paths wherever applicable; clients must not determine impact or damage outcomes.
+- Keep its footprint, range, rate of fire and ammunition bounded for the compact prototype; validate performance with concurrent deployments.
 
-The Engineer chooses one of two mutually exclusive class-tool options in the active loadout: **Sentry Gun Kit** or **Repair & Resupply Tool**.
+**Exit gate:** the ammo crate cannot duplicate or overfill ammunition; compact artillery fires and applies damage through authoritative gameplay rules, with bounded ammunition and lifecycle.
+
+### Stage 5.4 – Engineer: sentry gun or repair tool
+
+The Engineer chooses one of two mutually exclusive class-tool options in the active loadout: **Sentry Gun Kit** or **Repair Tool**.
 
 **Sentry Gun Kit**
 
@@ -153,16 +165,17 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - Prevent sentry-on-sentry or other automated feedback loops; ensure the sentry cannot acquire targets through walls or exceed its simulation/network budget.
 - Clean up on destruction, expiry, owner disconnect and relevant respawn lifecycle.
 
-**Repair & Resupply Tool**
+**Repair Tool**
 
 - The Engineer targets eligible friendly structures, equipment or deployables and repairs them at a server-limited rate without exceeding their original integrity/health.
-- The Engineer can provide ammunition to nearby eligible teammates through a validated, rate-limited action; ammunition grants are server-calculated and cannot exceed weapon capacity.
-- Validate target type, ownership/friendly eligibility, range, line of sight where relevant, repair/supply rate and resource limits.
-- Reuse existing structure integrity, health and ammunition rules; do not introduce a parallel repair or ammo system.
+- Validate target type, ownership/friendly eligibility, range, line of sight where relevant, repair rate and resource limits.
+- Reuse existing structure integrity/health rules; do not introduce a parallel repair system. This option does not provide ammunition.
 
-**Exit gate:** the two options can be selected independently; sentry damage and lifecycle are consistent across two clients, and repair/resupply is server-authoritative, bounded and cannot over-repair or overfill ammunition.
+**Exit gate:** the two options can be selected independently; sentry damage and lifecycle are consistent across two clients, and repair is server-authoritative, bounded and cannot over-repair.
 
-### Stage 5.5 – Recon: proximity mines
+### Stage 5.5 – Recon: proximity mines and binoculars
+
+**Proximity Mine Kit**
 
 - Deploy a mine at a validated location with a bounded active count and lifetime.
 - Server-side detection and trigger checks use authoritative positions and a defined radius.
@@ -170,7 +183,14 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - Add arming delay, damage, destruction/disarm behaviour and clear visual/audio warning.
 - Replicate placement, arming, trigger and destruction so late joiners see the correct state.
 
-**Exit gate:** mines trigger consistently only for valid hostile targets and cannot be triggered through invalid client claims.
+**Binoculars**
+
+- Provide Recon as a second selectable class-tool option for long-range observation.
+- Define zoom levels, input, field-of-view behaviour and any target-marking/spotting effect before implementation.
+- If spotting affects gameplay or is replicated to teammates, the server must validate target visibility/range and own the resulting marked state; purely visual magnification can remain client-side.
+- Keep the visual tool and any spotting feedback readable without allowing observation through obstructing geometry.
+
+**Exit gate:** mines trigger consistently only for valid hostile targets; binoculars provide bounded long-range observation, and any gameplay-relevant spotting is validated and replicated authoritatively.
 
 ### Stage 5.6 – Assault: breaching charge
 
@@ -188,7 +208,7 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - Test class switching/selection, death, respawn, disconnect, late join and simultaneous use.
 - Run automated tests, type-check and production build; perform offline browser and two-client multiplayer smoke tests.
 - Measure server simulation and network cost with maximum legal deployables and concurrent players.
-- Design and implement a second selectable class-specific option for Assault, Medic, Support and Recon; do not treat placeholder labels as completed options.
+- Design and implement a second selectable class-specific option for Assault and Medic; Support compact artillery and Recon binoculars are now named options, not completed implementations.
 - Verify the loadout UI lets players choose between at least two options for every class, with exactly one option active per class loadout.
 - Record verified implementation status and unresolved balance values in the implementation ledger.
 
@@ -199,8 +219,10 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - [x] Every class receives a Sidekick sidearm by default.
 - [x] Weapon access is shared; class preferences determine the default, not restrictions.
 - [x] Class tools are class-specific loadout choices, with one selected at a time.
-- [x] Engineer has two defined choices: deployable sentry gun or repair/resupply tool.
-- [ ] Design and implement a second selectable tool option for Assault, Medic, Support and Recon.
+- [x] Engineer has two defined choices: deployable sentry gun or repair tool.
+- [x] Support has two defined choices: ammunition supply crate or compact artillery.
+- [x] Recon has two defined choices: proximity mines or binoculars.
+- [ ] Design and implement a second selectable tool option for Assault and Medic.
 - [ ] Ensure every class has at least two selectable options by the Stage 5 exit gate.
 - [ ] Define final weapon names, fictional manufacturers, statistics, and faction variants.
 - [ ] Agree final numerical balance values for tool charges, cooldowns, ranges, damage and lifetimes through playtesting.
