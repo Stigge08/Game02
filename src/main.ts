@@ -2,6 +2,7 @@ import * as THREE from "three";
 import "./style.css";
 import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
+import { WEAPON_CATALOGUE } from "../shared/weapons";
 import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
@@ -86,26 +87,15 @@ const TUNING = {
     radius: 0.16,
     aimSpread: 1.6,
   },
-  weapons: [
-    {
-      name: "ARC CARBINE",
-      type: "FULL AUTO / ENERGY",
-      magazineSize: 24,
-      reserve: 72,
-      fireRate: 8.5,
-      reloadTime: 1.35,
-      damage: 75,
-    },
-    {
-      name: "SIDEKICK",
-      type: "SEMI AUTO / KINETIC",
-      magazineSize: 12,
-      reserve: 60,
-      fireRate: 4.2,
-      reloadTime: 0.5,
-      damage: 100,
-    },
-  ],
+  weapons: WEAPON_CATALOGUE.map((weapon): WeaponConfig => ({
+    name: weapon.name,
+    type: weapon.type,
+    magazineSize: weapon.magazineSize,
+    reserve: weapon.reserve,
+    fireRate: weapon.fireRate,
+    reloadTime: weapon.reloadTime,
+    damage: weapon.damage,
+  })),
 };
 
 const GRENADE_LAUNCHER_INDEX = 2;
