@@ -240,8 +240,8 @@ const network: NetworkPort | undefined = online.enabled
       onExplosive: (id, position) => {
         let projectile = serverExplosives.get(id);
         if (!projectile) {
-          const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[position.kind]);
-          mesh.scale.setScalar(position.kind === "grenade" || position.kind === "stickyBomb" ? 0.2 : 0.16);
+          const mesh = new THREE.Mesh(position.kind === "stickyBomb" ? stickyBombGeometry : projectileGeometry, projectileMaterials[position.kind]);
+          mesh.scale.setScalar(position.kind === "grenade" ? 0.2 : 0.16);
           mesh.position.set(position.x, position.y, position.z);
           scene.add(mesh);
           projectile = { mesh, goal: new THREE.Vector3() };
@@ -560,6 +560,7 @@ const projectileVisuals = new Map<
   }
 >();
 const projectileGeometry = new THREE.SphereGeometry(1, 10, 8);
+const stickyBombGeometry = new THREE.BoxGeometry(0.24, 0.14, 0.09);
 const projectileMaterials = {
   bullet: new THREE.MeshBasicMaterial({ color: 0xffe6a3 }),
   impactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
@@ -1060,10 +1061,10 @@ function launchPhysicsProjectile(
     setToast("PROJECTILE LIMIT REACHED");
     return false;
   }
-  const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[kind]);
+  const mesh = new THREE.Mesh(kind === "stickyBomb" ? stickyBombGeometry : projectileGeometry, projectileMaterials[kind]);
   mesh.scale.setScalar(
     kind === "bullet" || kind === "enemyBullet" ? 0.045 :
-      kind === "grenade" ? 0.18 : 0.16,
+      kind === "grenade" ? 0.18 : kind === "stickyBomb" ? 1 : 0.16,
   );
   mesh.position.copy(origin);
   scene.add(mesh);

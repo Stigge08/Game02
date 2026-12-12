@@ -133,7 +133,9 @@ export class PhysicsCombat {
         .setCanSleep(false),
     );
     const collider = this.world.createCollider(
-      RAPIER.ColliderDesc.ball(config.radius)
+      (kind === "stickyBomb"
+        ? RAPIER.ColliderDesc.cuboid(0.12, 0.07, 0.045)
+        : RAPIER.ColliderDesc.ball(config.radius))
         .setMass(config.mass)
         .setRestitution(kind === "grenade" ? 0.45 : 0)
         .setCollisionGroups(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? ENEMY_PROJECTILE_GROUP : PROJECTILE_GROUP)
