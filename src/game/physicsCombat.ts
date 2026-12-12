@@ -39,7 +39,7 @@ export class PhysicsCombat {
   private readonly targetHandles = new Map<number, number>();
   private readonly boxHandles = new Map<number, number>();
   private paused = false;
-  private heldStickyBomb?: PhysicsProjectile;
+  private heldStickyBombProjectile?: PhysicsProjectile;
   private elapsed = 0;
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
@@ -47,7 +47,7 @@ export class PhysicsCombat {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
       const other = projectile?.collider.handle === a ? b : a;
-      if (projectile?.kind === "stickyBomb" && projectile === this.heldStickyBomb) return null;
+      if (projectile?.kind === "stickyBomb" && projectile === this.heldStickyBombProjectile) return null;
       if (
         (projectile?.kind === "enemyBullet" || projectile?.kind === "enemyImpactGrenade") &&
         this.targetHandles.get(other) === projectile.shooterIndex
@@ -238,26 +238,26 @@ export class PhysicsCombat {
   }
 
   get heldStickyBomb(): PhysicsProjectile | undefined {
-    return this.heldStickyBomb;
+    return this.heldStickyBombProjectile;
   }
 
   /** Turns a deployed, stuck bomb back into a movable dynamic body. */
   grabStickyBomb(colliderHandle: number): boolean {
     const bomb = this.projectiles.get(colliderHandle);
-    if (!bomb || bomb.kind !== "stickyBomb" || this.heldStickyBomb || this.paused) return false;
+    if (!bomb || bomb.kind !== "stickyBomb" || this.heldStickyBombProjectile || this.paused) return false;
     bomb.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     bomb.body.setGravityScale(0, true);
     bomb.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     bomb.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     bomb.collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     bomb.stuck = false;
-    this.heldStickyBomb = bomb;
+    this.heldStickyBombProjectile = bomb;
     return true;
   }
 
   /** Follows the player's hand using bounded velocity, retaining normal collision response. */
   updateStickyBomb(anchor: Vector, holder: Vector): boolean {
-    const bomb = this.heldStickyBomb;
+    const bomb = this.heldStickyBombProjectile;
     if (!bomb) return false;
     const position = bomb.body.translation();
     if (Math.hypot(position.x - holder.x, position.y - holder.y, position.z - holder.z) > 4.5) {
@@ -273,9 +273,9 @@ export class PhysicsCombat {
   }
 
   dropStickyBomb(): boolean {
-    const bomb = this.heldStickyBomb;
+    const bomb = this.heldStickyBombProjectile;
     if (!bomb) return false;
-    this.heldStickyBomb = undefined;
+    this.heldStickyBombProjectile = undefined;
     bomb.body.setGravityScale(1, true);
     bomb.collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     bomb.stuck = false;
@@ -283,7 +283,7 @@ export class PhysicsCombat {
   }
 
   throwStickyBomb(direction: Vector): boolean {
-    const bomb = this.heldStickyBomb;
+    const bomb = this.heldStickyBombProjectile;
     if (!bomb) return false;
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (!Number.isFinite(length) || length < 1e-6) return false;
@@ -357,7 +357,7 @@ export class PhysicsCombat {
 
   private remove(projectile: PhysicsProjectile): void {
     const position = projectile.body.translation();
-    if (this.heldStickyBomb === projectile) this.heldStickyBomb = undefined;
+    if (this.heldStickyBombProjectile === projectile) this.heldStickyBombProjectile = undefined;
     this.projectiles.delete(projectile.collider.handle);
     this.world.removeRigidBody(projectile.body);
     this.onRemove(projectile, position);

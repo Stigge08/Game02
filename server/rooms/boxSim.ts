@@ -255,7 +255,7 @@ export class BoxSim {
   releaseStickyBomb(id: string): boolean {
     const player = this.players.get(id);
     const handle = player?.heldStickyBomb;
-    if (handle === undefined) return false;
+    if (!player || handle === undefined) return false;
     player.heldStickyBomb = undefined;
     const bomb = this.explosives.get(handle);
     if (!bomb) return false;

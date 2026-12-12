@@ -72,10 +72,12 @@ describe("server box simulation", () => {
       expect(sim.explosiveSnapshots()).toHaveLength(1);
       expect(sim.throwHeld("other", { x: 0, y: 0, z: -1 })).toBe(true);
       expect(sim.explosiveSnapshots()[0].holder).toBe("");
-      const explosions: { owner: string }[] = [];
+      const explosions: { position: { x: number; y: number; z: number }; owner: string }[] = [];
       expect(sim.detonateStickyBombs("other", (event) => explosions.push(event))).toBe(0);
       expect(sim.detonateStickyBombs("owner", (event) => explosions.push(event))).toBe(1);
-      expect(explosions).toEqual([{ owner: "owner" }]);
+      expect(explosions).toHaveLength(1);
+      expect(explosions[0].owner).toBe("owner");
+      expect(explosions[0].position).toBeDefined();
     } finally {
       sim.dispose();
     }
