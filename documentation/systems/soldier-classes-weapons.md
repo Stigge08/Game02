@@ -71,12 +71,31 @@ balancing are reserved for later design.
 | Binoculars       | Recon              | all                                   |
 | Sticky bomb | Right-click switches Bomb / Detonator; left-click throws or detonates unless carrying an object, in which case the held object is thrown. Any player can pick up, move, drop (`E`) or throw (left-click) it; `G` is reserved for hand grenades. Only its original thrower can detonate it. Five per loadout; reload refills, respawn clears that player's deployed bombs. | Engineer |
 
+## Default loadout and fixed class tools
+
+Every class receives the Sidekick sidearm. Each class has a default primary selected from the available weapons that best matches its preferred categories. Weapon access remains shared: class preferences guide the default loadout but do not lock weapons to a class.
+
+Each class also has one fixed role tool/speciality. This is the defining class feature and is not interchangeable between classes:
+
+| Class | Fixed tool | Intended capabilities |
+| --- | --- | --- |
+| Assault | Breach Kit | Frontline breach and entry utility. |
+| Medic | Medical Kit | Revive downed teammates and throw medical packs to restore health. |
+| Support | Ammo Supply Kit | Deploy an ammunition resupply point and sustain squad engagements. |
+| Engineer | Repair & Resupply Tool | Repair friendly equipment/structures and provide ammunition. |
+| Recon | Proximity Mine Kit | Place proximity mines and support observation/target information. |
+
+These are gameplay requirements, not claims that the abilities are already functional. Implement the loadout data and selection first; implement and test each ability through the existing offline/authoritative online gameplay paths in subsequent slices.
+
+The current firearm catalogue contains only the Arc Carbine and Sidekick. Until SMGs, LMGs and precision rifles exist, classes without a matching primary use the Arc Carbine as a temporary prototype fallback. Do not invent weapon entries or imply the fallback is the final class-fitting weapon.
+
 ## Open Decisions
 
-- [ ] Decide whether every class receives a sidearm by default.
-- [ ] Decide whether weapon access is class-locked, class-preferred, or broadly shared.
+- [x] Every class receives a Sidekick sidearm by default.
+- [x] Weapon access is shared; class preferences determine the default, not restrictions.
+- [x] Each class has a fixed, non-swappable role tool/speciality as listed above.
 - [ ] Define final weapon names, fictional manufacturers, statistics, and faction variants.
-- [ ] Design gadget and equipment loadouts separately; they are out of scope here.
+- [ ] Implement the individual class tools and their authoritative gameplay effects.
 
 ## Implementation Checklist
 

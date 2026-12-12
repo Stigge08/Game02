@@ -26,7 +26,7 @@
 | HUD, crosshair, health/ammo and hit feedback | Implemented | Prototype UI. |
 | Cel-shading and outlines | Implemented | Basic stylized prototype rendering; final art direction/content is unfinished. |
 | World inspection/performance HUD and fixed-view benchmark | Implemented | README describes `I`, `B`, FPS/frame-time/1% low display. |
-| Shared soldier class role definitions and role-profile picker | Partial | `shared/soldierClasses.ts` defines the five roles/category preferences; `src/presentation/classSelection.ts` adds a persisted pre-entry role profile picker. It is descriptive only: no class restrictions, perks, server replication or concrete class loadout assignment. |\n| Playable class selection/loadout system | Planned | Pre-match class selection, sidearm policy, equipment and concrete loadout flow remain future work. |
+| Shared soldier class definitions, default loadouts and fixed role-tool assignments | Partial | `shared/soldierClasses.ts` defines five roles; `shared/soldierLoadouts.ts` assigns every class the Sidekick, a preferred available primary (Arc Carbine fallback while the catalogue lacks SMGs/LMGs/precision rifles), and a fixed class tool with capability definitions. `src/presentation/classSelection.ts` shows the default weapons and fixed tool in the persisted pre-entry picker. `shared/soldierLoadouts.test.ts` covers sidearms, valid primaries and unique fixed tools. This is loadout data/UI only: revive, healing, repair, resupply, breach and proximity-mine effects are not implemented or server-replicated yet. |
 
 ## Core physics and destruction
 
