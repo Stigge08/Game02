@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
+import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
@@ -63,6 +64,7 @@ export class BoxSim {
     remaining: number;
     stuck?: boolean;
     holder?: string;
+    previousVelocity: Vec3;
   }>();
   private nextExplosiveId = 0;
   private readonly hooks: RAPIER.PhysicsHooks = {
@@ -340,10 +342,11 @@ export class BoxSim {
     const config = EXPLOSIVE_RULES[kind];
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (!Number.isFinite(length) || length < 1e-6) return false;
+    const velocity = { x: direction.x * config.speed / length, y: direction.y * config.speed / length, z: direction.z * config.speed / length };
     const body = this.sandbox.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(origin.x, origin.y, origin.z)
-        .setLinvel(direction.x * config.speed / length, direction.y * config.speed / length, direction.z * config.speed / length)
+        .setLinvel(velocity.x, velocity.y, velocity.z)
         .setCcdEnabled(true)
         .setCanSleep(false),
     );
@@ -364,6 +367,7 @@ export class BoxSim {
       kind,
       body,
       remaining: config.lifetime,
+      previousVelocity: velocity,
     });
     return true;
   }
@@ -466,6 +470,13 @@ export class BoxSim {
     for (let i = 0; i < body.numColliders(); i += 1) body.collider(i).setEnabled(alive);
   }
 
+  /** Targets and players are moving bodies, so sticky bombs bounce off them instead of sticking. */
+  private isStickyBounceSurface(handle: number): boolean {
+    if (this.targetColliders.has(handle)) return true;
+    for (const player of this.players.values()) if (player.collider.handle === handle) return true;
+    return false;
+  }
+
   /** Advances the simulation; fast boxes that touch a target are reported through onImpact. */
   step(delta: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void = () => {}): void {
     const timestep = this.sandbox.world.timestep;
@@ -542,11 +553,20 @@ export class BoxSim {
 
   private afterStep(timestep: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void): void {
     this.elapsed += timestep;
-    const impacts = new Set<number>();
+    const impacts = new Map<number, number>();
+    const recordImpact = (handle: number, other: number) => {
+      const explosive = this.explosives.get(handle);
+      if (explosive?.kind !== "impactGrenade" && explosive?.kind !== "stickyBomb") return;
+      const recorded = impacts.get(handle);
+      // A sticky bomb touching a body and a real surface in the same step sticks to the surface.
+      if (recorded === undefined || (explosive.kind === "stickyBomb" && this.isStickyBounceSurface(recorded) && !this.isStickyBounceSurface(other))) {
+        impacts.set(handle, other);
+      }
+    };
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
-      if (this.explosives.get(a)?.kind === "impactGrenade" || this.explosives.get(a)?.kind === "stickyBomb") impacts.add(a);
-      if (this.explosives.get(b)?.kind === "impactGrenade" || this.explosives.get(b)?.kind === "stickyBomb") impacts.add(b);
+      recordImpact(a, b);
+      recordImpact(b, a);
       const index = this.boxByCollider.get(a) ?? this.boxByCollider.get(b);
       const targetId = this.targetColliders.get(a) ?? this.targetColliders.get(b);
       if (index === undefined || targetId === undefined) return;
@@ -565,9 +585,21 @@ export class BoxSim {
     });
     for (const [handle, explosive] of this.explosives) {
       explosive.remaining -= timestep;
-      const hit = impacts.has(handle);
-      if (explosive.kind === "stickyBomb" && explosive.holder) continue;
+      const other = impacts.get(handle);
+      const hit = other !== undefined;
+      if (explosive.kind === "stickyBomb" && explosive.holder) {
+        explosive.previousVelocity = explosive.body.linvel();
+        continue;
+      }
       if (explosive.kind === "stickyBomb" && hit && !explosive.stuck) {
+        if (this.isStickyBounceSurface(other)) {
+          const otherCollider = this.sandbox.world.getCollider(other);
+          if (otherCollider) {
+            explosive.body.setLinvel(stickyBounceVelocity(this.sandbox.world, explosive.body.collider(0), otherCollider, explosive.previousVelocity), true);
+          }
+          explosive.previousVelocity = explosive.body.linvel();
+          continue;
+        }
         explosive.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         explosive.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
         explosive.body.setGravityScale(0, true);
@@ -576,6 +608,7 @@ export class BoxSim {
         explosive.stuck = true;
         continue;
       }
+      if (!explosive.stuck) explosive.previousVelocity = explosive.body.linvel();
       if (explosive.kind === "stickyBomb" || (!hit && explosive.remaining > 0)) continue;
       const position = explosive.body.translation();
       this.explosives.delete(handle);

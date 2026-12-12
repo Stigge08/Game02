@@ -83,6 +83,21 @@ describe("server box simulation", () => {
     }
   });
 
+  it("bounces a sticky bomb off a living target instead of sticking it in mid-air", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.setTarget("t", 5, 14, true);
+      run(sim, 0.1);
+      expect(sim.launchExplosive("p", "stickyBomb", { x: 2, y: 1.3, z: 14 }, { x: 1, y: 0, z: 0 })).toBe(true);
+      run(sim, 3);
+      const [bomb] = sim.explosiveSnapshots();
+      expect(bomb.y).toBeLessThan(0.2);
+      expect(bomb.x).toBeLessThan(4.6);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("opens a breach for blasts and launcher rounds once its bricks are gone", async () => {
     const sim = await BoxSim.create();
     try {

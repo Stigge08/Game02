@@ -9,8 +9,54 @@ import { ARENA_COLLIDERS, BRICK_COLLIDERS, boxBounds } from "../../shared/arena"
 import { TEST_STRUCTURE } from "../../shared/structures";
 import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBlastHits, firearmBrickDamage } from "../../shared/fracture";
 import { DEBRIS_GROUP, RAGDOLL_GROUP } from "./physicsGroups";
+import { RagdollPhysics } from "./ragdollPhysics";
 
 describe("physics combat", () => {
+  it("bounces a sticky bomb off a standing target ragdoll and sticks it to the ground behind", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const ragdolls = new RagdollPhysics(sandbox.world);
+      ragdolls.spawn("target", { position: { x: 12, y: 0, z: -12 }, powered: true });
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      const bomb = combat.launch("stickyBomb", { x: 9, y: 1.3, z: -12 }, { x: 1, y: 0, z: 0 });
+      if (!bomb) throw new Error("Sticky bomb was not created");
+      let minimumVelocityX = Infinity;
+      for (let i = 0; i < 180 && !bomb.stuck; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+        minimumVelocityX = Math.min(minimumVelocityX, bomb.body.linvel().x);
+      }
+      expect(minimumVelocityX).toBeLessThan(0);
+      expect(bomb.stuck).toBe(true);
+      const position = bomb.body.translation();
+      expect(position.y).toBeLessThan(0.2);
+      expect(position.x).toBeLessThan(11.6);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("knocks a sticky bomb off a lying ragdoll so it sticks to the next surface", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const ragdolls = new RagdollPhysics(sandbox.world);
+      ragdolls.spawn("body", { position: { x: 12, y: 0, z: -12 }, impulse: { x: 0, y: 0, z: 30 } });
+      for (let i = 0; i < 150; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      const chest = ragdolls.parts("body")!.find((part) => part.name === "chest")!.body.translation();
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      const bomb = combat.launch("stickyBomb", { x: chest.x, y: chest.y + 1.2, z: chest.z }, { x: 0, y: -1, z: 0 });
+      if (!bomb) throw new Error("Sticky bomb was not created");
+      for (let i = 0; i < 240 && !bomb.stuck; i += 1) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(bomb.stuck).toBe(true);
+      const position = bomb.body.translation();
+      expect(position.y).toBeLessThan(0.15);
+      expect(Math.hypot(position.x - chest.x, position.z - chest.z)).toBeGreaterThan(0.15);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("allows a stuck sticky bomb to be picked up, moved and thrown again", async () => {
     const sandbox = await createPhysicsSandbox([
       { minX: -0.1, maxX: 0.1, minY: 0, maxY: 3, minZ: -1, maxZ: 1 },

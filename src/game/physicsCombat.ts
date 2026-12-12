@@ -1,7 +1,8 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
-import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, TARGET_GROUP, isCosmeticGroup } from "./physicsGroups";
+import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
+import { stickyBounceVelocity } from "./stickyBounce";
 
 type Vector = { x: number; y: number; z: number };
 export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "stickyBomb" | "enemyBullet" | "enemyImpactGrenade";
@@ -140,7 +141,7 @@ export class PhysicsCombat {
         : RAPIER.ColliderDesc.ball(config.radius))
         .setMass(config.mass)
         .setRestitution(kind === "grenade" ? 0.45 : 0)
-        .setCollisionGroups(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? ENEMY_PROJECTILE_GROUP : PROJECTILE_GROUP)
+        .setCollisionGroups(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? ENEMY_PROJECTILE_GROUP : kind === "stickyBomb" ? STICKY_BOMB_GROUP : PROJECTILE_GROUP)
         .setActiveHooks(kind === "enemyBullet" || kind === "enemyImpactGrenade" || kind === "stickyBomb" ? RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : RAPIER.ActiveHooks.NONE)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       body,
@@ -162,14 +163,25 @@ export class PhysicsCombat {
       if (!started) return;
       this.handleBoxTargetImpact(a, b);
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
-      if (projectile && projectile.kind !== "grenade" && !projectile.stuck && !impacts.has(projectile)) {
-        impacts.set(projectile, a === projectile.collider.handle ? b : a);
+      if (!projectile || projectile.kind === "grenade" || projectile.stuck) return;
+      const other = a === projectile.collider.handle ? b : a;
+      const recorded = impacts.get(projectile);
+      // A sticky bomb touching a body and a real surface in the same step sticks to the surface.
+      if (recorded === undefined || (projectile.kind === "stickyBomb" && this.isStickyBounceSurface(recorded) && !this.isStickyBounceSurface(other))) {
+        impacts.set(projectile, other);
       }
     });
     for (const [projectile, other] of impacts) {
       if (!this.projectiles.has(projectile.collider.handle)) continue;
       const position = projectile.body.translation();
       if (projectile.kind === "stickyBomb") {
+        if (this.isStickyBounceSurface(other)) {
+          const otherCollider = this.world.getCollider(other);
+          if (otherCollider) {
+            projectile.body.setLinvel(stickyBounceVelocity(this.world, projectile.collider, otherCollider, projectile.previousVelocity), true);
+          }
+          continue;
+        }
         projectile.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         projectile.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
         projectile.body.setGravityScale(0, true);
@@ -235,6 +247,13 @@ export class PhysicsCombat {
       velocity,
       box.translation(),
     );
+  }
+
+  /** Ragdolls and target bodies move, so sticky bombs bounce off them instead of sticking. */
+  private isStickyBounceSurface(handle: number): boolean {
+    if (this.targetHandles.has(handle)) return true;
+    const collider = this.world.getCollider(handle);
+    return collider !== null && collider !== undefined && isRagdollGroup(collider.collisionGroups());
   }
 
   get heldStickyBomb(): PhysicsProjectile | undefined {
