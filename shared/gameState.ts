@@ -56,6 +56,9 @@ export const BoxNetState = schema({
   qw: t.number().default(1),
   /** Session id of the player holding the box, or an empty string. */
   holder: t.string().default(""),
+  kind: t.string().default("box"),
+  health: t.number().default(0),
+  maxHealth: t.number().default(0),
 });
 export type BoxNetState = SchemaType<typeof BoxNetState>;
 
