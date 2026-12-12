@@ -133,9 +133,11 @@ function getElement<T extends Element>(selector: string): T {
 
 const game = getElement<HTMLElement>("#game");
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
+let network: NetworkPort | undefined;
 const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
   getElement<HTMLElement>("#class-selection-note"),
+  (classId, toolOptionIds) => network?.sendClassLoadout(classId, toolOptionIds),
 );
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
@@ -166,11 +168,14 @@ const BLAST_RAGDOLL_IMPULSE = 45;
 // Recent firearm rays (own shots and replicated tracers) used to place online hit reactions.
 const recentShotRays: { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number }; at: number }[] = [];
 const SHOT_RAY_WINDOW_MS = 500;
-const network: NetworkPort | undefined = online.enabled
+network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
-        if (status === "online") network?.sendBotDifficulty(botDifficultyPercent);
+        if (status === "online") {
+          network?.sendBotDifficulty(botDifficultyPercent);
+          network?.sendClassLoadout(soldierClassSelection.selectedClassId, soldierClassSelection.selectedToolOptionIds);
+        }
         if (status === "connecting") {
           // The server replicates only damaged bricks, so start from a pristine structure.
           fractureDebris?.clear();
@@ -1727,6 +1732,7 @@ browserInput = new BrowserInputAdapter(
     onRequestPointerLock: requestPointerLock,
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
+      if (locked) network?.lockClassLoadout();
       game.classList.toggle("is-playing", pointerLocked);
       game.classList.toggle("is-paused", !pointerLocked);
       pauseBanner.setAttribute("aria-hidden", String(pointerLocked));
