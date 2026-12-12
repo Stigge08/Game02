@@ -63,11 +63,12 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 ### M5 — Gameplay loop and class tools
 - Decide and implement teams, objectives/capture, match start/end, scoreboard and respawn rules.
 - Add player animations and reconnect behavior where needed.
-- Implement class tools using the staged sequence in the [soldier class and weapon specification](systems/soldier-classes-weapons.md): minimal validated tool-action foundation, then Medic revive/healing first, Support ammunition crate, Engineer sentry gun, Recon proximity mines, Assault breaching charge, and final integration/balance.
-- Keep each slice small and independently testable. Multiplayer outcomes remain server-authoritative; offline play should reuse the same gameplay rules where practical.
+- Implement class-tool choices using the staged sequence in the [soldier class and weapon specification](systems/soldier-classes-weapons.md): minimal validated tool-action foundation, then Medic revive/healing, Support ammunition crate, both Engineer alternatives (sentry gun and repair/resupply), Recon proximity mines, Assault breaching charge, and final integration/balance.
+- Design and implement a second selectable class-specific tool option for Assault, Medic, Support and Recon; every class must finish with at least two selectable options.
+- A loadout equips one option for its class at a time. Keep options class-specific, each slice small and independently testable. Multiplayer outcomes remain server-authoritative; offline play should reuse the same gameplay rules where practical.
 - Treat team identity as an explicit dependency for friendly/enemy filtering. If the team system is not ready when a tool is implemented, define a clearly scoped prototype hostility rule and replace it deliberately when teams arrive.
 
-**Exit gate:** one complete, repeatable playable match loop with server-owned outcomes and a documented test plan; each implemented class tool has focused automated coverage, bounded lifecycle/resource use, and offline/two-client smoke verification.
+**Exit gate:** one complete, repeatable playable match loop with server-owned outcomes and a documented test plan; each class has at least two selectable tool options, each implemented option has focused automated coverage and bounded lifecycle/resource use, and offline/two-client smoke verification is complete.
 
 ### M6 — Tactical AI
 - Implement perception inputs and debug visualization, then navigation/decision/action interfaces.
