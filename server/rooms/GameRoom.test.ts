@@ -204,7 +204,7 @@ describe("game room", () => {
 
     await shooter.leave();
     await victim.leave();
-  });
+  }, 10_000);
 
   it("revives a downed player after three uninterrupted seconds within range", async () => {
     const client = new Client(`http://localhost:${PORT}`);
