@@ -15,7 +15,6 @@ import {
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
   BLEEDOUT_DURATION_SECONDS,
-  EARLY_RESPAWN_DELAY_SECONDS,
   REVIVE_DURATION_SECONDS,
   REVIVE_RANGE_METRES,
   REVIVE_HEALTH,
@@ -70,6 +69,10 @@ import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
   damagePlayerState,
+  tickDownedPlayerState,
+  canEarlyRespawnPlayer,
+  finishDownedPlayerState,
+  revivePlayerState,
   respawnPlayerState,
 } from "../application/playerLifecycle.js";
 import {
@@ -477,6 +480,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private tick(deltaMs: number) {
+    this.tickPlayerLifecycle(deltaMs / 1000);
     const players = [...this.state.players.values()];
     const boxes = this.boxes;
     this.sim.update(
@@ -658,7 +662,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     const player = this.state.players.get(id);
     if (!player) return;
     const spawn = this.pickSpawn();
-    if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;\n    player.downed = false;\n    player.bleedoutRemaining = 0;
+    if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
+    player.downed = false;
+    player.bleedoutRemaining = 0;
     this.ragdolls.remove(id);
     this.boxes?.removeStickyBombs(id);
     this.stickyAmmo.set(id, 5);
@@ -702,6 +708,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.stickyReloadReadyAt.delete(client.sessionId);
     this.boxes?.removeStickyBombs(client.sessionId);
     this.botDifficulty.delete(client.sessionId);
-    this.classLoadoutLocked.delete(client.sessionId);\n    this.cancelRevivesFor(client.sessionId);\n    this.downedKillers.delete(client.sessionId);
+    this.classLoadoutLocked.delete(client.sessionId);
+    this.cancelRevivesFor(client.sessionId);
+    this.downedKillers.delete(client.sessionId);
   }
 }
