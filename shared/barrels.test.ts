@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyBarrelDamage, BARRELS, BARREL_RULES } from "./barrels";
+import { applyBarrelDamage, BARRELS, BARREL_RULES } from "./barrels.js";
 
 describe("barrel definitions", () => {
   it("defines one wooden and one explosive barrel with distinct profiles", () => {
