@@ -29,7 +29,7 @@ import {
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS } from "../shared/explosives";
-import { BARRELS } from "../shared/barrels";
+import { BARRELS, BARREL_RULES, applyBarrelDamage } from "../shared/barrels";
 import { createBarrelModel } from "./adapters/rendering/three/barrelModels";
 import {
   RAGDOLL_LIFETIME_SECONDS,
@@ -298,12 +298,13 @@ const network: NetworkPort | undefined = online.enabled
           syncWeaponPresentation();
         }
       },
-      onBoxHit: (hit) =>
-        setToast(
-          "BOX HIT",
-          1.3,
-          `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
-        ),
+      onBoxHit: (hit) => setToast(
+        hit.kind === "explosive" ? "EXPLOSIVE BARREL HIT" : "BOX HIT",
+        1.3,
+        hit.kind === "explosive"
+          ? `${hit.damage ?? 0} DAMAGE — ${hit.health ?? 0} / ${hit.maxHealth ?? 0} HP`
+          : `${hit.id} — IMPULSE ${hit.impulse.toFixed(2)} N·s / +${hit.speedChange.toFixed(1)} M/S`,
+      ),
       onFracture: (impact) => {
         recentFractureImpacts.push({ origin: { x: impact.x, y: impact.y, z: impact.z }, strength: impact.strength, at: performance.now() });
         if (recentFractureImpacts.length > 8) recentFractureImpacts.shift();
@@ -380,6 +381,7 @@ const LOCAL_RAGDOLL_ID = "local-player";
 // Set while applying a blast so the local death ragdoll inherits its impulse.
 let pendingDeathImpulse: { x: number; y: number; z: number } | undefined;
 const physicsMeshes: THREE.Mesh[] = [];
+const localBarrelHealth = new Map(BARRELS.map((barrel) => [barrel.id, barrel.maxHealth]));
 playButton.disabled = true;
 physicsStatus.hidden = false;
 physicsStatus.textContent = "LOADING PHYSICS SANDBOX...";
@@ -1161,6 +1163,25 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
   showExplosion(position);
+  // Explosive barrels take blast damage too; each can detonate only once, bounding the chain.
+  for (const barrel of BARRELS) {
+    if (barrel.kind !== "explosive") continue;
+    const healthBefore = localBarrelHealth.get(barrel.id) ?? barrel.maxHealth;
+    if (healthBefore <= 0) continue;
+    const index = physicsSandbox?.boxIds.indexOf(barrel.id) ?? -1;
+    const body = index >= 0 ? physicsSandbox?.bodies[index] : undefined;
+    if (!body) continue;
+    const p = body.translation();
+    const point = { x: p.x, y: p.y, z: p.z };
+    const strength = combat.blastStrength(position, point, body);
+    if (strength <= 0) continue;
+    const health = applyBarrelDamage(healthBefore, BARREL_RULES.explosive.blastDamage * strength);
+    localBarrelHealth.set(barrel.id, health);
+    if (health === 0) {
+      body.collider(0).setEnabled(false);
+      handleExplosion(point, "impactGrenade");
+    }
+  }
   // Cover checks run before anything breaks so bricks shield each other within one blast.
   const brickHits = network?.status === "online" ? [] : brickBlastHits(position, bricks, (index, point) => {
     const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
@@ -2267,8 +2288,22 @@ async function start() {
         );
       },
       (colliderHandle, damage, projectile) => {
+        if (network?.status === "online" || !physicsSandbox) return;
+        const barrelIndex = physicsSandbox.bodies.findIndex((body) => body.collider(0).handle === colliderHandle);
+        const barrel = barrelIndex >= 0 ? BARRELS.find((definition) => definition.id === physicsSandbox!.boxIds[barrelIndex]) : undefined;
+        if (barrel?.kind === "explosive") {
+          const health = applyBarrelDamage(localBarrelHealth.get(barrel.id) ?? barrel.maxHealth, damage);
+          localBarrelHealth.set(barrel.id, health);
+          setToast("EXPLOSIVE BARREL HIT", 1.3, `${damage} DAMAGE — ${health} / ${barrel.maxHealth} HP`);
+          if (health === 0) {
+            const position = physicsSandbox.bodies[barrelIndex].translation();
+            physicsSandbox.bodies[barrelIndex].collider(0).setEnabled(false);
+            handleExplosion({ x: position.x, y: position.y, z: position.z }, "impactGrenade");
+          }
+          return;
+        }
         const index = brickByCollider.get(colliderHandle);
-        if (index === undefined || network?.status === "online") return;
+        if (index === undefined) return;
         const brick = ARENA_BRICKS[index];
         const velocity = projectile.previousVelocity;
         const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 1;
