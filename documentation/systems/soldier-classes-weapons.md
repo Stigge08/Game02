@@ -153,7 +153,7 @@ The first option shown for each class is the proposed default. Assault and Medic
 
 ### Stage 5.4 – Engineer: sentry gun or repair tool
 
-The Engineer chooses one of two mutually exclusive class-tool options in the active loadout: **Sentry Gun Kit** or **Repair Tool**.
+The Engineer has two class-specific options: **Sentry Gun Kit** and **Repair Tool**. The active loadout may equip one or both, subject to the Engineer configuration’s `maxEquippedToolOptions` value.
 
 **Sentry Gun Kit**
 
@@ -212,7 +212,7 @@ The Engineer chooses one of two mutually exclusive class-tool options in the act
 - Verify the loadout UI supports each class's configured number of equipped options, including one-option and multi-option loadouts, and lets players choose from at least two options per class.
 - Record verified implementation status and unresolved balance values in the implementation ledger.
 
-**Overall Stage 5 exit gate:** every class has at least two working, selectable class-specific tool options, with one option equipped per loadout; offline and online behaviour is consistent; the server authoritatively validates all multiplayer effects; cleanup, limits, tests and presentation are complete enough for repeatable playtesting.
+**Overall Stage 5 exit gate:** every class has at least two working, selectable class-specific tool options; each loadout equips up to the number configured for its class; offline and online behaviour is consistent; the server authoritatively validates all multiplayer effects; cleanup, limits, tests and presentation are complete enough for repeatable playtesting.
 
 ## Open Decisions
 
