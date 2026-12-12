@@ -75,7 +75,7 @@ An initial framework for soldier roles and weapon categories. It covers classes 
 
 Every class receives the Sidekick sidearm. Each class has a default primary selected from the available weapons that best matches its preferred categories. Weapon access remains shared: class preferences guide the default loadout but do not lock weapons to a class.
 
-Each class has a recognizable role and a class-specific pool of special-tool options. The player chooses **one** option for that class's loadout; choosing the sentry, for example, means the Engineer does not also carry the repair/resupply tool in the same loadout. The selected option is fixed for the active loadout and cannot be borrowed by another class.
+Each class has a recognizable role and a class-specific pool of special-tool options. The player chooses **one** option for that class's loadout; choosing the sentry, for example, means the Engineer does not also carry the Repair Tool in the same loadout. The selected option is fixed for the active loadout and cannot be borrowed by another class.
 
 | Class | Option 1 | Option 2 | Intended capabilities |
 | --- | --- | --- | --- |
