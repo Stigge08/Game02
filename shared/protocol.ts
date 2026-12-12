@@ -38,7 +38,7 @@ export const WEAPON_RULES = WEAPON_CATALOGUE.map((weapon) => ({
   shotsPerSecond: weapon.fireRate,
   boxImpulse: weapon.boxImpulse,
 }));
-export const SHOT_RANGE = 80;
+export const SHOT_RANGE = WEAPON_CATALOGUE[0].effectiveRange;
 // Camera height above the feet, used as the ray origin check and for hit boxes.
 export const EYE_HEIGHT = 1.72;
 // Allowed gap between a reported shot origin and the server's known eye position.
