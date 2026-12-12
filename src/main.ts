@@ -351,7 +351,7 @@ network = online.enabled
         );
       },
       onLocalState: (state) => {
-        if (!state.downed) {
+        if (!state.downed && (state.health > 0 || !state.alive)) {
           earlyRespawnRequested = false;
           downedScreen.hidden = true;
           if (document.activeElement === respawnButton) respawnButton.blur();
@@ -1810,7 +1810,8 @@ function updateTransientEffects(delta: number) {
     }
   }
 
-  const serverDowned = network?.status === "online" && network.localState.downed;
+  const serverDowned = localDownedScreenActive ||
+    (network?.status === "online" && network.localState.downed);
   if (
     (pointerLocked || serverDowned) &&
     !performanceMonitor.isBenchmarking &&
@@ -1825,7 +1826,7 @@ function updateTransientEffects(delta: number) {
         : undefined;
     const localState = network?.status === "online" ? network.localState : undefined;
     const serverRespawn = localState !== undefined;
-    const downedOnline = localState?.downed ?? false;
+    const downedOnline = localDownedScreenActive || (localState?.downed ?? false);
     const respawned = playerHealth.update(
       delta,
       !serverRespawn && (!physicsPlayer || spawn !== undefined),
