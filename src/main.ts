@@ -176,6 +176,7 @@ let reviveNoticeUntil = 0;
 let reviveNoticeTitle = "";
 let reviveNoticeDetail = "";
 let earlyRespawnRequested = false;
+let localDownedScreenActive = false;
 network = online.enabled
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
@@ -354,6 +355,13 @@ network = online.enabled
           earlyRespawnRequested = false;
           downedScreen.hidden = true;
           if (document.activeElement === respawnButton) respawnButton.blur();
+          if (localDownedScreenActive) {
+            localDownedScreenActive = false;
+            game.classList.remove("is-playing");
+            game.classList.add("is-paused");
+            pauseBanner.setAttribute("aria-hidden", "false");
+            gameMenu.openPauseMenu();
+          }
         }
         const lost = playerHealth.health - state.health;
         if (lost > 0) damagePlayer(lost, true);
@@ -369,6 +377,13 @@ network = online.enabled
         if (respawned.id === network?.localId) {
           earlyRespawnRequested = false;
           downedScreen.hidden = true;
+          if (localDownedScreenActive) {
+            localDownedScreenActive = false;
+            game.classList.remove("is-playing");
+            game.classList.add("is-paused");
+            pauseBanner.setAttribute("aria-hidden", "false");
+            gameMenu.openPauseMenu();
+          }
           playerHealth.respawn();
           respawnStatus.hidden = true;
           respawnPlayer(respawned);
@@ -383,6 +398,7 @@ network = online.enabled
       onDowned: (message) => {
         if (message.victim === network?.localId) {
           earlyRespawnRequested = false;
+          localDownedScreenActive = true;
           if (pointerLocked) document.exitPointerLock();
           setToast("DOWNED", 2, `BLEED-OUT ${message.bleedoutSeconds}s`);
         } else {
@@ -1920,16 +1936,18 @@ browserInput = new BrowserInputAdapter(
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
       if (locked) network?.lockClassLoadout();
-      game.classList.toggle("is-playing", pointerLocked);
-      game.classList.toggle("is-paused", !pointerLocked);
-      pauseBanner.setAttribute("aria-hidden", String(pointerLocked));
+      const downed = localDownedScreenActive ||
+        (network?.status === "online" && network.localState.downed);
+      game.classList.toggle("is-playing", pointerLocked || downed);
+      game.classList.toggle("is-paused", !pointerLocked && !downed);
+      pauseBanner.setAttribute("aria-hidden", String(pointerLocked || downed));
       if (!pointerLocked) {
         fireHeld = false;
         aimHeld = false;
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
-        gameMenu.openPauseMenu();
+        if (!downed) gameMenu.openPauseMenu();
       }
       updateHud();
     },
