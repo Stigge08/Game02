@@ -2145,6 +2145,8 @@ function addPhysicsMesh(index: number) {
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
     );
     proxy.position.set(position.x, position.y, position.z);
+    const initialSnapshot = serverBoxes.get(id);
+    if (initialSnapshot?.kind === "explosive" && initialSnapshot.health <= 0) proxy.visible = false;
     const model = createBarrelModel(barrel.kind);
     model.position.y = -barrel.height / 2;
     proxy.add(model);
