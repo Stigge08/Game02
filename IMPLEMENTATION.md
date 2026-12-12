@@ -26,7 +26,7 @@
 | HUD, crosshair, health/ammo and hit feedback | Implemented | Prototype UI. |
 | Cel-shading and outlines | Implemented | Basic stylized prototype rendering; final art direction/content is unfinished. |
 | World inspection/performance HUD and fixed-view benchmark | Implemented | README describes `I`, `B`, FPS/frame-time/1% low display. |
-| Playable class selection/loadout system | Planned | Class roles are design documentation, not verified gameplay. |
+| Shared soldier class role definitions | Partial | `shared/soldierClasses.ts` defines Assault, Medic, Support, Engineer and Recon with roles, intent, preferred weapon categories and alternatives. Preferences are not class locks; no selection UI or concrete loadout assignment is implemented. |\n| Playable class selection/loadout system | Planned | Pre-match class selection, sidearm policy, equipment and concrete loadout flow remain future work. |
 
 ## Core physics and destruction
 
