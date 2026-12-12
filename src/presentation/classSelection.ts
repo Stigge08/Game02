@@ -1,3 +1,5 @@
+import { getWeaponDefinition } from "../../shared/weapons.js";
+import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
 
 const STORAGE_KEY = "blockout.soldier-class";
@@ -25,7 +27,7 @@ function readSavedClass(): SoldierClassId {
   return "assault";
 }
 
-/** A local role profile picker; deliberately does not claim to alter gameplay loadouts. */
+/** Pre-match role and default-loadout picker. Weapon choices remain shared; the special tool is class-fixed. */
 export class SoldierClassSelection {
   private selectedId = readSavedClass();
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
@@ -42,6 +44,10 @@ export class SoldierClassSelection {
     return this.selectedId;
   }
 
+  get selectedLoadout() {
+    return getDefaultSoldierLoadout(this.selectedId);
+  }
+
   private render(): void {
     this.optionsElement.replaceChildren();
     for (const definition of SOLDIER_CLASSES) {
@@ -53,11 +59,14 @@ export class SoldierClassSelection {
 
       const title = document.createElement("strong");
       title.textContent = definition.name.toUpperCase();
+      const loadout = getDefaultSoldierLoadout(definition.id);
       const weapons = document.createElement("span");
-      weapons.textContent = definition.primaryWeaponCategories
-        .map((category) => categoryNames[category] ?? category)
-        .join(" / ");
-      button.append(title, weapons);
+      const primary = getWeaponDefinition(loadout.primaryWeaponId);
+      const sidearm = getWeaponDefinition(loadout.sidearmWeaponId);
+      weapons.textContent = `${primary?.name ?? "Primary"} + ${sidearm?.name ?? "Sidearm"}`;
+      const tool = document.createElement("span");
+      tool.textContent = loadout.specialTool.name;
+      button.append(title, weapons, tool);
       button.addEventListener("click", () => this.select(definition.id));
       this.optionsElement.append(button);
       this.buttons.set(definition.id, button);
@@ -80,10 +89,11 @@ export class SoldierClassSelection {
     for (const [id, button] of this.buttons) {
       button.setAttribute("aria-pressed", String(id === this.selectedId));
     }
+    const loadout = getDefaultSoldierLoadout(this.selectedId);
     const alternatives = definition.alternativeWeaponCategories
       .map((category) => categoryNames[category] ?? category)
       .join(", ");
     this.noteElement.textContent =
-      `${definition.role} Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
+      `${definition.role} Default weapons: ${getWeaponDefinition(loadout.primaryWeaponId)?.name} + SIDEKICK. Fixed tool: ${loadout.specialTool.name} — ${loadout.specialTool.capabilities.join("; ")}. Weapon categories are preferences, not restrictions. Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
   }
 }
