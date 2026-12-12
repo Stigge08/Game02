@@ -350,7 +350,11 @@ network = online.enabled
         );
       },
       onLocalState: (state) => {
-        if (!state.downed) earlyRespawnRequested = false;
+        if (!state.downed) {
+          earlyRespawnRequested = false;
+          downedScreen.hidden = true;
+          if (document.activeElement === respawnButton) respawnButton.blur();
+        }
         const lost = playerHealth.health - state.health;
         if (lost > 0) damagePlayer(lost, true);
         else if (!state.downed && state.health > playerHealth.health) {
@@ -1790,8 +1794,9 @@ function updateTransientEffects(delta: number) {
     }
   }
 
+  const serverDowned = network?.status === "online" && network.localState.downed;
   if (
-    pointerLocked &&
+    (pointerLocked || serverDowned) &&
     !performanceMonitor.isBenchmarking &&
     playerHealth.dead
   ) {
