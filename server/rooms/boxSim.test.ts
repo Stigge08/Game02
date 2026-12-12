@@ -12,6 +12,26 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
+  it("tracks explosive barrel health and chains a blast into a nearby damaged barrel", async () => {
+    const sim = await BoxSim.create();
+    try {
+      const first = sim.indexOf("barrel-explosive-01");
+      const second = sim.indexOf("barrel-explosive-02");
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(second).toBeGreaterThanOrEqual(0);
+      expect(sim.snapshot(first).kind).toBe("explosive");
+      expect(sim.snapshot(first).health).toBe(100);
+      expect(sim.damageBarrel(second, 30)?.health).toBe(70);
+      const direct = sim.damageBarrel(first, 100);
+      expect(direct?.exploded).toBe(true);
+      expect(sim.damageBarrelsFromBlast(direct!.position)).toHaveLength(1);
+      expect(sim.snapshot(second).health).toBe(0);
+      expect(sim.snapshot(second).maxHealth).toBe(100);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("blocks blasts and launcher rounds at the intact test structure", async () => {
     const sim = await BoxSim.create();
     try {
