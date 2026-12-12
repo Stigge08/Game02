@@ -1917,7 +1917,9 @@ function resize() {
 }
 
 function requestPointerLock() {
-  if (!physicsReady) return;
+  const downed = localDownedScreenActive ||
+    (network?.status === "online" && network.localState.downed);
+  if (!physicsReady || downed) return;
   browserInput.requestPointerLock();
 }
 
