@@ -8,6 +8,7 @@
 export type WeaponCategory =
   | "assault-rifle"
   | "carbine"
+  | "short-barrel-rifle"
   | "submachine-gun"
   | "light-machine-gun"
   | "designated-marksman-rifle"
