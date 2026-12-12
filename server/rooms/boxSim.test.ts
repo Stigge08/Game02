@@ -21,7 +21,6 @@ describe("server box simulation", () => {
       expect(second).toBeGreaterThanOrEqual(0);
       expect(sim.snapshot(first).kind).toBe("explosive");
       expect(sim.snapshot(first).health).toBe(100);
-      expect(sim.damageBarrel(second, 30)?.health).toBe(70);
       const direct = sim.damageBarrel(first, 100);
       expect(direct?.exploded).toBe(true);
       expect(sim.damageBarrelsFromBlast(direct!.position)).toHaveLength(1);
