@@ -3,6 +3,7 @@ import "./style.css";
 import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
 import { WEAPON_CATALOGUE } from "../shared/weapons";
+import { SoldierClassSelection } from "./presentation/classSelection";
 import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
@@ -132,6 +133,10 @@ function getElement<T extends Element>(selector: string): T {
 
 const game = getElement<HTMLElement>("#game");
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
+const soldierClassSelection = new SoldierClassSelection(
+  getElement<HTMLElement>("#class-selection-options"),
+  getElement<HTMLElement>("#class-selection-note"),
+);
 const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
 const physicsReadout = getElement<HTMLElement>("#physics-readout");
