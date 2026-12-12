@@ -1832,7 +1832,8 @@ browserInput = new BrowserInputAdapter(
     return;
   }
   if (!pointerLocked) return;
-  if (playerHealth.dead) return;
+  const locallyDowned = network?.status === "online" && network.localState.downed;
+  if (playerHealth.dead && !locallyDowned) return;
   if (event.code === "KeyB" && !event.repeat) {
     if (performanceMonitor.isBenchmarking) {
       performanceMonitor.cancelBenchmark();
@@ -1855,25 +1856,6 @@ browserInput = new BrowserInputAdapter(
 
   if (event.code === "KeyT" && network?.status === "online" && network.localState.downed) {
     network.requestEarlyRespawn();
-    return;
-  }
-  if (event.code === "KeyF" && network?.status === "online") {
-    const origin = camera.position;
-    let nearestId: string | undefined;
-    let nearestDistance = 2.5;
-    for (const id of downedRemotePlayers) {
-      const position = remotePlayerPositions.get(id);
-      if (!position) continue;
-      const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
-      if (distance <= nearestDistance) {
-        nearestDistance = distance;
-        nearestId = id;
-      }
-    }
-    if (nearestId) {
-      network.startRevive(nearestId);
-      setToast("REVIVING — KEEP HOLDING F");
-    }
     return;
   }
   if (event.code === "KeyI") {
