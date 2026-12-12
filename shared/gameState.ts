@@ -3,7 +3,7 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 export const PlayerState = schema({
   id: t.string(),
   classId: t.string().default("assault"),
-  toolOptionIds: t.array(t.string()),
+  toolOptionIds: t.array("string"),
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
