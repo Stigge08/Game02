@@ -51,6 +51,15 @@ export class BrickRenderer {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
+  setBrickPosition(index: number, position: readonly [number, number, number], visible = true): void {
+    const brick = this.bricks[index];
+    if (!brick) throw new RangeError(`Unknown brick: ${index}`);
+    const matrix = this.matrices[index];
+    matrix.setPosition(...position);
+    this.mesh.setMatrixAt(index, visible ? matrix : HIDDEN);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   isVisible(index: number): boolean {
     const matrix = new THREE.Matrix4();
     this.mesh.getMatrixAt(index, matrix);

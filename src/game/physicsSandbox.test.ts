@@ -150,7 +150,7 @@ describe("physics sandbox", () => {
     }
   });
 
-  it("spawns a physical practice barrel and removable static placement collider", async () => {
+  it("spawns physics props and moves, disables, and removes static placement colliders", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
       const base = sandbox.baseBoxCount;
@@ -165,6 +165,14 @@ describe("physics sandbox", () => {
       const ray = new RAPIER.Ray({ x: 7, y: 8, z: -16 }, { x: 1, y: 0, z: 0 });
       sandbox.step(PHYSICS_TIMESTEP);
       expect(sandbox.world.castRay(ray, 5, true)?.collider.handle).toBe(collider.handle);
+      collider.setTranslation({ x: 14, y: 8, z: -16 });
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(sandbox.world.castRay(ray, 5, true)).toBeNull();
+      sandbox.setColliderEnabled(collider, false);
+      expect(sandbox.isColliderEnabled(collider.handle)).toBe(false);
+      sandbox.setColliderEnabled(collider, true);
+      expect(sandbox.isColliderEnabled(collider.handle)).toBe(true);
+      collider.setTranslation({ x: 10, y: 8, z: -16 });
       sandbox.removeStaticBoxCollider(collider);
       sandbox.step(PHYSICS_TIMESTEP);
       expect(sandbox.world.castRay(ray, 5, true)).toBeNull();

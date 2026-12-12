@@ -45,6 +45,22 @@ describe("fracture debris", () => {
     }
   });
 
+  it("registers and clears developer structure debris without clearing arena debris", () => {
+    const physics = world();
+    const debris = new FractureDebris(physics, column);
+    const developerBricks = debris.registerBricks(column);
+    const arenaId = column[0].index;
+    debris.spawnDestroyed([arenaId]);
+    debris.spawnDestroyed([developerBricks[0].index]);
+    expect(debris.size).toBe(8);
+    debris.unregisterBricks(developerBricks.map((brick) => brick.index));
+    expect(debris.size).toBe(4);
+    expect([...debris.values()].every((piece) => piece.parts.every((part) => part.brick === arenaId))).toBe(true);
+    const reused = debris.registerBricks(column);
+    expect(reused.map((brick) => brick.index).sort()).toEqual(developerBricks.map((brick) => brick.index).sort());
+    physics.free();
+  });
+
   it("drops detached islands as one compound body and shatters them on a hard landing", () => {
     const physics = world();
     const events = new RAPIER.EventQueue(true);

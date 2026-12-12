@@ -57,7 +57,7 @@ export const TEST_STRUCTURE: {
   ],
 };
 
-function sandboxBuilding(
+export function createSandboxBuilding(
   id: string, x: number, z: number, width: number, depth: number, height: number,
   roofWidth: number, roofDepth: number, roofY: number, roofHeight: number,
 ): { components: StructuralComponent[]; connections: StructuralConnection[] } {
@@ -102,8 +102,8 @@ function sandboxBuilding(
 }
 
 export const SANDBOX_BUILDINGS = [
-  sandboxBuilding("building-left", -12, -9, 6.5, 8, 2.6, 7, 8.5, 2.7, 0.22),
-  sandboxBuilding("building-right", 12, -11.2, 6, 7.2, 2.9, 6.5, 7.7, 3, 0.2),
+  createSandboxBuilding("building-left", -12, -9, 6.5, 8, 2.6, 7, 8.5, 2.7, 0.22),
+  createSandboxBuilding("building-right", 12, -11.2, 6, 7.2, 2.9, 6.5, 7.7, 3, 0.2),
 ] as const;
 
 export const ARENA_STRUCTURE = {

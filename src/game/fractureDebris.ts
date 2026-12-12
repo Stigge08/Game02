@@ -100,11 +100,26 @@ export class FractureDebris implements FractureDebrisPort {
   private readonly pieces = new Map<number, FracturePiece>();
   private readonly colliderPieces = new Map<number, number>();
   private nextId = 1;
+  private readonly bricks: (Brick | undefined)[];
+  private readonly firstDynamicBrickIndex: number;
+  private readonly reusableBrickSlots: number[] = [];
 
   constructor(
     private readonly world: RAPIER.World,
-    private readonly bricks: readonly Brick[] = ARENA_BRICKS,
-  ) {}
+    bricks: readonly Brick[] = ARENA_BRICKS,
+  ) {
+    this.bricks = [...bricks];
+    this.firstDynamicBrickIndex = bricks.length;
+  }
+
+  registerBricks(bricks: readonly Brick[]): readonly Brick[] {
+    return bricks.map((brick) => {
+      const index = this.reusableBrickSlots.pop() ?? this.bricks.length;
+      const registered = { ...brick, index, key: `developer/${brick.key}` };
+      this.bricks[index] = registered;
+      return registered;
+    });
+  }
 
   get size(): number {
     return this.pieces.size;
@@ -211,6 +226,23 @@ export class FractureDebris implements FractureDebrisPort {
 
   clear(): void {
     for (const id of [...this.pieces.keys()]) this.remove(id);
+  }
+
+  clearBricks(indexes: Iterable<number>): void {
+    const targets = new Set(indexes);
+    for (const [id, piece] of this.pieces) {
+      if (piece.parts.some((part) => targets.has(part.brick))) this.remove(id);
+    }
+  }
+
+  unregisterBricks(indexes: Iterable<number>): void {
+    const registered = [...new Set(indexes)];
+    this.clearBricks(registered);
+    for (const index of registered) {
+      if (index < this.firstDynamicBrickIndex || !this.bricks[index]) continue;
+      this.bricks[index] = undefined;
+      this.reusableBrickSlots.push(index);
+    }
   }
 
   private brick(index: number): Brick {

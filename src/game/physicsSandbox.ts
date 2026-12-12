@@ -88,6 +88,13 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     else this.disabledColliders.add(collider.handle);
   }
 
+  /** Enables or disables an independently registered static collider and tracks it for queries. */
+  setColliderEnabled(collider: RAPIER.Collider, enabled: boolean): void {
+    collider.setEnabled(enabled);
+    if (enabled) this.disabledColliders.delete(collider.handle);
+    else this.disabledColliders.add(collider.handle);
+  }
+
   isColliderEnabled(handle: number): boolean {
     return !this.disabledColliders.has(handle);
   }
@@ -141,6 +148,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   }
 
   removeStaticBoxCollider(collider: RAPIER.Collider): void {
+    this.disabledColliders.delete(collider.handle);
     this.world.removeCollider(collider, true);
   }
 
