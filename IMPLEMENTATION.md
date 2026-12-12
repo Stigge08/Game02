@@ -35,6 +35,7 @@
 | Dynamic boxes, stacking, mass/friction/restitution | Implemented | `src/game/physicsSandbox.ts`, shared/server physics modules and associated tests. |
 | Push, grab, hold, drop and throw boxes | Implemented | Offline and validated server-owned online interactions. |
 | Physical bullets/projectiles and explosive interactions | Implemented | Client helpers and server hitscan/projectile/explosive simulation. |
+| Sticky bombs and remote detonator | Implemented in source / not yet verified | Fourth gadget slot; left click throws a sticky physical bomb, right click detonates all deployed bombs belonging to the player; five rounds refill on reload/respawn. Reload does not clear deployed bombs; respawn does. Online ammo and bomb lifecycle are server-owned. Focused tests added; commands and browser smoke still need execution. |
 | Brick fracture grid on all structures | Implemented | [shared/fracture.ts](shared/fracture.ts) splits every support, wall and roof into ~0.5 m bricks (1,128) with face adjacency, per-brick integrity, ground-support detachment and blast falloff/cover; [shared/fracture.test.ts](shared/fracture.test.ts), [shared/structures.test.ts](shared/structures.test.ts). Replaces the component-level integrity, structural blast and 3x2 wall-panel modules. |
 | Firearm and explosive brick damage with cover | Implemented | Firearms chip the first brick hit (40% of weapon damage); blasts damage exposed bricks within 2.5 m. Offline: [src/main.ts](src/main.ts) + [physicsCombat.test.ts](src/game/physicsCombat.test.ts); online: [GameRoom.ts](server/rooms/GameRoom.ts) + [GameRoom.test.ts](server/rooms/GameRoom.test.ts). |
 | Small-piece fracture debris (primitives, collision groups, CCD) | Implemented, client-local | [src/game/fractureDebris.ts](src/game/fractureDebris.ts): deterministic cuboid/ball/cylinder/cone chips, compound detached islands that shatter on contact-force events, `DEBRIS_GROUP`, CCD, 256-piece budget, 20 s lifetime; instanced rendering in [fractureRenderer.ts](src/adapters/rendering/three/fractureRenderer.ts). Pieces never block gameplay by owner decision (see [physics spec](documentation/systems/physics-destruction.md)). |
@@ -84,6 +85,8 @@ npm run build
 Record date, command and pass/fail summary below after running. Do not infer success from the existence of tests or from a TypeScript check.
 
 ### Latest verification
+
+- Sticky bombs and remote detonator: **Implemented in source / not yet verified** on 2026-12-12 — client/offline and server/online sticky projectile paths, owner-specific batch detonation, five-bomb ammo/refill, and respawn-only cleanup are implemented. Reload leaves existing bombs deployed. Focused protocol, weapon and BoxSim tests were added; npm test, npm run check, npm run build and two-client/browser interaction have not yet been executed for this change.
 
 - Documentation/source review: completed during documentation Phase A.
 - Relative Markdown file-target audit: **17 Markdown files checked; 0 broken local file targets** (anchor fragments were not validated).

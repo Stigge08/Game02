@@ -70,7 +70,7 @@ balancing are reserved for later design.
 | ---------------- | ------------------ | ------------------------------------- |
 | Binoculars       | Recon              | all                                   |
 |                  |                    |                                       |
-| sticky Explosive | Specialist utility | Primarily Engineer, subject to design |
+| Sticky bomb | Remote-detonation explosive: left click throws/sticks; right click detonates all deployed bombs; 5 per loadout, refilled by reload or respawn | Primarily Engineer |
 
 ## Open Decisions
 
