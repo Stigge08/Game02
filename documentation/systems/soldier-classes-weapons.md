@@ -68,7 +68,7 @@ An initial framework for soldier roles and weapon categories. It covers classes 
 
 | Gadget | Intended role / behaviour |
 | --- | --- |
-| Binoculars | Recon observation utility; potentially available as a common tool later. |
+| Binoculars | Recon's selectable class-tool alternative for long-range observation; see the class-tool plan below. |
 | Sticky bomb | Existing shared explosive interaction: right-click switches Bomb / Detonator; left-click throws or detonates unless carrying an object, in which case the held object is thrown. Any player can pick up, move, drop (`E`) or throw it; `G` is reserved for hand grenades. Only its original thrower can remotely detonate it. Five per loadout; reload refills, respawn clears that player's deployed bombs. |
 
 ## Default loadout and class-specific tool choices
