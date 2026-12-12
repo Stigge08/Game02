@@ -156,7 +156,12 @@ describe("physics sandbox", () => {
       const base = sandbox.baseBoxCount;
       expect(sandbox.addStressBox({ x: 0, y: 1, z: 0 }, "barrel")).toBe(true);
       expect(sandbox.boxKinds[base]).toBe("barrel");
+      expect(sandbox.boxBarrels[base]).toBe("wooden");
       expect(sandbox.bodies[base].collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
+      expect(sandbox.addStressBox({ x: 2, y: 1, z: 0 }, "barrel", "explosive")).toBe(true);
+      expect(sandbox.boxBarrels[base + 1]).toBe("explosive");
+      expect(sandbox.boxMaterials[base + 1]).toBe("material-barrel-explosive");
+      expect(sandbox.bodies[base + 1].collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
 
       const collider = sandbox.addStaticBoxCollider(
         { x: 10, y: 8, z: -16 },
@@ -178,6 +183,7 @@ describe("physics sandbox", () => {
       expect(sandbox.world.castRay(ray, 5, true)).toBeNull();
       sandbox.removeStressBoxes();
       expect(sandbox.boxKinds).toHaveLength(base);
+      expect(sandbox.boxBarrels).toHaveLength(base);
     } finally {
       sandbox.world.free();
     }

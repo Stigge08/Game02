@@ -4,7 +4,7 @@ import { DEVELOPER_ASSETS, getDeveloperAssets, registerDeveloperAsset, searchDev
 describe("developer asset catalog", () => {
   it("searches descriptions and names within an optional category", () => {
     expect(searchDeveloperAssets("ragdoll").map((asset) => asset.id)).toEqual(["ragdoll"]);
-    expect(searchDeveloperAssets("", "props").map((asset) => asset.id)).toEqual(["barrel", "cover"]);
+    expect(searchDeveloperAssets("", "props").map((asset) => asset.id)).toEqual(["barrel", "explosive-barrel", "cover"]);
     expect(searchDeveloperAssets("push, grab")).toHaveLength(1);
   });
 

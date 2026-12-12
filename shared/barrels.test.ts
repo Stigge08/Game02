@@ -13,6 +13,18 @@ describe("explosive barrels", () => {
     expect(BARRELS.filter((barrel) => barrel.barrel === "explosive").length).toBeGreaterThan(1);
   });
 
+  it("supports dynamic explosive barrels and clears their state when dynamic props reset", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    barrels.register(3);
+    expect(barrels.damage(3, 75)).toBe(EXPLOSIVE_BARREL.maxHealth - 75);
+    expect(barrels.isBurning(3)).toBe(true);
+    barrels.removeFrom(3);
+    expect(barrels.damage(3, 75)).toBeUndefined();
+    barrels.register(3);
+    expect(barrels.damage(3, 75)).toBe(EXPLOSIVE_BARREL.maxHealth - 75);
+    expect(barrels.isBurning(3)).toBe(true);
+  });
+
   it("survives one firearm hit and detonates once when its threshold is reached", () => {
     for (const rule of WEAPON_RULES) {
       const barrels = new ExplosiveBarrels(boxes);
