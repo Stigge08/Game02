@@ -257,6 +257,40 @@ describe("game room", () => {
     }
   });
 
+  it("cancels a revive when the reviver leaves the 2.5 m radius", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const reviver = await client.create(GAME_ROOM);
+    const victim = await client.joinById(reviver.roomId);
+    try {
+      reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
+      victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
+      await wait(250);
+      const shot = (weapon: number) => ({
+        weapon,
+        origin: { x: -7.4, y: EYE_HEIGHT, z: 5 },
+        direction: { x: 1, y: 0, z: 0 },
+      });
+      reviver.send(MESSAGES.shot, shot(0));
+      await wait(200);
+      reviver.send(MESSAGES.shot, shot(1));
+      await wait(250);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: true, health: 0,
+      });
+
+      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
+      await wait(1000);
+      reviver.send(MESSAGES.pose, { ...pose, x: -9.5, z: 5 });
+      await wait(2200);
+      expect(victim.state.players.get(victim.sessionId)).toMatchObject({
+        alive: true, downed: true, health: 0,
+      });
+    } finally {
+      await reviver.leave();
+      await victim.leave();
+    }
+  });
+
   it("blocks online shots through the intact test structure and chips the brick it hits", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);
