@@ -5,9 +5,8 @@ export type MenuElements = {
   developerTabButton: HTMLButtonElement;
   classPanel: HTMLElement & { hidden: boolean };
   game: HTMLElement & { classList: DOMTokenList };
-  pauseMenu: HTMLElement & { hidden: boolean };
-  resumeButton: HTMLButtonElement;
-  pauseSettingsButton: HTMLButtonElement;
+  playButton: HTMLButtonElement;
+  playButtonLabel: HTMLElement;
   resetSceneButton: HTMLButtonElement;
   sensitivityInput: HTMLInputElement;
   sensitivityOutput: HTMLOutputElement;
@@ -41,7 +40,6 @@ export class GameMenu {
   constructor(
     private readonly elements: MenuElements,
     private readonly onSensitivityChange: (value: number) => void,
-    private readonly onResume: () => void = () => {},
     private readonly onResetScene: () => void = () => {},
     private readonly onInvincibleChange: (enabled: boolean) => void = () => {},
     private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
@@ -52,6 +50,7 @@ export class GameMenu {
   }
 
   openSettings(): void {
+    this.elements.game.classList.add("menu-open");
     this.selectTab("settings");
   }
 
@@ -60,19 +59,14 @@ export class GameMenu {
     this.elements.classTabButton.focus();
   }
 
-  openPauseMenu(): void {
-    this.elements.game.classList.remove("menu-open");
-    this.elements.pauseMenu.hidden = false;
-  }
-
-  closePauseMenu(): void {
-    this.elements.pauseMenu.hidden = true;
-  }
-
-  openSettingsFromPauseMenu(): void {
-    this.closePauseMenu();
+  openDeployMenu(): void {
     this.elements.game.classList.add("menu-open");
-    this.openSettings();
+    this.selectTab("class");
+  }
+
+  setPlayButtonMode(resume: boolean): void {
+    this.elements.playButtonLabel.textContent = resume ? "RESUME RANGE" : "ENTER RANGE";
+    this.elements.playButton.setAttribute("aria-label", resume ? "Resume range" : "Enter range");
   }
 
   setDevDiagnosticsVisible(visible: boolean): void {
@@ -98,13 +92,6 @@ export class GameMenu {
     this.elements.settingsButton.addEventListener("click", () => this.openSettings());
     this.elements.developerTabButton.addEventListener("click", () => {
       if (this.devMode) this.selectTab("developer");
-    });
-    this.elements.pauseSettingsButton.addEventListener("click", () =>
-      this.openSettingsFromPauseMenu(),
-    );
-    this.elements.resumeButton.addEventListener("click", () => {
-      this.closePauseMenu();
-      this.onResume();
     });
     this.elements.resetSceneButton.addEventListener("click", () =>
       this.onResetScene(),
@@ -170,6 +157,6 @@ export class GameMenu {
     this.elements.classTabButton.setAttribute("aria-selected", String(tab === "class"));
     this.elements.settingsButton.setAttribute("aria-selected", String(tab === "settings"));
     this.elements.developerTabButton.setAttribute("aria-selected", String(tab === "developer"));
-    if (tab !== "class") this.elements.game.classList.add("menu-open");
+    this.elements.game.classList.add("menu-open");
   }
 }
