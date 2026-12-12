@@ -6,6 +6,10 @@ import {
   MESSAGES,
   POSE_SEND_RATE,
   type BoxHitMessage,
+  type ClassLoadoutConfirmedMessage,
+  type ClassLoadoutRejectedMessage,
+  type ClassToolActionValidatedMessage,
+  type ClassToolActionRejectedMessage,
   type BotDifficultyMessage,
   type DiedMessage,
   type ExplosiveMessage,
@@ -19,6 +23,7 @@ import {
 } from "../../shared/protocol.js";
 import { NetSimulator } from "./netConditions.js";
 import type { NetworkPort } from "../application/ports/network.js";
+import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import type { RagdollSnapshot } from "../../shared/ragdolls.js";
 import type { RagdollWeaponSlot } from "../../shared/ragdolls.js";
 
@@ -27,6 +32,7 @@ export type BrickUpdate = { index: number; value: number };
 export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 
 export type LocalPlayerState = { health: number; alive: boolean; kills: number; deaths: number };
+export type PlayerClassLoadoutSnapshot = { classId: SoldierClassId; toolOptionIds: string[] };
 
 export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: RagdollWeaponSlot };
 
@@ -50,6 +56,12 @@ export type NetworkEvents = {
   onExplosion?: (position: ExplosionMessage) => void;
   onExplosiveRejected?: (reason: string) => void;
   onStickyAmmo?: (ammo: number) => void;
+  onClassLoadoutConfirmed?: (loadout: PlayerClassLoadoutSnapshot) => void;
+  onClassLoadoutRejected?: (reason: ClassLoadoutRejectedMessage["reason"]) => void;
+  onClassToolValidated?: (result: ClassToolActionValidatedMessage) => void;
+  onClassToolRejected?: (result: ClassToolActionRejectedMessage) => void;
+  onLocalClassLoadout?: (loadout: PlayerClassLoadoutSnapshot) => void;
+  onRemoteClassLoadout?: (id: string, loadout: PlayerClassLoadoutSnapshot) => void;
   onBox?: (id: string, box: BoxSnapshot) => void;
   onBoxHit?: (hit: BoxHitMessage) => void;
   /** Authoritative brick values changed in one state patch (encoding in shared/fracture.ts). */
@@ -107,6 +119,7 @@ export class NetworkClient implements NetworkPort {
   private lastSent?: PoseMessage;
   private readonly remoteIds = new Set<string>();
   private readonly remoteAlive = new Map<string, boolean>();
+  private nextToolRequestId = 0;
   private local: LocalPlayerState = { health: 100, alive: true, kills: 0, deaths: 0 };
 
   constructor(
@@ -149,6 +162,20 @@ export class NetworkClient implements NetworkPort {
   sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
+
+  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
+    this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds] });
+  }
+
+  lockClassLoadout(): void {
+    this.sendReliable(MESSAGES.lockClassLoadout, {});
+  }
+
+  sendClassToolAction(toolOptionId: string): void {
+    if (this.statusValue !== "online" || !this.room) return;
+    const requestId = `${this.room.sessionId}-tool-${++this.nextToolRequestId}`;
+    this.sendReliable(MESSAGES.useClassTool, { requestId, toolOptionId });
+  }
 
   sendBotDifficulty(percent: number): void {
     if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
