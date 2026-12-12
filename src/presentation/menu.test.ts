@@ -57,6 +57,7 @@ function createElements(): MenuElements {
     devPhysics: {
       textContent: "",
     } as HTMLElement,
+    devEnemiesInput: { checked: true, addEventListener: vi.fn() } as unknown as HTMLInputElement,
     invincibleInput: {
       checked: false,
       addEventListener: vi.fn(),
@@ -107,6 +108,19 @@ describe("GameMenu", () => {
     expect(elements.devDiagnostics.hidden).toBe(false);
     expect(elements.devPerformance.textContent).toBe("FPS 60");
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
+  });
+
+  it("forwards the development enemy toggle", () => {
+    const elements = createElements();
+    const onEnemies = vi.fn();
+    const listeners = new Map<string, EventListener>();
+    elements.devEnemiesInput.addEventListener = vi.fn((type, listener) => {
+      listeners.set(type, listener as EventListener);
+    });
+    new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onEnemies);
+    elements.devEnemiesInput.checked = false;
+    listeners.get("change")?.({} as Event);
+    expect(onEnemies).toHaveBeenCalledWith(false);
   });
 
   it("opens and closes the escape pause menu", () => {
