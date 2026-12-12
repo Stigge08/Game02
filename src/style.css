@@ -286,6 +286,53 @@ button {
   background: var(--lime);
 }
 
+.revive-feedback {
+  position: absolute;
+  top: calc(50% + 42px);
+  left: 50%;
+  display: flex;
+  width: min(280px, calc(100vw - 40px));
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 1px solid #cbf27a70;
+  background: #172324e8;
+  color: var(--lime);
+  text-align: center;
+  transform: translateX(-50%);
+  box-shadow: 0 8px 28px #10202070;
+  pointer-events: none;
+}
+
+.revive-feedback[hidden] {
+  display: none;
+}
+
+.revive-feedback strong {
+  font: 700 10px var(--mono);
+  letter-spacing: 0.1em;
+}
+
+.revive-feedback span {
+  color: #dce6df;
+  font: 8px var(--mono);
+  letter-spacing: 0.06em;
+}
+
+.revive-progress-track {
+  height: 6px;
+  overflow: hidden;
+  background: #59665d;
+}
+
+.revive-progress-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--lime);
+  transition: width 80ms linear;
+}
+
 .respawn-status {
   font-size: 11px;
   color: var(--lime);

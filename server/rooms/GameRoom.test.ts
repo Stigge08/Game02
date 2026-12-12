@@ -212,7 +212,9 @@ describe("game room", () => {
     const victim = await client.joinById(reviver.roomId);
     const attacker = await client.joinById(reviver.roomId);
     const revived: { victim: string; reviver: string; health: number }[] = [];
+    const reviveStatuses: { active: boolean; progressSeconds: number; reason?: string }[] = [];
     reviver.onMessage(MESSAGES.revived, (message) => revived.push(message));
+    reviver.onMessage(MESSAGES.reviveStatus, (message) => reviveStatuses.push(message));
     try {
       reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
       victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
@@ -233,9 +235,11 @@ describe("game room", () => {
 
       reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
       await wait(1000);
+      expect(reviveStatuses.some((status) => status.active && status.progressSeconds > 0)).toBe(true);
       attacker.send(MESSAGES.shot, shot(0, -10));
       await wait(250);
       expect(reviver.state.players.get(reviver.sessionId)!.health).toBe(25);
+      expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "damaged" });
       await wait(2100);
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: true, health: 0,
@@ -250,6 +254,7 @@ describe("game room", () => {
       expect(revived).toContainEqual({
         victim: victim.sessionId, reviver: reviver.sessionId, health: 80,
       });
+      expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "completed" });
     } finally {
       await reviver.leave();
       await victim.leave();
@@ -261,6 +266,8 @@ describe("game room", () => {
     const client = new Client(`http://localhost:${PORT}`);
     const reviver = await client.create(GAME_ROOM);
     const victim = await client.joinById(reviver.roomId);
+    const reviveStatuses: { active: boolean; reason?: string }[] = [];
+    reviver.onMessage(MESSAGES.reviveStatus, (message) => reviveStatuses.push(message));
     try {
       reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
       victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
@@ -282,6 +289,7 @@ describe("game room", () => {
       await wait(1000);
       reviver.send(MESSAGES.pose, { ...pose, x: -9.5, z: 5 });
       await wait(2200);
+      expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "out-of-range" });
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: true, health: 0,
       });
