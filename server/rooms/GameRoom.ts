@@ -228,7 +228,10 @@ export class GameRoom extends Room<{ state: GameState }> {
         ...result,
         ...(barrel ? { kind: "explosive", damage: rule.damage, health: barrel.health, maxHealth: barrel.maxHealth } : {}),
       } satisfies BoxHitMessage);
-      if (barrel?.exploded) this.applyExplosion(barrel.position, client.sessionId);
+      if (barrel?.exploded) {
+        this.boxes.applyBlastImpulse(barrel.position, client.sessionId);
+        this.applyExplosion(barrel.position, client.sessionId);
+      }
       return;
     }
     if (!hit) {
@@ -386,6 +389,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       // Explosive barrels are damaged by every blast. Newly destroyed barrels recursively
       // produce their own server-authoritative blast, with health reaching zero only once.
       for (const chained of boxes.damageBarrelsFromBlast(position)) {
+        boxes.applyBlastImpulse(chained, owner);
         this.applyExplosion(chained, owner);
       }
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point));
