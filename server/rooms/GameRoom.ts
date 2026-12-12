@@ -386,11 +386,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private damagePlayer(victim: PlayerState, damage: number, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }): boolean {
     if (!victim.alive || victim.downed) return false;
     this.cancelRevivesFor(victim.id);
-    if (victim.health > damage) {
-      victim.health = Math.max(0, victim.health - damage);
-      return false;
-    }
-    const wasDowned = downPlayerState(victim);
+    const wasDowned = damagePlayerState(victim, damage);
     if (wasDowned) {
       this.downedKillers.set(victim.id, killerId);
       this.cancelRevivesFor(victim.id);
