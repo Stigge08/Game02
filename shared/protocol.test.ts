@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage } from "./protocol.js";
+import { isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage, isStickyGrabMessage } from "./protocol.js";
 
 describe("pose message", () => {
   it("accepts finite numeric poses and rejects anything else", () => {
@@ -45,5 +45,14 @@ describe("bot difficulty message", () => {
     expect(isBotDifficultyMessage({ percent: -1 })).toBe(false);
     expect(isBotDifficultyMessage({ percent: 101 })).toBe(false);
     expect(isBotDifficultyMessage(null)).toBe(false);
+  });
+});
+
+describe("sticky bomb pickup message", () => {
+  it("accepts a non-empty sticky bomb id only", () => {
+    expect(isStickyGrabMessage({ stickyId: "12" })).toBe(true);
+    expect(isStickyGrabMessage({ stickyId: "" })).toBe(false);
+    expect(isStickyGrabMessage({ stickyId: 12 })).toBe(false);
+    expect(isStickyGrabMessage(null)).toBe(false);
   });
 });

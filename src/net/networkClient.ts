@@ -42,7 +42,7 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
-  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"] }) => void;
+  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"]; holder: string }) => void;
   onExplosiveRemove?: (id: string) => void;
   onExplosion?: (position: ExplosionMessage) => void;
   onExplosiveRejected?: (reason: string) => void;
@@ -144,6 +144,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
+  sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
 
   sendBotDifficulty(percent: number): void {
@@ -313,13 +314,13 @@ export class NetworkClient implements NetworkPort {
       callbacks.onChange(projectile, () => emitProjectile(id, projectile));
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
-    const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number }) => {
+    const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number; holder: string }) => {
       if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade" && explosive.kind !== "stickyBomb") {
         console.error(`Unknown server explosive kind: ${explosive.kind}`);
         return;
       }
       this.events.onExplosive?.(id, {
-        kind: explosive.kind, x: explosive.x, y: explosive.y, z: explosive.z,
+        kind: explosive.kind, x: explosive.x, y: explosive.y, z: explosive.z, holder: explosive.holder ?? "",
       });
     };
     callbacks.onAdd("explosives", (explosive, id) => {

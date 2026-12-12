@@ -69,8 +69,7 @@ balancing are reserved for later design.
 | Category         | Intended role      | Typical class fit                     |
 | ---------------- | ------------------ | ------------------------------------- |
 | Binoculars       | Recon              | all                                   |
-|                  |                    |                                       |
-| Sticky bomb | Remote detonation; left click throws/sticks, right click detonates all deployed bombs; 5 per loadout, refilled by reload/respawn | Engineer |
+| Sticky bomb | Right-click switches Bomb / Detonator; left-click throws or detonates unless carrying an object, in which case the held object is thrown. Any player can pick up, move, drop (`E`) or throw (left-click) it; `G` is reserved for hand grenades. Only its original thrower can detonate it. Five per loadout; reload refills, respawn clears that player's deployed bombs. | Engineer |
 
 ## Open Decisions
 
@@ -86,3 +85,11 @@ balancing are reserved for later design.
 - [ ] No class is mandatory or clearly dominant across every engagement range.
 - [ ] Weapon categories are represented consistently in data and UI.
 - [ ] Validate balance through playtesting rather than assuming it from class descriptions.
+
+
+### Sticky bomb world interaction
+
+- Deployed sticky bombs remain physical world objects and can be picked up and moved by any player with `E`, dropped with `E`, or thrown with left-click, not only their original thrower. `G` remains exclusively for hand grenades.
+- Picking up or moving a bomb does not transfer its detonation ownership. Only the original thrower can remotely detonate it.
+- Right-click switches between Bomb and Detonator modes; left-click throws a bomb in Bomb mode or detonates the original thrower's deployed bombs in Detonator mode.
+- Enemy AI should eventually be able to detect, approach, pick up, and move sticky bombs through the same validated interaction system. This is a future AI requirement only; tactical AI behavior is not part of the current implementation scope.

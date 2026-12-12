@@ -35,7 +35,7 @@ export type BoxSnapshot = {
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
 export type Explosion = { position: Vec3; owner: string };
-export type ExplosiveSnapshot = { id: string; kind: ExplosiveKind; x: number; y: number; z: number };
+export type ExplosiveSnapshot = { id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string };
 
 type PlayerEntry = {
   body: RAPIER.RigidBody;
@@ -43,6 +43,7 @@ type PlayerEntry = {
   grab: PhysicsGrab;
   pose: PlayerPose;
   alive: boolean;
+  heldStickyBomb?: number;
 };
 
 /** Server-owned rigid boxes: players push them through kinematic bodies, shots and grabs act on them. */
@@ -61,6 +62,7 @@ export class BoxSim {
     body: RAPIER.RigidBody;
     remaining: number;
     stuck?: boolean;
+    holder?: string;
   }>();
   private nextExplosiveId = 0;
   private readonly hooks: RAPIER.PhysicsHooks = {
@@ -68,7 +70,8 @@ export class BoxSim {
       const explosive = this.explosives.get(a) ?? this.explosives.get(b);
       if (explosive) {
         const other = this.explosives.has(a) ? b : a;
-        if (this.players.get(explosive.owner)?.collider.handle === other) return null;
+        const holder = explosive.holder ? this.players.get(explosive.holder) : undefined;
+        if (holder?.collider.handle === other || this.players.get(explosive.owner)?.collider.handle === other) return null;
       }
       return RAPIER.SolverFlags.COMPUTE_IMPULSE;
     },
@@ -146,6 +149,7 @@ export class BoxSim {
     const player = this.players.get(id);
     if (!player) return;
     player.grab.drop();
+    this.releaseStickyBomb(id);
     this.sandbox.world.removeRigidBody(player.body);
     this.players.delete(id);
   }
@@ -161,7 +165,10 @@ export class BoxSim {
     if (!player) return;
     player.alive = alive;
     player.collider.setEnabled(alive);
-    if (!alive) player.grab.drop();
+    if (!alive) {
+      player.grab.drop();
+      this.releaseStickyBomb(id);
+    }
     if (feet) {
       player.pose = { ...feet, yaw: player.pose.yaw, pitch: player.pose.pitch };
       const center = { x: feet.x, y: feet.y + PLAYER_BODY_HEIGHT / 2, z: feet.z };
@@ -198,7 +205,7 @@ export class BoxSim {
   grab(id: string, boxId: string): boolean {
     const player = this.players.get(id);
     const index = this.indexOf(boxId);
-    if (!player || !player.alive || index < 0 || player.grab.heldIndex !== undefined) return false;
+    if (!player || !player.alive || index < 0 || player.grab.heldIndex !== undefined || player.heldStickyBomb !== undefined) return false;
     if (this.holderOf(index)) return false;
     const center = this.sandbox.bodies[index].translation();
     const eye = this.eye(player.pose);
@@ -216,13 +223,68 @@ export class BoxSim {
     return true;
   }
 
+  /** Validates reach and line of sight before any player can pick up a deployed sticky bomb. */
+  grabStickyBomb(id: string, stickyId: string): boolean {
+    const player = this.players.get(id);
+    const entry = [...this.explosives.entries()].find(([, bomb]) => bomb.id === stickyId && bomb.kind === "stickyBomb");
+    if (!player || !player.alive || player.grab.heldIndex !== undefined || player.heldStickyBomb !== undefined || !entry) return false;
+    const [handle, bomb] = entry;
+    if (bomb.holder) return false;
+    const center = bomb.body.translation();
+    const eye = this.eye(player.pose);
+    const dx = center.x - eye.x;
+    const dy = center.y - eye.y;
+    const dz = center.z - eye.z;
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance > GRAB_REACH) return false;
+    if (distance > 1e-6) {
+      const wall = nearestBlocker(eye, { x: dx / distance, y: dy / distance, z: dz / distance }, this.blockers);
+      if (wall < distance - 0.14) return false;
+    }
+    bomb.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    bomb.body.setGravityScale(0, true);
+    bomb.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    bomb.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    bomb.body.collider(0).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+    bomb.holder = id;
+    bomb.stuck = false;
+    player.heldStickyBomb = handle;
+    return true;
+  }
+
+  releaseStickyBomb(id: string): boolean {
+    const player = this.players.get(id);
+    const handle = player?.heldStickyBomb;
+    if (handle === undefined) return false;
+    player.heldStickyBomb = undefined;
+    const bomb = this.explosives.get(handle);
+    if (!bomb) return false;
+    bomb.holder = undefined;
+    bomb.stuck = false;
+    bomb.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    bomb.body.setGravityScale(1, true);
+    bomb.body.collider(0).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+    return true;
+  }
+
   release(id: string): boolean {
-    return this.players.get(id)?.grab.drop() ?? false;
+    const boxDropped = this.players.get(id)?.grab.drop() ?? false;
+    return this.releaseStickyBomb(id) || boxDropped;
   }
 
   throwHeld(id: string, direction: Vec3): boolean {
     const player = this.players.get(id);
     if (!player) return false;
+    if (player.heldStickyBomb !== undefined) {
+      const bomb = this.explosives.get(player.heldStickyBomb);
+      if (!bomb) { player.heldStickyBomb = undefined; return false; }
+      const length = Math.hypot(direction.x, direction.y, direction.z);
+      if (!Number.isFinite(length) || length < 1e-6) return false;
+      this.releaseStickyBomb(id);
+      const impulse = bomb.body.mass() * 10 / length;
+      bomb.body.applyImpulse({ x: direction.x * impulse, y: direction.y * impulse, z: direction.z * impulse }, true);
+      return true;
+    }
     const index = player.grab.heldIndex;
     if (index !== undefined) this.lastToucher[index] = id;
     return player.grab.throw(direction);
@@ -310,6 +372,7 @@ export class BoxSim {
     const bombs = [...this.explosives.entries()].filter(([, value]) => value.owner === owner && value.kind === "stickyBomb");
     for (const [handle, bomb] of bombs) {
       const position = bomb.body.translation();
+      this.clearStickyHolder(handle, bomb);
       this.explosives.delete(handle);
       this.sandbox.world.removeRigidBody(bomb.body);
       this.explode(position, owner, onExplosion);
@@ -320,15 +383,23 @@ export class BoxSim {
   removeStickyBombs(owner: string): number {
     const bombs = [...this.explosives.entries()].filter(([, value]) => value.owner === owner && value.kind === "stickyBomb");
     for (const [handle, bomb] of bombs) {
+      this.clearStickyHolder(handle, bomb);
       this.explosives.delete(handle);
       this.sandbox.world.removeRigidBody(bomb.body);
     }
     return bombs.length;
   }
 
+  private clearStickyHolder(handle: number, bomb: { holder?: string }): void {
+    if (!bomb.holder) return;
+    const player = this.players.get(bomb.holder);
+    if (player?.heldStickyBomb === handle) player.heldStickyBomb = undefined;
+    bomb.holder = undefined;
+  }
+
   explosiveSnapshots(): ExplosiveSnapshot[] {
-    return [...this.explosives.values()].map(({ id, kind, body }) => ({
-      id, kind, ...body.translation(),
+    return [...this.explosives.values()].map(({ id, kind, body, holder }) => ({
+      id, kind, ...body.translation(), holder: holder ?? "",
     }));
   }
 
@@ -430,7 +501,7 @@ export class BoxSim {
   }
 
   private beforeStep(): void {
-    for (const player of this.players.values()) {
+    for (const [playerId, player] of this.players) {
       const { pose, body } = player;
       const target = { x: pose.x, y: pose.y + PLAYER_BODY_HEIGHT / 2, z: pose.z };
       const current = body.translation();
@@ -441,8 +512,26 @@ export class BoxSim {
         y: current.y + (target.y - current.y) * follow,
         z: current.z + (target.z - current.z) * follow,
       });
-      if (player.grab.heldIndex === undefined || !player.alive) continue;
+      if (!player.alive) continue;
       const eye = this.eye(pose);
+      if (player.heldStickyBomb !== undefined) {
+        const bomb = this.explosives.get(player.heldStickyBomb);
+        if (!bomb || !bomb.holder) { player.heldStickyBomb = undefined; }
+        else {
+          const position = bomb.body.translation();
+          const distance = Math.hypot(position.x - eye.x, position.y - eye.y, position.z - eye.z);
+          if (distance > 4.5) this.releaseStickyBomb(playerId);
+          else {
+            const anchor = { x: eye.x + this.aim(pose).x * HOLD_DISTANCE, y: eye.y + this.aim(pose).y * HOLD_DISTANCE, z: eye.z + this.aim(pose).z * HOLD_DISTANCE };
+            const vx = (anchor.x - position.x) * 10;
+            const vy = (anchor.y - position.y) * 10;
+            const vz = (anchor.z - position.z) * 10;
+            const scale = Math.min(1, 8 / (Math.hypot(vx, vy, vz) || 1));
+            bomb.body.setLinvel({ x: vx * scale, y: vy * scale, z: vz * scale }, true);
+          }
+        }
+      }
+      if (player.grab.heldIndex === undefined) continue;
       const aim = this.aim(pose);
       player.grab.update(
         { x: eye.x + aim.x * HOLD_DISTANCE, y: eye.y + aim.y * HOLD_DISTANCE, z: eye.z + aim.z * HOLD_DISTANCE },
@@ -477,6 +566,7 @@ export class BoxSim {
     for (const [handle, explosive] of this.explosives) {
       explosive.remaining -= timestep;
       const hit = impacts.has(handle);
+      if (explosive.kind === "stickyBomb" && explosive.holder) continue;
       if (explosive.kind === "stickyBomb" && hit && !explosive.stuck) {
         explosive.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         explosive.body.setAngvel({ x: 0, y: 0, z: 0 }, true);

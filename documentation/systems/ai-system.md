@@ -224,3 +224,13 @@ The following should be set during implementation and playtesting rather than gu
 - Whether bots may use specialized class actions (healing, repairs, gadgets) in the initial release.
 - How squad reports and orders are represented in each game mode, and what information is allowed to be shared.
 - Which debug layers are available in editor, local development builds, and server builds.
+
+
+## Future world-object interaction: sticky bombs
+
+When tactical AI is implemented, enemy soldiers must be able to interact with deployed sticky bombs using the same world-interaction rules available to human players. This includes detecting a reachable sticky bomb, deciding whether to approach it, and picking it up and moving it when appropriate. This is a future AI capability only; do not implement perception, decision-making, navigation, or bomb-seeking behavior as part of the current sticky-bomb work.
+
+- A bot may pick up and move a sticky bomb regardless of which player originally threw it.
+- Moving a bomb must never transfer or change its detonation ownership. Only the original thrower can remotely detonate that bomb.
+- Bot interaction must use the normal validated interaction/physics path and respect reach, obstruction, exclusivity, and server authority online.
+- The AI should treat a bomb as a potentially dangerous world object, not as a guaranteed safe pickup; risk evaluation and tactical responses can be designed with the future AI behavior.

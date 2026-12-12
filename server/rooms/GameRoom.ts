@@ -1,6 +1,7 @@
 import { Client, CloseCode, Room } from "colyseus";
 import {
   isGrabMessage,
+  isStickyGrabMessage,
   isExplosiveMessage,
   isBotDifficultyMessage,
   isPoseMessage,
@@ -26,6 +27,7 @@ import {
   type ShotMessage,
   type ThrowMessage,
   type GrabMessage,
+  type StickyGrabMessage,
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
 import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
@@ -113,6 +115,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
       if (isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
+    },
+    [MESSAGES.grabSticky]: (client: Client, message: StickyGrabMessage) => {
+      if (isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
     },
     [MESSAGES.release]: (client: Client) => {
       this.boxes?.release(client.sessionId);

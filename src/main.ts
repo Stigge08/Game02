@@ -15,6 +15,7 @@ import type {
   ProjectileKind,
 } from "./game/physicsCombat";
 import { findPickupTarget } from "./game/pickupTarget";
+import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
 import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
@@ -152,7 +153,7 @@ const serverTargets = new Map<string, TargetSnapshot>();
 const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
-const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
+const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string }>();
 // One brick model: authoritative offline, a mirror of server state while online.
 const bricks = new BrickIntegrity();
 const brickByCollider = new Map<number, number>();
@@ -182,7 +183,11 @@ const network: NetworkPort | undefined = online.enabled
           serverTargets.clear();
           serverBoxes.clear();
           for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
-          for (const projectile of serverExplosives.values()) scene.remove(projectile.mesh);
+          for (const projectile of serverExplosives.values()) {
+            scene.remove(projectile.mesh);
+            const blockerIndex = shotBlockers.indexOf(projectile.mesh);
+            if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+          }
           serverExplosives.clear();
         }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
@@ -239,20 +244,39 @@ const network: NetworkPort | undefined = online.enabled
       },
       onExplosive: (id, position) => {
         let projectile = serverExplosives.get(id);
+        const localId = network?.localId;
+        const wasHeld = localId !== undefined && projectile?.holder === localId;
         if (!projectile) {
           const mesh = new THREE.Mesh(position.kind === "stickyBomb" ? stickyBombGeometry : projectileGeometry, projectileMaterials[position.kind]);
-          mesh.scale.setScalar(position.kind === "grenade" ? 0.2 : 0.16);
+          mesh.scale.setScalar(position.kind === "stickyBomb" ? 1 : position.kind === "grenade" ? 0.2 : 0.16);
           mesh.position.set(position.x, position.y, position.z);
           scene.add(mesh);
-          projectile = { mesh, goal: new THREE.Vector3() };
+          if (position.kind === "stickyBomb") shotBlockers.push(mesh);
+          projectile = { mesh, goal: new THREE.Vector3(), kind: position.kind, holder: position.holder };
           serverExplosives.set(id, projectile);
         }
         projectile.goal.set(position.x, position.y, position.z);
+        projectile.kind = position.kind;
+        projectile.holder = position.holder;
+        const isHeld = localId !== undefined && position.holder === localId;
+        if (isHeld && !wasHeld) {
+          setToast("STICKY BOMB HELD — E DROP / LEFT CLICK THROW");
+          syncWeaponPresentation();
+        } else if (wasHeld && !isHeld) {
+          setToast("STICKY BOMB RELEASED");
+          syncWeaponPresentation();
+        }
       },
       onExplosiveRemove: (id) => {
         const projectile = serverExplosives.get(id);
-        if (projectile) scene.remove(projectile.mesh);
+        const wasHeld = projectile?.holder !== undefined && projectile.holder === network?.localId;
+        if (projectile) {
+          scene.remove(projectile.mesh);
+          const blockerIndex = shotBlockers.indexOf(projectile.mesh);
+          if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+        }
         serverExplosives.delete(id);
+        if (wasHeld) syncWeaponPresentation();
       },
       onExplosion: (position) => {
         showExplosion(position);
@@ -264,8 +288,13 @@ const network: NetworkPort | undefined = online.enabled
         const wasHeld = localId !== undefined && serverBoxes.get(id)?.holder === localId;
         serverBoxes.set(id, snapshot);
         const isHeld = snapshot.holder !== "" && snapshot.holder === localId;
-        if (isHeld && !wasHeld) setToast("BOX HELD — E DROP / G THROW");
-        else if (!isHeld && wasHeld) setToast("BOX RELEASED");
+        if (isHeld && !wasHeld) {
+          setToast("BOX HELD — E DROP / LEFT CLICK THROW");
+          syncWeaponPresentation();
+        } else if (!isHeld && wasHeld) {
+          setToast("BOX RELEASED");
+          syncWeaponPresentation();
+        }
       },
       onBoxHit: (hit) =>
         setToast(
@@ -419,7 +448,11 @@ const weaponApplyButton =
   getElement<HTMLButtonElement>("#dev-weapon-apply");
 const devModeStatus =
   getElement<HTMLElement>("#dev-mode-status");
-let devInvincible = false;
+let devInvincible = import.meta.env.DEV;
+invincibleInput.checked = devInvincible;
+if (devInvincible) {
+  devModeStatus.textContent = "DEV BUILD — INVINCIBLE BY DEFAULT (OFFLINE ONLY)";
+}
 const gameMenu = new GameMenu(
   {
     settingsPanel,
@@ -592,6 +625,7 @@ const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER, STIC
 let pointerLocked = false;
 let aimHeld = false;
 let fireHeld = false;
+let stickyBombMode: "bomb" | "detonator" = "bomb";
 let flashWeaponIndex = 0;
 let recoil = 0;
 let flashTimer = 0;
@@ -963,6 +997,14 @@ function buildWeaponModels() {
 }
 
 const { models: weaponModels, flashes } = buildWeaponModels();
+const stickyBombView = new THREE.Group();
+makeGunPart(stickyBombView, [0.19, 0.13, 0.28], [0, 0, 0], 0x3c4740);
+makeGunPart(stickyBombView, [0.13, 0.08, 0.12], [0, 0.09, -0.02], 0xe6b83f);
+makeGunPart(stickyBombView, [0.08, 0.05, 0.08], [0, 0.15, -0.02], 0x2a332f);
+stickyBombView.scale.setScalar(0.9);
+stickyBombView.position.set(0.42, -0.25, -0.78);
+stickyBombView.visible = false;
+weaponHolder.add(stickyBombView);
 
 /** Clones the player's exact weapon model so a target carries the same silhouette and materials. */
 function createTargetHeldWeapon(slot: RagdollWeaponSlot): THREE.Group {
@@ -987,8 +1029,11 @@ function createTargetHeldWeapon(slot: RagdollWeaponSlot): THREE.Group {
 }
 
 function updateHud() {
+  const activeWeapon = weaponSystem.getActive();
   gameHud.update({
-    weapon: weaponSystem.getActive(),
+    weapon: weaponSystem.getActiveIndex() === STICKY_BOMB_INDEX
+      ? { ...activeWeapon, name: stickyBombMode === "bomb" ? "STICKY BOMBS" : "REMOTE DETONATOR", type: stickyBombMode === "bomb" ? "GADGET / THROW" : "GADGET / DETONATE" }
+      : activeWeapon,
     health: playerHealth.health,
     maxHealth: playerHealth.maxHealth,
     aimHeld,
@@ -1002,7 +1047,7 @@ function setToast(message: string, duration = 1.3, detail = "") {
 }
 
 function startReload() {
-  if (!weaponSystem.startReload()) {
+  if (isHoldingObject() || !weaponSystem.startReload()) {
     return;
   }
   fireHeld = false;
@@ -1010,19 +1055,23 @@ function startReload() {
 }
 
 function setWeapon(index: number) {
-  if (!weaponSystem.switchWeapon(index)) return;
+  if (isHoldingObject() || !weaponSystem.switchWeapon(index)) return;
+  stickyBombMode = "bomb";
   syncWeaponPresentation();
 }
 
 function cycleWeapon(direction: number) {
-  if (!weaponSystem.cycleWeapon(direction)) return;
+  if (isHoldingObject() || !weaponSystem.cycleWeapon(direction)) return;
   syncWeaponPresentation();
 }
 
 function syncWeaponPresentation() {
+  const activeIndex = weaponSystem.getActiveIndex();
+  const holdingObject = isHoldingObject();
   weaponModels.forEach((model, modelIndex) => {
-    model.visible = modelIndex === weaponSystem.getActiveIndex();
+    model.visible = !holdingObject && modelIndex === activeIndex && (modelIndex !== STICKY_BOMB_INDEX || stickyBombMode === "detonator");
   });
+  stickyBombView.visible = !holdingObject && activeIndex === STICKY_BOMB_INDEX && stickyBombMode === "bomb";
   fireHeld = false;
   aimHeld = false;
   updateHud();
@@ -1068,6 +1117,7 @@ function launchPhysicsProjectile(
   );
   mesh.position.copy(origin);
   scene.add(mesh);
+  if (kind === "stickyBomb") shotBlockers.push(mesh);
   projectileVisuals.set(projectile, { mesh, previous: origin.clone() });
   return true;
 }
@@ -1142,13 +1192,54 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
   damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
 }
 
+function isHoldingObject(): boolean {
+  return physicsGrab?.heldIndex !== undefined ||
+    heldServerBox() !== undefined ||
+    physicsCombat?.heldStickyBomb !== undefined ||
+    heldServerStickyBomb() !== undefined;
+}
+
+function throwHeldObject(): boolean {
+  if (!isHoldingObject()) return false;
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  if (network?.status === "online") {
+    const stickyBombHeld = heldServerStickyBomb() !== undefined;
+    if (!stickyBombHeld && heldServerBox() === undefined) return false;
+    network.sendThrow(direction);
+    setToast(stickyBombHeld ? "STICKY BOMB THROWN" : "BOX THROWN");
+    syncWeaponPresentation();
+    return true;
+  }
+  if (physicsCombat?.throwStickyBomb(direction)) {
+    setToast("STICKY BOMB THROWN");
+    syncWeaponPresentation();
+    return true;
+  }
+  if (physicsGrab?.throw(direction)) {
+    setToast("BOX THROWN");
+    syncWeaponPresentation();
+    return true;
+  }
+  return false;
+}
+
 function fireWeapon() {
+  if (!pointerLocked || isHoldingObject()) return;
+  const activeIndex = weaponSystem.getActiveIndex();
+  if (activeIndex === STICKY_BOMB_INDEX && stickyBombMode === "detonator") {
+    if (network?.status === "online") network.sendStickyDetonate();
+    else {
+      const count = physicsCombat?.detonateStickyBombs() ?? 0;
+      setToast(count > 0 ? "STICKY BOMBS DETONATED" : "NO DEPLOYED STICKY BOMBS");
+    }
+    return;
+  }
   if (physicsCombat && !physicsCombat.canLaunch &&
-      !(network?.status === "online" && weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX)) {
+      !(network?.status === "online" && activeIndex === GRENADE_LAUNCHER_INDEX)) {
     setToast("PROJECTILE LIMIT REACHED");
     return;
   }
-  if (!pointerLocked || !weaponSystem.fire()) {
+  if (!weaponSystem.fire()) {
     const weapon = weaponSystem.getActive();
     if (
       weapon.reloadTimer === 0 &&
@@ -1163,7 +1254,6 @@ function fireWeapon() {
   }
 
   const weapon = weaponSystem.getActive();
-  const activeIndex = weaponSystem.getActiveIndex();
   if (activeIndex === STICKY_BOMB_INDEX) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
     if (network?.status === "online") network.sendExplosive({ kind: "stickyBomb", origin: camera.position, direction });
@@ -1299,6 +1389,7 @@ function killPlayer() {
   }
   physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
+  physicsCombat?.dropStickyBomb();
   physicsPlayer?.setEnabled(false);
   setToast("PLAYER DOWN");
 }
@@ -1567,6 +1658,7 @@ function updateTransientEffects(delta: number) {
 }
 
 function updateWeapon(delta: number) {
+  if (isHoldingObject()) fireHeld = false;
   grenadeCooldown = Math.max(0, grenadeCooldown - delta);
   const activeIndex = weaponSystem.getActiveIndex();
   const wasReloading = weaponSystem.getActive().reloadTimer > 0;
@@ -1575,7 +1667,7 @@ function updateWeapon(delta: number) {
     if (activeIndex === STICKY_BOMB_INDEX && network?.status === "online") network.sendStickyReload();
     updateHud();
   }
-  if (fireHeld && activeIndex === 0) fireWeapon();
+  if (fireHeld && !isHoldingObject() && activeIndex === 0) fireWeapon();
 }
 
 function resize() {
@@ -1633,16 +1725,19 @@ browserInput = new BrowserInputAdapter(
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
       if (button === 0) {
-        fireHeld = true;
-        fireWeapon();
+        if (primaryClickAction(isHoldingObject()) === "throw-held-object") {
+          fireHeld = false;
+          throwHeldObject();
+        } else {
+          fireHeld = true;
+          fireWeapon();
+        }
       }
       if (button === 2) {
         if (weaponSystem.getActiveIndex() === STICKY_BOMB_INDEX) {
-          if (network?.status === "online") network.sendStickyDetonate();
-          else {
-            const count = physicsCombat?.detonateStickyBombs() ?? 0;
-            setToast(count > 0 ? "STICKY BOMBS DETONATED" : "NO DEPLOYED STICKY BOMBS");
-          }
+          stickyBombMode = stickyBombMode === "bomb" ? "detonator" : "bomb";
+          syncWeaponPresentation();
+          setToast(stickyBombMode === "bomb" ? "BOMB MODE" : "DETONATOR MODE");
         } else {
           aimHeld = true;
           updateHud();
@@ -1651,7 +1746,7 @@ browserInput = new BrowserInputAdapter(
     },
     onMouseUp: (button) => {
       if (button === 0) fireHeld = false;
-      if (button === 2) {
+      if (button === 2 && weaponSystem.getActiveIndex() !== STICKY_BOMB_INDEX) {
         aimHeld = false;
         updateHud();
       }
@@ -1702,23 +1797,43 @@ browserInput = new BrowserInputAdapter(
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
   } else if (event.code === "KeyE" && physicsGrab && network?.status === "online") {
-    if (heldServerBox() !== undefined) {
+    if (heldServerBox() !== undefined || heldServerStickyBomb() !== undefined) {
       network.sendRelease();
     } else {
-      const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
-      if (index === undefined || !physicsSandbox) setToast("NO BOX IN REACH");
-      else network.sendGrab(physicsSandbox.boxIds[index]);
-    }
-  } else if (event.code === "KeyE" && physicsGrab) {
-    if (physicsGrab.drop()) {
-      setToast("BOX DROPPED");
-    } else {
-      const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
-      if (index === undefined) {
-        setToast("NO BOX IN REACH");
+      fireHeld = false;
+      aimHeld = false;
+      const stickyId = findServerStickyBomb();
+      if (stickyId) {
+        network.sendStickyGrab(stickyId);
       } else {
-        physicsGrab.pickup(index);
-        setToast("BOX HELD — E DROP / G THROW");
+        const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
+        if (index === undefined || !physicsSandbox) setToast("NO OBJECT IN REACH");
+        else network.sendGrab(physicsSandbox.boxIds[index]);
+      }
+    }
+  } else if (event.code === "KeyE" && physicsGrab && physicsCombat) {
+    if (physicsCombat.heldStickyBomb) {
+      physicsCombat.dropStickyBomb();
+      setToast("STICKY BOMB DROPPED");
+      syncWeaponPresentation();
+    } else if (physicsGrab.drop()) {
+      setToast("BOX DROPPED");
+      syncWeaponPresentation();
+    } else {
+      fireHeld = false;
+      aimHeld = false;
+      const sticky = findLocalStickyBomb();
+      if (sticky) {
+        if (physicsCombat.grabStickyBomb(sticky.collider.handle)) { setToast("STICKY BOMB HELD — E DROP / LEFT CLICK THROW"); syncWeaponPresentation(); }
+      } else {
+        const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
+        if (index === undefined) {
+          setToast("NO OBJECT IN REACH");
+        } else {
+          physicsGrab.pickup(index);
+          setToast("BOX HELD — E DROP / LEFT CLICK THROW");
+          syncWeaponPresentation();
+        }
       }
     }
   } else if (event.code === "KeyK" && physicsSandbox) {
@@ -1728,12 +1843,7 @@ browserInput = new BrowserInputAdapter(
     clearStressBoxes();
   } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    if (network?.status === "online" && heldServerBox() !== undefined) {
-      network.sendThrow(direction);
-      setToast("BOX THROWN");
-    } else if (physicsGrab.throw(direction)) {
-      setToast("BOX THROWN");
-    } else if (grenadeCooldown > 0) {
+    if (grenadeCooldown > 0) {
       setToast("GRENADE RECHARGING");
     } else if (network?.status === "online") {
       network.sendExplosive({ kind: "grenade", origin: camera.position, direction });
@@ -1824,6 +1934,7 @@ function animate(now: number) {
       if (networked !== boxesNetworked) {
         boxesNetworked = networked;
         physicsGrab?.drop();
+        physicsCombat?.dropStickyBomb();
         physicsSandbox.setNetworked(networked);
       }
       if (networked) followServerBoxes(delta);
@@ -1842,13 +1953,16 @@ function animate(now: number) {
           if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
             updatePlayer(timestep);
           }
-          if (physicsGrab?.heldIndex !== undefined) {
+          if (physicsGrab?.heldIndex !== undefined || physicsCombat?.heldStickyBomb) {
             const direction = camera.getWorldDirection(new THREE.Vector3());
             const anchor = camera.position
               .clone()
               .addScaledVector(direction, 2);
-            if (!physicsGrab.update(anchor, camera.position))
+            if (physicsCombat?.heldStickyBomb) {
+              if (!physicsCombat.updateStickyBomb(anchor, camera.position)) setToast("STICKY BOMB OUT OF REACH");
+            } else if (physicsGrab?.heldIndex !== undefined && !physicsGrab.update(anchor, camera.position)) {
               setToast("BOX OUT OF REACH");
+            }
           }
         },
         () => {
@@ -1888,6 +2002,7 @@ function animate(now: number) {
     if (!playerHealth.dead) updateWeapon(delta);
     updateTargets(delta);
   }
+  weaponHolder.visible = !isHoldingObject();
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
   if (worldInspector.isHeld) {
@@ -1932,6 +2047,29 @@ function followServerBoxes(delta: number) {
 }
 
 /** Index of the box the local player holds on the server, if any. */
+function heldServerStickyBomb(): string | undefined {
+  const localId = network?.localId;
+  if (!localId) return undefined;
+  for (const [id, explosive] of serverExplosives) {
+    if (explosive.kind === "stickyBomb" && explosive.holder === localId) return id;
+  }
+  return undefined;
+}
+
+function findLocalStickyBomb(): PhysicsProjectile | undefined {
+  const candidates = [...projectileVisuals.entries()].filter(([projectile]) =>
+    projectile.kind === "stickyBomb" && projectile !== physicsCombat?.heldStickyBomb);
+  const index = findPickupTarget(camera, shotBlockers, candidates.map(([, visual]) => visual.mesh), 2.8);
+  return index === undefined ? undefined : candidates[index][0];
+}
+
+function findServerStickyBomb(): string | undefined {
+  const candidates = [...serverExplosives.entries()].filter(([, explosive]) =>
+    explosive.kind === "stickyBomb" && explosive.holder === "");
+  const index = findPickupTarget(camera, shotBlockers, candidates.map(([, explosive]) => explosive.mesh), 2.8);
+  return index === undefined ? undefined : candidates[index][0];
+}
+
 function heldServerBox(): number | undefined {
   const localId = network?.localId;
   if (!physicsSandbox || !localId) return undefined;
@@ -2058,6 +2196,8 @@ async function start() {
           );
         }
         scene.remove(visual.mesh);
+        const blockerIndex = shotBlockers.indexOf(visual.mesh);
+        if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
         projectileVisuals.delete(projectile);
       },
       (index) => {
@@ -2105,7 +2245,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP, G THROW BOX OR GRENADE, 3 GRENADE LAUNCHER.";
+      "PHYSICS SANDBOX: E PICK UP / DROP BOX OR STICKY BOMB, G THROW HELD OBJECT / GRENADE, 3 LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
   }
