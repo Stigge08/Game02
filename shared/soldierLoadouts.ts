@@ -1,5 +1,5 @@
 import { getSoldierClassDefinition, SOLDIER_CLASSES, type SoldierClassId } from "./soldierClasses.js";
-import { getWeaponDefinition, type WeaponId } from "./weapons.js";
+import { WEAPON_CATALOGUE, type WeaponId } from "./weapons.js";
 
 /**
  * Stage 4 default role loadouts.
@@ -74,14 +74,9 @@ export function getDefaultSoldierLoadout(classId: SoldierClassId): SoldierLoadou
   // The catalogue is intentionally small at this stage. Prefer the first
   // available role category when one exists; otherwise use the documented
   // universal prototype primary until the arsenal contains that category.
-  const primary = definition.primaryWeaponCategories
-    .map((category) => {
-      const match = SOLDIER_CLASSES.length > 0
-        ? (["arc-carbine"] as const).find((id) => getWeaponDefinition(id)?.category === category)
-        : undefined;
-      return match;
-    })
-    .find((id): id is WeaponId => id !== undefined) ?? "arc-carbine";
+  const primary = WEAPON_CATALOGUE.find((weapon) =>
+    definition.primaryWeaponCategories.includes(weapon.category),
+  )?.id ?? "arc-carbine";
 
   return {
     classId,
