@@ -46,6 +46,7 @@ export type NetworkEvents = {
   onExplosiveRemove?: (id: string) => void;
   onExplosion?: (position: ExplosionMessage) => void;
   onExplosiveRejected?: (reason: string) => void;
+  onStickyAmmo?: (ammo: number) => void;
   onBox?: (id: string, box: BoxSnapshot) => void;
   onBoxHit?: (hit: BoxHitMessage) => void;
   /** Authoritative brick values changed in one state patch (encoding in shared/fracture.ts). */
@@ -141,6 +142,9 @@ export class NetworkClient implements NetworkPort {
       direction: { ...message.direction },
     } satisfies ExplosiveMessage);
   }
+
+  sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
+  sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
 
   sendBotDifficulty(percent: number): void {
     if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
@@ -310,7 +314,7 @@ export class NetworkClient implements NetworkPort {
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
     const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number }) => {
-      if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade") {
+      if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade" && explosive.kind !== "stickyBomb") {
         console.error(`Unknown server explosive kind: ${explosive.kind}`);
         return;
       }
@@ -325,6 +329,9 @@ export class NetworkClient implements NetworkPort {
     callbacks.onRemove("explosives", (_explosive, id) => this.events.onExplosiveRemove?.(id));
     room.onMessage(MESSAGES.explosion, (message: ExplosionMessage) => this.events.onExplosion?.(message));
     room.onMessage(MESSAGES.explosiveRejected, (reason: string) => this.events.onExplosiveRejected?.(reason));
+    room.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => {
+      if (Number.isInteger(message?.ammo) && message.ammo >= 0 && message.ammo <= 5) this.events.onStickyAmmo?.(message.ammo);
+    });
     const emitBox = (id: string, box: BoxSnapshot) =>
       this.events.onBox?.(id, {
         x: box.x,
