@@ -2341,7 +2341,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP BOX OR STICKY BOMB, G THROW HELD OBJECT / GRENADE, 3 LAUNCHER.";
+      "PHYSICS SANDBOX: E PICK UP / DROP BOX, BARREL OR STICKY BOMB; LEFT CLICK THROW; G HAND GRENADE; 3 LAUNCHER.";
     physicsReady = true;
     playButton.disabled = false;
   }
