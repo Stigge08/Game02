@@ -11,6 +11,8 @@ export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 export type LocalPlayerSnapshot = {
   health: number;
   alive: boolean;
+  downed: boolean;
+  bleedoutRemaining: number;
   kills: number;
   deaths: number;
 };
