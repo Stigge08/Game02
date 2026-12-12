@@ -271,13 +271,16 @@ export class BoxSim {
     const player = this.players.get(id);
     const handle = player?.heldStickyBomb;
     if (!player || handle === undefined) return false;
-    player.heldStickyBomb = undefined;
     const bomb = this.explosives.get(handle);
-    if (!bomb) return false;
+    if (!bomb) {
+      player.heldStickyBomb = undefined;
+      return false;
+    }
     const portableState = bomb.portableState
       ? transitionPortableDeployable(bomb.portableState, { type: "drop", actorId: id })
       : undefined;
     if (bomb.portableState && !portableState) return false;
+    player.heldStickyBomb = undefined;
     bomb.portableState = portableState;
     bomb.holder = undefined;
     bomb.stuck = false;
