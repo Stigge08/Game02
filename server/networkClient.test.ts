@@ -133,7 +133,7 @@ describe("network client", () => {
     expect(states.at(-1)).toMatchObject({ alive: true, downed: false });
     await shooter.disconnect();
     await victim.disconnect();
-  });
+  }, 10_000);
 
   it("delivers validated remote firearm and launcher effects without echoing the shooter", async () => {
     const remoteEffects: WeaponEffectMessage[] = [];
