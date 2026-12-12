@@ -344,6 +344,8 @@ network = online.enabled
         if (lost > 0) damagePlayer(lost, true);
         else if (!state.downed && state.health > playerHealth.health) {
           playerHealth.revive(state.health);
+          ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+          physicsPlayer?.setEnabled(true);
           respawnStatus.hidden = true;
           updateHud();
         }
