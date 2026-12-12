@@ -108,6 +108,7 @@ const TUNING = {
 };
 
 const GRENADE_LAUNCHER_INDEX = 2;
+const STICKY_BOMB_INDEX = 3;
 const GRENADE_LAUNCHER: WeaponConfig = {
   name: "GRENADE LAUNCHER",
   type: "SEMI AUTO / EXPLOSIVE",
@@ -117,6 +118,16 @@ const GRENADE_LAUNCHER: WeaponConfig = {
   reloadTime: 0,
   damage: 0,
   unlimitedAmmo: true,
+};
+const STICKY_BOMB: WeaponConfig = {
+  name: "STICKY BOMBS",
+  type: "GADGET / REMOTE DETONATION",
+  magazineSize: 5,
+  reserve: 0,
+  fireRate: 1,
+  reloadTime: 1.25,
+  damage: 0,
+  refillOnReload: true,
 };
 
 function getElement<T extends Element>(selector: string): T {
@@ -222,11 +233,15 @@ const network: NetworkPort | undefined = online.enabled
         projectile.goal.set(position.x, position.y, position.z);
       },
       onProjectileRemove: (id) => removeServerProjectile(id),
+      onStickyAmmo: (ammo) => {
+        const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
+        if (sticky) { sticky.ammo = ammo; sticky.reloadTimer = 0; updateHud(); }
+      },
       onExplosive: (id, position) => {
         let projectile = serverExplosives.get(id);
         if (!projectile) {
           const mesh = new THREE.Mesh(projectileGeometry, projectileMaterials[position.kind]);
-          mesh.scale.setScalar(position.kind === "grenade" ? 0.18 : 0.16);
+          mesh.scale.setScalar(position.kind === "grenade" || position.kind === "stickyBomb" ? 0.2 : 0.16);
           mesh.position.set(position.x, position.y, position.z);
           scene.add(mesh);
           projectile = { mesh, goal: new THREE.Vector3() };
@@ -549,6 +564,7 @@ const projectileMaterials = {
   bullet: new THREE.MeshBasicMaterial({ color: 0xffe6a3 }),
   impactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
   grenade: new THREE.MeshBasicMaterial({ color: 0xb2cb54 }),
+  stickyBomb: new THREE.MeshBasicMaterial({ color: 0xe6b83f }),
   enemyBullet: targetProjectileMaterial,
   enemyImpactGrenade: new THREE.MeshBasicMaterial({ color: 0xff722c }),
 };
@@ -570,7 +586,7 @@ const player = {
 
 let browserInput: BrowserInputAdapter;
 const playerHealth = new PlayerHealth(100, 2.5);
-const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER]);
+const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER, STICKY_BOMB]);
 
 let pointerLocked = false;
 let aimHeld = false;
@@ -929,6 +945,18 @@ function buildWeaponModels() {
     models.push(launcher);
     flashes.push(launcherFlash);
   }
+  {
+    const detonator = new THREE.Group();
+    makeGunPart(detonator, [0.2, 0.13, 0.3], [0, 0, 0], 0x303b37);
+    makeGunPart(detonator, [0.13, 0.08, 0.12], [0, 0.105, -0.02], 0xd94a3f);
+    makeGunPart(detonator, [0.08, 0.05, 0.08], [0, 0.17, -0.02], 0xf2d16b);
+    makeGunPart(detonator, [0.12, 0.2, 0.12], [0, -0.13, 0.08], 0x795b43, [-0.18, 0, 0]);
+    detonator.scale.setScalar(0.9);
+    detonator.position.set(0.42, -0.25, -0.78);
+    detonator.visible = false;
+    weaponHolder.add(detonator);
+    models.push(detonator);
+  }
 
   return { models, flashes };
 }
@@ -1124,7 +1152,7 @@ function fireWeapon() {
     if (
       weapon.reloadTimer === 0 &&
       weapon.ammo === 0 &&
-      weapon.reserveAmmo > 0
+      (weapon.reserveAmmo > 0 || weapon.refillOnReload)
     ) {
       startReload();
     } else if (weapon.ammo === 0 && weapon.reserveAmmo === 0) {
@@ -1134,13 +1162,21 @@ function fireWeapon() {
   }
 
   const weapon = weaponSystem.getActive();
+  const activeIndex = weaponSystem.getActiveIndex();
+  if (activeIndex === STICKY_BOMB_INDEX) {
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    if (network?.status === "online") network.sendExplosive({ kind: "stickyBomb", origin: camera.position, direction });
+    else launchPhysicsProjectile("stickyBomb", 0);
+    updateHud();
+    return;
+  }
   recoil = 1;
   flashes[flashWeaponIndex].visible = false;
   flashTimer = 0.055;
-  flashWeaponIndex = weaponSystem.getActiveIndex();
-  flashes[weaponSystem.getActiveIndex()].visible = true;
+  flashWeaponIndex = activeIndex;
+  flashes[activeIndex].visible = true;
 
-  const isLauncher = weaponSystem.getActiveIndex() === GRENADE_LAUNCHER_INDEX;
+  const isLauncher = activeIndex === GRENADE_LAUNCHER_INDEX;
   if (network?.status === "online" && isLauncher) {
     const direction = camera.getWorldDirection(new THREE.Vector3());
     network.sendExplosive({ kind: "impactGrenade", origin: camera.position, direction });
@@ -1269,6 +1305,9 @@ function killPlayer() {
 function respawnPlayer(
   position: { x: number; y: number; z: number } = player.spawnPoint,
 ) {
+  if (network?.status !== "online") physicsCombat?.clearStickyBombs();
+  const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
+  if (sticky) { sticky.ammo = 5; sticky.reserveAmmo = 0; sticky.reloadTimer = 0; }
   ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
   player.position.set(position.x, position.y, position.z);
   player.velocity.set(0, 0, 0);
@@ -1528,10 +1567,14 @@ function updateTransientEffects(delta: number) {
 
 function updateWeapon(delta: number) {
   grenadeCooldown = Math.max(0, grenadeCooldown - delta);
+  const activeIndex = weaponSystem.getActiveIndex();
   const wasReloading = weaponSystem.getActive().reloadTimer > 0;
   weaponSystem.update(delta);
-  if (wasReloading && weaponSystem.getActive().reloadTimer === 0) updateHud();
-  if (fireHeld && weaponSystem.getActiveIndex() === 0) fireWeapon();
+  if (wasReloading && weaponSystem.getActive().reloadTimer === 0) {
+    if (activeIndex === STICKY_BOMB_INDEX && network?.status === "online") network.sendStickyReload();
+    updateHud();
+  }
+  if (fireHeld && activeIndex === 0) fireWeapon();
 }
 
 function resize() {
@@ -1593,8 +1636,16 @@ browserInput = new BrowserInputAdapter(
         fireWeapon();
       }
       if (button === 2) {
-        aimHeld = true;
-        updateHud();
+        if (weaponSystem.getActiveIndex() === STICKY_BOMB_INDEX) {
+          if (network?.status === "online") network.sendStickyDetonate();
+          else {
+            const count = physicsCombat?.detonateStickyBombs() ?? 0;
+            setToast(count > 0 ? "STICKY BOMBS DETONATED" : "NO DEPLOYED STICKY BOMBS");
+          }
+        } else {
+          aimHeld = true;
+          updateHud();
+        }
       }
     },
     onMouseUp: (button) => {
@@ -1699,6 +1750,8 @@ browserInput = new BrowserInputAdapter(
     setWeapon(1);
   } else if (event.code === "Digit3" && physicsCombat) {
     setWeapon(GRENADE_LAUNCHER_INDEX);
+  } else if (event.code === "Digit4") {
+    setWeapon(STICKY_BOMB_INDEX);
   }
     },
     onKeyUp: (event) => {

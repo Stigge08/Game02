@@ -35,10 +35,10 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Ctrl        | Crouch                                       |
 | Space       | Jump                                         |
 | Mouse       | Look                                         |
-| Right mouse | Aim                                          |
+| Right mouse | Aim; detonate all deployed sticky bombs when selected |
 | Left mouse  | Fire                                         |
-| R           | Reload                                       |
-| Mouse wheel or 1 / 2 / 3 | Cycle/select all three weapons   |
+| R           | Reload (sticky bombs refill to 5; deployed bombs stay) |
+| Mouse wheel or 1 / 2 / 3 / 4 | Cycle/select weapons and sticky bombs |
 | E           | Grab/drop nearby physics box                 |
 | G           | Throw held box; otherwise throw hand grenade |
 | Hold I      | Inspect world object under crosshair         |
