@@ -59,7 +59,6 @@ import {
 } from "../../shared/gameState.js";
 import { TARGET_YAW, targetBounds } from "../../shared/targets.js";
 import { getDefaultSoldierLoadout, isValidSoldierToolSelection } from "../../shared/soldierLoadouts.js";
-import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
