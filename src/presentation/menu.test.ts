@@ -109,6 +109,15 @@ describe("GameMenu", () => {
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
   });
 
+  it("opens settings from the in-match pause menu", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openPauseMenu();
+    menu.openSettingsFromPauseMenu();
+    expect(elements.pauseMenu.hidden).toBe(true);
+    expect(elements.settingsPanel.hidden).toBe(false);
+  });
+
   it("opens and closes the escape pause menu", () => {
     const elements = createElements();
     const resume = vi.fn();
