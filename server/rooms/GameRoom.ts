@@ -14,10 +14,6 @@ import {
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
-  BLEEDOUT_DURATION_SECONDS,
-  REVIVE_DURATION_SECONDS,
-  REVIVE_RANGE_METRES,
-  REVIVE_HEALTH,
   SHOT_RANGE,
   SPAWN_POINTS,
   WEAPON_RULES,
@@ -68,6 +64,10 @@ import { getDefaultSoldierLoadout, isValidSoldierToolSelection } from "../../sha
 import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
 import {
+  BLEEDOUT_DURATION_SECONDS,
+  REVIVE_DURATION_SECONDS,
+  REVIVE_RANGE_METRES,
+  REVIVE_HEALTH,
   damagePlayerState,
   tickDownedPlayerState,
   canEarlyRespawnPlayer,
