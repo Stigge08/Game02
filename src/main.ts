@@ -150,6 +150,8 @@ const online = onlineSettings(window.location);
 let remotePlayers: RemotePlayers | undefined;
 const netConditions = conditionsFromSearch(window.location.search);
 const serverTargets = new Map<string, TargetSnapshot>();
+const remotePlayerPositions = new Map<string, { x: number; y: number; z: number }>();
+const downedRemotePlayers = new Set<string>();
 const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
@@ -195,11 +197,19 @@ network = online.enabled
         }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
       },
-      onRemoteJoin: (id, pose) =>
-        remotePlayers?.add(id, pose, performance.now() / 1000),
-      onRemotePose: (id, pose) =>
-        remotePlayers?.pushPose(id, pose, performance.now() / 1000),
-      onRemoteLeave: (id) => remotePlayers?.remove(id),
+      onRemoteJoin: (id, pose) => {
+        remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
+        remotePlayers?.add(id, pose, performance.now() / 1000);
+      },
+      onRemotePose: (id, pose) => {
+        remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
+        remotePlayers?.pushPose(id, pose, performance.now() / 1000);
+      },
+      onRemoteLeave: (id) => {
+        remotePlayerPositions.delete(id);
+        downedRemotePlayers.delete(id);
+        remotePlayers?.remove(id);
+      },
       onRemoteAlive: (id, alive) => remotePlayers?.setAlive(id, alive),
       onWeaponEffect: (effect) => {
         remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
@@ -348,13 +358,17 @@ network = online.enabled
       },
       onDowned: (message) => {
         if (message.victim === network?.localId) {
-          setToast("DOWNED — WAIT FOR A MEDIC OR RESPAWN", 3, `BLEED-OUT ${message.bleedoutSeconds}s`);
+          setToast("DOWNED — HOLD T TO RESPAWN AFTER 3s", 3, `BLEED-OUT ${message.bleedoutSeconds}s`);
+        } else {
+          downedRemotePlayers.add(message.victim);
         }
       },
       onRevived: (message) => {
+        downedRemotePlayers.delete(message.victim);
         if (message.victim === network?.localId) setToast("REVIVED — 80 HP", 2);
       },
       onDied: (died) => {
+        downedRemotePlayers.delete(died.victim);
         const remote = remotePlayers;
         remote?.setAlive(died.victim, false);
       },
@@ -1839,6 +1853,29 @@ browserInput = new BrowserInputAdapter(
 
   if (event.repeat) return;
 
+  if (event.code === "KeyT" && network?.status === "online" && network.localState.downed) {
+    network.requestEarlyRespawn();
+    return;
+  }
+  if (event.code === "KeyF" && network?.status === "online") {
+    const origin = camera.position;
+    let nearestId: string | undefined;
+    let nearestDistance = 2.5;
+    for (const id of downedRemotePlayers) {
+      const position = remotePlayerPositions.get(id);
+      if (!position) continue;
+      const distance = Math.hypot(position.x - origin.x, position.y - origin.y, position.z - origin.z);
+      if (distance <= nearestDistance) {
+        nearestDistance = distance;
+        nearestId = id;
+      }
+    }
+    if (nearestId) {
+      network.startRevive(nearestId);
+      setToast("REVIVING — KEEP HOLDING F");
+    }
+    return;
+  }
   if (event.code === "KeyI") {
     worldInspector.setHeld(true);
   } else if (event.code === "Space" && player.grounded) {
@@ -1916,11 +1953,13 @@ browserInput = new BrowserInputAdapter(
     onKeyUp: (event) => {
       browserInput.keys.delete(event.code);
       if (event.code === "KeyI") clearInspection();
+      if (event.code === "KeyF") network?.cancelRevive();
     },
     onBlur: () => {
       fireHeld = false;
       aimHeld = false;
       browserInput.keys.clear();
+      network?.cancelRevive();
       clearInspection();
       performanceMonitor.cancelBenchmark();
       updateHud();
