@@ -289,6 +289,10 @@ const network: NetworkPort | undefined = online.enabled
         const localId = network?.localId;
         const wasHeld = localId !== undefined && serverBoxes.get(id)?.holder === localId;
         serverBoxes.set(id, snapshot);
+        if (snapshot.kind === "explosive") {
+          const index = physicsSandbox?.boxIds.indexOf(id) ?? -1;
+          if (index >= 0 && physicsMeshes[index]) physicsMeshes[index].visible = snapshot.health > 0;
+        }
         const isHeld = snapshot.holder !== "" && snapshot.holder === localId;
         if (isHeld && !wasHeld) {
           setToast("BOX HELD — E DROP / LEFT CLICK THROW");
@@ -1179,6 +1183,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     localBarrelHealth.set(barrel.id, health);
     if (health === 0) {
       body.collider(0).setEnabled(false);
+      if (index >= 0 && physicsMeshes[index]) physicsMeshes[index].visible = false;
       handleExplosion(point, "impactGrenade");
     }
   }
@@ -2298,6 +2303,7 @@ async function start() {
           if (health === 0) {
             const position = physicsSandbox.bodies[barrelIndex].translation();
             physicsSandbox.bodies[barrelIndex].collider(0).setEnabled(false);
+            physicsMeshes[barrelIndex].visible = false;
             handleExplosion({ x: position.x, y: position.y, z: position.z }, "impactGrenade");
           }
           return;
