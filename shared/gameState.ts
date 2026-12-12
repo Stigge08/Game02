@@ -42,8 +42,12 @@ export const ExplosiveNetState = schema({
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
+  /** Original creator; does not change when another player carries a portable explosive. */
+  ownerId: t.string().default(""),
   /** Session id of the player currently holding this explosive, or empty. */
   holder: t.string().default(""),
+  lifecycle: t.string().default("in-flight"),
+  placementMode: t.string().default("physical"),
 });
 export type ExplosiveNetState = SchemaType<typeof ExplosiveNetState>;
 
