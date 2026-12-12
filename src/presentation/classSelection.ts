@@ -1,0 +1,89 @@
+import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
+
+const STORAGE_KEY = "blockout.soldier-class";
+const categoryNames: Record<string, string> = {
+  "assault-rifle": "Assault rifle",
+  carbine: "Carbine",
+  "short-barrel-rifle": "Short-barrel rifle",
+  "submachine-gun": "SMG",
+  "light-machine-gun": "LMG",
+  "designated-marksman-rifle": "DMR",
+  "bolt-action-rifle": "Bolt-action",
+  sidearm: "Sidearm",
+  launcher: "Launcher",
+};
+
+function readSavedClass(): SoldierClassId {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (SOLDIER_CLASSES.some((definition) => definition.id === saved)) {
+      return saved as SoldierClassId;
+    }
+  } catch {
+    // Storage can be disabled; the picker still works for this page session.
+  }
+  return "assault";
+}
+
+/** A local role profile picker; deliberately does not claim to alter gameplay loadouts. */
+export class SoldierClassSelection {
+  private selectedId = readSavedClass();
+  private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
+
+  constructor(
+    private readonly optionsElement: HTMLElement,
+    private readonly noteElement: HTMLElement,
+  ) {
+    this.render();
+    this.updateSelection();
+  }
+
+  get selectedClassId(): SoldierClassId {
+    return this.selectedId;
+  }
+
+  private render(): void {
+    this.optionsElement.replaceChildren();
+    for (const definition of SOLDIER_CLASSES) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "class-option";
+      button.dataset.classId = definition.id;
+      button.setAttribute("aria-pressed", "false");
+
+      const title = document.createElement("strong");
+      title.textContent = definition.name.toUpperCase();
+      const weapons = document.createElement("span");
+      weapons.textContent = definition.primaryWeaponCategories
+        .map((category) => categoryNames[category] ?? category)
+        .join(" / ");
+      button.append(title, weapons);
+      button.addEventListener("click", () => this.select(definition.id));
+      this.optionsElement.append(button);
+      this.buttons.set(definition.id, button);
+    }
+  }
+
+  private select(id: SoldierClassId): void {
+    this.selectedId = id;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, id);
+    } catch {
+      // Keep selection live even when browser storage is unavailable.
+    }
+    this.updateSelection();
+  }
+
+  private updateSelection(): void {
+    const definition = SOLDIER_CLASSES.find((item) => item.id === this.selectedId);
+    if (!definition) return;
+    for (const [id, button] of this.buttons) {
+      button.setAttribute("aria-pressed", String(id === this.selectedId));
+    }
+    const alternatives = definition.alternativeWeaponCategories
+      .map((category) => categoryNames[category] ?? category)
+      .join(", ");
+    this.noteElement.textContent =
+      `${definition.role} Preferred: ${definition.primaryWeaponCategories.map((category) => categoryNames[category] ?? category).join(", ")}. Alternatives: ${alternatives || "none"}.`;
+  }
+}
