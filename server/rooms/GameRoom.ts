@@ -385,6 +385,11 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
   private damagePlayer(victim: PlayerState, damage: number, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }): boolean {
     if (!victim.alive || victim.downed) return false;
+    this.cancelRevivesFor(victim.id);
+    if (victim.health > damage) {
+      victim.health = Math.max(0, victim.health - damage);
+      return false;
+    }
     const wasDowned = downPlayerState(victim);
     if (wasDowned) {
       this.downedKillers.set(victim.id, killerId);
@@ -394,10 +399,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       } satisfies DownedMessage);
       return false;
     }
-    const killed = damagePlayerState(victim, damage);
-    if (!killed) return false;
-    this.finishPlayerDeath(victim, killerId, impulse);
-    return true;
+    return false;
   }
 
   private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
