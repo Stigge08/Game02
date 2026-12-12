@@ -130,7 +130,7 @@ The first option shown for each class is the proposed default. Assault and Medic
 - Lethal player damage enters a distinct downed state rather than immediately counting a death.
 - Downed players cannot move, fire, use class tools or manipulate physics objects. They remain present in the world and can be revived.
 - Bleed-out lasts 15 seconds. After 3 seconds downed, the player may request an early respawn; normal respawn delay then applies.
-- Revive takes 3 uninterrupted seconds within 2.5 metres. Damage to the reviver, leaving range, either player becoming unavailable, or the target no longer being downed interrupts the attempt.
+- Revive takes 3 uninterrupted seconds within 2.5 metres. Damage to either participant, leaving range, either player becoming unavailable, or the target no longer being downed interrupts the attempt.
 - Successful revive restores 80 HP and clears the downed timer. A final death is counted only when bleed-out expires or the downed player requests early respawn. The original downing attacker receives kill credit only when final death occurs.
 - Until team identity exists, all players are treated as teammates for revive eligibility. Any active player may revive any downed player.
 - The server owns downed state, bleed-out, revive progress, range checks, interruptions, final death and health. Clients send intent only.
