@@ -1684,14 +1684,15 @@ function updateTransientEffects(delta: number) {
             TUNING.player.standingHeight,
           )
         : undefined;
-    const serverRespawn = network?.status === "online";
-    const downedOnline = serverRespawn && network.localState.downed;
+    const localState = network?.status === "online" ? network.localState : undefined;
+    const serverRespawn = localState !== undefined;
+    const downedOnline = localState?.downed ?? false;
     const respawned = playerHealth.update(
       delta,
       !serverRespawn && (!physicsPlayer || spawn !== undefined),
     );
     const countdownSeconds = downedOnline
-      ? Math.ceil(network.localState.bleedoutRemaining)
+      ? Math.ceil(localState?.bleedoutRemaining ?? 0)
       : Math.ceil(playerHealth.respawnTimer);
     if (respawned) {
       respawnPlayer(spawn ?? player.spawnPoint);
