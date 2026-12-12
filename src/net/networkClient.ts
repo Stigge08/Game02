@@ -169,7 +169,8 @@ export class NetworkClient implements NetworkPort {
 
   startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
   cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }
-  requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }\n
+  requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }
+
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
     this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds] });
   }
@@ -419,8 +420,6 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.boxHit, (message: BoxHitMessage) => this.events.onBoxHit?.(message));
     room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));
     room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
-    room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));
-    room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
     room.onMessage(MESSAGES.downed, (message: DownedMessage) => this.events.onDowned?.(message));
     room.onMessage(MESSAGES.revived, (message: RevivedMessage) => this.events.onRevived?.(message));
     room.onMessage(MESSAGES.respawned, (message: RespawnedMessage) =>
