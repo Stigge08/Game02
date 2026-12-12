@@ -20,6 +20,14 @@ Physics, character collision, projectiles, explosives, fracture pieces, ragdolls
 
 Chosen by the project owner on 2026-12-11 in place of server-simulated gameplay debris. The server owns which bricks exist (collision, cover, line of sight, routes); falling chips and islands are simulated per client and never block players, shots, grenades or blast exposure. This keeps bandwidth bounded (one `int16` per changed brick) and allows hundreds of small pieces. Piece positions may differ slightly between clients.
 
+## Barrels
+
+- Standard wooden and explosive barrels are shared world definitions in [shared/barrels.ts](../../shared/barrels.ts), rendered with procedural low-poly models in [barrelModels.ts](../../src/adapters/rendering/three/barrelModels.ts).
+- Both use dynamic Rapier cylinders appended to the existing physics-box body collection. They do not introduce a separate object system: the existing physics grab/drop/throw controls, body snapshots, ray queries and online holder validation are reused.
+- The server owns explosive-barrel health online. Firearm hits and exposed blast damage reduce health; at zero, the barrel collider is disabled and a blast is sent through the existing authoritative explosion path. That path damages players, targets and structural bricks, and can damage/detonate nearby barrels. Health and destruction state replicate with the existing box state.
+- Offline play applies the same shared health clamping and blast/chain-reaction rules locally. The shooter receives damage/remaining-health feedback; destroyed barrels are hidden.
+- Focused tests cover cylindrical sandbox bodies and server barrel health/chain reactions. Their execution and browser/two-client verification remain pending until recorded in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
+
 ## Collision groups
 
 Defined in [physicsGroups.ts](../../src/game/physicsGroups.ts) (membership in the upper 16 bits, filter in the lower 16):
