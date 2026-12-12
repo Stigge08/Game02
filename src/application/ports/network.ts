@@ -30,7 +30,10 @@ export interface NetworkPort {
   sendStickyGrab(stickyId: string): void;
   sendStickyReload(): void;
   sendBotDifficulty(percent: number): void;
-  startRevive(victimId: string): void;\n  cancelRevive(): void;\n  requestEarlyRespawn(): void;\n  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
+  startRevive(victimId: string): void;
+  cancelRevive(): void;
+  requestEarlyRespawn(): void;
+  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): void;
   sendGrab(boxId: string): void;
