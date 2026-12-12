@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { SOLDIER_CLASSES } from "./soldierClasses.js";
-import { getDefaultSoldierLoadout, getSoldierSpecialTool } from "./soldierLoadouts.js";
+import {
+  getDefaultSoldierLoadout,
+  isValidSoldierToolSelection,
+} from "./soldierLoadouts.js";
 import { WEAPON_CATALOGUE } from "./weapons.js";
 
 describe("soldier default loadouts", () => {
@@ -22,16 +25,38 @@ describe("soldier default loadouts", () => {
       .toContain(weapon!.category);
   });
 
-  it("keeps the special tool fixed to the selected class", () => {
-    expect(getSoldierSpecialTool("medic").id).toBe("medical-kit");
-    expect(getSoldierSpecialTool("medic").capabilities).toEqual([
-      "Revive downed teammates",
-      "Throw medical packs to restore health",
+  it("defines class-specific options, default arrays and per-class equipment limits", () => {
+    expect(getDefaultSoldierLoadout("support").toolOptions.map((option) => option.id))
+      .toEqual(["ammo-supply-kit", "compact-artillery"]);
+    expect(getDefaultSoldierLoadout("engineer").toolOptions.map((option) => option.id))
+      .toEqual(["sentry-gun-kit", "repair-tool"]);
+    expect(getDefaultSoldierLoadout("recon").toolOptions.map((option) => option.id))
+      .toEqual(["proximity-mine-kit", "binoculars"]);
+
+    for (const definition of SOLDIER_CLASSES) {
+      const loadout = getDefaultSoldierLoadout(definition.id);
+      expect(loadout.defaultToolOptionIds.length).toBeGreaterThan(0);
+      expect(loadout.defaultToolOptionIds.length).toBeLessThanOrEqual(loadout.maxEquippedToolOptions);
+      expect(isValidSoldierToolSelection(definition.id, loadout.defaultToolOptionIds)).toBe(true);
+    }
+  });
+
+  it("accepts only available, unique options within the selected class equipment limit", () => {
+    expect(isValidSoldierToolSelection("support", ["compact-artillery"])).toBe(true);
+    expect(isValidSoldierToolSelection("support", ["ammo-supply-kit", "compact-artillery"])).toBe(false);
+    expect(isValidSoldierToolSelection("support", ["repair-tool"])).toBe(false);
+    expect(isValidSoldierToolSelection("support", ["ammo-supply-kit", "ammo-supply-kit"])).toBe(false);
+    expect(isValidSoldierToolSelection("unknown", ["ammo-supply-kit"])).toBe(false);
+    expect(isValidSoldierToolSelection("support", "ammo-supply-kit")).toBe(false);
+    expect(isValidSoldierToolSelection("support", [42])).toBe(false);
+  });
+
+  it("keeps the Repair Tool focused on repairs rather than ammunition", () => {
+    const repairTool = getDefaultSoldierLoadout("engineer").toolOptions
+      .find((option) => option.id === "repair-tool");
+    expect(repairTool?.name).toBe("Repair Tool");
+    expect(repairTool?.capabilities).toEqual([
+      "Repair friendly structures, equipment and deployables",
     ]);
-    expect(getSoldierSpecialTool("engineer").id).toBe("repair-and-resupply-tool");
-    expect(getSoldierSpecialTool("engineer").capabilities).toContain("Repair friendly equipment and structures");
-    expect(getSoldierSpecialTool("recon").id).toBe("proximity-mine-kit");
-    expect(new Set(SOLDIER_CLASSES.map((item) => getSoldierSpecialTool(item.id).id)).size)
-      .toBe(SOLDIER_CLASSES.length);
   });
 });
