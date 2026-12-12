@@ -342,7 +342,7 @@ button {
   padding: 24px;
   background: #091311c9;
   backdrop-filter: blur(4px);
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .downed-screen[hidden] {
