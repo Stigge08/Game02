@@ -340,13 +340,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const victim = this.state.players.get(hit.id);
     if (!victim) return;
-    const killed = this.damagePlayer(victim, rule.damage, shooter.id, shotImpulse);
-    if (killed) shooter.kills += 1;
+    this.damagePlayer(victim, rule.damage, shooter.id);
     client.send(MESSAGES.hit, {
       victim: victim.id,
       damage: rule.damage,
       health: victim.health,
-      killed,
+      killed: false,
     } satisfies HitMessage);
   }
 
@@ -390,10 +389,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
-  private damagePlayer(victim: PlayerState, damage: number, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }): boolean {
-    if (!victim.alive || !Number.isFinite(damage) || damage <= 0) return false;
+  private damagePlayer(victim: PlayerState, damage: number, killerId: string): void {
+    if (!victim.alive || !Number.isFinite(damage) || damage <= 0) return;
     this.cancelRevivesFor(victim.id);
-    if (victim.downed) return false;
+    if (victim.downed) return;
     const wasDowned = damagePlayerState(victim, damage);
     if (wasDowned) {
       this.boxes?.release(victim.id);
@@ -578,10 +577,9 @@ export class GameRoom extends Room<{ state: GameState }> {
           ? scaleBotDamage(rawDamage, this.botDifficulty.get(player.id) ?? 10)
           : rawDamage;
         if (damage === 0) continue;
-        const killed = this.damagePlayer(player, damage, owner, blastImpulse(point, strength));
-        if (killed && shooter && shooter.id !== player.id) shooter.kills += 1;
+        this.damagePlayer(player, damage, owner);
         if (client && player.id !== owner) {
-          client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed } satisfies HitMessage);
+          client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed: false } satisfies HitMessage);
         }
       }
       if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH);
