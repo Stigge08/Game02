@@ -82,6 +82,7 @@ export type NetworkEvents = {
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
+  onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
   onRemoteJoin?: (id: string, pose: PoseMessage) => void;
   onRemoteLeave?: (id: string) => void;
@@ -123,6 +124,7 @@ export class NetworkClient implements NetworkPort {
   private lastSent?: PoseMessage;
   private readonly remoteIds = new Set<string>();
   private readonly remoteAlive = new Map<string, boolean>();
+  private readonly remoteDowned = new Map<string, boolean>();
   private nextToolRequestId = 0;
   private local: LocalPlayerState = { health: 100, alive: true, downed: false, bleedoutRemaining: 0, kills: 0, deaths: 0 };
 
@@ -245,6 +247,7 @@ export class NetworkClient implements NetworkPort {
     this.room = undefined;
     this.remoteIds.clear();
     this.remoteAlive.clear();
+    this.remoteDowned.clear();
     this.lastSent = undefined;
     if (room) await room.leave();
     this.setStatus("offline");
@@ -279,6 +282,8 @@ export class NetworkClient implements NetworkPort {
       }
       this.remoteIds.add(id);
       this.remoteAlive.set(id, player.alive);
+      this.remoteDowned.set(id, player.downed);
+      this.events.onRemoteDowned?.(id, player.downed);
       this.events.onRemoteJoin?.(id, poseOf(player));
       if (!player.alive) this.events.onRemoteAlive?.(id, false);
       callbacks.onChange(player, () => {
@@ -286,6 +291,10 @@ export class NetworkClient implements NetworkPort {
         if (this.remoteAlive.get(id) !== player.alive) {
           this.remoteAlive.set(id, player.alive);
           this.events.onRemoteAlive?.(id, player.alive);
+        }
+        if (this.remoteDowned.get(id) !== player.downed) {
+          this.remoteDowned.set(id, player.downed);
+          this.events.onRemoteDowned?.(id, player.downed);
         }
         const pose = poseOf(player);
         this.simulator.run(() => {
@@ -295,6 +304,7 @@ export class NetworkClient implements NetworkPort {
     });
     callbacks.onRemove("players", (_player, id) => {
       this.remoteAlive.delete(id);
+      this.remoteDowned.delete(id);
       if (this.remoteIds.delete(id)) this.events.onRemoteLeave?.(id);
     });
     const emitTarget = (id: string, target: { x: number; z: number; health: number; alive: boolean; weaponSlot: number }) =>
