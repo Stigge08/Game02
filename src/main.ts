@@ -1549,11 +1549,12 @@ function updateTransientEffects(delta: number) {
 }
 
 function updateWeapon(delta: number) {
+  if (isHoldingObject()) fireHeld = false;
   grenadeCooldown = Math.max(0, grenadeCooldown - delta);
   const wasReloading = weaponSystem.getActive().reloadTimer > 0;
   weaponSystem.update(delta);
   if (wasReloading && weaponSystem.getActive().reloadTimer === 0) updateHud();
-  if (fireHeld && weaponSystem.getActiveIndex() === 0) fireWeapon();
+  if (fireHeld && !isHoldingObject() && weaponSystem.getActiveIndex() === 0) fireWeapon();
 }
 
 function resize() {
@@ -1680,6 +1681,8 @@ browserInput = new BrowserInputAdapter(
     if (heldServerBox() !== undefined) {
       network.sendRelease();
     } else {
+      fireHeld = false;
+      aimHeld = false;
       const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
       if (index === undefined || !physicsSandbox) setToast("NO BOX IN REACH");
       else network.sendGrab(physicsSandbox.boxIds[index]);
@@ -1692,6 +1695,8 @@ browserInput = new BrowserInputAdapter(
       if (index === undefined) {
         setToast("NO BOX IN REACH");
       } else {
+        fireHeld = false;
+        aimHeld = false;
         physicsGrab.pickup(index);
         setToast("BOX HELD — E DROP / LEFT CLICK THROW");
       }
