@@ -151,9 +151,63 @@ export class GameRoom extends Room<{ state: GameState }> {
         this.botDifficulty.set(client.sessionId, message.percent);
       }
     },
+    [MESSAGES.setClassLoadout]: (client: Client, message: ClassLoadoutMessage) =>
+      this.handleClassLoadout(client, message),
+    [MESSAGES.lockClassLoadout]: (client: Client) => {
+      if (this.state.players.has(client.sessionId)) this.classLoadoutLocked.add(client.sessionId);
+    },
+    [MESSAGES.useClassTool]: (client: Client, message: ClassToolActionMessage) =>
+      this.handleClassToolAction(client, message),
   };
 
-  private handleClassLoadout(client: Client, message: ClassLoadoutMessage) {\n    const player = this.state.players.get(client.sessionId);\n    if (!player) return;\n    if (!isClassLoadoutMessage(message)) {\n      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_REQUEST" });\n      return;\n    }\n    if (this.classLoadoutLocked.has(client.sessionId)) {\n      client.send(MESSAGES.classLoadoutRejected, { reason: "LOADOUT_LOCKED" });\n      return;\n    }\n    if (!isValidSoldierToolSelection(message.classId, message.toolOptionIds)) {\n      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_LOADOUT" });\n      return;\n    }\n\n    player.classId = message.classId;\n    player.toolOptionIds.splice(0, player.toolOptionIds.length, ...message.toolOptionIds);\n    client.send(MESSAGES.classLoadoutConfirmed, {\n      classId: player.classId,\n      toolOptionIds: [...player.toolOptionIds],\n    });\n  }\n\n  private handleClassToolAction(client: Client, message: ClassToolActionMessage) {\n    const player = this.state.players.get(client.sessionId);\n    if (!isClassToolActionMessage(message)) {\n      client.send(MESSAGES.classToolRejected, { requestId: "", reason: "INVALID_REQUEST" });\n      return;\n    }\n    if (!player?.alive) {\n      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "PLAYER_NOT_ALIVE" });\n      return;\n    }\n    if (!player.toolOptionIds.includes(message.toolOptionId)) {\n      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "TOOL_NOT_EQUIPPED" });\n      return;\n    }\n\n    // Stage 5.1 validates authority and ownership only. Tool-specific handlers\n    // will execute effects in their own implementation stages.\n    client.send(MESSAGES.classToolValidated, {\n      requestId: message.requestId,\n      toolOptionId: message.toolOptionId,\n    });\n  }\n\n  private handleExplosive(client: Client, message: ExplosiveMessage) {
+  private handleClassLoadout(client: Client, message: ClassLoadoutMessage) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    if (!isClassLoadoutMessage(message)) {
+      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_REQUEST" });
+      return;
+    }
+    if (this.classLoadoutLocked.has(client.sessionId)) {
+      client.send(MESSAGES.classLoadoutRejected, { reason: "LOADOUT_LOCKED" });
+      return;
+    }
+    if (!isValidSoldierToolSelection(message.classId, message.toolOptionIds)) {
+      client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_LOADOUT" });
+      return;
+    }
+
+    player.classId = message.classId;
+    player.toolOptionIds.splice(0, player.toolOptionIds.length, ...message.toolOptionIds);
+    client.send(MESSAGES.classLoadoutConfirmed, {
+      classId: player.classId,
+      toolOptionIds: [...player.toolOptionIds],
+    });
+  }
+
+  private handleClassToolAction(client: Client, message: ClassToolActionMessage) {
+    const player = this.state.players.get(client.sessionId);
+    if (!isClassToolActionMessage(message)) {
+      client.send(MESSAGES.classToolRejected, { requestId: "", reason: "INVALID_REQUEST" });
+      return;
+    }
+    if (!player?.alive) {
+      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "PLAYER_NOT_ALIVE" });
+      return;
+    }
+    if (!player.toolOptionIds.includes(message.toolOptionId)) {
+      client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "TOOL_NOT_EQUIPPED" });
+      return;
+    }
+
+    // Stage 5.1 validates authority and ownership only. Tool-specific handlers
+    // will execute effects in their own implementation stages.
+    client.send(MESSAGES.classToolValidated, {
+      requestId: message.requestId,
+      toolOptionId: message.toolOptionId,
+    });
+  }
+
+  private handleExplosive(client: Client, message: ExplosiveMessage) {
     const shooter = this.state.players.get(client.sessionId);
     if (!shooter || !shooter.alive || !isExplosiveMessage(message) || !this.boxes) {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
@@ -523,12 +577,19 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   onJoin(client: Client) {
     const player = new PlayerState();
+    const defaultLoadout = getDefaultSoldierLoadout("assault");
     player.id = client.sessionId;
+    player.classId = defaultLoadout.classId;
+    player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
     this.state.players.set(client.sessionId, player);
     this.boxes?.addPlayer(client.sessionId, player);
     this.botDifficulty.set(client.sessionId, 10);
     this.stickyAmmo.set(client.sessionId, 5);
     client.send(MESSAGES.stickyAmmo, { ammo: 5 });
+    client.send(MESSAGES.classLoadoutConfirmed, {
+      classId: player.classId,
+      toolOptionIds: [...player.toolOptionIds],
+    });
   }
 
   onDispose() {
@@ -545,6 +606,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.stickyAmmo.delete(client.sessionId);
     this.stickyReloadReadyAt.delete(client.sessionId);
     this.boxes?.removeStickyBombs(client.sessionId);
-    this.botDifficulty.delete(client.sessionId);\n    this.classLoadoutLocked.delete(client.sessionId);
+    this.botDifficulty.delete(client.sessionId);
+    this.classLoadoutLocked.delete(client.sessionId);
   }
 }
