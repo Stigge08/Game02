@@ -1,4 +1,5 @@
 import type { ExplosiveKind } from "./explosives.js";
+import { WEAPON_CATALOGUE } from "./weapons.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
@@ -31,11 +32,13 @@ export const RESPAWN_DELAY_SECONDS = 2.5;
 
 // Server-side weapon rules, indexed by the weapon slot the client reports. The
 // client never sends damage; the server looks it up here.
-export const WEAPON_RULES = [
-  { name: "ARC CARBINE", damage: 75, shotsPerSecond: 8.5, boxImpulse: 1.5 },
-  { name: "SIDEKICK", damage: 100, shotsPerSecond: 4.2, boxImpulse: 2.2 },
-] as const;
-export const SHOT_RANGE = 80;
+export const WEAPON_RULES = WEAPON_CATALOGUE.map((weapon) => ({
+  name: weapon.name,
+  damage: weapon.damage,
+  shotsPerSecond: weapon.fireRate,
+  boxImpulse: weapon.boxImpulse,
+}));
+export const SHOT_RANGE: number = WEAPON_CATALOGUE[0].effectiveRange;
 // Camera height above the feet, used as the ray origin check and for hit boxes.
 export const EYE_HEIGHT = 1.72;
 // Allowed gap between a reported shot origin and the server's known eye position.
