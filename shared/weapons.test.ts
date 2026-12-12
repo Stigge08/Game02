@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WEAPON_CATALOGUE, getWeaponDefinition } from "./weapons.js";
-import { WEAPON_RULES } from "./protocol.js";
+import { SHOT_RANGE, WEAPON_RULES } from "./protocol.js";
 
 describe("shared weapon catalogue", () => {
   it("defines unique stable ids and model references", () => {
@@ -32,6 +32,7 @@ describe("shared weapon catalogue", () => {
 
   it("keeps authoritative server shot rules aligned with catalogue order and values", () => {
     expect(WEAPON_RULES).toHaveLength(WEAPON_CATALOGUE.length);
+    expect(SHOT_RANGE).toBe(WEAPON_CATALOGUE[0].effectiveRange);
     expect(WEAPON_RULES).toEqual(WEAPON_CATALOGUE.map((weapon) => ({
       name: weapon.name,
       damage: weapon.damage,
