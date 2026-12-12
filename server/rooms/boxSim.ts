@@ -350,7 +350,10 @@ export class BoxSim {
     const health = applyBarrelDamage(previous, damage);
     this.barrelHealth.set(barrel.id, health);
     const body = this.sandbox.bodies[index];
-    if (previous > 0 && health === 0) body.collider(0).setEnabled(false);
+    if (previous > 0 && health === 0) {
+      body.collider(0).setEnabled(false);
+      for (const player of this.players.values()) if (player.grab.heldIndex === index) player.grab.drop();
+    }
     const p = body.translation();
     return { health, maxHealth: barrel.maxHealth, exploded: previous > 0 && health === 0, position: { x: p.x, y: p.y, z: p.z } };
   }
@@ -371,6 +374,7 @@ export class BoxSim {
       this.barrelHealth.set(barrel.id, health);
       if (health === 0) {
         body.collider(0).setEnabled(false);
+        for (const player of this.players.values()) if (player.grab.heldIndex === index) player.grab.drop();
         detonated.push(point);
       }
     }
