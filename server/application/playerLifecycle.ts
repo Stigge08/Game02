@@ -23,16 +23,15 @@ export const REVIVE_DURATION_SECONDS = 3;
 export const REVIVE_RANGE_METRES = 2.5;
 export const REVIVE_HEALTH = 80;
 
+/** Applies damage; returns true only when this hit newly downs the player. */
 export function damagePlayerState(
   player: PlayerLifecycleState,
   damage: number,
 ): boolean {
-  if (!player.alive) return false;
+  if (!player.alive || player.downed || !Number.isFinite(damage) || damage <= 0) return false;
   player.health = Math.max(0, player.health - damage);
   if (player.health > 0) return false;
-  player.alive = false;
-  player.deaths += 1;
-  return true;
+  return downPlayerState(player);
 }
 
 /** Lethal damage incapacitates an active player instead of immediately killing them. */
