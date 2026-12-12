@@ -402,6 +402,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!finishDownedPlayerState(victim)) return;
     this.cancelRevivesFor(victim.id);
     this.downedKillers.delete(victim.id);
+    const killer = this.state.players.get(killerId);
+    if (killer && killer.id !== victim.id) killer.kills += 1;
     this.boxes?.setAlive(victim.id, false);
     this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
@@ -434,13 +436,8 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private requestEarlyRespawn(client: Client) {
     const player = this.state.players.get(client.sessionId);
-    if (!player || !canEarlyRespawnPlayer(player) || !finishDownedPlayerState(player)) return;
-    const killer = this.downedKillers.get(player.id) ?? "";
-    this.cancelRevivesFor(player.id);
-    this.downedKillers.delete(player.id);
-    this.boxes?.setAlive(player.id, false);
-    this.broadcast(MESSAGES.died, { victim: player.id, killer } satisfies DiedMessage);
-    this.clock.setTimeout(() => this.respawn(player.id), RESPAWN_DELAY_SECONDS * 1000);
+    if (!player || !canEarlyRespawnPlayer(player)) return;
+    this.finishPlayerDeath(player, this.downedKillers.get(player.id) ?? "");
   }
 
   private tickPlayerLifecycle(deltaSeconds: number) {
