@@ -62,14 +62,16 @@ import { GameHud } from "./presentation/hud";
 import { GameMenu, type BlastTune } from "./presentation/menu";
 import { getDeveloperAssets, searchDeveloperAssets, subscribeDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
 import {
-  DEFAULT_EXPLOSIVE_TUNING,\n  DEFAULT_TUNING_PRESET,
+  DEFAULT_EXPLOSIVE_TUNING,
+  DEFAULT_TUNING_PRESET,
   hasTuningPreset,
   loadTuningPreset,
   normalizeTuningPreset,
   promoteTuningPreset,
   resetTuningPreset,
   saveTuningPreset,
-  type ExplosiveTuningKind,\n  type TuningPreset,
+  type ExplosiveTuningKind,
+  type TuningPreset,
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import type { RagdollSystem } from "./game/ragdoll";
@@ -850,7 +852,8 @@ let targetMotionTime = 0;
 let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
 let lastWheelWeaponSwitch = -Infinity;
-let botDifficultyPercent = 10;\nlet explosiveTuning = structuredClone(DEFAULT_EXPLOSIVE_TUNING);
+let botDifficultyPercent = 10;
+let explosiveTuning = structuredClone(DEFAULT_EXPLOSIVE_TUNING);
 
 function browserStorage(): Storage | undefined {
   try { return window.localStorage; } catch { return undefined; }
@@ -867,6 +870,7 @@ function currentTuningPreset(): TuningPreset {
       "0": { damage: weapons[0].damage, fireRate: weapons[0].fireRate, reloadTime: weapons[0].reloadTime },
       "1": { damage: weapons[1].damage, fireRate: weapons[1].fireRate, reloadTime: weapons[1].reloadTime },
     },
+    explosives: explosiveTuning,
   });
 }
 
