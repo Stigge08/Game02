@@ -80,12 +80,13 @@ describe("server box simulation", () => {
       run(sim, 0.5);
       const ids = ["barrel-explosive-1", "barrel-explosive-2", "barrel-explosive-3"];
       const wood = position(sim, "barrel-wood-1");
-      const explosions: { owner: string }[] = [];
+      const explosions: { owner: string; impulseMultiplier: number }[] = [];
       sim.damageBox(sim.indexOf(ids[0]), 1_000, "shooter");
       // Both neighbouring barrels arm their documented 0.5–1.5 s critical fuses.
       for (let i = 0; i < 132; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
       expect(explosions).toHaveLength(3);
       expect(explosions.every((event) => event.owner === "shooter")).toBe(true);
+      expect(explosions.every((event) => event.impulseMultiplier === EXPLOSIVE_BARREL.blastImpulseMultiplier)).toBe(true);
       for (const id of ids) expect(sim.snapshot(sim.indexOf(id)).active).toBe(false);
       // The wooden barrels stand far away and are untouched.
       expect(position(sim, "barrel-wood-1").x).toBeCloseTo(wood.x);
