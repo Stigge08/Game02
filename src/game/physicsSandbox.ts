@@ -45,6 +45,8 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
   readonly boxKinds: StressBoxKind[] = BOXES.map((box) => box.barrel ? "barrel" : "box");
   readonly boxBarrels: (BarrelKind | undefined)[] = BOXES.map((box) => box.barrel);
+  /** Explosive state is separate from shape: boxes can be explosive without becoming cylinders. */
+  readonly boxExplosives: boolean[] = BOXES.map((box) => box.barrel === "explosive");
   readonly baseBoxCount = BOXES.length;
   private stressCounter = 0;
   private stepTotalMs = 0;
@@ -132,9 +134,9 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     if (this.stressBoxCount >= MAX_STRESS_BOXES) return false;
     this.stressCounter += 1;
     const size = kind === "barrel" ? 1 : STRESS_BOX_SIZE;
-    const materialId = kind === "barrel"
-      ? barrelKind === "explosive" ? "material-barrel-explosive" : "material-barrel-wood"
-      : DEFAULT_BOX_MATERIAL;
+    const materialId = barrelKind === "explosive"
+      ? "material-barrel-explosive"
+      : kind === "barrel" ? "material-barrel-wood" : DEFAULT_BOX_MATERIAL;
     const mass = kind === "barrel" ? barrelKind === "explosive" ? 4 : 5 : STRESS_BOX_MASS;
     this.bodies.push(this.createBox(position, mass, size, kind === "barrel" ? { barrel: barrelKind } : {}));
     this.boxSizes.push(size);
@@ -142,6 +144,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxMaterials.push(materialId);
     this.boxKinds.push(kind);
     this.boxBarrels.push(kind === "barrel" ? barrelKind : undefined);
+    this.boxExplosives.push(barrelKind === "explosive");
     return true;
   }
 
@@ -168,6 +171,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxMaterials.length = this.baseBoxCount;
     this.boxKinds.length = this.baseBoxCount;
     this.boxBarrels.length = this.baseBoxCount;
+    this.boxExplosives.length = this.baseBoxCount;
     return removed;
   }
 
