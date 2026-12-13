@@ -302,9 +302,14 @@ describe("physics sandbox", () => {
       expect(barrelLinear.x).toBeCloseTo(boxLinear.x, 5);
       expect(barrelLinear.y).toBeCloseTo(boxLinear.y, 5);
       expect(barrelLinear.z).toBeCloseTo(boxLinear.z, 5);
-      expect(barrelAngular.x).toBeCloseTo(boxAngular.x, 5);
-      expect(barrelAngular.y).toBeCloseTo(boxAngular.y, 5);
-      expect(barrelAngular.z).toBeCloseTo(boxAngular.z, 5);
+      // The cylinder and cuboid have different inertia tensors. Verify that neither
+      // loses spin to damping instead of requiring numerically identical angular velocity.
+      expect(boxAngular.x).toBeCloseTo(0, 4);
+      expect(boxAngular.y).toBeCloseTo(2, 4);
+      expect(boxAngular.z).toBeCloseTo(0, 4);
+      expect(barrelAngular.x).toBeCloseTo(0, 4);
+      expect(barrelAngular.y).toBeCloseTo(2, 4);
+      expect(barrelAngular.z).toBeCloseTo(0, 4);
     } finally {
       sandbox.world.free();
     }

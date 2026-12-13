@@ -32,7 +32,7 @@ Explosive barrels should behave like **Half-Life 2 barrels**: explosions impart 
 ### Explosion impulse ordering and strength
 
 - Apply the explosion's physical impulse to affected objects **before evaluating/applying blast damage**.
-- A barrel-originated explosion applies the configured **10× blast-impulse multiplier to every affected physics object** (boxes, barrels and other dynamic bodies), relative to a normal explosive blast. The multiplier is selected from the explosion source; a normal grenade, launcher round or sticky bomb remains at 1×.
+- A barrel-originated explosion applies the configured **10× blast-impulse multiplier to every affected physics object** (boxes, barrels and other dynamic bodies), relative to a normal explosive blast. The multiplier is selected from the explosion source; a normal grenade, launcher round or sticky bomb remains at 1×. Barrel blast damage is configured centrally as `EXPLOSIVE_BARREL.blastDamage` (currently 210 at the centre, with the shared 4 m linear falloff), enough to put the nearby sandbox cluster into the critical fuse state.
 - Impulses should produce clearly visible airborne movement of nearby barrels, enabling the chain reaction to spread spatially.
 - Preserve the normal blast falloff, cover/exposure rules and applicable physics limits; the multiplier is specifically for explosive barrels.
 

@@ -11,9 +11,9 @@ export const EXPLOSIVE_BARREL = {
   maxHealth: 150,
   // A barrel-originated blast is stronger for every affected physics object, so the chain spreads spatially.
   blastImpulseMultiplier: 10,
-  // Blast damage at the explosion centre with the shared linear falloff, so a nearby
-  // explosion detonates barrels within ~2.5 m and only damages those farther away.
-  blastDamage: 200,
+  // Blast damage uses the shared 4 m linear falloff. At 210 damage, the nearby sandbox
+  // cluster (about 1.0–1.1 m from the source) enters the critical fuse together.
+  blastDamage: 210,
   // Critical barrels burn briefly so blast-driven motion can spread the chain.
   criticalFuseMinSeconds: 0.5,
   criticalFuseMaxSeconds: 1.5,
