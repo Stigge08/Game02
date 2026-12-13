@@ -40,6 +40,15 @@ Also perform browser and two-client smoke tests for changes that affect input, r
 - Update the owning feature spec for design/requirements changes.
 - Record limitations, test results and any follow-up work.
 
+## Centralized tuning and configuration
+
+- Treat tunable gameplay and simulation values as configuration, not incidental implementation constants.
+- Before introducing or changing a tunable value, search for its canonical tuning owner and reuse it. Do not duplicate the same value across call sites, asset definitions, client/server implementations or presets.
+- If no canonical owner exists, create or extend a domain-specific tuning module with a clear responsibility (for example physics assets, weapons, explosives or movement). Prefer shared, engine-neutral modules only when values genuinely apply across runtimes and are safe to share; server-owned outcomes remain authoritative.
+- Keep configuration separate from placement/identity, lifecycle code and algorithms. Use explicit named archetypes/presets where values vary by asset family.
+- Migrate existing scattered values incrementally when working in that system; avoid broad unrelated refactors. Update tests and documentation when the source of truth changes.
+- README lists current tuning owners and planned domain modules. Do not reference a planned module as implemented until it exists.
+
 ## Performance and stability
 
 - For every physics change, verify relevant behavior against the official [Rapier documentation](https://rapier.rs/docs/) and the installed TypeScript API declarations before editing. Confirm body/collider ownership, fixed stepping, joints/motors, collision filtering, wake/sleep, CCD, force/impulse units and removal order.
