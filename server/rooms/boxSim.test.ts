@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BoxSim, type TargetImpact } from "./boxSim.js";
 import { PlayerState } from "../../shared/gameState.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TargetSim } from "./targetSim.js";
 
 const STEP = 1 / 60;
@@ -81,7 +82,8 @@ describe("server box simulation", () => {
       const wood = position(sim, "barrel-wood-1");
       const explosions: { owner: string }[] = [];
       sim.damageBox(sim.indexOf(ids[0]), 1_000, "shooter");
-      for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      // Both neighbouring barrels arm their documented 0.5–1.5 s critical fuses.
+      for (let i = 0; i < 132; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
       expect(explosions).toHaveLength(3);
       expect(explosions.every((event) => event.owner === "shooter")).toBe(true);
       for (const id of ids) expect(sim.snapshot(sim.indexOf(id)).active).toBe(false);
