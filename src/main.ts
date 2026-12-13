@@ -2624,7 +2624,11 @@ function clearStressBoxes() {
     if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
     mesh.geometry.dispose();
     for (const child of mesh.children) {
-      if (child instanceof THREE.LineSegments) child.geometry.dispose();
+      if (child instanceof THREE.LineSegments || child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((material) => material.dispose());
+      }
     }
   }
   stressBatches = 0;
