@@ -1,5 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
+import { BOXES } from "../../shared/physicsBoxes.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
 import { stickyBounceVelocity } from "./stickyBounce";
@@ -383,23 +385,24 @@ export class PhysicsCombat {
   }
 
   private explode(position: Vector, kind: ProjectileKind): void {
+    const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vector; length: number }[] = [];
     for (const [index, body] of this.boxes.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
       const strength = this.blastStrength(position, point, body);
       if (strength <= 0) continue;
-      this.onBoxBlast(index, strength);
-      const x = point.x - position.x;
-      const y = point.y - position.y;
-      const z = point.z - position.z;
-      const length = Math.hypot(x, y, z);
-      if (length < 0.001) {
-        body.applyImpulse({ x: 0, y: 6 * strength, z: 0 }, true);
-        continue;
-      }
-      const force = 6 * strength / length;
-      body.applyImpulse({ x: x * force, y: y * force, z: z * force }, true);
+      const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
+      affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
     }
+    // Motion is applied first; damage/ignition is evaluated only after all objects receive the blast.
+    for (const { index, body, strength, direction, length } of affected) {
+      const multiplier = BOXES[index]?.barrel === "explosive" ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      const force = 6 * strength * multiplier;
+      body.applyImpulse(length < 0.001
+        ? { x: 0, y: force, z: 0 }
+        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length }, true);
+    }
+    for (const { index, strength } of affected) this.onBoxBlast(index, strength);
     this.onExplosion(position, kind);
   }
 
