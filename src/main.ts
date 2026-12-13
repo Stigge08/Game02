@@ -7,7 +7,8 @@ import { SoldierClassSelection } from "./presentation/classSelection";
 import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
-import { MAX_STRESS_BOXES } from "./game/physicsSandbox";
+import { MAX_STRESS_BOXES, STRESS_BOX_SIZE } from "./game/physicsSandbox";
+import { BARREL_HEIGHT } from "../shared/barrels";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
 import type { FractureDebris } from "./game/fractureDebris";
@@ -2805,7 +2806,7 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
     const isExplosive = asset.kind === "explosive-barrel" || asset.kind === "explosive-box";
     const barrelKind = isExplosive ? "explosive" : "wooden";
     const kind = isBarrel ? "barrel" : "box";
-    const y = kind === "barrel" ? 0.55 : 0.35;
+    const y = kind === "barrel" ? BARREL_HEIGHT / 2 + 0.05 : STRESS_BOX_SIZE / 2 + 0.1;
     if (!physicsSandbox.addStressBox({ x, y, z }, kind, barrelKind)) {
       assetStatus.textContent = `Spawn limit reached (${MAX_STRESS_BOXES} dynamic props).`;
       developerAssetCounter -= 1;
