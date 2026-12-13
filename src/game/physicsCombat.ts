@@ -401,7 +401,8 @@ export class PhysicsCombat {
     // Motion is applied first; damage/ignition is evaluated only after all objects receive the blast.
     for (const { index, body, strength, direction, length } of affected) {
       this.onBoxBlast(index, strength, "impulse");
-      const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      // The multiplier belongs to the exploding barrel, not the object receiving the impulse.
+      const multiplier = sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
       const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
