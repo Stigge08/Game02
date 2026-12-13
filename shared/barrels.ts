@@ -1,10 +1,11 @@
 import type { BoxDef } from "./physicsBoxes.js";
+import { PHYSICS_ASSET_TUNING as ASSET } from "./physicsAssetTuning.js";
 
 /** Barrels are sandbox physics boxes with an upright cylinder collider instead of a cuboid. */
 export type BarrelKind = "wooden" | "explosive";
 
-export const BARREL_RADIUS = 0.4;
-export const BARREL_HEIGHT = 1;
+export const BARREL_RADIUS = ASSET.barrels.radius;
+export const BARREL_HEIGHT = ASSET.barrels.height;
 
 export const EXPLOSIVE_BARREL = {
   // Two firearm hits (carbine 75, sidekick 100) detonate a barrel; one hit only damages it.
@@ -28,17 +29,18 @@ const barrel = (
   barrel: BarrelKind,
   x: number,
   z: number,
-): BoxDef => ({
-  id,
-  barrel,
-  position: { x, y: BARREL_HEIGHT / 2, z },
-  mass: barrel === "wooden" ? 0.5 : 0.5,
-  size: BARREL_HEIGHT,
-  friction: 0.7,
-  restitution: 0.05,
-  materialId:
-    barrel === "wooden" ? "material-barrel-wood" : "material-barrel-explosive",
-});
+): BoxDef => {
+  return {
+    id,
+    barrel,
+    position: { x, y: BARREL_HEIGHT / 2, z },
+    mass: ASSET.barrels.mass,
+    size: BARREL_HEIGHT,
+    friction: ASSET.barrels.friction,
+    restitution: ASSET.barrels.restitution,
+    materialId: ASSET.barrels.materialId[barrel],
+  };
+};
 
 /** Open ground near the player spawn: two standard barrels left, an explosive cluster right. */
 export const BARRELS: readonly BoxDef[] = [

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BOXES } from "../../shared/physicsBoxes";
 import { BARREL_RADIUS } from "../../shared/barrels";
+import { PHYSICS_ASSET_TUNING as ASSET } from "../../shared/physicsAssetTuning";
 import {
   createPhysicsSandbox,
   MAX_STRESS_BOXES,
@@ -9,6 +10,26 @@ import {
 } from "./physicsSandbox";
 
 describe("physics sandbox", () => {
+  it("uses central barrel tuning for developer-spawned wooden and explosive barrels", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      expect(sandbox.addStressBox({ x: 0, y: 1, z: 0 }, "barrel", "wooden")).toBe(true);
+      const wooden = sandbox.bodies.at(-1)!;
+      expect(wooden.mass()).toBeCloseTo(ASSET.barrels.mass);
+      expect(wooden.collider(0).friction()).toBeCloseTo(ASSET.barrels.friction);
+      expect(wooden.collider(0).restitution()).toBeCloseTo(ASSET.barrels.restitution);
+
+      expect(sandbox.addStressBox({ x: 2, y: 1, z: 0 }, "barrel", "explosive")).toBe(true);
+      const explosive = sandbox.bodies.at(-1)!;
+      expect(explosive.mass()).toBeCloseTo(ASSET.barrels.mass);
+      expect(explosive.collider(0).friction()).toBeCloseTo(ASSET.barrels.friction);
+      expect(explosive.collider(0).restitution()).toBeCloseTo(ASSET.barrels.restitution);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+
   it("drops boxes onto static arena geometry and stacks them", async () => {
     const sandbox = await createPhysicsSandbox([
       { minX: -5.5, maxX: -3.5, minY: 0, maxY: 0.4, minZ: 3.5, maxZ: 5.5 },
