@@ -10,6 +10,8 @@ export const PlayerState = schema({
   yaw: t.number().default(0),
   pitch: t.number().default(0),
   crouching: t.boolean().default(false),
+  grounded: t.boolean().default(true),
+  verticalVelocity: t.number().default(0),
   health: t.number().default(100),
   alive: t.boolean().default(true),
   downed: t.boolean().default(false),
