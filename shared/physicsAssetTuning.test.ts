@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BARRELS } from "./barrels";
-import { BOXES } from "./physicsBoxes";
-import { PHYSICS_ASSET_TUNING as T } from "./physicsAssetTuning";
+import { BARRELS } from "./barrels.js";
+import { BOXES } from "./physicsBoxes.js";
+import { PHYSICS_ASSET_TUNING as T } from "./physicsAssetTuning.js";
 
 describe("central physics asset tuning", () => {
   it("applies shared presets to every placed physics asset in an archetype", () => {
