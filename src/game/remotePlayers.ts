@@ -102,10 +102,11 @@ export class RemotePlayers {
               z: (pose.z - previous.z) / elapsed,
             }
           : { x: 0, y: 0, z: 0 };
-        const grounded = pose.y <= 0.08 && velocity.y <= 0.75;
+        const verticalVelocity = pose.verticalVelocity ?? velocity.y;
+        const grounded = pose.grounded ?? (pose.y <= 0.08 && verticalVelocity <= 0.75);
         this.getRagdolls()?.setRootPose(id, { x: pose.x, y: pose.y, z: pose.z }, pose.yaw);
         this.getRagdolls()?.setMovement(id, {
-          velocity,
+          velocity: { ...velocity, y: verticalVelocity },
           yaw: pose.yaw,
           grounded,
           crouching: pose.crouching ?? false,
