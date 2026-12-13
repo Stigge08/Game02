@@ -29,7 +29,7 @@ const barrel = (
   barrel: BarrelKind,
   x: number,
   z: number,
-): BoxDef => ({
+): BoxDef => {
   return {
     id,
     barrel,
