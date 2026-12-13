@@ -59,14 +59,14 @@
 | Authentication, matchmaking, production operations | Planned | No authentication; quick tunnel explicitly testing-only. |
 | Automatic reconnect/session recovery | Planned | Roadmap notes reconnect not implemented. |
 | Player movement/weapon animations and lag compensation | Partial | Targets, remote players and the optional local third-person body share original keyframed movement, foot planting/IK, aim/equipment presentation and downed/revive/death transitions. No first-person full body, polished replacement rig or lag compensation. See latest locomotion and third-person evidence below. |
-| Teams, objectives, capture points, match lifecycle, scoreboard | Planned | Roadmap Step 6. |
+| Teams, objectives, capture points, match lifecycle, scoreboard | Implemented for Solo Checkpoint / broader multiplayer planned | A separate one-human room fills the 2v2 roster with three server-owned bots, starts on deploy, tracks capture and both scores, and supports a host restart on the same connection. No human-versus-human match mode or full scoreboard. |
 
 ## AI, content and modes
 
 | Capability | Status | Evidence / limits |
 |---|---|---|
 | Server-owned training targets | Implemented | Four moving/shooting targets plus a stationary, non-firing `target-practice` dummy at (5, 8) near the main spawn for studying hit reactions ([shared/targets.ts](shared/targets.ts), [targetSim.ts](server/rooms/targetSim.ts)). These are target dummies, not tactical bots. |
-| Perception/FOV, memory, hearing, cover, squad coordination, navigation AI | Planned | [AI system specification](documentation/systems/ai-system.md); no tactical AI verified. |
+| Sparring soldiers and perception | Implemented prototype | Separate from training targets. One fixed carbine profile, authored patrol and objective routes, follow intent, FOV/line-of-sight checks, short visual memory, shared weapon and death/respawn rules. Advanced navigation, hearing, cover selection and squad coordination remain planned. See [AI system specification](documentation/systems/ai-system.md). |
 | Vehicles and vehicle physics/damage | Planned | [Vehicle roster](documentation/systems/vehicles.md) and roadmap. |
 | Larger maps, terrain variety, modular buildings and streaming | Planned | Roadmap Steps 7–8. |
 | Optional Potion Brawler third-person PvE mode | Concept only | [Mode specification](documentation/modes/potion-brawler.md); not part of core prototype. |
@@ -88,6 +88,13 @@ npm run build
 Record date, command and pass/fail summary below after running. Do not infer success from the existence of tests or from a TypeScript check.
 
 ### Latest verification
+
+- Sparring Range and Solo Checkpoint: **Automated and browser smoke verification passed; native-input playtest outstanding**.
+  - New rooms leave the ordinary Training Range and shared multiplayer range available. Sparring permits up to three player-spawned blue teammates or red enemies. Checkpoint has four soldiers (one human, three bots) on a separate graybox with a central capture ring and a brick shortcut. A server-owned restart restores capture state, spawn positions, equipment and brick collision. Bot navigation uses authored routes, not a dynamic navmesh.
+  - `npm test -- --maxWorkers=2`: **Passed** — 59 files / 456 tests. `npm run build`: **Passed**, including both TypeScript targets; existing non-fatal bundle-size warning remains. `git diff --check`: **Passed**. Room tests use real client connections for spawning/moving/removing bots, roster isolation, position validation, scoring and breached-brick restart. The restart integration sets a finished fixture; separate rule tests exercise actual victory scoring.
+  - A separate live Colyseus run left the human client at spawn while the three bots navigated, fought, respawned and traded point ownership. Red won 60–20. On the same connection, the restart reset scores/ownership, advanced the round number to 2, and accepted a second start. An earlier run exposed bots abandoning their routes to trade shots outside the point; continuing objective movement during combat resolved it in the final run.
+  - Chromium browser smoke: spawned both team choices from the Sparring menu, removed the selected bot, switched to Checkpoint, and observed all four soldiers connected with the zeroed score. The fixed menu view read 60 fps, not a combat frame-rate measurement. Two independent browser NetworkClients in the ordinary range verified pose replication without bots. The integrated browser reported `MOUSE CAPTURE UNAVAILABLE`; native walking, aiming, firing and manual map balance were not verified.
+  - Local in-process room benchmark sampled 159–162 server ticks per Sparring Range configuration. The 95th-percentile tick cost was 2.06 ms with zero bots, 2.13 ms with one, and 2.76 ms with three (30 Hz room budget: 33.3 ms). This measures server tick work, not client rendering, end-to-end latency or long-session load.
 
 - Integrated gait, airborne lean and braced aiming polish: **Implemented / full automated and targeted browser-module verification passed**.
   - [characterAnimationClips.ts](src/game/characterAnimationClips.ts), [characterAnimationTuning.ts](src/game/characterAnimationTuning.ts), [ragdollAnimation.ts](src/game/ragdollAnimation.ts) and [characterFootPlant.ts](src/game/characterFootPlant.ts) add slower distance-driven gaits, distinct tactical-jog/sprint recovery and flight, blended walk/run profiles, toe/medial-edge support and smoothed free-foot targets. Actual base walking, sprinting and pure crouch-strafe cycles remain below the three-cycle-per-second test gate. Approved straight/equal-diagonal crouch cadence, knee tuck, contact tolerances and joint limits are preserved.

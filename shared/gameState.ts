@@ -2,6 +2,8 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 
 export const PlayerState = schema({
   id: t.string(),
+  team: t.uint8().default(0),
+  bot: t.boolean().default(false),
   classId: t.string().default("assault"),
   toolOptionIds: t.array("string"),
   x: t.number().default(0),
@@ -113,6 +115,17 @@ export const RagdollNetState = schema({
 export type RagdollNetState = SchemaType<typeof RagdollNetState>;
 
 export const GameState = schema({
+  round: schema({
+    active: t.boolean().default(false),
+    owner: t.uint8().default(0),
+    contested: t.boolean().default(false),
+    blue: t.uint16().default(0),
+    red: t.uint16().default(0),
+    winner: t.uint8().default(0),
+    capturingTeam: t.uint8().default(0),
+    captureProgress: t.number().default(0),
+    number: t.uint16().default(0),
+  }),
   players: t.map(PlayerState),
   targets: t.map(TargetNetState),
   projectiles: t.map(ProjectileNetState),

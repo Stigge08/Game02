@@ -40,14 +40,14 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
   private readonly disabledColliders = new Set<number>();
-  readonly boxSizes: number[] = BOXES.map((box) => box.size);
-  readonly boxIds: string[] = BOXES.map((box) => box.id);
-  readonly boxMaterials: string[] = BOXES.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
-  readonly boxKinds: StressBoxKind[] = BOXES.map((box) => box.barrel ? "barrel" : "box");
-  readonly boxBarrels: (BarrelKind | undefined)[] = BOXES.map((box) => box.barrel);
+  readonly boxSizes: number[];
+  readonly boxIds: string[];
+  readonly boxMaterials: string[];
+  readonly boxKinds: StressBoxKind[];
+  readonly boxBarrels: (BarrelKind | undefined)[];
   /** Explosive state is separate from shape: boxes can be explosive without becoming cylinders. */
-  readonly boxExplosives: boolean[] = BOXES.map((box) => box.barrel === "explosive");
-  readonly baseBoxCount = BOXES.length;
+  readonly boxExplosives: boolean[];
+  readonly baseBoxCount: number;
   private stressCounter = 0;
   private stepTotalMs = 0;
   private stepMaxMs = 0;
@@ -64,7 +64,15 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   constructor(
     readonly world: RAPIER.World,
     colliders: readonly BoxCollider[],
+    boxes = BOXES,
   ) {
+    this.boxSizes = boxes.map((box) => box.size);
+    this.boxIds = boxes.map((box) => box.id);
+    this.boxMaterials = boxes.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
+    this.boxKinds = boxes.map((box) => box.barrel ? "barrel" : "box");
+    this.boxBarrels = boxes.map((box) => box.barrel);
+    this.boxExplosives = boxes.map((box) => box.barrel === "explosive");
+    this.baseBoxCount = boxes.length;
     world.timestep = PHYSICS_TIMESTEP;
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
@@ -82,7 +90,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
         ),
       ));
     }
-    this.bodies = BOXES.map(({ position, mass, size, friction, restitution, barrel }) =>
+    this.bodies = boxes.map(({ position, mass, size, friction, restitution, barrel }) =>
       this.createBox(position, mass, size, { friction, restitution, barrel }),
     );
   }
@@ -248,10 +256,12 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
 
 export async function createPhysicsSandbox(
   colliders: readonly BoxCollider[],
+  boxes = BOXES,
 ): Promise<PhysicsSandbox> {
   await RAPIER.init();
   return new PhysicsSandbox(
     new RAPIER.World({ x: 0, y: PHYSICS_GRAVITY, z: 0 }),
     colliders,
+    boxes,
   );
 }

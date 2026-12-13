@@ -5,6 +5,7 @@
 ## Current topology and behavior
 
 - Client joins the `game` room; prototype capacity is up to 8 players.
+- `practice` and `checkpoint` are separate one-human rooms for local solo playtesting. The server owns team assignment, AI, combat and round state. Bots replicate through the existing soldier pose and lifecycle bridge; private intent is not included in normal replication. The Sparring Range developer diagnostic can be requested only for bots belonging to that room's human occupant.
 - `server/rooms/GameRoom.ts` orchestrates room lifecycle, state and messages.
 - Server modules separate pose validation, hitscan, target simulation and box simulation.
 - Client pose updates are sent at up to 20 Hz and only when changed; remote players are smoothed/interpolated.

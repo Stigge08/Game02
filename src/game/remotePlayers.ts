@@ -3,7 +3,7 @@ import type { RagdollSystem } from "./ragdoll";
 import { PoseTrack } from "./poseTrack";
 
 const COLORS = [0x4aa3df, 0xe0a030, 0x8f6fd6, 0x3fbf8f, 0xd6586f, 0xc9d34a, 0x56c7c7, 0xd98c5f];
-type Avatar = { track: PoseTrack; alive: boolean; downed: boolean; lastPose?: PoseMessage; weapon?: number };
+type Avatar = { track: PoseTrack; alive: boolean; downed: boolean; lastPose?: PoseMessage; weapon?: number; team: number };
 type RigStart = { position: { x: number; y: number; z: number }; yaw: number; powered: true };
 
 export function avatarColor(id: string): number {
@@ -26,11 +26,11 @@ export class RemotePlayers {
     return this.avatars.has(id);
   }
 
-  add(id: string, pose: PoseMessage, time: number): void {
+  add(id: string, pose: PoseMessage, time: number, team = 0): void {
     if (this.avatars.has(id)) return;
     const track = new PoseTrack();
     track.push(pose, time);
-    this.avatars.set(id, { track, alive: true, downed: false });
+    this.avatars.set(id, { track, alive: true, downed: false, team });
     this.ensureRig(id, pose);
   }
 
@@ -92,7 +92,9 @@ export class RemotePlayers {
       yaw: pose.yaw,
       powered: true,
     };
-    return ragdolls.spawn(id, "player", start, pose.equippedWeapon ?? 0, avatarColor(id));
+    const team = this.avatars.get(id)?.team;
+    return ragdolls.spawn(id, "player", start, pose.equippedWeapon ?? 0,
+      team === 1 ? 0x4aa3df : team === 2 ? 0xe15d59 : avatarColor(id));
   }
 
   update(time: number, delta = 1 / 60): void {

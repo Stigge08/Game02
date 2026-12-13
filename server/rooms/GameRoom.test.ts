@@ -22,6 +22,9 @@ import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AMMO_CRATE, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
+import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
+import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
+import type { GameState } from "../../shared/gameState.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -48,6 +51,75 @@ describe("game room", () => {
   afterAll(async () => {
     await server.gracefullyShutdown(false);
   });
+
+  it("spawns bounded teammate and enemy soldiers, moves them, and removes an owned bot", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    try {
+      room.onMessage(MESSAGES.sparringNotice, () => {});
+      room.send(MESSAGES.spawnSparringBot, "teammate");
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      await expect.poll(() => room.state.players.size).toBe(3);
+      const actors = [...room.state.players.values()];
+      const ally = actors.find((actor) => actor.bot && actor.team === 1)!;
+      const enemy = actors.find((actor) => actor.bot && actor.team === 2)!;
+      expect(ally.id).not.toBe(enemy.id);
+      const start = { x: enemy.x, z: enemy.z };
+      await expect.poll(() => Math.hypot(enemy.x - start.x, enemy.z - start.z), { timeout: 3000 }).toBeGreaterThan(0.25);
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      await expect.poll(() => room.state.players.size).toBe(4);
+      room.send(MESSAGES.removeSparringBot, ally.id);
+      await expect.poll(() => room.state.players.has(ally.id)).toBe(false);
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it("starts a separate 2v2 checkpoint room and restores breached bricks and scores on restart", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);
+    try {
+      room.onMessage(MESSAGES.fracture, () => {});
+      room.onMessage(MESSAGES.resetCheckpointWorld, () => {});
+      room.onMessage(MESSAGES.respawned, () => {});
+      room.onMessage(MESSAGES.sparringNotice, () => {});
+      await expect.poll(() => room.state.players.size).toBe(4);
+      const actors = [...room.state.players.values()];
+      expect(actors.filter((actor) => actor.team === 1)).toHaveLength(2);
+      expect(actors.filter((actor) => actor.team === 2 && actor.bot)).toHaveLength(2);
+      expect(room.state.targets.size).toBe(0);
+      expect(room.state.boxes.size).toBe(0);
+      expect(room.state.round).toMatchObject({ number: 1, active: false, blue: 0, red: 0 });
+      room.send(MESSAGES.restartCheckpoint, {});
+      room.send(MESSAGES.startCheckpoint, {});
+      await expect.poll(() => room.state.round.active).toBe(true);
+
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      const host = local.state.players.get(room.sessionId);
+      if (!host) throw new Error("Missing authoritative actor");
+      room.send(MESSAGES.pose, { ...pose, x: CHECKPOINT_POINT.x, z: CHECKPOINT_POINT.z });
+      await wait(150);
+      expect(room.state.players.get(room.sessionId)?.z).toBeLessThan(-10);
+      // Put the actor at the point without waiting for a full human traversal.
+      Object.assign(host, { x: CHECKPOINT_POINT.x, z: CHECKPOINT_POINT.z });
+      await expect.poll(() => room.state.round.blue, { timeout: 5000 }).toBeGreaterThan(0);
+      const brick = CHECKPOINT_BRICKS[0];
+      local.damageBricks([{ index: brick.index, damage: brick.maxIntegrity }], { x: 6, y: 1, z: 0 }, 3);
+      await expect.poll(() => room.state.bricks.has(String(brick.index))).toBe(true);
+      expect(local.boxes.isBrickIntact(brick.index)).toBe(false);
+
+      // The rule tests drive the full time-to-win; exercise the real restart request on the finished state.
+      local.state.round.blue = CHECKPOINT_RULES.scoreLimit;
+      local.state.round.winner = 1;
+      room.send(MESSAGES.restartCheckpoint, {});
+      await expect.poll(() => room.state.round.number).toBe(2);
+      expect(room.state.round).toMatchObject({ active: false, winner: 0, blue: 0, red: 0 });
+      expect(room.state.bricks.size).toBe(0);
+      expect(local.boxes.isBrickIntact(brick.index)).toBe(true);
+    } finally {
+      await room.leave();
+    }
+  }, 10000);
 
   it("syncs players joining and leaving and limits teleporting", async () => {
     const client = new Client(`http://localhost:${PORT}`);

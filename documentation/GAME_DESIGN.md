@@ -27,6 +27,8 @@ Core behaviour includes damaged walls, weakened supports, partial collapse, debr
 - Use visibility, LOD and simplified collision where measurements justify them.
 - Grow from compact test arenas toward larger environments only after core systems are measured.
 
+The Training Range remains a systems sandbox. The separate Checkpoint graybox is the first match layout: mirrored sheltered spawns, covered approaches, a central capture courtyard and an optional destructible shortcut. Playtest the layout and the effect of the breach before investing in final art. The first round format is solo 2v2 with bots; use it to test flow, not to infer human balance.
+
 ## Visual identity
 
 The chosen direction is grounded/semi-realistic environments with cel-shaded materials, outlines and clear color separation. Current procedural blockout visuals are temporary; the final asset, animation, lighting and audio production remains future work.

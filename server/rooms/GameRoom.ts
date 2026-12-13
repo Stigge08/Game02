@@ -38,16 +38,21 @@ import {
   type StickyGrabMessage,
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
-import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
+import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, SHOT_BLOCKERS, boxBounds, type Aabb } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import {
   ARENA_BRICKS,
+  brickBounds,
   BrickIntegrity,
   brickBlastHits,
   firearmBrickDamage,
   type BrickChange,
   type BrickHit,
 } from "../../shared/fracture.js";
+import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
+import { SPARRING_PATROL, areAllies, type Team } from "../../shared/playSession.js";
+import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
+import { PLAYER_MOVEMENT_TUNING } from "../../src/game/playerMovementTuning.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
 import { nearestBlocker, playerBounds, prepareShot, rayBoxDistance, resolveShot, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
@@ -105,9 +110,19 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Server-wide switch for AI target fire; tests turn it off to keep fights deterministic. */
   static targetsFire = true;
   readonly sim = new TargetSim();
-  readonly bricks = new BrickIntegrity();
+  bricks = new BrickIntegrity();
   readonly ragdolls = new RagdollRegistry();
   private readonly shotBlockers: Aabb[] = [...PRISTINE_SHOT_BLOCKERS];
+  protected readonly mode: "range" | "practice" | "checkpoint" = "range";
+  private staticBlockers = SHOT_BLOCKERS;
+  private brickColliders = BRICK_COLLIDERS;
+  private readonly bots = new Map<string, { brain: SparringBrain; owner: string; debug: boolean }>();
+  private botSequence = 0;
+  private decisionElapsed = 0;
+  private host = "";
+  private round?: CheckpointRound;
+  private roundNumber = 1;
+  private readonly actorSpawns = new Map<string, Vec3>();
   boxes?: BoxSim;
   private medicalKits?: MedicalKitPhysics;
   private ammoCrates?: AmmoCratePhysics;
@@ -130,6 +145,49 @@ export class GameRoom extends Room<{ state: GameState }> {
   pickSpawn = () => SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
 
   messages = {
+    [MESSAGES.startCheckpoint]: (client: Client) => {
+      if (this.mode === "checkpoint" && client.sessionId === this.host && !this.state.round.winner) {
+        this.state.round.active = true;
+      }
+    },
+    [MESSAGES.spawnSparringBot]: (client: Client, choice: unknown) => {
+      if (this.mode !== "practice" || (choice !== "teammate" && choice !== "enemy")) {
+        client.send(MESSAGES.sparringNotice, "Bot spawning is only available in Sparring Range.");
+        return;
+      }
+      if (this.bots.size >= BOT.maxBots) {
+        client.send(MESSAGES.sparringNotice, `Sparring Range supports up to ${BOT.maxBots} bots.`);
+        return;
+      }
+      const spawn = SPARRING_PATROL.find((point) => [...this.state.players.values()].every((actor) =>
+        !actor.alive || Math.hypot(actor.x - point.x, actor.z - point.z) >= 1.5));
+      if (!spawn) {
+        client.send(MESSAGES.sparringNotice, "No clear bot spawn. Move away from the patrol area.");
+        return;
+      }
+      this.addBot(choice === "teammate" ? 1 : 2, spawn, client.sessionId);
+      client.send(MESSAGES.sparringNotice, `Spawned ${choice} bot.`);
+    },
+    [MESSAGES.removeSparringBot]: (client: Client, id: unknown) => {
+      if (this.mode !== "practice" || typeof id !== "string" || this.bots.get(id)?.owner !== client.sessionId) {
+        client.send(MESSAGES.sparringNotice, "Only the owner can remove a sparring bot.");
+        return;
+      }
+      this.bots.delete(id);
+      this.removeActor(id);
+      client.send(MESSAGES.sparringNotice, "Bot removed.");
+    },
+    [MESSAGES.sparringDebug]: (client: Client, enabled: unknown) => {
+      if (this.mode !== "practice" || typeof enabled !== "boolean") return;
+      for (const bot of this.bots.values()) if (bot.owner === client.sessionId) bot.debug = enabled;
+    },
+    [MESSAGES.restartCheckpoint]: (client: Client) => {
+      if (this.mode !== "checkpoint" || client.sessionId !== this.host || !this.state.round.winner) {
+        client.send(MESSAGES.sparringNotice, "The host can restart after the round ends.");
+        return;
+      }
+      this.resetCheckpoint();
+    },
     [MESSAGES.pose]: (client: Client, message: PoseMessage) => {
       const player = this.state.players.get(client.sessionId);
       if (!player || !player.alive || player.downed || !isPoseMessage(message)) return;
@@ -137,7 +195,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const lastAt = this.lastPoseAt.get(client.sessionId);
       this.lastPoseAt.set(client.sessionId, now);
       const pose = validatePose(
-        lastAt === undefined ? undefined : player,
+        lastAt === undefined && this.mode !== "checkpoint" ? undefined : player,
         message,
         lastAt === undefined ? 0 : (now - lastAt) / 1000,
       );
@@ -311,6 +369,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private handleExplosive(client: Client, message: ExplosiveMessage) {
+    if (this.round && !this.canFight()) {
+      client.send(MESSAGES.explosiveRejected, "ROUND IS NOT ACTIVE");
+      return;
+    }
     const shooter = this.state.players.get(client.sessionId);
     if (!shooter || !shooter.alive || shooter.downed || !isExplosiveMessage(message) || !this.boxes) {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
@@ -351,13 +413,17 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private handleShot(client: Client, message: ShotMessage) {
-    const shooter = this.state.players.get(client.sessionId);
-    if (!shooter || !shooter.alive || shooter.downed || !isShotMessage(message)) return;
+    this.fireShot(client.sessionId, message, client);
+  }
+
+  private fireShot(id: string, message: ShotMessage, client?: Client) {
+    const shooter = this.state.players.get(id);
+    if (!shooter || !shooter.alive || shooter.downed || !this.canFight() || !isShotMessage(message)) return;
     const rule = WEAPON_RULES[message.weapon];
     const now = Date.now();
-    const last = this.lastShotAt.get(client.sessionId);
+    const last = this.lastShotAt.get(id);
     if (!acceptFireRequest(last, now, rule.shotsPerSecond, this.fireRateTolerance)) return;
-    this.lastShotAt.set(client.sessionId, now);
+    this.lastShotAt.set(id, now);
 
     const candidates: ShotTarget[] = [];
     for (const other of this.state.players.values()) {
@@ -370,10 +436,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const ray = prepareShot(message, shooter);
     if (!ray) return;
-    const inventory = this.firearmAmmo.get(client.sessionId);
+    const inventory = this.firearmAmmo.get(id);
     if (!inventory) throw new Error("Missing authoritative firearm inventory");
     inventory.switchWeapon(message.weapon);
-    this.selectedWeapon.set(client.sessionId, message.weapon);
+    this.selectedWeapon.set(id, message.weapon);
     // The existing server gate above owns cadence, including its network tolerance.
     inventory.getActive().fireCooldown = 0;
     if (!inventory.fire()) return;
@@ -383,18 +449,18 @@ export class GameRoom extends Room<{ state: GameState }> {
     const distance = Math.min(reach, boxHit?.distance ?? reach);
     this.broadcast(MESSAGES.weaponEffect, {
       kind: "firearm",
-      shooterId: client.sessionId,
+      shooterId: id,
       origin: ray.origin,
       end: {
         x: ray.origin.x + ray.direction.x * distance,
         y: ray.origin.y + ray.direction.y * distance,
         z: ray.origin.z + ray.direction.z * distance,
       },
-    } satisfies WeaponEffectMessage, { except: client });
+    } satisfies WeaponEffectMessage, client ? { except: client } : undefined);
     if (this.boxes && boxHit) {
-      const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, client.sessionId);
-      const health = this.boxes.damageBox(boxHit.index, rule.damage, client.sessionId);
-      client.send(MESSAGES.boxHit, {
+      const result = this.boxes.applyShotImpulse(boxHit.index, ray.direction, rule.boxImpulse, id);
+      const health = this.boxes.damageBox(boxHit.index, rule.damage, id);
+      client?.send(MESSAGES.boxHit, {
         id: this.boxes.boxId(boxHit.index),
         ...result,
         ...(health === undefined ? {} : { health }),
@@ -421,7 +487,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const targetResult = this.sim.damage(hit.id, rule.damage);
     if (targetResult) {
       if (targetResult.killed) this.spawnTargetRagdoll(hit.id, shotImpulse);
-      client.send(MESSAGES.hit, {
+      client?.send(MESSAGES.hit, {
         victim: hit.id,
         damage: rule.damage,
         health: targetResult.health,
@@ -430,9 +496,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       return;
     }
     const victim = this.state.players.get(hit.id);
-    if (!victim) return;
+    if (!victim || areAllies(victim.team, shooter.team)) return;
     this.damagePlayer(victim, rule.damage, shooter.id);
-    client.send(MESSAGES.hit, {
+    client?.send(MESSAGES.hit, {
       victim: victim.id,
       damage: rule.damage,
       health: victim.health,
@@ -442,9 +508,9 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private firstBrickOnRay(origin: Vec3, direction: Vec3, reach: number): { index: number; distance: number } | undefined {
     let nearest: { index: number; distance: number } | undefined;
-    for (const brick of ARENA_BRICKS) {
+    for (const brick of this.bricks.bricks) {
       if (!this.bricks.isIntact(brick.index)) continue;
-      const distance = rayBoxDistance(origin, direction, BRICK_COLLIDERS[brick.index]);
+      const distance = rayBoxDistance(origin, direction, this.brickColliders[brick.index]);
       if (distance === undefined || distance > reach + 1e-6) continue;
       if (!nearest || distance < nearest.distance) nearest = { index: brick.index, distance };
     }
@@ -461,8 +527,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.boxes?.setBrickIntact(change.index, change.value > 0);
     }
     if (changes.some((change) => change.value <= 0)) {
-      const intact = ARENA_BRICKS.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => BRICK_COLLIDERS[brick.index]);
-      this.shotBlockers.splice(0, this.shotBlockers.length, ...SHOT_BLOCKERS, ...intact);
+      const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
+      this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...intact);
     }
     return changes;
   }
@@ -479,9 +545,15 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, target.yaw, impulse, target.weaponSlot);
   }
 
+  private canFight() {
+    return !this.round || (this.state.round.active && !this.state.round.winner);
+  }
+
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
   private damagePlayer(victim: PlayerState, damage: number, killerId: string): void {
-    if (!victim.alive || !Number.isFinite(damage) || damage <= 0) return;
+    const source = this.state.players.get(killerId);
+    if (!victim.alive || !this.canFight() || !Number.isFinite(damage) || damage <= 0 ||
+      (source && source.id !== victim.id && areAllies(source.team, victim.team))) return;
     this.cancelRevivesFor(victim.id, "damaged");
     if (victim.downed) return;
     const wasDowned = damagePlayerState(victim, damage);
@@ -535,7 +607,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.sendReviveStatus(client.sessionId, victimId, false, 0, "player-unavailable");
       return;
     }
-    if (!victim?.alive || !victim.downed || victim.id === reviver.id) {
+    if (!victim?.alive || !victim.downed || victim.id === reviver.id || (reviver.team !== 0 && !areAllies(reviver.team, victim.team))) {
       this.sendReviveStatus(client.sessionId, victimId, false, 0, "invalid-target");
       return;
     }
@@ -585,7 +657,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!player.downed) continue;
       const expired = tickDownedPlayerState(player, deltaSeconds);
       player.bleedoutRemaining = Math.max(0, player.bleedoutRemaining);
-      if (expired) this.finishPlayerDeath(player, this.downedKillers.get(player.id) ?? "");
+      if (expired || (player.bot && player.bleedoutRemaining <= BLEEDOUT_DURATION_SECONDS - BOT.downedRecoverySeconds)) {
+        this.finishPlayerDeath(player, this.downedKillers.get(player.id) ?? "");
+      }
     }
     for (const [reviverId, victimId] of this.reviveTargets) {
       const reviver = this.state.players.get(reviverId);
@@ -623,6 +697,95 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
   }
 
+  private addBot(team: Team, spawn: Vec3, owner: string): void {
+    const id = `sparring-${++this.botSequence}`;
+    const actor = new PlayerState();
+    Object.assign(actor, spawn, { id, team, bot: true, yaw: team === 1 ? 0 : Math.PI });
+    this.addActor(actor);
+    this.actorSpawns.set(id, spawn);
+    this.bots.set(id, { brain: this.botBrain(actor), owner, debug: false });
+  }
+
+  private botBrain(actor: PlayerState): SparringBrain {
+    const team = actor.team === 2 ? 2 : 1;
+    const spawn = this.actorSpawns.get(actor.id) ?? actor;
+    return new SparringBrain(this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL);
+  }
+
+  private visibleOpponent(actor: PlayerState, players: readonly PlayerState[]): Vec3 | undefined {
+    const origin = { x: actor.x, y: actor.y + EYE_HEIGHT, z: actor.z };
+    let nearest: number = BOT.visionRange;
+    let seen: Vec3 | undefined;
+    for (const opponent of players) {
+      if (opponent.id === actor.id || !opponent.alive || opponent.downed || areAllies(actor.team, opponent.team)) continue;
+      const point = { x: opponent.x, y: opponent.y + (opponent.crouching ? 0.85 : 1.28), z: opponent.z };
+      const x = point.x - origin.x, y = point.y - origin.y, z = point.z - origin.z;
+      const distance = Math.hypot(x, y, z);
+      if (distance < 1e-4 || distance >= nearest) continue;
+      const direction = { x: x / distance, y: y / distance, z: z / distance };
+      if ((Math.sin(actor.yaw) * x - Math.cos(actor.yaw) * z) < Math.hypot(x, z) * Math.cos(BOT.visionHalfAngleRadians)) continue;
+      if (nearestBlocker(origin, direction, this.shotBlockers) < distance || this.boxes?.castBox(origin, direction, distance)) continue;
+      nearest = distance;
+      seen = point;
+    }
+    return seen;
+  }
+
+  private tickSparring(delta: number, players: readonly PlayerState[]): void {
+    if (this.bots.size === 0 || (this.round && (!this.state.round.active || this.state.round.winner))) return;
+    this.decisionElapsed += Math.min(delta, BOT.maxTickSeconds);
+    if (this.decisionElapsed < BOT.updateIntervalSeconds) return;
+    const elapsed = this.decisionElapsed;
+    this.decisionElapsed = 0;
+    for (const [id, bot] of this.bots) {
+      const actor = this.state.players.get(id);
+      const inventory = this.firearmAmmo.get(id);
+      if (!actor?.alive || actor.downed || !inventory || !this.boxes) continue;
+      const visible = this.visibleOpponent(actor, players);
+      const leader = this.state.players.get(bot.owner);
+      const point = this.mode === "checkpoint" && Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) < CHECKPOINT_POINT.radius
+        ? { x: actor.team === 1 ? -0.75 : 0.75, y: 0, z: 0 } : undefined;
+      const goal = point ?? (this.mode === "practice" && actor.team === 1 && leader?.alive && !leader.downed
+        ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
+      const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
+      if (intent.move) {
+        const x = intent.move.x - actor.x, z = intent.move.z - actor.z;
+        const length = Math.hypot(x, z);
+        const scale = Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * elapsed / (length || 1));
+        const feet = this.boxes.moveSoldier(id, { x: x * scale, y: -elapsed, z: z * scale });
+        if (feet) Object.assign(actor, feet);
+      }
+      const look = intent.aim ?? intent.move;
+      if (look && Math.hypot(look.x - actor.x, look.z - actor.z) > 0.05) {
+        actor.yaw = Math.atan2(look.x - actor.x, actor.z - look.z);
+        actor.pitch = intent.aim
+          ? Math.atan2(intent.aim.y - actor.y - EYE_HEIGHT, Math.hypot(look.x - actor.x, look.z - actor.z)) : 0;
+      }
+      actor.aiming = intent.aim !== undefined;
+      this.boxes.setPose(id, actor);
+      const weapon = inventory.getActive();
+      if (weapon.ammo === 0) inventory.startReload();
+      if (intent.fire && visible && weapon.ammo > 0) {
+        const origin = { x: actor.x, y: actor.y + EYE_HEIGHT, z: actor.z };
+        const direction = { x: Math.sin(actor.yaw) * Math.cos(actor.pitch), y: Math.sin(actor.pitch), z: -Math.cos(actor.yaw) * Math.cos(actor.pitch) };
+        const reach = Math.hypot(visible.x - origin.x, visible.y - origin.y, visible.z - origin.z);
+        const safeLane = players.every((other) => {
+          if (other.id === id || !other.alive || !areAllies(actor.team, other.team)) return true;
+          const next = rayBoxDistance(origin, direction, playerBounds(other));
+          return next === undefined || next > reach;
+        });
+        if (safeLane) this.fireShot(id, { weapon: 0, origin, direction });
+      }
+      if (bot.debug) this.clients.find((client) => client.sessionId === bot.owner)?.send(MESSAGES.sparringDebug, {
+        id, state: intent.state, visible: visible !== undefined, goal: intent.move,
+      });
+    }
+    if (this.round) {
+      const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(elapsed, players);
+      Object.assign(this.state.round, { owner, contested, blue: scores[1], red: scores[2], winner, capturingTeam, captureProgress });
+    }
+  }
+
   private tick(deltaMs: number) {
     this.tickPlayerLifecycle(deltaMs / 1000);
     for (const [id, inventory] of this.firearmAmmo) {
@@ -633,6 +796,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }
     const players = [...this.state.players.values()];
+    this.tickSparring(deltaMs / 1000, players);
     const boxes = this.boxes;
     this.sim.update(
       deltaMs / 1000,
@@ -716,7 +880,8 @@ export class GameRoom extends Room<{ state: GameState }> {
         if (result && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);
       }
       for (const player of this.state.players.values()) {
-        if (!player.alive) continue;
+        const source = this.state.players.get(owner);
+        if (!player.alive || (source && source.id !== player.id && areAllies(source.team, player.team))) continue;
         const point = { x: player.x, y: player.y + 0.86, z: player.z };
         const strength = boxes.blastStrength(position, point);
         if (strength <= 0) continue;
@@ -828,7 +993,18 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   async onCreate() {
-    this.boxes = await BoxSim.create(this.shotBlockers);
+    if (this.mode === "checkpoint") {
+      this.sim.targets.length = 0;
+      this.staticBlockers = CHECKPOINT_BOXES.map(boxBounds);
+      this.brickColliders = CHECKPOINT_BRICKS.map(brickBounds);
+      this.bricks = new BrickIntegrity(CHECKPOINT_BRICKS);
+      this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
+      this.boxes = await BoxSim.create(this.shotBlockers, this.staticBlockers, this.brickColliders, []);
+      this.round = new CheckpointRound();
+      this.state.round.number = this.roundNumber;
+    } else {
+      this.boxes = await BoxSim.create(this.shotBlockers, ARENA_COLLIDERS);
+    }
     this.medicalKits = new MedicalKitPhysics(this.boxes.sandbox.world);
     this.ammoCrates = new AmmoCratePhysics(this.boxes.sandbox.world);
     for (let index = 0; index < this.boxes.boxCount; index += 1) {
@@ -836,7 +1012,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       Object.assign(synced, this.boxes.snapshot(index));
       this.state.boxes.set(synced.id, synced);
     }
-    this.sim.firing = GameRoom.targetsFire;
+    this.sim.firing = this.mode === "range" && GameRoom.targetsFire;
     for (const target of this.sim.targets) {
       const synced = new TargetNetState();
       synced.id = target.def.id;
@@ -901,8 +1077,13 @@ export class GameRoom extends Room<{ state: GameState }> {
   private respawn(id: string) {
     const player = this.state.players.get(id);
     if (!player) return;
-    const spawn = this.pickSpawn();
+    const spawn = this.actorSpawns.get(id) ?? this.pickSpawn();
     if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
+    this.finishRespawn(player, spawn);
+  }
+
+  private finishRespawn(player: PlayerState, spawn: Vec3) {
+    const id = player.id;
     player.downed = false;
     player.bleedoutRemaining = 0;
     this.ragdolls.remove(id);
@@ -917,7 +1098,42 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.boxes?.setAlive(id, true, spawn);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
+    const bot = this.bots.get(id);
+    if (bot) {
+      this.firearmAmmo.get(id)?.reset();
+      bot.brain = this.botBrain(player);
+      player.yaw = player.team === 1 ? 0 : Math.PI;
+      player.pitch = 0;
+      player.aiming = false;
+    }
     this.broadcast(MESSAGES.respawned, { id, ...spawn } satisfies RespawnedMessage);
+  }
+
+  private resetCheckpoint(): void {
+    this.round = new CheckpointRound();
+    Object.assign(this.state.round, {
+      active: false, owner: 0, contested: false, blue: 0, red: 0, winner: 0,
+      capturingTeam: 0, captureProgress: 0, number: ++this.roundNumber,
+    });
+    this.bricks = new BrickIntegrity(CHECKPOINT_BRICKS);
+    this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
+    for (const key of this.state.bricks.keys()) this.boxes?.setBrickIntact(Number(key), true);
+    this.state.bricks.clear();
+    this.boxes?.clearExplosives();
+    this.medicalKits?.clear();
+    this.ammoCrates?.clear();
+    this.lastShotAt.clear();
+    this.lastExplosiveAt.clear();
+    this.downedKillers.clear();
+    this.broadcast(MESSAGES.resetCheckpointWorld, {});
+    for (const player of this.state.players.values()) {
+      const spawn = this.actorSpawns.get(player.id);
+      if (!spawn) throw new Error("Missing checkpoint spawn");
+      this.cancelRevivesFor(player.id);
+      Object.assign(player, spawn, { alive: true, health: PLAYER_MAX_HEALTH, deaths: 0, kills: 0 });
+      this.firearmAmmo.get(player.id)?.reset();
+      this.finishRespawn(player, spawn);
+    }
   }
 
   onJoin(client: Client) {
@@ -926,17 +1142,35 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.id = client.sessionId;
     player.classId = defaultLoadout.classId;
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
-    this.state.players.set(client.sessionId, player);
-    this.boxes?.addPlayer(client.sessionId, player);
+    if (this.mode !== "range") {
+      this.host = client.sessionId;
+      player.team = 1;
+      if (this.mode === "checkpoint") {
+        const spawn = CHECKPOINT_SPAWNS[1][0];
+        Object.assign(player, spawn);
+        this.actorSpawns.set(player.id, spawn);
+      }
+    }
+    this.addActor(player);
+    if (this.mode === "checkpoint") {
+      this.addBot(1, CHECKPOINT_SPAWNS[1][1], player.id);
+      this.addBot(2, CHECKPOINT_SPAWNS[2][0], player.id);
+      this.addBot(2, CHECKPOINT_SPAWNS[2][1], player.id);
+    }
     this.botDifficulty.set(client.sessionId, 10);
     this.stickyAmmo.set(client.sessionId, STICKY_BOMB_CAPACITY);
-    this.firearmAmmo.set(client.sessionId, new WeaponSystem(WEAPON_CATALOGUE));
-    this.selectedWeapon.set(client.sessionId, 0);
     client.send(MESSAGES.stickyAmmo, { ammo: STICKY_BOMB_CAPACITY });
     client.send(MESSAGES.classLoadoutConfirmed, {
       classId: player.classId,
       toolOptionIds: [...player.toolOptionIds],
     });
+  }
+
+  private addActor(player: PlayerState): void {
+    this.state.players.set(player.id, player);
+    this.boxes?.addPlayer(player.id, player);
+    this.firearmAmmo.set(player.id, new WeaponSystem(WEAPON_CATALOGUE));
+    this.selectedWeapon.set(player.id, 0);
   }
 
   onDispose() {
@@ -946,25 +1180,45 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onLeave(client: Client, _code: CloseCode) {
-    this.lastMedicalKitFeedback.delete(client.sessionId);
-    this.state.players.delete(client.sessionId);
-    this.boxes?.removePlayer(client.sessionId);
-    this.medicalKits?.release(client.sessionId);
-    this.medicalKits?.removeOwned(client.sessionId);
-    this.ammoCrates?.release(client.sessionId);
-    this.ammoCrates?.removeOwned(client.sessionId);
-    this.firearmAmmo.delete(client.sessionId);
-    this.selectedWeapon.delete(client.sessionId);
-    this.ragdolls.remove(client.sessionId);
-    this.lastPoseAt.delete(client.sessionId);
-    this.lastShotAt.delete(client.sessionId);
-    this.lastExplosiveAt.delete(client.sessionId);
-    this.stickyAmmo.delete(client.sessionId);
-    this.stickyReloadReadyAt.delete(client.sessionId);
-    this.boxes?.removeStickyBombs(client.sessionId);
-    this.botDifficulty.delete(client.sessionId);
-    this.classLoadoutLocked.delete(client.sessionId);
-    this.cancelRevivesFor(client.sessionId, "player-unavailable");
-    this.downedKillers.delete(client.sessionId);
+    for (const [id, bot] of this.bots) {
+      if (bot.owner !== client.sessionId) continue;
+      this.bots.delete(id);
+      this.removeActor(id);
+    }
+    this.removeActor(client.sessionId);
   }
+
+  private removeActor(id: string) {
+    this.lastMedicalKitFeedback.delete(id);
+    this.state.players.delete(id);
+    this.boxes?.removePlayer(id);
+    this.medicalKits?.release(id);
+    this.medicalKits?.removeOwned(id);
+    this.ammoCrates?.release(id);
+    this.ammoCrates?.removeOwned(id);
+    this.firearmAmmo.delete(id);
+    this.selectedWeapon.delete(id);
+    this.ragdolls.remove(id);
+    this.lastPoseAt.delete(id);
+    this.lastShotAt.delete(id);
+    this.lastExplosiveAt.delete(id);
+    this.stickyAmmo.delete(id);
+    this.stickyReloadReadyAt.delete(id);
+    this.boxes?.removeStickyBombs(id);
+    this.botDifficulty.delete(id);
+    this.classLoadoutLocked.delete(id);
+    this.cancelRevivesFor(id, "player-unavailable");
+    this.downedKillers.delete(id);
+    this.actorSpawns.delete(id);
+  }
+}
+
+export class PracticeRoom extends GameRoom {
+  maxClients = 1;
+  protected readonly mode = "practice";
+}
+
+export class CheckpointRoom extends GameRoom {
+  maxClients = 1;
+  protected readonly mode = "checkpoint";
 }

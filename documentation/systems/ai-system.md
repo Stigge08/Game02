@@ -1,6 +1,6 @@
 # Soldier and Bot AI System
 
-> **Status:** Planned specification. The current prototype's target dummies are not a tactical bot implementation. Canonical feature requirements live here; progress is tracked in [`IMPLEMENTATION.md`](../../IMPLEMENTATION.md).
+> **Status:** The basic sparring slice uses one server-owned carbine behavior, authored patrol/point routes, field of view, occlusion, delayed aiming, brief last-seen memory and the existing soldier lifecycle. Sparring Range allows teammate/enemy spawning; Solo Checkpoint supplies three bots. Both are one-human local-server rooms. The target dummies remain separate. The following broader tactical system is planned; see [`IMPLEMENTATION.md`](../../IMPLEMENTATION.md) for verified scope.
 
 ## Purpose and scope
 

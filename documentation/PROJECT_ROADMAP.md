@@ -61,6 +61,7 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 **Exit gate:** destruction changes collision/routes correctly, ragdolls transition and recover or settle without instability, authoritative brick state and ragdoll triggers converge for existing/late clients (falling pieces and ragdoll poses are client-local presentation), cleanup is bounded, and browser/server measurements meet agreed budgets.
 
 ### M5 — Gameplay loop and class tools
+- Build a separate checkpoint graybox for the first round loop, leaving the Training Range for systems testing. Use a basic sparring bot slice ahead of M6 to enable solo playtests. Detailed balance and real-team play remain separate from this one-human validation path.
 - Decide and implement teams, objectives/capture, match start/end, scoreboard and respawn rules.
 - Add player animations and reconnect behavior where needed.
 - Implement class-tool choices using the staged sequence in the [soldier class and weapon specification](systems/soldier-classes-weapons.md): minimal validated tool-action foundation, Medic downed/revive, Medical Kit healing, Support ammunition crate, both Engineer alternatives (sentry gun and repair tool), Support compact artillery, Recon proximity mines and binoculars, Assault breaching charge, and final integration/balance.
@@ -71,6 +72,7 @@ After M2 modularization, implement the player-facing menu/UI foundation and buil
 **Exit gate:** one complete, repeatable playable match loop with server-owned outcomes and a documented test plan; each class has at least two selectable tool options, each implemented option has focused automated coverage and bounded lifecycle/resource use, and offline/two-client smoke verification is complete.
 
 ### M6 — Tactical AI
+- Build on the basic sparring slice rather than replacing training targets or starting over. Defer advanced positioning, squad tactics and dynamic navigation until the solo loop exposes a concrete need.
 - Implement perception inputs and debug visualization, then navigation/decision/action interfaces.
 - Build target selection, memory, cover and tactical behavior incrementally.
 - Reuse movement, weapons and damage rules; server owns online bot decisions.

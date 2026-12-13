@@ -1,0 +1,184 @@
+import type { ArenaBox } from "./arena.js";
+import { fractureComponent, type Brick } from "./fracture.js";
+
+export type CheckpointTeam = 1 | 2;
+type ControlTeam = 0 | CheckpointTeam;
+type Waypoint = Readonly<{ x: number; y: number; z: number }>;
+
+export const CHECKPOINT_SIZE = 36;
+export const CHECKPOINT_POINT = { x: 0, z: 0, radius: 3 } as const;
+export const CHECKPOINT_RULES = {
+  scoreLimit: 60,
+  captureSeconds: 2,
+  scoreIntervalSeconds: 1,
+  occupancyHeight: 2,
+} as const;
+
+const teams = [1, 2] as const;
+const sides = [-1, 1] as const;
+const halfSize = CHECKPOINT_SIZE / 2;
+const spawnDepth = 15;
+const flankX = 5.5;
+const flankExitDepth = 3.5;
+const spawnSide = (team: CheckpointTeam) => team === 1 ? -1 : 1;
+const waypoint = (x: number, z: number): Waypoint => ({ x, y: 0, z });
+const box = (id: string, position: ArenaBox["position"], size: ArenaBox["size"], material: string): ArenaBox =>
+  ({ id: `checkpoint-${id}`, position, size, materialId: `material-${material}` });
+
+export const CHECKPOINT_SPAWNS: Readonly<Record<CheckpointTeam, readonly Waypoint[]>> = {
+  1: sides.map((side) => waypoint(side * 2, spawnSide(1) * spawnDepth)),
+  2: sides.map((side) => waypoint(side * 2, spawnSide(2) * spawnDepth)),
+};
+
+function routes(team: CheckpointTeam): readonly (readonly Waypoint[])[] {
+  const direction = spawnSide(team);
+  return sides.map((side, index) => [
+    CHECKPOINT_SPAWNS[team][index],
+    waypoint(side * flankX, direction * spawnDepth),
+    waypoint(side * flankX, direction * flankExitDepth),
+    waypoint(side * 2, direction * flankExitDepth),
+    waypoint(CHECKPOINT_POINT.x, CHECKPOINT_POINT.z),
+  ]);
+}
+
+/** Per-team approaches, in the same order as that team's spawn positions. */
+export const CHECKPOINT_ROUTES: Readonly<Record<CheckpointTeam, readonly (readonly Waypoint[])[]>> = {
+  1: routes(1),
+  2: routes(2),
+};
+
+export const CHECKPOINT_BOXES: readonly ArenaBox[] = [
+  ...sides.flatMap((side) => [
+    box(`boundary-x-${side}`, [side * (halfSize + 0.5), 1.5, 0], [1, 3, CHECKPOINT_SIZE + 2], "boundary"),
+    box(`boundary-z-${side}`, [0, 1.5, side * (halfSize + 0.5)], [CHECKPOINT_SIZE + 2, 3, 1], "boundary"),
+  ]),
+  ...teams.flatMap((team) => {
+    const direction = spawnSide(team);
+    return [
+      box(`spawn-screen-${team}`, [0, 1.35, direction * 12.5], [8, 2.7, 0.6], "barricade"),
+      box(`spawn-roof-${team}`, [0, 2.85, direction * 15.4], [8, 0.3, 5.2], "structure-roof"),
+      ...sides.flatMap((side) => [
+        box(`flank-inner-${team}-${side}`, [side * 3, 1.35, direction * 8], [0.6, 2.7, 7], "barricade"),
+        box(`flank-outer-${team}-${side}`, [side * 8, 1.35, direction * 8], [0.6, 2.7, 7], "barricade"),
+        box(`flank-roof-${team}-${side}`, [side * flankX, 2.85, direction * 8], [5.6, 0.3, 7], "structure-roof"),
+      ]),
+    ];
+  }),
+  // The east divider's middle section is brick-only; either team can open it.
+  box("west-divider", [-7.25, 1.25, 0], [7.5, 2.5, 0.5], "cover-left"),
+  box("east-divider-inner", [4.25, 1.25, 0], [1.5, 2.5, 0.5], "cover-left"),
+  box("east-divider-outer", [9.25, 1.25, 0], [3.5, 2.5, 0.5], "cover-left"),
+];
+
+export const CHECKPOINT_BRICKS: readonly Brick[] = fractureComponent({
+  id: "checkpoint-shortcut",
+  kind: "wall",
+  position: [6.25, 1.25, 0],
+  size: [2.5, 2.5, 0.5],
+  materialId: "material-structure-wall",
+  maxIntegrity: 80,
+  anchored: false,
+});
+
+export type CheckpointActor = {
+  team: number;
+  x: number;
+  y: number;
+  z: number;
+  health: number;
+  downed: boolean;
+};
+
+export type CheckpointSnapshot = {
+  name: "Checkpoint";
+  phase: "active" | "ended";
+  owner: ControlTeam;
+  contested: boolean;
+  scores: Readonly<Record<CheckpointTeam, number>>;
+  winner: ControlTeam;
+  capturingTeam: ControlTeam;
+  captureProgress: number;
+};
+
+// Account for rounding when the server accumulates fractional tick durations.
+const CLOCK_EPSILON = 1e-9;
+
+export class CheckpointRound {
+  private owner: ControlTeam = 0;
+  private winner: ControlTeam = 0;
+  private contested = false;
+  private scores = { 1: 0, 2: 0 };
+  private capturingTeam: ControlTeam = 0;
+  private captureTime = 0;
+  private scoreTime = 0;
+
+  snapshot(): CheckpointSnapshot {
+    return {
+      name: "Checkpoint",
+      phase: this.winner === 0 ? "active" : "ended",
+      owner: this.owner,
+      contested: this.contested,
+      scores: { ...this.scores },
+      winner: this.winner,
+      capturingTeam: this.capturingTeam,
+      captureProgress: this.captureTime / CHECKPOINT_RULES.captureSeconds,
+    };
+  }
+
+  reset(): CheckpointSnapshot {
+    this.owner = this.winner = this.capturingTeam = 0;
+    this.contested = false;
+    this.scores = { 1: 0, 2: 0 };
+    this.captureTime = this.scoreTime = 0;
+    return this.snapshot();
+  }
+
+  restart(): CheckpointSnapshot {
+    return this.reset();
+  }
+
+  /** Stepping uses the server's accepted actor poses, not client-reported control state. */
+  step(deltaSeconds: number, actors: Iterable<CheckpointActor>): CheckpointSnapshot {
+    if (this.winner !== 0 || !Number.isFinite(deltaSeconds) || deltaSeconds < 0) return this.snapshot();
+
+    let team1Present = false;
+    let team2Present = false;
+    for (const actor of actors) {
+      if (actor.downed || !Number.isFinite(actor.health) || actor.health <= 0 ||
+          !(Math.abs(actor.y) <= CHECKPOINT_RULES.occupancyHeight) ||
+          !(Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) <= CHECKPOINT_POINT.radius)) {
+        continue;
+      }
+      if (actor.team === 1) team1Present = true;
+      if (actor.team === 2) team2Present = true;
+      if (team1Present && team2Present) break;
+    }
+
+    this.contested = team1Present && team2Present;
+    const present = this.contested ? 0 : team1Present ? 1 : team2Present ? 2 : 0;
+    const attacker = present !== this.owner ? present : 0;
+    if (attacker === 0 || attacker !== this.capturingTeam) this.captureTime = 0;
+    this.capturingTeam = attacker;
+
+    // Contest or absence interrupts a capture. Ownership scores with no enemy
+    // present, and an ownership change discards partial score time.
+    if (this.contested) return this.snapshot();
+    if (attacker !== 0) {
+      this.captureTime += deltaSeconds;
+      if (this.captureTime + CLOCK_EPSILON < CHECKPOINT_RULES.captureSeconds) return this.snapshot();
+      deltaSeconds = Math.max(0, this.captureTime - CHECKPOINT_RULES.captureSeconds);
+      this.owner = attacker;
+      this.capturingTeam = 0;
+      this.captureTime = this.scoreTime = 0;
+    }
+
+    if (this.owner !== 0) {
+      this.scoreTime += deltaSeconds;
+      const earned = Math.floor((this.scoreTime + CLOCK_EPSILON) / CHECKPOINT_RULES.scoreIntervalSeconds);
+      this.scoreTime = Math.max(0, this.scoreTime - earned * CHECKPOINT_RULES.scoreIntervalSeconds);
+      this.scores[this.owner] = Math.min(CHECKPOINT_RULES.scoreLimit, this.scores[this.owner] + earned);
+      if (this.scores[this.owner] === CHECKPOINT_RULES.scoreLimit) this.winner = this.owner;
+    }
+    return this.snapshot();
+  }
+}

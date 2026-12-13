@@ -15,6 +15,7 @@
       <canvas id="game-canvas" aria-label="First-person shooter game"></canvas>
 
       <section id="hud" aria-live="polite">
+        <div id="checkpoint-score" class="checkpoint-score" role="status" hidden></div>
         <div class="topbar">
           <div class="brand">
             <span class="brand-mark">B</span>
@@ -234,6 +235,21 @@
               DEVELOPER MODE: OFF
             </button>
           </nav>
+          <section id="session-actions" class="session-actions" aria-label="Play modes">
+            <a id="session-range" href="/">Training Range</a>
+            <a id="session-practice" href="/?online=1&amp;mode=practice">Sparring Range</a>
+            <a id="session-checkpoint" href="/?online=1&amp;mode=checkpoint">Solo Checkpoint</a>
+            <div id="sparring-actions" hidden>
+              <button id="spawn-ally" type="button">Spawn teammate</button>
+              <button id="spawn-enemy" type="button">Spawn enemy</button>
+              <select id="sparring-bots" aria-label="Spawned bots"></select>
+              <button id="remove-bot" type="button" disabled>Remove selected bot</button>
+              <button id="sparring-debug" type="button" aria-pressed="false" hidden>Bot diagnostics</button>
+              <output id="sparring-diagnostics" hidden></output>
+            </div>
+            <button id="restart-checkpoint" type="button" hidden>Restart round</button>
+            <output id="session-notice" role="status"></output>
+          </section>
           <section
             class="menu-panel class-panel"
             id="class-panel"

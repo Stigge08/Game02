@@ -6,6 +6,13 @@ export const MAX_PLAYERS = 8;
 export const DEFAULT_SERVER_PORT = 2567;
 
 export const MESSAGES = {
+  spawnSparringBot: "spawn-sparring-bot",
+  removeSparringBot: "remove-sparring-bot",
+  sparringNotice: "sparring-notice",
+  restartCheckpoint: "restart-checkpoint",
+  startCheckpoint: "start-checkpoint",
+  resetCheckpointWorld: "reset-checkpoint-world",
+  sparringDebug: "sparring-debug",
   pose: "pose",
   shot: "shot",
   weaponEffect: "weaponEffect",

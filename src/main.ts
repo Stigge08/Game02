@@ -28,9 +28,13 @@ import { findPickupTarget } from "./game/pickupTarget";
 import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
-import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
+import { ARENA_BOXES, BRICK_COLLIDERS as RANGE_BRICK_COLLIDERS } from "../shared/arena";
+import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
+import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../shared/playSession";
+import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
 import {
-  ARENA_BRICKS,
+  ARENA_BRICKS as RANGE_BRICKS,
+  brickBounds,
   BrickIntegrity,
   brickBlastHits,
   connectedGroups,
@@ -168,6 +172,13 @@ let networkDetail: string | undefined;
 let networkText = "";
 let physicsReady = false;
 const online = onlineSettings(window.location);
+const playMode = getPlayMode(window.location.search);
+const checkpoint = playMode === CHECKPOINT_ROOM;
+const ARENA_BRICKS = checkpoint ? CHECKPOINT_BRICKS : RANGE_BRICKS;
+const BRICK_COLLIDERS = checkpoint ? CHECKPOINT_BRICKS.map(brickBounds) : RANGE_BRICK_COLLIDERS;
+const sessionBoxes = checkpoint ? [] : BOXES;
+const sessionSpawn = checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
+let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;
 const netConditions = conditionsFromSearch(window.location.search);
 const serverTargets = new Map<string, TargetSnapshot>();
@@ -178,7 +189,7 @@ let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string; ownerId: string; lifecycle: string; placementMode: string }>();
 // One brick model: authoritative offline, a mirror of server state while online.
-const bricks = new BrickIntegrity();
+const bricks = new BrickIntegrity(ARENA_BRICKS);
 const brickByCollider = new Map<number, number>();
 const developerHouseByCollider = new Map<number, { house: DeveloperHouse; brickIndex: number }>();
 const developerHouses = new Map<string, DeveloperHouse>();
@@ -200,7 +211,7 @@ let reviveNoticeTitle = "";
 let reviveNoticeDetail = "";
 let earlyRespawnRequested = false;
 let localDownedScreenActive = false;
-network = online.enabled
+network = online.enabled || playMode
   ? new NetworkClient(online.url, {
       onStatus: (status, detail) => {
         networkDetail = detail;
@@ -234,15 +245,28 @@ network = online.enabled
         }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
       },
-      onRemoteJoin: (id, pose) => {
+      onRound: checkpoint ? (round) => sessionMenu.updateRound(round) : undefined,
+      onSparringNotice: (message) => sessionMenu.showNotice(message),
+      onSparringDebug: import.meta.env.DEV ? (message) => sessionMenu.showDebug(message) : undefined,
+      onCheckpointReset: () => {
+        hasEnteredRange = false;
+        recentFractureImpacts.length = 0;
+        fractureDebris?.clear();
+        applyBrickChanges(bricks.restore([]), undefined, false);
+        weaponSystem.reset();
+        sessionMenu.showNotice("New round ready. Deploy to start.");
+      },
+      onRemoteJoin: (id, pose, actor) => {
+        if (playMode === PRACTICE_ROOM && actor?.bot) sessionMenu.addBot(id, actor.team);
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
-        remotePlayers?.add(id, pose, performance.now() / 1000);
+        remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team);
       },
       onRemotePose: (id, pose) => {
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.pushPose(id, pose, performance.now() / 1000);
       },
       onRemoteLeave: (id) => {
+        if (playMode === PRACTICE_ROOM) sessionMenu.removeBot(id);
         remotePlayerPositions.delete(id);
         downedRemotePlayers.delete(id);
         remotePlayers?.remove(id);
@@ -418,7 +442,7 @@ network = online.enabled
             localDownedScreenActive = false;
             game.classList.remove("is-playing");
             game.classList.add("is-paused");
-            gameMenu.setPlayButtonMode(hasEnteredRange);
+            gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
             gameMenu.openDeployMenu();
           }
         }
@@ -546,8 +570,9 @@ network = online.enabled
         if (remotePlayers?.has(id)) remotePlayers.removeRagdoll(id);
         else ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id);
       },
-    }, new NetSimulator(netConditions))
+    }, new NetSimulator(netConditions), playMode)
   : undefined;
+sessionMenu = new PlaySessionMenu(getElement, network, playMode, developerModeEnabled);
 let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
 let physicsGrab: PhysicsGrabPort | undefined;
@@ -555,7 +580,7 @@ let physicsCombat: PhysicsCombat | undefined;
 let medicalKits: MedicalKitPhysics | undefined;
 let ammoCrates: AmmoCratePhysics | undefined;
 // Offline barrel health; online the server owns it and replicates detonation through box state.
-const explosiveBarrels = new ExplosiveBarrels(BOXES);
+const explosiveBarrels = new ExplosiveBarrels(sessionBoxes);
 let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep" | "registerBricks" | "clearBricks" | "unregisterBricks" | "spawnDestroyed" | "spawnIsland">) | undefined;
 let ragdollSystem: RagdollSystem | undefined;
 let brickRenderer: BrickRenderer | undefined;
@@ -967,14 +992,14 @@ const explosions: {
 }[] = [];
 
 const player = {
-  position: new THREE.Vector3(0, 0, 11),
+  position: new THREE.Vector3(sessionSpawn.x, sessionSpawn.y, sessionSpawn.z),
   velocity: new THREE.Vector3(),
   verticalVelocity: 0,
-  yaw: 0,
+  yaw: checkpoint ? Math.PI : 0,
   pitch: -0.025,
   grounded: true,
   isCrouching: false,
-  spawnPoint: new THREE.Vector3(0, 0, 11),
+  spawnPoint: new THREE.Vector3(sessionSpawn.x, sessionSpawn.y, sessionSpawn.z),
 };
 
 let browserInput: BrowserInputAdapter;
@@ -1180,7 +1205,7 @@ function buildArena() {
     });
   }
 
-  for (const box of ARENA_BOXES) {
+  for (const box of checkpoint ? CHECKPOINT_BOXES : ARENA_BOXES) {
     createBox(
       box.id,
       box.position,
@@ -1210,7 +1235,15 @@ function buildArena() {
   );
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
 
-  for (const definition of TARGET_DEFS) createTarget(definition);
+  if (!checkpoint) {
+    for (const definition of TARGET_DEFS) createTarget(definition);
+  } else {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(CHECKPOINT_POINT.radius - 0.1, CHECKPOINT_POINT.radius, 36),
+      new THREE.MeshBasicMaterial({ color: 0xe6bb61, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(CHECKPOINT_POINT.x, 0.02, CHECKPOINT_POINT.z);
+    scene.add(ring);
+  }
 }
 
 /**
@@ -1989,7 +2022,7 @@ function openDeployAfterRespawn(): void {
   if (pointerLocked) document.exitPointerLock();
   game.classList.remove("is-playing");
   game.classList.add("is-paused");
-  gameMenu.setPlayButtonMode(hasEnteredRange);
+  gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
   gameMenu.openDeployMenu();
 }
 
@@ -2416,6 +2449,10 @@ function requestPointerLock() {
   const downed = localDownedScreenActive ||
     (network?.status === "online" && network.localState.downed);
   if (!physicsReady || downed) return;
+  if (playMode && network?.status !== "online") {
+    sessionMenu.showNotice("Start the local game server, then reload to connect.");
+    return;
+  }
   browserInput.requestPointerLock();
 }
 
@@ -2436,10 +2473,11 @@ browserInput = new BrowserInputAdapter(
       pointerLocked = locked;
       if (network?.status === "online") network.sendWeaponSelection(locked ? weaponSystem.getActiveIndex() : -1);
       if (locked) {
+        if (checkpoint) network?.startCheckpoint();
         hasEnteredRange = true;
         network?.lockClassLoadout();
         game.classList.remove("menu-open");
-        gameMenu.setPlayButtonMode(false);
+        gameMenu.setPlayButtonMode(false, checkpoint);
       }
       const downed = localDownedScreenActive ||
         (network?.status === "online" && network.localState.downed);
@@ -2452,7 +2490,7 @@ browserInput = new BrowserInputAdapter(
         clearInspection();
         performanceMonitor.cancelBenchmark();
         if (!downed) {
-          gameMenu.setPlayButtonMode(hasEnteredRange);
+          gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
           gameMenu.openDeployMenu();
         }
       }
@@ -2514,7 +2552,7 @@ browserInput = new BrowserInputAdapter(
     },
     onKeyDown: (event) => {
   if (event.code === "Escape") {
-    gameMenu.setPlayButtonMode(hasEnteredRange);
+    gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
     gameMenu.openDeployMenu();
     if (pointerLocked) document.exitPointerLock();
     return;
@@ -2690,6 +2728,7 @@ browserInput = new BrowserInputAdapter(
 );
 
 remotePlayers = new RemotePlayers(() => ragdollSystem);
+gameMenu.setPlayButtonMode(false, checkpoint);
 void network?.connect();
 buildArena();
 resize();
@@ -3692,7 +3731,7 @@ async function start() {
     const { AmmoCratePhysics } = await import("./game/ammoCratePhysics");
     const { FractureDebris } = await import("./game/fractureDebris");
     const { RagdollSystem } = await import("./game/ragdoll");
-    physicsSandbox = await createPhysicsSandbox(allColliders);
+    physicsSandbox = await createPhysicsSandbox(allColliders, sessionBoxes);
     medicalKits = new MedicalKitPhysics(physicsSandbox.world);
     ammoCrates = new AmmoCratePhysics(physicsSandbox.world);
     fractureDebris = new FractureDebris(physicsSandbox.world);

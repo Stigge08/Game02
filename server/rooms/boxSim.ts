@@ -11,6 +11,7 @@ import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
 import { transitionPortableDeployable, type PortableDeployableState } from "../../shared/portableDeployables.js";
+import { PLAYER_QUERY_GROUP } from "../../src/game/physicsGroups.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -23,8 +24,6 @@ const HOLD_DISTANCE = 2;
 // so a 20 Hz pose stream does not turn into velocity spikes that kick boxes.
 const PLAYER_FOLLOW = 0.35;
 const PLAYER_TELEPORT_DISTANCE = 1.5;
-// Brick colliders are appended after the indestructible arena colliders.
-const BRICK_COLLIDER_BASE = ARENA_COLLIDERS.length;
 
 export type PlayerPose = { x: number; y: number; z: number; yaw: number; pitch: number };
 export type BoxSnapshot = {
@@ -63,7 +62,8 @@ export class BoxSim {
   private readonly targetColliders = new Map<number, string>();
   private readonly targets = new Map<string, RAPIER.RigidBody>();
   private readonly lastToucher: (string | undefined)[];
-  readonly barrels = new ExplosiveBarrels(BOXES);
+  readonly barrels: ExplosiveBarrels;
+  private readonly characterController: RAPIER.KinematicCharacterController;
   private readonly impactAt = new Map<number, number>();
   private readonly events = new RAPIER.EventQueue(true);
   private readonly explosives = new Map<number, {
@@ -93,33 +93,60 @@ export class BoxSim {
   private speeds: number[];
   private elapsed = 0;
 
-  private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[]) {
+  private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[],
+    private readonly brickBase: number, private readonly brickCount: number, boxes: typeof BOXES) {
+    this.barrels = new ExplosiveBarrels(boxes);
+    this.characterController = sandbox.world.createCharacterController(0.01);
+    this.characterController.setApplyImpulsesToDynamicBodies(true);
+    this.characterController.setCharacterMass(2);
     sandbox.bodies.forEach((body, index) => this.boxByCollider.set(body.collider(0).handle, index));
     this.lastToucher = sandbox.bodies.map(() => undefined);
     this.speeds = sandbox.bodies.map(() => 0);
   }
 
-  static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS): Promise<BoxSim> {
-    return new BoxSim(await createPhysicsSandbox([...ARENA_COLLIDERS, ...BRICK_COLLIDERS]), blockers);
+  static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
+    arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES): Promise<BoxSim> {
+    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length, bricks.length, boxes);
+  }
+
+  moveSoldier(id: string, delta: Vec3): Vec3 | undefined {
+    const player = this.players.get(id);
+    if (!player?.alive) return undefined;
+    this.characterController.computeColliderMovement(player.collider, delta, undefined, PLAYER_QUERY_GROUP,
+      (collider) => this.sandbox.isColliderEnabled(collider.handle));
+    const movement = this.characterController.computedMovement();
+    const current = player.body.translation();
+    const next = { x: current.x + movement.x, y: current.y + movement.y, z: current.z + movement.z };
+    player.body.setTranslation(next, true);
+    player.body.setNextKinematicTranslation(next);
+    return { ...next, y: next.y - PLAYER_BODY_HEIGHT / 2 };
+  }
+
+  clearExplosives(): void {
+    for (const [handle, explosive] of this.explosives) {
+      this.clearStickyHolder(handle, explosive);
+      this.sandbox.world.removeRigidBody(explosive.body);
+    }
+    this.explosives.clear();
   }
 
   /** Enables or removes the static collision of one structural brick. */
   setBrickIntact(index: number, intact: boolean): void {
-    if (!Number.isInteger(index) || index < 0 || index >= BRICK_COLLIDERS.length) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.brickCount) {
       throw new RangeError(`Unknown brick: ${index}`);
     }
-    this.sandbox.setStaticColliderEnabled(BRICK_COLLIDER_BASE + index, intact);
+    this.sandbox.setStaticColliderEnabled(this.brickBase + index, intact);
   }
 
   isBrickIntact(index: number): boolean {
-    const collider = this.sandbox.staticColliders[BRICK_COLLIDER_BASE + index];
+    const collider = this.sandbox.staticColliders[this.brickBase + index];
     if (!collider) throw new RangeError(`Unknown brick: ${index}`);
     return this.sandbox.isColliderEnabled(collider.handle);
   }
 
   /** True when nothing but the brick itself lies between the blast and `point`. */
   brickBlastExposed(origin: Vec3, index: number, point: Vec3, sourceCollider?: number): boolean {
-    const collider = this.sandbox.staticColliders[BRICK_COLLIDER_BASE + index];
+    const collider = this.sandbox.staticColliders[this.brickBase + index];
     if (!collider) throw new RangeError(`Unknown brick: ${index}`);
     return this.blastStrength(origin, point, undefined, collider.handle, sourceCollider) > 0;
   }
@@ -586,6 +613,7 @@ export class BoxSim {
   }
 
   dispose(): void {
+    this.sandbox.world.removeCharacterController(this.characterController);
     this.events.free();
     this.sandbox.world.free();
   }

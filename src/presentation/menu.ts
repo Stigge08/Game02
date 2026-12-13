@@ -68,9 +68,10 @@ export class GameMenu {
     this.selectTab("class");
   }
 
-  setPlayButtonMode(resume: boolean): void {
-    this.elements.playButtonLabel.textContent = resume ? "RESUME RANGE" : "ENTER RANGE";
-    this.elements.playButton.setAttribute("aria-label", resume ? "Resume range" : "Enter range");
+  setPlayButtonMode(resume: boolean, checkpoint = false): void {
+    const label = checkpoint ? (resume ? "Resume checkpoint" : "Deploy to checkpoint") : (resume ? "Resume range" : "Enter range");
+    this.elements.playButtonLabel.textContent = label.toUpperCase();
+    this.elements.playButton.setAttribute("aria-label", label);
   }
 
   setDevDiagnosticsVisible(visible: boolean): void {

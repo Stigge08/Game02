@@ -57,6 +57,42 @@ button {
   opacity: 1;
 }
 
+.checkpoint-score {
+  position: absolute;
+  top: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 0.5rem 0.8rem;
+  background: #10191ee8;
+  color: #fff;
+  text-align: center;
+}
+
+.session-actions {
+  padding: 0.6rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.start-panel {
+  scroll-padding-top: 6rem;
+}
+
+.session-actions a {
+  color: inherit;
+}
+
+.session-actions [aria-current="page"] {
+  font-weight: 700;
+}
+
+.session-actions output {
+  flex-basis: 100%;
+}
+
 .topbar {
   position: absolute;
   top: 28px;

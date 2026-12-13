@@ -33,6 +33,7 @@ import type { MedicalKitSnapshot } from "../game/medicalKitPhysics.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
 import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
+import type { BotTeamChoice } from "../../shared/playSession.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -58,6 +59,10 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onRound?: (round: GameState["round"]) => void;
+  onCheckpointReset?: () => void;
+  onSparringNotice?: (message: string) => void;
+  onSparringDebug?: (message: { id: string; state: string; visible: boolean; goal?: { x: number; z: number } }) => void;
   onAmmoCrate?: (snapshot: PortablePackSnapshot) => void;
   onAmmoCrateRemove?: (id: string) => void;
   onAmmoCrateDepleted?: (position: { x: number; y: number; z: number }) => void;
@@ -98,7 +103,7 @@ export type NetworkEvents = {
   onRemoteAlive?: (id: string, alive: boolean) => void;
   onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
-  onRemoteJoin?: (id: string, pose: PoseMessage) => void;
+  onRemoteJoin?: (id: string, pose: PoseMessage, actor?: { team: number; bot: boolean }) => void;
   onRemoteLeave?: (id: string) => void;
   onRemotePose?: (id: string, pose: PoseMessage) => void;
 };
@@ -163,6 +168,7 @@ export class NetworkClient implements NetworkPort {
     private readonly url: string,
     private readonly events: NetworkEvents = {},
     private readonly simulator = new NetSimulator({ latencyMs: 0, jitterMs: 0, loss: 0 }),
+    private readonly roomName = GAME_ROOM,
   ) {}
 
   get simulated(): boolean {
@@ -248,6 +254,12 @@ export class NetworkClient implements NetworkPort {
     this.simulator.run(() => room?.send(type, message));
   }
 
+  spawnSparringBot(choice: BotTeamChoice): void { this.sendReliable(MESSAGES.spawnSparringBot, choice); }
+  removeSparringBot(id: string): void { this.sendReliable(MESSAGES.removeSparringBot, id); }
+  setSparringDebug(enabled: boolean): void { this.sendReliable(MESSAGES.sparringDebug, enabled); }
+  startCheckpoint(): void { this.sendReliable(MESSAGES.startCheckpoint, {}); }
+  restartCheckpoint(): void { this.sendReliable(MESSAGES.restartCheckpoint, {}); }
+
   get remotePlayerCount(): number {
     return this.remoteIds.size;
   }
@@ -256,7 +268,7 @@ export class NetworkClient implements NetworkPort {
     if (this.room || this.statusValue === "connecting") return;
     this.setStatus("connecting");
     try {
-      const room = await new Client(this.url).joinOrCreate<GameState>(GAME_ROOM);
+      const room = await new Client(this.url).joinOrCreate<GameState>(this.roomName);
       this.room = room;
       this.bind(room);
       this.setStatus("online");
@@ -291,6 +303,13 @@ export class NetworkClient implements NetworkPort {
 
   private bind(room: Room<GameState>): void {
     const callbacks = Callbacks.get(room);
+    if (this.events.onRound) room.onStateChange((state) => this.events.onRound?.(state.round));
+    room.onMessage(MESSAGES.resetCheckpointWorld, () => {
+      this.lastSent = undefined;
+      this.events.onCheckpointReset?.();
+    });
+    room.onMessage(MESSAGES.sparringNotice, (message: string) => this.events.onSparringNotice?.(message));
+    room.onMessage(MESSAGES.sparringDebug, (message) => this.events.onSparringDebug?.(message));
     callbacks.onAdd("players", (player, id) => {
       const emitClassLoadout = () => {
         const snapshot: PlayerClassLoadoutSnapshot = {
@@ -319,7 +338,7 @@ export class NetworkClient implements NetworkPort {
       this.remoteIds.add(id);
       this.remoteAlive.set(id, player.alive);
       this.remoteDowned.set(id, player.downed);
-      this.events.onRemoteJoin?.(id, poseOf(player));
+      this.events.onRemoteJoin?.(id, poseOf(player), { team: player.team, bot: player.bot });
       this.events.onRemoteDowned?.(id, player.downed);
       if (!player.alive) this.events.onRemoteAlive?.(id, false);
       callbacks.onChange(player, () => {

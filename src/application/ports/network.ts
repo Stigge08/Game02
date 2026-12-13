@@ -1,5 +1,6 @@
 import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
+import type { BotTeamChoice } from "../../../shared/playSession.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -37,6 +38,11 @@ export interface NetworkPort {
   sendWeaponSelection(weapon: number): void;
   sendStickyReload(): void;
   sendBotDifficulty(percent: number): void;
+  spawnSparringBot(choice: BotTeamChoice): void;
+  removeSparringBot(id: string): void;
+  setSparringDebug(enabled: boolean): void;
+  startCheckpoint(): void;
+  restartCheckpoint(): void;
   startRevive(victimId: string): void;
   cancelRevive(): void;
   requestEarlyRespawn(): void;

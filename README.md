@@ -72,6 +72,16 @@ Optional simulated client conditions: `&latency=120&jitter=30&loss=5` (milliseco
 
 To share outside your network, `npm run online:share` uses temporary Cloudflare quick tunnels. Keep its terminal open. Anyone holding the URL can join; there is no authentication. Use only for trusted testing, not production.
 
+## Solo playtesting
+
+Run `npm run online` and open the printed Vite URL in Chrome. The Deploy menu offers three separate experiences:
+
+- **Training Range** is the original sandbox. The ordinary `?online=1` URL still opens the shared multiplayer range.
+- **Sparring Range** (`?online=1&mode=practice`) lets you spawn teammates or enemies and remove selected bots from Deploy. There is a three-bot limit. Blue teammate bots try to follow you; red enemies patrol. The original targets are still available but do not shoot in this room. In development builds, enable Developer Mode to inspect bot intent and visibility.
+- **Solo Checkpoint** (`?online=1&mode=checkpoint`) opens a separate graybox map with one blue ally and two red opponents. Deploy to start. Clear the central ring of enemies to capture it and earn points; the first side to 60 wins. After the result, press Esc and choose **Restart round**, then deploy again. Restarts restore the destructible shortcut and reset the score, spawns and equipment.
+
+Both bot modes are one-human rooms on the local game server. They require the Node process, but not an internet connection or a second PC. Bots use authored routes and one carbine behavior; they do not dynamically plan routes through a breach. This is a solo playtest, not a balance test or a replacement for the shared multiplayer room.
+
 ## Animation inspection (development builds)
 
 Enable **Developer Mode**, open **Developer Settings → Animations**. Twenty-four labelled, non-firing rigs demonstrate movement, aiming, turning, downed/revive and death/respawn in an isolated preview world, including small-hop and high-jump landing comparisons. Drag to orbit, scroll to zoom, or select a rig under **Focus**. **Pause**, **Restart** and **1x / 0.5x / 0.25x** playback support close inspection without pointer lock. Moving rigs reset at their lane boundaries; these resets are not gameplay transitions. Closing the view releases its preview resources. Gallery code is disabled/excluded in production builds and never changes multiplayer state.
@@ -83,8 +93,8 @@ Inspect **Crouch idle** for the one-knee stance and **Crouch walk** for the same
 ## Current limitations
 
 - Procedural blockout arena and 15-part characters. Targets, remote players and the optional local third-person body share original keyframed locomotion with foot planting/IK, aiming and animation-to-death-physics handoff; anatomy and visual polish remain blockout-level. No first-person full body. See [verification and remaining checks](IMPLEMENTATION.md).
-- No tactical soldier AI (moving/shooting training targets are not tactical bots).
-- No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
+- Basic sparring soldiers are separate from the training targets; advanced tactical AI is not implemented.
+- Teams and capture scoring are limited to the bot modes. No human-versus-human match mode, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
 - Brick-level destruction of all structures and constrained player/target ragdolls are core M4 physics work; see [physics and destruction](documentation/systems/physics-destruction.md). `npm run benchmark:m4 -- --breach --ragdolls` and `npm run benchmark:fracture` measure server and client physics cost.
 - Training targets are full procedural rigs with body, head, limbs, hands and feet. Each firing bot randomly receives the carbine, sidekick or launcher when it spawns or respawns and uses that exact player weapon's fire behavior. The stationary practice dummy keeps a non-firing launcher.
