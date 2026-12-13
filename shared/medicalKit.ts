@@ -1,14 +1,12 @@
 import { PLAYER_MAX_HEALTH } from "./protocol.js";
+import { PORTABLE_PACK } from "./portablePacks.js";
 
 export const MEDICAL_KIT = {
   radius: 2,
   healingPerSecond: 10,
   charges: { standard: 1, upgraded: 3 },
   depletedTimeoutSeconds: 60,
-  lifetimeSeconds: 120,
-  throwSpeed: 8,
-  holdDistance: 2,
-  holdReach: 4.5,
+  ...PORTABLE_PACK,
 } as const;
 
 export type MedicalKitVariant = keyof typeof MEDICAL_KIT.charges;
@@ -36,6 +34,10 @@ export class MedicalKitHealing {
   private depletedAge = 0;
 
   constructor(readonly variant: MedicalKitVariant) {}
+
+  get capacity(): number {
+    return MEDICAL_KIT.charges[this.variant];
+  }
 
   get remainingCharges(): number {
     return MEDICAL_KIT.charges[this.variant] - this.served.size;

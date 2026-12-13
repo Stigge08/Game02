@@ -69,6 +69,13 @@ export const MedicalKitNetState = schema({
 });
 export type MedicalKitNetState = SchemaType<typeof MedicalKitNetState>;
 
+export const AmmoCrateNetState = schema({
+  id: t.string(), ownerId: t.string(), holder: t.string(),
+  x: t.number(), y: t.number(), z: t.number(),
+  qx: t.number(), qy: t.number(), qz: t.number(), qw: t.number().default(1),
+  remaining: t.number(), capacity: t.number(), supplyFraction: t.number().default(1),
+});
+
 export const BoxNetState = schema({
   id: t.string(),
   x: t.number().default(0),
@@ -111,6 +118,7 @@ export const GameState = schema({
   projectiles: t.map(ProjectileNetState),
   explosives: t.map(ExplosiveNetState),
   medicalKits: t.map(MedicalKitNetState),
+  ammoCrates: t.map(AmmoCrateNetState),
   boxes: t.map(BoxNetState),
   /**
    * Only bricks that differ from pristine, keyed by brick index. Values use the

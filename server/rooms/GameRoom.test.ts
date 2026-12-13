@@ -20,6 +20,8 @@ import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } fro
 import { TARGET_DEFS } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
+import { AMMO_CRATE, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
+import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -872,6 +874,133 @@ describe("game room", () => {
       await mover.leave();
     }
   });
+
+  it.each(["standard", "upgraded"] as const)("atomically resupplies from a %s ammunition crate and replicates portability and depletion", async (variant) => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create(GAME_ROOM);
+    const mover = await client.joinById(owner.roomId);
+    const third = await client.joinById(owner.roomId);
+    const suppliesA: AmmoSupplyMessage[] = [], suppliesB: AmmoSupplyMessage[] = [], suppliesC: AmmoSupplyMessage[] = [];
+    const burstsA: unknown[] = [], burstsB: unknown[] = [];
+    const rejections: { reason: string }[] = [];
+    for (const room of [owner, mover, third]) room.onMessage("*", () => {});
+    owner.onMessage(MESSAGES.ammoSupply, (message) => suppliesA.push(message));
+    mover.onMessage(MESSAGES.ammoSupply, (message) => suppliesB.push(message));
+    third.onMessage(MESSAGES.ammoSupply, (message) => suppliesC.push(message));
+    owner.onMessage(MESSAGES.ammoCrateDepleted, (effect) => burstsA.push(effect));
+    mover.onMessage(MESSAGES.ammoCrateDepleted, (effect) => burstsB.push(effect));
+    owner.onMessage(MESSAGES.classToolRejected, (message) => rejections.push(message));
+    mover.onMessage(MESSAGES.classToolRejected, (message) => rejections.push(message));
+    const toolOptionId = variant === "standard" ? "ammo-supply-kit" : "ammo-supply-kit-upgraded";
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local room");
+      for (const room of [owner, mover, third]) room.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
+      owner.send(MESSAGES.setClassLoadout, { classId: "support", toolOptionIds: [toolOptionId] });
+      mover.send(MESSAGES.useClassTool, { requestId: "spoof-ammo", toolOptionId });
+      await wait(100);
+      owner.send(MESSAGES.useClassTool, { requestId: "ammo-deploy", toolOptionId });
+      await wait(150);
+      const crate = [...local.state.ammoCrates.values()][0];
+      if (!crate) throw new Error("Crate not deployed");
+      // Park the thrown pack in clear space while testing request/stock semantics.
+      const parkCrate = () => {
+        let parked = false;
+        local.boxes!.sandbox.world.bodies.forEach((body) => {
+          const point = body.translation();
+          if (Math.hypot(point.x - crate.x, point.y - crate.y, point.z - crate.z) > 0.001) return;
+          body.setGravityScale(0, true);
+          body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          body.setTranslation({ x: -10, y: 0.2, z: 10 }, true);
+          parked = true;
+        });
+        expect(parked).toBe(true);
+      };
+      parkCrate();
+      await wait(100);
+      const nearby = (room: typeof owner) => Object.assign(local.state.players.get(room.sessionId)!, { x: -9.3, y: 0, z: 10 });
+      nearby(owner); nearby(mover); nearby(third);
+      expect(mover.state.ammoCrates.get(crate.id)).toMatchObject({ capacity: AMMO_CRATE.charges[variant], ownerId: owner.sessionId });
+      expect(rejections).toContainEqual(expect.objectContaining({ reason: "TOOL_NOT_EQUIPPED" }));
+      owner.send(MESSAGES.useClassTool, { requestId: "duplicate-ammo", toolOptionId });
+      third.send(MESSAGES.useAmmoCrate, { id: crate.id, reserves: [999], stickyAmmo: 999 });
+      mover.send(MESSAGES.useAmmoCrate, { id: null });
+      await wait(100);
+      expect(rejections).toContainEqual(expect.objectContaining({ reason: "KIT_ALREADY_DEPLOYED" }));
+      expect(suppliesC.at(-1)?.result).toBe("full");
+      expect(suppliesB.at(-1)?.result).toBe("invalid-request");
+      expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.charges[variant]);
+      mover.send(MESSAGES.grabAmmoCrate, { id: crate.id });
+      await wait(100);
+      expect(owner.state.ammoCrates.get(crate.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
+      mover.send(MESSAGES.useAmmoCrate, { id: crate.id });
+      await wait(60);
+      expect(suppliesB.at(-1)?.result).toBe("unavailable");
+      mover.send(MESSAGES.release, {});
+      await wait(100);
+      parkCrate();
+      // Spend and reload firearms through the real authority path.
+      for (const room of [owner, mover]) {
+        const player = local.state.players.get(room.sessionId)!;
+        room.send(MESSAGES.shot, { weapon: 0, origin: { x: player.x, y: EYE_HEIGHT, z: player.z }, direction: { x: 0, y: 1, z: 0 } });
+        room.send(MESSAGES.reloadWeapon, { weapon: 0 });
+        if (variant === "upgraded" && room === owner) {
+          room.send(MESSAGES.selectWeapon, { weapon: -1 });
+        } else {
+          room.send(MESSAGES.explosive, { kind: "stickyBomb", origin: { x: player.x, y: EYE_HEIGHT, z: player.z }, direction: { x: 0, y: 1, z: 0 } });
+        }
+      }
+      await wait(WEAPON_CATALOGUE[0].reloadTime * 1000 + 150);
+      if (variant === "upgraded") {
+        owner.send(MESSAGES.useAmmoCrate, { id: crate.id });
+        await wait(100);
+        expect(suppliesA.at(-1)?.result).toBe("full");
+        expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.charges.upgraded);
+        owner.send(MESSAGES.selectWeapon, { weapon: 0 });
+        await wait(WEAPON_CATALOGUE[0].reloadTime * 1000 + 150);
+      }
+      Object.assign(local.state.players.get(third.sessionId)!, { x: 10 });
+      third.send(MESSAGES.useAmmoCrate, { id: crate.id });
+      await wait(70);
+      expect(suppliesC.at(-1)?.result).toBe("out-of-range");
+      nearby(owner); nearby(mover);
+      owner.send(MESSAGES.useAmmoCrate, { id: crate.id });
+      owner.send(MESSAGES.useAmmoCrate, { id: crate.id });
+      mover.send(MESSAGES.useAmmoCrate, { id: crate.id });
+      await wait(150);
+      const successes = [...suppliesA, ...suppliesB].filter((message) => message.result === "resupplied");
+      expect(successes, JSON.stringify({ suppliesA, suppliesB, x: crate.x, y: crate.y, z: crate.z }))
+        .toHaveLength(variant === "standard" ? 1 : 2);
+      for (const success of successes) {
+        expect(success.reserves).toEqual(WEAPON_CATALOGUE.map((weapon) => weapon.reserve));
+        expect(success.stickyAmmo).toBe(STICKY_BOMB_CAPACITY);
+      }
+      if (variant === "upgraded") {
+        expect(suppliesA.some((message) => message.result === "already-served")).toBe(true);
+        expect(mover.state.ammoCrates.get(crate.id)?.remaining).toBe(1);
+        expect(mover.state.ammoCrates.get(crate.id)?.supplyFraction).toBeCloseTo(1 / AMMO_CRATE.charges.upgraded);
+        nearby(third);
+        third.send(MESSAGES.explosive, { kind: "stickyBomb", origin: { x: -9.3, y: EYE_HEIGHT, z: 10 }, direction: { x: 0, y: 1, z: 0 } });
+        third.send(MESSAGES.useAmmoCrate, { id: crate.id });
+        await wait(150);
+        expect(suppliesC.at(-1)?.result).toBe("resupplied");
+      }
+      expect(owner.state.ammoCrates.has(crate.id)).toBe(false);
+      expect(mover.state.ammoCrates.has(crate.id)).toBe(false);
+      expect(burstsA).toHaveLength(1);
+      expect(burstsB).toHaveLength(1);
+      owner.send(MESSAGES.useClassTool, { requestId: "fresh-ammo", toolOptionId });
+      await wait(100);
+      expect(mover.state.ammoCrates.size).toBe(1);
+      await owner.leave();
+      await wait(100);
+      expect(mover.state.ammoCrates.size).toBe(0);
+    } finally {
+      if (owner.connection.isOpen) await owner.leave();
+      await mover.leave();
+      await third.leave();
+    }
+  }, 10_000);
 
   it("synchronizes explosives and applies server blast damage", async () => {
     const client = new Client(`http://localhost:${PORT}`);

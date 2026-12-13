@@ -36,6 +36,7 @@ export class SoldierClassSelection {
   private selectedId = readSavedClass();
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
   private medicKit: "medical-kit" | "medical-kit-upgraded" = "medical-kit";
+  private ammoKit: "ammo-supply-kit" | "ammo-supply-kit-upgraded" = "ammo-supply-kit";
 
   constructor(
     private readonly optionsElement: HTMLElement,
@@ -55,7 +56,8 @@ export class SoldierClassSelection {
   }
 
   get selectedToolOptionIds(): readonly string[] {
-    return this.selectedId === "medic" ? [this.medicKit] : this.selectedLoadout.defaultToolOptionIds;
+    return this.selectedId === "medic" ? [this.medicKit]
+      : this.selectedId === "support" ? [this.ammoKit] : this.selectedLoadout.defaultToolOptionIds;
   }
 
   private render(): void {
@@ -119,16 +121,20 @@ export class SoldierClassSelection {
         choices.append(chip);
       }
       for (const option of loadout.toolOptions) {
-        if (definition.id === "medic") {
+        if (definition.id === "medic" || (definition.id === "support" && option.id !== "compact-artillery")) {
           const choice = document.createElement("button");
           choice.type = "button";
           choice.className = "class-tool-choice";
           choice.dataset.toolOptionId = option.id;
           choice.textContent = `${option.name} — ${option.summary}`;
           choice.addEventListener("click", () => {
-            if (option.id !== "medical-kit" && option.id !== "medical-kit-upgraded") return;
-            this.medicKit = option.id;
-            this.select("medic");
+            if (option.id === "medical-kit" || option.id === "medical-kit-upgraded") {
+              this.medicKit = option.id;
+              this.select("medic");
+            } else if (option.id === "ammo-supply-kit" || option.id === "ammo-supply-kit-upgraded") {
+              this.ammoKit = option.id;
+              this.select("support");
+            }
           });
           choices.append(choice);
           continue;
@@ -178,15 +184,16 @@ export class SoldierClassSelection {
       button.setAttribute("aria-pressed", String(selected));
       button.setAttribute("aria-expanded", String(selected));
       const summary = button.querySelector<HTMLElement>("[data-tool-summary]");
-      if (summary && id === "medic") {
-        summary.textContent = getDefaultSoldierLoadout(id).toolOptions.find((option) => option.id === this.medicKit)?.name ?? this.medicKit;
+      const selectedTool = id === "support" ? this.ammoKit : this.medicKit;
+      if (summary && (id === "medic" || id === "support")) {
+        summary.textContent = getDefaultSoldierLoadout(id).toolOptions.find((option) => option.id === selectedTool)?.name ?? selectedTool;
       }
       const card = button.closest<HTMLElement>(".class-option");
       if (card) card.dataset.selected = String(selected);
       const details = card?.querySelector<HTMLElement>(".class-option-details");
       if (details) details.hidden = !selected;
       card?.querySelectorAll<HTMLButtonElement>(".class-tool-choice").forEach((choice) => {
-        choice.setAttribute("aria-pressed", String(choice.dataset.toolOptionId === this.medicKit));
+        choice.setAttribute("aria-pressed", String(choice.dataset.toolOptionId === selectedTool));
       });
       const preview = button.querySelector<HTMLElement>(".class-preview");
       if (preview) preview.dataset.classId = id;

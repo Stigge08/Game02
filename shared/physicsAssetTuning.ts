@@ -18,7 +18,7 @@ export const PHYSICS_ASSET_TUNING = {
     materialId: "material-physics-heavy",
   },
   stressBox: { size: 0.5, mass: 0.5 },
-  medicalKit: { halfExtents: [0.24, 0.14, 0.16], mass: 0.5, friction: 0.7, restitution: 0.05 },
+  portablePack: { halfExtents: [0.24, 0.14, 0.16], mass: 0.5, friction: 0.7, restitution: 0.05 },
   barrels: {
     radius: 0.4, height: 1,
     mass: 0.5, friction: 0.7, restitution: 0.05,

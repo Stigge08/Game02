@@ -27,7 +27,7 @@ describe("soldier default loadouts", () => {
 
   it("defines class-specific options, default arrays and per-class equipment limits", () => {
     expect(getDefaultSoldierLoadout("support").toolOptions.map((option) => option.id))
-      .toEqual(["ammo-supply-kit", "compact-artillery"]);
+      .toEqual(["ammo-supply-kit", "ammo-supply-kit-upgraded", "compact-artillery"]);
     expect(getDefaultSoldierLoadout("engineer").toolOptions.map((option) => option.id))
       .toEqual(["sentry-gun-kit", "repair-tool"]);
     expect(getDefaultSoldierLoadout("recon").toolOptions.map((option) => option.id))
@@ -45,6 +45,9 @@ describe("soldier default loadouts", () => {
     expect(isValidSoldierToolSelection("medic", ["medical-kit-upgraded"])).toBe(true);
     expect(isValidSoldierToolSelection("medic", ["medical-kit", "medical-kit-upgraded"])).toBe(false);
     expect(isValidSoldierToolSelection("support", ["medical-kit-upgraded"])).toBe(false);
+    expect(isValidSoldierToolSelection("support", ["ammo-supply-kit-upgraded"])).toBe(true);
+    expect(isValidSoldierToolSelection("medic", ["ammo-supply-kit-upgraded"])).toBe(false);
+    expect(isValidSoldierToolSelection("support", ["ammo-supply-kit", "ammo-supply-kit-upgraded"])).toBe(false);
     expect(isValidSoldierToolSelection("support", ["compact-artillery"])).toBe(true);
     expect(isValidSoldierToolSelection("support", ["ammo-supply-kit", "compact-artillery"])).toBe(false);
     expect(isValidSoldierToolSelection("support", ["repair-tool"])).toBe(false);

@@ -85,7 +85,7 @@ Each class has a recognizable role and a class-specific pool of special-tool opt
 | Engineer | Sentry Gun Kit | Repair Tool | Sentry deploys a stationary automated defensive turret that detects and engages valid enemy targets within configured range and line of sight. Repair Tool restores eligible friendly structures, equipment and deployables without exceeding their original integrity/health. |
 | Recon | Proximity Mine Kit | Binoculars | Place proximity mines that detect and damage enemies, or use binoculars for long-range observation and target information. |
 
-The first option shown for each class is the proposed default. Assault and Medic option 2 remain deliberate design work; do not invent them during implementation. The standard and upgraded Medical Kits are variants of the same tool, not Medic's second distinct tool. Support, Engineer and Recon now have two named options each. The end-state requirement is **at least two implemented, selectable options for every class**. Implementation and verification status is maintained in the implementation ledger.
+The first option shown for each class is the proposed default. Assault and Medic option 2 remain deliberate design work; do not invent them during implementation. Standard and upgraded Medical Kits and Ammo Supply Kits are variants of their respective tools, not additional distinct tools. Support, Engineer and Recon now have two named options each. The end-state requirement is **at least two implemented, selectable options for every class**. Implementation and verification status is maintained in the implementation ledger.
 
 ### Shared rules for class-tool options
 
@@ -158,11 +158,13 @@ The first option shown for each class is the proposed default. Assault and Medic
 
 **Ammo Supply Kit**
 
-- Deploy a physical or interactable ammunition crate at a validated location.
-- Players explicitly interact to replenish eligible weapon ammunition; no passive or repeated frame-based grants.
-- Enforce per-player refill limits/cooldowns, crate stock or lifetime, owner deployment cap and team/eligibility rules once teams exist.
-- Replicate crate state and make use atomic so simultaneous requests cannot duplicate ammunition.
-- Clean up on destruction, expiry, owner disconnect and relevant respawn lifecycle.
+- Support selects a standard (one player refill) or upgraded (three different player refills) Ammo Supply Kit. Q throws a physical crate using the same portable handling as Medical Kits; E picks up/drops it and left-click throws a held crate. Ownership never transfers.
+- Press F while looking at a placed, unheld crate within 2 metres to resupply. A nearby downed player takes priority for held-F revive. There are no passive or frame-based grants.
+- A successful interaction restores both firearms' reserve ammunition to their configured capacities and replenishes finite explosive ammunition (currently sticky bombs). Firearm magazines are unchanged, including during reload. Existing launcher rounds and hand grenades remain unlimited; explosive cooldowns and deployed bombs are unchanged.
+- Each player can receive one refill from each crate. Full ammunition spends no charge. Fresh crates have independent player histories. The prototype permits every active, non-downed player to resupply until team identity exists; future team filtering must be server-owned.
+- One crate per Support may be active; lifetime is 120 seconds. Remove empty crates immediately with a small cosmetic-only burst, and clean up on owner disconnect/respawn. Release held crates when the carrier is downed. Packs currently have no damageable health/destruction interaction; that remains separate design work.
+- The server owns firearm reserve accounting through the existing WeaponSystem firing/reload rules, existing sticky stock, crate position, range/visibility/eligibility, atomic stock consumption and removal. Clients send intent only; malformed, full, blocked, held, expired and repeat requests cannot grant extra stock. Crate transforms, holder, original owner and supply fraction are replicated, including for late joiners.
+- Ammunition crates have an olive-drab body, dark gunmetal frame/lid rim/reinforcing ribs, brass cartridge markings and latch, and amber supply lights. The body fades to dark olive as refills are spent; the hardware stays unchanged. Medical Kits retain their white-to-gray body, silver steel frame, red cross and green lights. Lights and tint represent unused player refills. Compact feedback below Vitals explains success, full ammunition, repeat use, reach/visibility, expiry and unavailable crates without covering the crosshair.
 
 **Compact Artillery**
 

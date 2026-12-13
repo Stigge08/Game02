@@ -30,7 +30,7 @@ export class WeaponSystem {
   private weapons: WeaponState[] = [];
   private activeIndex: number = 0;
 
-  constructor(configs: WeaponConfig[]) {
+  constructor(configs: readonly WeaponConfig[]) {
     this.weapons = configs.map((config) => ({
       ...config,
       ammo: config.magazineSize,
