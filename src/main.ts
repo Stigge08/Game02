@@ -2517,8 +2517,8 @@ function detonateBarrel(index: number) {
     physicsGrab.drop();
     syncWeaponPresentation();
   }
-  setBoxActive(index, false);
   physicsCombat.explodeAt(position);
+  setBoxActive(index, false);
 }
 
 function updateBarrelFlames(networked: boolean) {
@@ -3280,7 +3280,7 @@ async function start() {
       (index, strength) => {
         if (physicsGrab?.heldIndex === index) physicsGrab.drop();
         if (network?.status !== "online") {
-          explosiveBarrels.damage(index, EXPLOSIVE_BARREL.blastDamage * strength, EXPLOSIVE_BARREL.chainFuseSeconds);
+          explosiveBarrels.damage(index, EXPLOSIVE_BARREL.blastDamage * strength, 0, true);
         }
       },
       (colliderHandle, damage) => {
