@@ -59,7 +59,7 @@ import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
-import { GameMenu, type BlastTune } from "./presentation/menu";
+import { GameMenu } from "./presentation/menu";
 import { getDeveloperAssets, searchDeveloperAssets, subscribeDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
 import {
   DEFAULT_EXPLOSIVE_TUNING,
