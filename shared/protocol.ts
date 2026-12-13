@@ -6,6 +6,7 @@ export const MAX_PLAYERS = 8;
 export const DEFAULT_SERVER_PORT = 2567;
 
 export const MESSAGES = {
+  damageBearing: "damage-bearing",
   spawnSparringBot: "spawn-sparring-bot",
   removeSparringBot: "remove-sparring-bot",
   sparringNotice: "sparring-notice",

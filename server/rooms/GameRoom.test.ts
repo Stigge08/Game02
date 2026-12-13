@@ -25,6 +25,7 @@ import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
 import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
+import { SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,7 +53,7 @@ describe("game room", () => {
     await server.gracefullyShutdown(false);
   });
 
-  it("spawns bounded teammate and enemy soldiers, moves them, and removes an owned bot", async () => {
+  it("spawns bounded teammate and enemy soldiers and removes an owned bot", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
     try {
       room.onMessage(MESSAGES.sparringNotice, () => {});
@@ -63,8 +64,6 @@ describe("game room", () => {
       const ally = actors.find((actor) => actor.bot && actor.team === 1)!;
       const enemy = actors.find((actor) => actor.bot && actor.team === 2)!;
       expect(ally.id).not.toBe(enemy.id);
-      const start = { x: enemy.x, z: enemy.z };
-      await expect.poll(() => Math.hypot(enemy.x - start.x, enemy.z - start.z), { timeout: 3000 }).toBeGreaterThan(0.25);
       room.send(MESSAGES.spawnSparringBot, "enemy");
       room.send(MESSAGES.spawnSparringBot, "enemy");
       await expect.poll(() => room.state.players.size).toBe(4);
@@ -74,6 +73,63 @@ describe("game room", () => {
       await room.leave();
     }
   });
+
+  it("replicates bot patrol positions more frequently than bot decisions", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    try {
+      room.onMessage(MESSAGES.sparringNotice, () => {});
+      // Keep the host out of perception range so the bot patrols instead of stopping to aim.
+      room.send(MESSAGES.pose, { ...pose, x: -16, z: -16 });
+      await expect.poll(() => room.state.players.get(room.sessionId)?.z).toBe(-16);
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      await expect.poll(() => room.state.players.size).toBe(2);
+      const enemy = [...room.state.players.values()].find((actor) => actor.bot)!;
+      const start = { x: enemy.x, z: enemy.z };
+      await expect.poll(() => Math.hypot(enemy.x - start.x, enemy.z - start.z)).toBeGreaterThan(0.25);
+      const positions = new Set<string>();
+      const record = () => positions.add(`${enemy.x},${enemy.z}`);
+      const sampleMs = 5 * BOT.updateIntervalSeconds * 1000;
+      room.onStateChange(record);
+      await wait(sampleMs);
+      room.onStateChange.remove(record);
+      expect(positions.size).toBeGreaterThan(5);
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it("shows a readable aim warning and leaves time to respond after one carbine hit", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    const shots: number[] = [];
+    const bearings: number[] = [];
+    try {
+      room.onMessage(MESSAGES.sparringNotice, () => {});
+      room.onMessage(MESSAGES.downed, () => {});
+      room.onMessage(MESSAGES.weaponEffect, () => shots.push(performance.now()));
+      room.onMessage(MESSAGES.damageBearing, (bearing: number) => bearings.push(bearing));
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      await expect.poll(() => local.state.players.size).toBe(2);
+      const enemy = [...local.state.players.values()].find((actor) => actor.bot)!;
+      const host = local.state.players.get(room.sessionId)!;
+      Object.assign(host, { x: enemy.x + 2 * Math.sin(enemy.yaw), y: 0, z: enemy.z - 2 * Math.cos(enemy.yaw) });
+      const exposedAt = performance.now();
+      await expect.poll(() => enemy.aiming).toBe(true);
+      expect(host.health).toBe(PLAYER_MAX_HEALTH);
+      expect(bearings).toHaveLength(0);
+      await expect.poll(() => room.state.players.get(room.sessionId)?.health, { timeout: 2500 }).toBe(PLAYER_MAX_HEALTH - WEAPON_RULES[0].damage);
+      expect(shots[0] - exposedAt).toBeGreaterThanOrEqual(BOT.reactionSeconds * 1000 - 50);
+      expect(bearings).toHaveLength(1);
+      const bearing = bearings[0];
+      expect(Math.sin(bearing) * (enemy.x - host.x) - Math.cos(bearing) * (enemy.z - host.z)).toBeGreaterThan(1.9);
+      await expect.poll(() => room.state.players.get(room.sessionId)?.downed, { timeout: 2000 }).toBe(true);
+      expect(shots).toHaveLength(2);
+      expect(shots[1] - shots[0]).toBeGreaterThanOrEqual(BOT.shotIntervalSeconds * 1000 - 50);
+    } finally {
+      await room.leave();
+    }
+  }, 6000);
 
   it("starts a separate 2v2 checkpoint room and restores breached bricks and scores on restart", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);

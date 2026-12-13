@@ -51,6 +51,7 @@ import {
 } from "../../shared/fracture.js";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import { SPARRING_PATROL, areAllies, type Team } from "../../shared/playSession.js";
+import { damageBearing } from "../../shared/damageBearing.js";
 import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
 import { PLAYER_MOVEMENT_TUNING } from "../../src/game/playerMovementTuning.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
@@ -116,7 +117,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   protected readonly mode: "range" | "practice" | "checkpoint" = "range";
   private staticBlockers = SHOT_BLOCKERS;
   private brickColliders = BRICK_COLLIDERS;
-  private readonly bots = new Map<string, { brain: SparringBrain; owner: string; debug: boolean }>();
+  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; owner: string; debug: boolean; move?: Vec3 }>();
   private botSequence = 0;
   private decisionElapsed = 0;
   private host = "";
@@ -497,7 +498,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const victim = this.state.players.get(hit.id);
     if (!victim || areAllies(victim.team, shooter.team)) return;
-    this.damagePlayer(victim, rule.damage, shooter.id);
+    this.damagePlayer(victim, rule.damage, shooter.id, damageBearing(-ray.direction.x, -ray.direction.z));
     client?.send(MESSAGES.hit, {
       victim: victim.id,
       damage: rule.damage,
@@ -550,13 +551,16 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
-  private damagePlayer(victim: PlayerState, damage: number, killerId: string): void {
+  private damagePlayer(victim: PlayerState, damage: number, killerId: string, bearing?: number): void {
     const source = this.state.players.get(killerId);
     if (!victim.alive || !this.canFight() || !Number.isFinite(damage) || damage <= 0 ||
       (source && source.id !== victim.id && areAllies(source.team, victim.team))) return;
     this.cancelRevivesFor(victim.id, "damaged");
     if (victim.downed) return;
     const wasDowned = damagePlayerState(victim, damage);
+    if (bearing !== undefined && !victim.bot) {
+      this.clients.find((client) => client.sessionId === victim.id)?.send(MESSAGES.damageBearing, bearing);
+    }
     if (wasDowned) {
       this.boxes?.release(victim.id);
       this.medicalKits?.release(victim.id);
@@ -703,19 +707,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     Object.assign(actor, spawn, { id, team, bot: true, yaw: team === 1 ? 0 : Math.PI });
     this.addActor(actor);
     this.actorSpawns.set(id, spawn);
-    this.bots.set(id, { brain: this.botBrain(actor), owner, debug: false });
+    const reactionOffset = ((this.botSequence - 1) % BOT.maxBots) * BOT.reactionStaggerSeconds;
+    this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, owner, debug: false });
   }
 
-  private botBrain(actor: PlayerState): SparringBrain {
+  private botBrain(actor: PlayerState, reactionOffset: number): SparringBrain {
     const team = actor.team === 2 ? 2 : 1;
     const spawn = this.actorSpawns.get(actor.id) ?? actor;
-    return new SparringBrain(this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL);
+    return new SparringBrain(this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL, reactionOffset);
   }
 
-  private visibleOpponent(actor: PlayerState, players: readonly PlayerState[]): Vec3 | undefined {
+  private visibleOpponent(actor: PlayerState, players: readonly PlayerState[]): { id: string; point: Vec3 } | undefined {
     const origin = { x: actor.x, y: actor.y + EYE_HEIGHT, z: actor.z };
     let nearest: number = BOT.visionRange;
-    let seen: Vec3 | undefined;
+    let seen: { id: string; point: Vec3 } | undefined;
     for (const opponent of players) {
       if (opponent.id === actor.id || !opponent.alive || opponent.downed || areAllies(actor.team, opponent.team)) continue;
       const point = { x: opponent.x, y: opponent.y + (opponent.crouching ? 0.85 : 1.28), z: opponent.z };
@@ -726,14 +731,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       if ((Math.sin(actor.yaw) * x - Math.cos(actor.yaw) * z) < Math.hypot(x, z) * Math.cos(BOT.visionHalfAngleRadians)) continue;
       if (nearestBlocker(origin, direction, this.shotBlockers) < distance || this.boxes?.castBox(origin, direction, distance)) continue;
       nearest = distance;
-      seen = point;
+      seen = { id: opponent.id, point };
     }
     return seen;
   }
 
   private tickSparring(delta: number, players: readonly PlayerState[]): void {
     if (this.bots.size === 0 || (this.round && (!this.state.round.active || this.state.round.winner))) return;
-    this.decisionElapsed += Math.min(delta, BOT.maxTickSeconds);
+    const step = Math.min(delta, BOT.maxTickSeconds);
+    this.moveBots(step);
+    this.decisionElapsed += step;
     if (this.decisionElapsed < BOT.updateIntervalSeconds) return;
     const elapsed = this.decisionElapsed;
     this.decisionElapsed = 0;
@@ -748,18 +755,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       const goal = point ?? (this.mode === "practice" && actor.team === 1 && leader?.alive && !leader.downed
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
-      if (intent.move) {
-        const x = intent.move.x - actor.x, z = intent.move.z - actor.z;
-        const length = Math.hypot(x, z);
-        const scale = Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * elapsed / (length || 1));
-        const feet = this.boxes.moveSoldier(id, { x: x * scale, y: -elapsed, z: z * scale });
-        if (feet) Object.assign(actor, feet);
-      }
-      const look = intent.aim ?? intent.move;
+      bot.move = intent.move;
+      const look = intent.aim;
       if (look && Math.hypot(look.x - actor.x, look.z - actor.z) > 0.05) {
         actor.yaw = Math.atan2(look.x - actor.x, actor.z - look.z);
-        actor.pitch = intent.aim
-          ? Math.atan2(intent.aim.y - actor.y - EYE_HEIGHT, Math.hypot(look.x - actor.x, look.z - actor.z)) : 0;
+        actor.pitch = Math.atan2(look.y - actor.y - EYE_HEIGHT, Math.hypot(look.x - actor.x, look.z - actor.z));
       }
       actor.aiming = intent.aim !== undefined;
       this.boxes.setPose(id, actor);
@@ -768,7 +768,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (intent.fire && visible && weapon.ammo > 0) {
         const origin = { x: actor.x, y: actor.y + EYE_HEIGHT, z: actor.z };
         const direction = { x: Math.sin(actor.yaw) * Math.cos(actor.pitch), y: Math.sin(actor.pitch), z: -Math.cos(actor.yaw) * Math.cos(actor.pitch) };
-        const reach = Math.hypot(visible.x - origin.x, visible.y - origin.y, visible.z - origin.z);
+        const { point } = visible;
+        const reach = Math.hypot(point.x - origin.x, point.y - origin.y, point.z - origin.z);
         const safeLane = players.every((other) => {
           if (other.id === id || !other.alive || !areAllies(actor.team, other.team)) return true;
           const next = rayBoxDistance(origin, direction, playerBounds(other));
@@ -783,6 +784,29 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.round) {
       const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(elapsed, players);
       Object.assign(this.state.round, { owner, contested, blue: scores[1], red: scores[2], winner, capturingTeam, captureProgress });
+    }
+  }
+
+  private moveBots(delta: number): void {
+    if (!this.boxes) return;
+    for (const [id, bot] of this.bots) {
+      const actor = this.state.players.get(id);
+      if (!actor?.alive || actor.downed || !bot.move) continue;
+      const x = bot.move.x - actor.x, z = bot.move.z - actor.z;
+      const length = Math.hypot(x, z);
+      if (length < 0.05) continue;
+      const scale = Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length);
+      const feet = this.boxes.moveSoldier(id, { x: x * scale, y: -delta, z: z * scale });
+      if (!feet) continue;
+      Object.assign(actor, feet);
+      if (!actor.aiming) {
+        const difference = Math.atan2(x, -z) - actor.yaw;
+        const angle = Math.atan2(Math.sin(difference), Math.cos(difference));
+        const turn = BOT.walkTurnRadiansPerSecond * delta;
+        actor.yaw += Math.max(-turn, Math.min(turn, angle));
+        actor.pitch = 0;
+      }
+      this.boxes.setPose(id, actor);
     }
   }
 
@@ -801,9 +825,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sim.update(
       deltaMs / 1000,
       players,
-      (playerId, damage, targetId) => {
+      (playerId, damage, targetId, bearing) => {
         const victim = this.state.players.get(playerId);
-        if (victim) this.damagePlayer(victim, scaleBotDamage(damage, this.botDifficulty.get(playerId) ?? 10), targetId);
+        if (victim) this.damagePlayer(victim, scaleBotDamage(damage, this.botDifficulty.get(playerId) ?? 10), targetId, bearing);
       },
       boxes && {
         cast: (origin, direction, distance, radius) => boxes.castProjectileBox(origin, direction, distance, radius),
@@ -890,7 +914,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           ? scaleBotDamage(rawDamage, this.botDifficulty.get(player.id) ?? 10)
           : rawDamage;
         if (damage === 0) continue;
-        this.damagePlayer(player, damage, owner);
+        this.damagePlayer(player, damage, owner, damageBearing(position.x - player.x, position.z - player.z));
         if (client && player.id !== owner) {
           client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed: false } satisfies HitMessage);
         }
@@ -1101,7 +1125,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     const bot = this.bots.get(id);
     if (bot) {
       this.firearmAmmo.get(id)?.reset();
-      bot.brain = this.botBrain(player);
+      bot.brain = this.botBrain(player, bot.reactionOffset);
+      bot.move = undefined;
       player.yaw = player.team === 1 ? 0 : Math.PI;
       player.pitch = 0;
       player.aiming = false;

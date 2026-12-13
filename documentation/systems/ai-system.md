@@ -40,6 +40,7 @@ All levels must have bounded reaction times, imperfect aim, and appropriate unce
 - Support steering and local avoidance around soldiers, vehicles, and dynamic obstacles; avoid oscillation when goals or blockers change.
 - Respect movement modes and physical constraints: walk, run, crouch, prone if supported, jump, climb, mantle, and vault. Actions must be supported by the character movement system and reachable geometry.
 - Detect stuck or failed traversal, attempt a bounded recovery (repath, alternate traversal, or new local goal), then report failure to the decision layer rather than looping forever.
+- Sparring bots follow the last movement intent every room tick, independently of the slower perception/decision update. Walking turns are rate-limited; interpolation uses the same remote pose path as player characters.
 - Allow configurable navigation links and traversal annotations for jumps, ladders, climbs, vaults, drops, and doors. Check animation, collision, stamina, equipment, and other gameplay requirements before using them.
 - Treat destruction and other map changes as navigation updates. Invalidate affected paths and cover data promptly.
 
@@ -50,6 +51,7 @@ All levels must have bounded reaction times, imperfect aim, and appropriate unce
 - Model time to aim, aim error, burst length, fire cadence, and target tracking as tunable, difficulty-sensitive values. Aim should have believable acquisition and correction rather than snapping perfectly to targets.
 - Respect weapon range, line of fire, friendly-fire rules, ammunition, reload state, and weapon-specific handling. Suppressive fire should consume real ammunition and should have a tactical reason.
 - Use semi-automatic or burst fire when appropriate; stop or adjust firing when the target is no longer visible, the line is obstructed, or a teammate crosses the firing lane.
+- Sparring bots aim for at least one second before their first shot at the same visible target and request single shots at least 0.9 seconds apart. Individual reaction delays are staggered; losing sight or changing targets restarts acquisition. Carbine damage and human fire cadence remain unchanged.
 - Support defensive actions such as ducking, crouching, breaking line of sight, retreating to cover, and repositioning under threat. Dodge only when the movement and combat situation make it plausible.
 - Consider reloading during safe windows and avoid beginning a reload when an immediate threat requires another response, subject to weapon rules.
 

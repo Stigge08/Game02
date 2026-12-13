@@ -59,6 +59,7 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onDamageBearing?: (bearing: number) => void;
   onRound?: (round: GameState["round"]) => void;
   onCheckpointReset?: () => void;
   onSparringNotice?: (message: string) => void;
@@ -303,6 +304,9 @@ export class NetworkClient implements NetworkPort {
 
   private bind(room: Room<GameState>): void {
     const callbacks = Callbacks.get(room);
+    room.onMessage(MESSAGES.damageBearing, (bearing: unknown) => {
+      if (typeof bearing === "number" && Number.isFinite(bearing)) this.events.onDamageBearing?.(bearing);
+    });
     if (this.events.onRound) room.onStateChange((state) => this.events.onRound?.(state.round));
     room.onMessage(MESSAGES.resetCheckpointWorld, () => {
       this.lastSent = undefined;

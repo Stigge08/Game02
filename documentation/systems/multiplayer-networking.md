@@ -40,6 +40,7 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Falling fracture pieces and ragdoll bodies are simulated on each client from server-decided triggers; they never block gameplay.
 - Cosmetic effects may be client-local when nonblocking and nonauthoritative.
 - Player pose metadata includes crouching, grounded state, vertical velocity, aiming and equipped weapon (`-1` unarmed, `0..2` weapon slots). Optional fields preserve legacy fallbacks. The server validates field shapes/ranges, but these fields do not decide damage, ammunition, weapon ownership or movement legality. Targets publish server-owned yaw/pitch/aiming and their existing weapon slot.
+- For confirmed player damage, the server sends only the horizontal attack bearing to the victim. The HUD rotates the cue relative to current view yaw; it does not receive an attacker position.
 - Remote intent and target presentation update before the existing fixed physics step; rendering interpolates the resulting rig poses. Online presentation continues while the deploy menu is open without enabling local movement/fire input. Server-owned downed/revive and death/respawn events change presentation ownership; death bodies remain client-local.
 - Introduce sequence/reconciliation/compatibility mechanisms only with concrete needs and documented semantics.
 

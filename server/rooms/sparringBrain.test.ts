@@ -4,6 +4,7 @@ import { SparringBrain, SPARRING_BRAIN_TUNING as tuning, type SparringBrainInput
 
 const feet = { x: 0, y: 0, z: 0, yaw: 0 };
 const enemy = { x: 0, y: EYE_HEIGHT, z: -6 };
+const visible = { id: "enemy", point: enemy };
 const first = { x: 8, y: 0, z: 0 };
 const second = { x: 0, y: 0, z: 8 };
 
@@ -15,7 +16,7 @@ describe("sparring brain", () => {
   it("waits for continuous visibility and turns toward a repeatable, imperfect aim point before firing", () => {
     const brain = new SparringBrain([]);
     const twin = new SparringBrain([]);
-    const acquire = { visible: enemy, delta: tuning.reactionSeconds };
+    const acquire = { visible, delta: tuning.reactionSeconds };
     const firstLook = step(brain, acquire);
     expect(firstLook).toMatchObject({ move: undefined, fire: false, state: "engage" });
     expect(firstLook.aim).not.toEqual(enemy);
@@ -26,18 +27,31 @@ describe("sparring brain", () => {
     expect(turning.fire).toBe(false);
     expect(turning).toEqual(step(twin, wrongYaw));
     expect(turning.aim).not.toEqual(firstLook.aim);
-    expect(step(brain, { visible: enemy }).fire).toBe(true);
+    expect(step(brain, { visible }).fire).toBe(true);
 
     expect(step(brain).fire).toBe(false);
     expect(step(brain, acquire).fire).toBe(false);
-    expect(step(brain, { visible: enemy, delta: tuning.reactionSeconds / 2 }).fire).toBe(false);
-    expect(step(brain, { visible: enemy, delta: tuning.reactionSeconds / 2 }).fire).toBe(true);
+    expect(step(brain, { visible, delta: tuning.reactionSeconds / 2 }).fire).toBe(false);
+    expect(step(brain, { visible, delta: tuning.reactionSeconds / 2 }).fire).toBe(true);
+  });
+
+  it("paces follow-up shots and requires fresh acquisition when the visible target changes", () => {
+    const offset = tuning.reactionStaggerSeconds;
+    const brain = new SparringBrain([], offset);
+    step(brain, { visible });
+    expect(step(brain, { visible, delta: tuning.reactionSeconds }).fire).toBe(false);
+    expect(step(brain, { visible, delta: offset }).fire).toBe(true);
+    expect(step(brain, { visible, delta: tuning.shotIntervalSeconds / 2 }).fire).toBe(false);
+    expect(step(brain, { visible, delta: tuning.shotIntervalSeconds / 2 }).fire).toBe(true);
+    const next = { ...visible, id: "other-enemy" };
+    expect(step(brain, { visible: next, delta: tuning.shotIntervalSeconds }).fire).toBe(false);
+    expect(step(brain, { visible: next, delta: tuning.reactionSeconds + offset }).fire).toBe(true);
   });
 
   it("investigates only the last received position, then resumes the provided goal", () => {
     const brain = new SparringBrain([first]);
     const position = { ...enemy };
-    step(brain, { visible: position, goal: second });
+    step(brain, { visible: { ...visible, point: position }, goal: second });
     position.x += 3;
     const halfMemory = tuning.memorySeconds / 2;
     expect(step(brain, { delta: halfMemory, goal: second })).toEqual({

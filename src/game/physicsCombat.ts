@@ -70,7 +70,7 @@ export class PhysicsCombat {
     private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number, impulseMultiplier?: number) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
-    private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
+    private readonly onEnemyImpact: (colliderHandle: number, damage: number, incoming: Vector) => void,
     private readonly onBoxHit?: (hit: BoxHit) => void,
     private readonly onBulletImpact?: (colliderHandle: number, damage: number, projectile: PhysicsProjectile) => void,
     private readonly isColliderEnabled?: (handle: number) => boolean,
@@ -227,7 +227,7 @@ export class PhysicsCombat {
       }
       this.remove(projectile);
       if (projectile.kind === "impactGrenade" || projectile.kind === "enemyImpactGrenade") this.explode(position, projectile.kind);
-      else if (projectile.kind === "enemyBullet") this.onEnemyImpact(other, projectile.damage);
+      else if (projectile.kind === "enemyBullet") this.onEnemyImpact(other, projectile.damage, projectile.previousVelocity);
       else if (target !== undefined) this.onTargetHit(
         target,
         projectile.damage,

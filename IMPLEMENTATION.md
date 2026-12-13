@@ -89,6 +89,12 @@ Record date, command and pass/fail summary below after running. Do not infer suc
 
 ### Latest verification
 
+- Sparring combat pacing, walking cadence and incoming damage direction:
+  - Sparring bots now acquire the same visible opponent for at least one second, apply staggered reaction times, and request single shots at least 0.9 seconds apart. Canonical damage and human weapon handling are unchanged. Movement follows the current intent every 30 Hz room tick instead of stepping only on decisions; walking turns are rate-limited.
+  - A red chevron shows the incoming shot or blast direction relative to the view. Online the server sends the bearing only for accepted damage and only to the victim; the offline path uses confirmed local damage.
+  - A two-client browser smoke delivered an actual carbine hit from the right: the recipient dropped to 25 HP, the HUD rotated the cue to `1.5708rad`, and the cue expired. A live Sparring Range browser smoke sampled an enemy patrol through the production pose track: 14 distinct received positions, with movement in all 35 intervals across 36 samples. These checks did not use native mouse capture or judge the look of the walking animation.
+  - The full suite passed (461 tests), including the isolated room patrol cadence regression. The production build and both TypeScript checks passed, with the existing Vite chunk-size warning.
+
 - Sparring Range and Solo Checkpoint: **Automated and browser smoke verification passed; native-input playtest outstanding**.
   - New rooms leave the ordinary Training Range and shared multiplayer range available. Sparring permits up to three player-spawned blue teammates or red enemies. Checkpoint has four soldiers (one human, three bots) on a separate graybox with a central capture ring and a brick shortcut. A server-owned restart restores capture state, spawn positions, equipment and brick collision. Bot navigation uses authored routes, not a dynamic navmesh.
   - `npm test -- --maxWorkers=2`: **Passed** — 59 files / 456 tests. `npm run build`: **Passed**, including both TypeScript targets; existing non-fatal bundle-size warning remains. `git diff --check`: **Passed**. Room tests use real client connections for spawning/moving/removing bots, roster isolation, position validation, scoring and breached-brick restart. The restart integration sets a finished fixture; separate rule tests exercise actual victory scoring.

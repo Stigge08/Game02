@@ -32,6 +32,8 @@ import { ARENA_BOXES, BRICK_COLLIDERS as RANGE_BRICK_COLLIDERS } from "../shared
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
 import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../shared/playSession";
 import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
+import { damageBearing } from "../shared/damageBearing";
+import { DamageIndicator } from "./presentation/damageIndicator";
 import {
   ARENA_BRICKS as RANGE_BRICKS,
   brickBounds,
@@ -168,6 +170,7 @@ const playButton = getElement<HTMLButtonElement>("#play-button");
 const physicsStatus = getElement<HTMLElement>("#physics-status");
 const physicsReadout = getElement<HTMLElement>("#physics-readout");
 const networkReadout = getElement<HTMLElement>("#network-readout");
+const damageIndicator = new DamageIndicator(getElement("#damage-indicator"));
 let networkDetail: string | undefined;
 let networkText = "";
 let physicsReady = false;
@@ -247,6 +250,7 @@ network = online.enabled || playMode
       },
       onRound: checkpoint ? (round) => sessionMenu.updateRound(round) : undefined,
       onSparringNotice: (message) => sessionMenu.showNotice(message),
+      onDamageBearing: (bearing) => damageIndicator.show(bearing, performance.now()),
       onSparringDebug: import.meta.env.DEV ? (message) => sessionMenu.showDebug(message) : undefined,
       onCheckpointReset: () => {
         hasEnteredRange = false;
@@ -1759,7 +1763,7 @@ function handleExplosion(
       const damage = kind === "enemyImpactGrenade"
         ? scaleBotDamage(rawDamage, botDifficultyPercent)
         : rawDamage;
-      if (damage > 0) damagePlayer(damage);
+      if (damage > 0) damagePlayer(damage, false, damageBearing(position.x - body.x, position.z - body.z));
       pendingDeathImpulse = undefined;
     }
   }
@@ -1947,11 +1951,12 @@ function playerBody() {
   };
 }
 
-function damagePlayer(damage: number, fromServer = false) {
+function damagePlayer(damage: number, fromServer = false, bearing?: number) {
   // While connected, only the server decides damage to the player.
   if (network?.status === "online" && !fromServer) return;
   if (devInvincible && network?.status !== "online") return;
   if (!playerHealth.damage(damage)) return;
+  if (bearing !== undefined) damageIndicator.show(bearing, performance.now());
   playerDamageFlashTimer = 0.15;
   setToast(`DAMAGE TAKEN — ${damage} HP`);
   if (playerHealth.dead) {
@@ -2000,6 +2005,7 @@ function beginLocalDownedPresentation(): void {
 function respawnPlayer(
   position: { x: number; y: number; z: number } = player.spawnPoint,
 ) {
+  damageIndicator.clear();
   if (network?.status !== "online") physicsCombat?.clearStickyBombs();
   if (network?.status !== "online") medicalKits?.removeOwned(LOCAL_RAGDOLL_ID);
   if (network?.status !== "online") ammoCrates?.removeOwned(LOCAL_RAGDOLL_ID);
@@ -2738,6 +2744,7 @@ let previousTime = performance.now();
 let animationSampleTime = previousTime / 1000;
 function animate(now: number) {
   requestAnimationFrame(animate);
+  damageIndicator.update(player.yaw, now);
   performanceMonitor.sample(now);
   gameMenu.updateDiagnostics(
     performanceReadout.textContent ?? "FPS --",
@@ -3783,9 +3790,9 @@ async function start() {
           explosiveBarrels.damage(index, EXPLOSIVE_BARREL.blastDamage * strength, 0, true);
         }
       },
-      (colliderHandle, damage) => {
+      (colliderHandle, damage, incoming) => {
         if (!playerHealth.dead && physicsPlayer?.isCollider(colliderHandle))
-          damagePlayer(scaleBotDamage(damage, botDifficultyPercent));
+          damagePlayer(scaleBotDamage(damage, botDifficultyPercent), false, damageBearing(-incoming.x, -incoming.z));
       },
       ({ index, impulse, speedChange, damage }) => {
         if (network?.status === "online") return;

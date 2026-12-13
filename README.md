@@ -28,6 +28,8 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 
 ## Controls
 
+When you take damage, a red chevron around the crosshair points toward the incoming shot or blast. It is separate from the hit marker that confirms your own shots.
+
 | Input       | Action                                       |
 | ----------- | -------------------------------------------- |
 | WASD        | Move                                         |

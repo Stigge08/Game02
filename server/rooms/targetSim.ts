@@ -1,4 +1,5 @@
 import { PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
+import { damageBearing } from "../../shared/damageBearing.js";
 import {
   TARGET_DEFS,
   TARGET_RULES,
@@ -89,7 +90,7 @@ export class TargetSim {
   update<T extends number | string = number>(
     delta: number,
     players: readonly SimPlayer[],
-    onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
+    onPlayerHit: (playerId: string, damage: number, targetId: string, bearing?: number) => void,
     boxes?: {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
       impact: (index: T, direction: Vec3, impulse: number) => void;
@@ -178,7 +179,7 @@ export class TargetSim {
   private moveProjectiles<T extends number | string>(
     delta: number,
     players: readonly SimPlayer[],
-    onPlayerHit: (playerId: string, damage: number, targetId: string) => void,
+    onPlayerHit: (playerId: string, damage: number, targetId: string, bearing?: number) => void,
     boxes?: {
       cast: (origin: Vec3, direction: Vec3, distance: number, radius: number) => { index: T; distance: number } | undefined;
       impact: (index: T, direction: Vec3, impulse: number) => void;
@@ -224,7 +225,7 @@ export class TargetSim {
 
       if (victim && victimDistance <= distance && victimDistance < blocked) {
         if (projectile.kind === "bullet") {
-          onPlayerHit(victim.id, projectile.damage, projectile.shooter);
+          onPlayerHit(victim.id, projectile.damage, projectile.shooter, damageBearing(-direction.x, -direction.z));
         } else {
           onExplosion({
             x: origin.x + direction.x * victimDistance,

@@ -8,11 +8,14 @@ export const SPARRING_BRAIN_TUNING = {
   visionHalfAngleRadians: Math.PI / 3,
   followDistance: 1.8,
   walkSpeedScale: 0.58,
+  walkTurnRadiansPerSecond: 8,
   downedRecoverySeconds: 3,
-  reactionSeconds: 0.35,
+  reactionSeconds: 1,
+  reactionStaggerSeconds: 0.32,
+  shotIntervalSeconds: 0.9,
   memorySeconds: 2,
   aimBiasRadians: 0.012,
-  aimWobbleRadians: 0.008,
+  aimWobbleRadians: 0.05,
   aimWobblePeriodSeconds: 1.4,
   fireYawToleranceRadians: 0.12,
   goalRadius: 0.7,
@@ -27,7 +30,7 @@ export type SparringBrainInput = {
   delta: number;
   self: Vec3 & { yaw: number };
   /** Current enemy eye position, already filtered for team, sight and FOV. */
-  visible: Vec3 | undefined;
+  visible: { id: string; point: Vec3 } | undefined;
   goal: Vec3 | undefined;
   advanceWhileEngaging?: boolean;
 };
@@ -47,7 +50,9 @@ const moveToward = (self: Vec3, point: Vec3, radius: number) =>
   flatDistance(self, point) > radius ? { ...point } : undefined;
 
 export class SparringBrain {
-  private visibleFor: number | undefined;
+  private targetId?: string;
+  private visibleFor = 0;
+  private shotCooldown = 0;
   private lastSeen: { point: Vec3; remaining: number } | undefined;
   private waypointIndex = 0;
   private patrolProgress: { distance: number; seconds: number } | undefined;
@@ -55,31 +60,36 @@ export class SparringBrain {
   private patrolRetry = 0;
   private goalProgress?: { point: Vec3; distance: number; seconds: number };
 
-  constructor(private readonly waypoints: readonly Vec3[]) {}
+  constructor(private readonly waypoints: readonly Vec3[], private readonly reactionOffset = 0) {}
 
   step({ delta, self, visible, goal, advanceWhileEngaging = false }: SparringBrainInput): SparringBrainIntent {
     const elapsed = Number.isFinite(delta) ? Math.max(0, delta) : 0;
+    this.shotCooldown = Math.max(0, this.shotCooldown - elapsed);
     if (visible) {
       // The first observation cannot count time before the target was seen.
-      this.visibleFor = this.visibleFor === undefined ? 0 : this.visibleFor + elapsed;
-      this.lastSeen = { point: { ...visible }, remaining: tuning.memorySeconds };
+      this.visibleFor = this.targetId === visible.id ? this.visibleFor + elapsed : 0;
+      this.targetId = visible.id;
+      const { point } = visible;
+      this.lastSeen = { point: { ...point }, remaining: tuning.memorySeconds };
       if (!advanceWhileEngaging) this.patrolProgress = undefined;
 
-      const distance = flatDistance(self, visible);
-      const bearing = distance > 0 ? Math.atan2(visible.x - self.x, self.z - visible.z) : self.yaw;
+      const distance = flatDistance(self, point);
+      const bearing = distance > 0 ? Math.atan2(point.x - self.x, self.z - point.z) : self.yaw;
       const phase = (this.visibleFor % tuning.aimWobblePeriodSeconds) / tuning.aimWobblePeriodSeconds;
       const yaw = bearing + tuning.aimBiasRadians + tuning.aimWobbleRadians * Math.sin(2 * Math.PI * phase);
+      const fire = this.shotCooldown <= 0 && this.visibleFor >= tuning.reactionSeconds + this.reactionOffset &&
+        Math.cos(yaw - self.yaw) >= Math.cos(tuning.fireYawToleranceRadians);
+      if (fire) this.shotCooldown = tuning.shotIntervalSeconds;
       return {
         move: !advanceWhileEngaging ? undefined : goal
           ? moveToward(self, goal, tuning.goalRadius) : this.patrol(self, elapsed).move,
-        aim: { x: self.x + distance * Math.sin(yaw), y: visible.y, z: self.z - distance * Math.cos(yaw) },
-        fire: this.visibleFor >= tuning.reactionSeconds &&
-          Math.cos(yaw - self.yaw) >= Math.cos(tuning.fireYawToleranceRadians),
+        aim: { x: self.x + distance * Math.sin(yaw), y: point.y, z: self.z - distance * Math.cos(yaw) },
+        fire,
         state: "engage",
       };
     }
 
-    this.visibleFor = undefined;
+    this.targetId = undefined;
     if (this.lastSeen) {
       this.lastSeen.remaining -= elapsed;
       if (this.lastSeen.remaining > 0) {
