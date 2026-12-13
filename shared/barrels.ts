@@ -12,11 +12,14 @@ export const BARREL_ANGULAR_DAMPING = 0.5;
 export const EXPLOSIVE_BARREL = {
   // Two firearm hits (carbine 75, sidekick 100) detonate a barrel; one hit only damages it.
   maxHealth: 150,
+  // Blast impulse is deliberately stronger for explosive barrels to propagate chains spatially.
+  blastImpulseMultiplier: 2.5,
   // Blast damage at the explosion centre with the shared linear falloff, so a nearby
   // explosion detonates barrels within ~2.5 m and only damages those farther away.
   blastDamage: 400,
-  // Barrels set off by another explosion wait briefly, so a chain reads as a sequence.
-  chainFuseSeconds: 0.15,
+  // Critical barrels burn briefly so blast-driven motion can spread the chain.
+  criticalFuseMinSeconds: 0.5,
+  criticalFuseMaxSeconds: 1.5,
   // A gun hit or blast that does not destroy the barrel sets it burning; it explodes when the
   // burn runs out, and every further point of damage burns this many seconds off the timer.
   burnSeconds: 8,
@@ -51,6 +54,7 @@ export class ExplosiveBarrels {
   private readonly health = new Map<number, number>();
   private readonly fuses = new Map<number, number>();
   private readonly burns = new Map<number, number>();
+  private readonly critical = new Set<number>();
 
   constructor(boxes: readonly Pick<BoxDef, "barrel">[]) {
     boxes.forEach((box, index) => {
@@ -63,6 +67,7 @@ export class ExplosiveBarrels {
     this.health.set(index, EXPLOSIVE_BARREL.maxHealth);
     this.fuses.delete(index);
     this.burns.delete(index);
+    this.critical.delete(index);
   }
 
   /** Drops runtime state for removed dynamic barrels before their indexes are reused. */
@@ -70,6 +75,7 @@ export class ExplosiveBarrels {
     for (const index of this.health.keys()) if (index >= firstIndex) this.health.delete(index);
     for (const index of this.fuses.keys()) if (index >= firstIndex) this.fuses.delete(index);
     for (const index of this.burns.keys()) if (index >= firstIndex) this.burns.delete(index);
+    for (const index of this.critical) if (index >= firstIndex) this.critical.delete(index);
   }
 
   isExplosive(index: number): boolean {
@@ -77,7 +83,7 @@ export class ExplosiveBarrels {
   }
 
   isBurning(index: number): boolean {
-    return this.burns.has(index);
+    return this.burns.has(index) || this.critical.has(index);
   }
 
   /**
@@ -85,13 +91,25 @@ export class ExplosiveBarrels {
    * barrel. Reaching zero arms the barrel; it detonates once its fuse runs out in `step`. Callers
    * only pass igniting damage (firearms and blasts), so surviving damage starts or speeds a burn.
    */
-  damage(index: number, amount: number, fuseSeconds = 0): number | undefined {
+  damage(index: number, amount: number, fuseSeconds = 0, criticalBlast = false): number | undefined {
     const health = this.health.get(index);
     if (health === undefined) return undefined;
     if (health <= 0 || !Number.isFinite(amount) || amount <= 0) return health;
+    if (this.critical.has(index)) {
+      this.fuses.set(index, (this.fuses.get(index) ?? 0) - amount * EXPLOSIVE_BARREL.burnSecondsPerDamage);
+      return 1;
+    }
     const remaining = Math.max(0, Math.round(health - amount));
-    this.health.set(index, remaining);
     const burn = this.burns.get(index);
+    if (remaining === 0 && criticalBlast) {
+      this.health.set(index, 1);
+      this.burns.delete(index);
+      this.critical.add(index);
+      const fuse = EXPLOSIVE_BARREL.criticalFuseMinSeconds + Math.random() * (EXPLOSIVE_BARREL.criticalFuseMaxSeconds - EXPLOSIVE_BARREL.criticalFuseMinSeconds);
+      this.fuses.set(index, fuse);
+      return 1;
+    }
+    this.health.set(index, remaining);
     if (remaining === 0) {
       this.burns.delete(index);
       this.fuses.set(index, fuseSeconds);
@@ -123,6 +141,8 @@ export class ExplosiveBarrels {
         continue;
       }
       this.fuses.delete(index);
+      this.critical.delete(index);
+      this.health.set(index, 0);
       detonating.push(index);
     }
     return detonating;

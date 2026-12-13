@@ -63,7 +63,7 @@ describe("server box simulation", () => {
       const wood = position(sim, "barrel-wood-1");
       const explosions: { owner: string }[] = [];
       sim.damageBox(sim.indexOf(ids[0]), 1_000, "shooter");
-      for (let i = 0; i < 60; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
       expect(explosions).toHaveLength(3);
       expect(explosions.every((event) => event.owner === "shooter")).toBe(true);
       for (const id of ids) expect(sim.snapshot(sim.indexOf(id)).active).toBe(false);

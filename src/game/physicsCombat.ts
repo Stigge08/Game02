@@ -1,5 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
+import { BOXES } from "../../shared/physicsBoxes.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
 import { stickyBounceVelocity } from "./stickyBounce";
@@ -45,6 +47,7 @@ export class PhysicsCombat {
   private elapsed = 0;
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
+  private readonly explosiveBarrelBoxes = new Set<number>(BOXES.flatMap((box, index) => box.barrel === "explosive" ? [index] : []));
   readonly hooks: RAPIER.PhysicsHooks = {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -67,7 +70,7 @@ export class PhysicsCombat {
     private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
     private readonly onExplosion: (position: Vector, kind: ProjectileKind) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
-    private readonly onBoxBlast: (index: number, strength: number) => void,
+    private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
     private readonly onBoxHit?: (hit: BoxHit) => void,
     private readonly onBulletImpact?: (colliderHandle: number, damage: number, projectile: PhysicsProjectile) => void,
@@ -80,11 +83,13 @@ export class PhysicsCombat {
     return this.projectiles.size < MAX_PROJECTILES;
   }
 
-  registerBox(index: number): void {
+  registerBox(index: number, explosiveBarrel = false): void {
     this.boxHandles.set(this.boxes[index].collider(0).handle, index);
+    if (explosiveBarrel) this.explosiveBarrelBoxes.add(index);
   }
 
   forgetBoxesFrom(index: number): void {
+    for (const boxIndex of this.explosiveBarrelBoxes) if (boxIndex >= index) this.explosiveBarrelBoxes.delete(boxIndex);
     for (const [handle, boxIndex] of this.boxHandles) {
       if (boxIndex >= index) {
         this.boxHandles.delete(handle);
@@ -383,23 +388,25 @@ export class PhysicsCombat {
   }
 
   private explode(position: Vector, kind: ProjectileKind): void {
+    const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vector; length: number }[] = [];
     for (const [index, body] of this.boxes.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
       const strength = this.blastStrength(position, point, body);
       if (strength <= 0) continue;
-      this.onBoxBlast(index, strength);
-      const x = point.x - position.x;
-      const y = point.y - position.y;
-      const z = point.z - position.z;
-      const length = Math.hypot(x, y, z);
-      if (length < 0.001) {
-        body.applyImpulse({ x: 0, y: 6 * strength, z: 0 }, true);
-        continue;
-      }
-      const force = 6 * strength / length;
-      body.applyImpulse({ x: x * force, y: y * force, z: z * force }, true);
+      const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
+      affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
     }
+    // Motion is applied first; damage/ignition is evaluated only after all objects receive the blast.
+    for (const { index, body, strength, direction, length } of affected) {
+      this.onBoxBlast(index, strength, "impulse");
+      const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      const force = 6 * strength * multiplier;
+      body.applyImpulse(length < 0.001
+        ? { x: 0, y: force, z: 0 }
+        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length }, true);
+    }
+    for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
     this.onExplosion(position, kind);
   }
 
