@@ -52,7 +52,7 @@ Explosive barrels should behave like **Half-Life 2 barrels**: explosions impart 
 
 ### Desired chain-reaction sequence
 
-1. An initial explosion launches nearby explosive barrels (with the barrel-specific impulse multiplier).
+1. An initial barrel explosion launches all nearby physics objects with the source-specific impulse multiplier, including explosive barrels that can continue the chain.
 2. The blast ignites surviving barrels; lethal blast damage leaves them at 1 health in critical burning state.
 3. Their short randomized fuses allow them to move and spread the reaction before detonating.
 4. Secondary explosions occur at distinct positions and times, producing a visible cascading chain rather than one simultaneous cluster.
