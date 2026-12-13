@@ -362,8 +362,8 @@ export class BoxSim {
    * Firearm or blast damage to a box. Only explosive barrels take damage; returns their remaining
    * health (undefined for other boxes). The attacker is credited for a resulting detonation.
    */
-  damageBox(index: number, damage: number, attacker: string, fuseSeconds = 0): number | undefined {
-    const health = this.barrels.damage(index, damage, fuseSeconds);
+  damageBox(index: number, damage: number, attacker: string, fuseSeconds = 0, criticalBlast = false): number | undefined {
+    const health = this.barrels.damage(index, damage, fuseSeconds, criticalBlast);
     if (health !== undefined) this.lastToucher[index] = attacker;
     return health;
   }
@@ -473,24 +473,29 @@ export class BoxSim {
   }
 
   applyBlastImpulse(position: Vec3, owner: string): void {
+    const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vec3; length: number }[] = [];
     for (const [index, body] of this.sandbox.bodies.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
       const strength = this.blastStrength(position, point, body);
       if (strength <= 0) continue;
-      this.damageBox(index, EXPLOSIVE_BARREL.blastDamage * strength, owner, EXPLOSIVE_BARREL.chainFuseSeconds);
+      const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
+      affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
+    }
+    // Apply all physical impulses before evaluating blast damage/ignition.
+    for (const { index, body, strength, direction, length } of affected) {
       for (const player of this.players.values()) {
         if (player.grab.heldIndex === index) player.grab.drop();
       }
-      const x = point.x - position.x;
-      const y = point.y - position.y;
-      const z = point.z - position.z;
-      const length = Math.hypot(x, y, z);
-      const force = 6 * strength;
+      const multiplier = this.sandbox.boxBarrels[index] === "explosive" ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      const force = 6 * strength * multiplier;
       body.applyImpulse(length < 0.001
         ? { x: 0, y: force, z: 0 }
-        : { x: x * force / length, y: y * force / length, z: z * force / length }, true);
+        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length }, true);
       this.lastToucher[index] = owner;
+    }
+    for (const { index, strength } of affected) {
+      this.damageBox(index, EXPLOSIVE_BARREL.blastDamage * strength, owner, 0, true);
     }
   }
 
@@ -500,8 +505,8 @@ export class BoxSim {
     for (const player of this.players.values()) {
       if (player.grab.heldIndex === index) player.grab.drop();
     }
-    this.sandbox.setBoxEnabled(index, false);
     this.explode(position, this.lastToucher[index] ?? "", onExplosion);
+    this.sandbox.setBoxEnabled(index, false);
   }
 
   private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
