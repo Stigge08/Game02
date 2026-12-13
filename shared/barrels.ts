@@ -30,16 +30,15 @@ const barrel = (
   x: number,
   z: number,
 ): BoxDef => {
-  const tuning = ASSET.barrels[barrel];
   return {
     id,
     barrel,
     position: { x, y: BARREL_HEIGHT / 2, z },
-    mass: tuning.mass,
+    mass: ASSET.barrels.mass,
     size: BARREL_HEIGHT,
-    friction: tuning.friction,
-    restitution: tuning.restitution,
-    materialId: tuning.materialId,
+    friction: ASSET.barrels.friction,
+    restitution: ASSET.barrels.restitution,
+    materialId: ASSET.barrels.materialId[barrel],
   };
 };
 
