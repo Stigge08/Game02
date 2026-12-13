@@ -2517,7 +2517,7 @@ function detonateBarrel(index: number) {
     physicsGrab.drop();
     syncWeaponPresentation();
   }
-  physicsCombat.explodeAt(position);
+  physicsCombat.explodeAt(position, index);
   setBoxActive(index, false);
 }
 
