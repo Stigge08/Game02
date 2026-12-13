@@ -4,7 +4,9 @@ import { WEAPON_CATALOGUE, type WeaponId } from "./weapons.js";
 export type SoldierToolOptionId =
   | "breach-kit"
   | "medical-kit"
+  | "medical-kit-upgraded"
   | "ammo-supply-kit"
+  | "ammo-supply-kit-upgraded"
   | "compact-artillery"
   | "sentry-gun-kit"
   | "repair-tool"
@@ -43,12 +45,18 @@ const TOOL_CONFIGURATIONS = {
     toolOptions: [
       {
         id: "medical-kit",
-        name: "Medical Kit",
+        name: "Medical Kit (Standard)",
         summary: "Keep teammates alive and bring downed squad members back into the fight.",
         capabilities: ["Revive downed teammates", "Throw medical packs to restore health"],
       },
+      {
+        id: "medical-kit-upgraded",
+        name: "Medical Kit (Upgraded)",
+        summary: "A medical kit with three unique-player healing charges.",
+        capabilities: ["Revive downed teammates", "Throw medical packs to restore health"],
+      },
     ],
-    availableToolOptionIds: ["medical-kit"],
+    availableToolOptionIds: ["medical-kit", "medical-kit-upgraded"],
     defaultToolOptionIds: ["medical-kit"],
     maxEquippedToolOptions: 1,
   },
@@ -56,9 +64,15 @@ const TOOL_CONFIGURATIONS = {
     toolOptions: [
       {
         id: "ammo-supply-kit",
-        name: "Ammo Supply Kit",
-        summary: "Keep the squad supplied during sustained engagements.",
-        capabilities: ["Deploy an ammunition resupply point"],
+        name: "Ammo Supply Kit (Standard)",
+        summary: "One player can refill firearm reserves and explosive ammunition.",
+        capabilities: ["Deploy a portable ammunition crate", "Interact to resupply"],
+      },
+      {
+        id: "ammo-supply-kit-upgraded",
+        name: "Ammo Supply Kit (Upgraded)",
+        summary: "Three different players can refill ammunition once each.",
+        capabilities: ["Deploy a portable ammunition crate", "Interact to resupply"],
       },
       {
         id: "compact-artillery",
@@ -67,7 +81,7 @@ const TOOL_CONFIGURATIONS = {
         capabilities: ["Deploy and operate a compact indirect-fire system"],
       },
     ],
-    availableToolOptionIds: ["ammo-supply-kit", "compact-artillery"],
+    availableToolOptionIds: ["ammo-supply-kit", "ammo-supply-kit-upgraded", "compact-artillery"],
     defaultToolOptionIds: ["ammo-supply-kit"],
     maxEquippedToolOptions: 1,
   },

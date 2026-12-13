@@ -201,6 +201,11 @@ export class BoxSim {
     return this.players.get(id)?.grab.heldIndex;
   }
 
+  hasHeldObject(id: string): boolean {
+    const player = this.players.get(id);
+    return player?.grab.heldIndex !== undefined || player?.heldStickyBomb !== undefined;
+  }
+
   private eye(pose: PlayerPose): Vec3 {
     return { x: pose.x, y: pose.y + EYE_HEIGHT, z: pose.z };
   }

@@ -85,7 +85,7 @@ Each class has a recognizable role and a class-specific pool of special-tool opt
 | Engineer | Sentry Gun Kit | Repair Tool | Sentry deploys a stationary automated defensive turret that detects and engages valid enemy targets within configured range and line of sight. Repair Tool restores eligible friendly structures, equipment and deployables without exceeding their original integrity/health. |
 | Recon | Proximity Mine Kit | Binoculars | Place proximity mines that detect and damage enemies, or use binoculars for long-range observation and target information. |
 
-The first option shown for each class is the proposed default. Assault and Medic option 2 remain deliberate design work; do not invent them during implementation. Support, Engineer and Recon now have two named options each. The end-state requirement is **at least two implemented, selectable options for every class**. These are gameplay requirements, not claims that the abilities are already functional. The loadout data and selection UI exist; the actual tool effects remain planned until implemented, tested and integrated through offline and authoritative online gameplay paths.
+The first option shown for each class is the proposed default. Assault and Medic option 2 remain deliberate design work; do not invent them during implementation. Standard and upgraded Medical Kits and Ammo Supply Kits are variants of their respective tools, not additional distinct tools. Support, Engineer and Recon now have two named options each. The end-state requirement is **at least two implemented, selectable options for every class**. Implementation and verification status is maintained in the implementation ledger.
 
 ### Shared rules for class-tool options
 
@@ -143,10 +143,15 @@ The first option shown for each class is the proposed default. Assault and Medic
 - Medical Kit is a passive area-healing deployable. It can be thrown or placed and uses the shared portable-object pickup/reposition lifecycle.
 - Healing radius: 2 metres. Players within range recover 10 HP per second, capped at 100 HP.
 - Standard kit has one player-heal charge; upgraded kit has three. A charge is consumed the first time a unique player actually receives health from that kit, not for each health point. A player already served by that kit cannot consume another charge by leaving and re-entering.
-- Any player may pick up and reposition a kit while it has remaining charges; its original owner ID remains unchanged.
+- Select the standard or upgraded variant in the Medic loadout and press Q to throw it. Any player may pick up and reposition a kit while it has unused charges; its original owner ID remains unchanged. One kit per Medic can be active at a time.
 - The server owns position/placement, radius checks, healing, per-player charge accounting and removal. Clients send interaction intent only.
-- When all charges are consumed, the kit is removed from authoritative world state and disappears for every client. A kit does not consume a charge when a full-health player enters its radius.
+- When the last charge is assigned, the kit remains until all served players reach full health; players who leave may return without consuming another charge. A served player may be healed again while the kit remains. A depleted kit is removed after at most 60 seconds; any kit expires after 120 seconds. Owner disconnect or respawn also removes it. A kit does not consume a charge when a full-health player enters its radius.
+- Unused player charges are shown by lights on the kit. Its inner body fades from white to dark gray as each reserved player's initial healing supply is delivered; the thin steel frame does not change color. The tint is a visual supply cue, not another health/charge limit. Previously served players can still receive repeat healing while the kit remains.
+- Compact, non-interactive feedback below Vitals explains healing rate, unused player charges, full health, out-of-range distance, reserved charges, expiry and deployment rejection. It leaves the crosshair unobstructed. Online feedback comes from the authoritative simulation; it is not inferred from local proximity alone. Health is rounded down for display so incomplete healing does not appear as 100 HP.
+- Every newly deployed kit has independent recipient history. Healing from a previous kit never makes a player ineligible for a fresh kit. One-active-kit limits still apply and must report a specific rejection.
+- Depletion emits a small cosmetic-only burst, with no damage or physics impulse.
 - Reuse the portable deployable foundation and existing player health rules; do not create a second generic object framework. The Medical Kit's passive healing does not require an active/deactivation interaction.
+- Medical Kit and Ammo Supply Kit deployment, pickup queries and carried-object anchors use the player eye in both camera modes. The optional third-person shoulder camera does not extend reach or supply an authoritative gameplay position; online healing, resupply and portable handling remain server-owned.
 
 **Exit gate:** standard and upgraded kits heal the expected number of unique players, never exceed 100 HP or double-charge repeat exposure, can be repositioned by another player, and disappear consistently when depleted.
 
@@ -154,11 +159,13 @@ The first option shown for each class is the proposed default. Assault and Medic
 
 **Ammo Supply Kit**
 
-- Deploy a physical or interactable ammunition crate at a validated location.
-- Players explicitly interact to replenish eligible weapon ammunition; no passive or repeated frame-based grants.
-- Enforce per-player refill limits/cooldowns, crate stock or lifetime, owner deployment cap and team/eligibility rules once teams exist.
-- Replicate crate state and make use atomic so simultaneous requests cannot duplicate ammunition.
-- Clean up on destruction, expiry, owner disconnect and relevant respawn lifecycle.
+- Support selects a standard (one player refill) or upgraded (three different player refills) Ammo Supply Kit. Q throws a physical crate using the same portable handling as Medical Kits; E picks up/drops it and left-click throws a held crate. Ownership never transfers.
+- Press F while looking at a placed, unheld crate within 2 metres to resupply. A nearby downed player takes priority for held-F revive. There are no passive or frame-based grants.
+- A successful interaction restores both firearms' reserve ammunition to their configured capacities and replenishes finite explosive ammunition (currently sticky bombs). Firearm magazines are unchanged, including during reload. Existing launcher rounds and hand grenades remain unlimited; explosive cooldowns and deployed bombs are unchanged.
+- Each player can receive one refill from each crate. Full ammunition spends no charge. Fresh crates have independent player histories. The prototype permits every active, non-downed player to resupply until team identity exists; future team filtering must be server-owned.
+- One crate per Support may be active; lifetime is 120 seconds. Remove empty crates immediately with a small cosmetic-only burst, and clean up on owner disconnect/respawn. Release held crates when the carrier is downed. Packs currently have no damageable health/destruction interaction; that remains separate design work.
+- The server owns firearm reserve accounting through the existing WeaponSystem firing/reload rules, existing sticky stock, crate position, range/visibility/eligibility, atomic stock consumption and removal. Clients send intent only; malformed, full, blocked, held, expired and repeat requests cannot grant extra stock. Crate transforms, holder, original owner and supply fraction are replicated, including for late joiners.
+- Ammunition crates have an olive-drab body, dark gunmetal frame/lid rim/reinforcing ribs, brass cartridge markings and latch, and amber supply lights. The body fades to dark olive as refills are spent; the hardware stays unchanged. Medical Kits retain their white-to-gray body, silver steel frame, red cross and green lights. Lights and tint represent unused player refills. Compact feedback below Vitals explains success, full ammunition, repeat use, reach/visibility, expiry and unavailable crates without covering the crosshair.
 
 **Compact Artillery**
 

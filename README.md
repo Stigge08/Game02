@@ -36,10 +36,12 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Space       | Jump                                         |
 | Mouse       | Look                                         |
 | Right mouse | Aim; switch Bomb / Detonator mode when sticky bombs are selected |
-| Left mouse  | Fire/use; throw a held box or sticky bomb; use the selected sticky-bomb mode |
+| Left mouse  | Fire/use; throw a held object; use the selected sticky-bomb mode |
 | R           | Reload (sticky bombs refill to 5; deployed bombs stay) |
 | Mouse wheel or 1 / 2 / 3 / 4 | Cycle/select weapons and sticky bombs |
-| E           | Grab/drop a nearby physics box or sticky bomb |
+| E           | Grab/drop a nearby physics box, sticky bomb, medical kit or ammunition crate |
+| Q           | Deploy the selected Medic medical kit or Support ammunition crate |
+| F           | Resupply from the ammunition crate under the crosshair within 2 m (nearby revives take priority) |
 | Hold F      | Revive the nearest downed player within 2.5 m; on-screen progress confirms the server-side action |
 | Respawn button (while downed) | Click, or focus and press Enter / Space; enabled after 3 seconds |
 | T (while downed) | Optional early-respawn shortcut after 3 seconds |
@@ -53,6 +55,10 @@ Rapier physics is always enabled. The training range contains pushable and throw
 Open **Esc → Settings → Camera view → Third person** to inspect your own shared animated character during normal gameplay. First person remains the default; switching back restores the first-person weapon. The shoulder camera contracts against visible world geometry, while shots and pickup reach stay anchored to the player's eye position. The selection survives death, revive and respawn, but resets on reload. Developer Mode is not required; existing movement controls are unchanged.
 
 The Settings menu includes **Bot difficulty**, a 0–100% slider defaulting to 10%. It scales only damage from target-fired weapons for the local player. Target fire, explosions and structural damage remain active at 0%; player weapons are unchanged.
+
+Select Medic and a standard (one player) or upgraded (three players) medical kit in the Deploy menu. A kit heals injured players within 2 m at 10 HP/s. Its steel frame stays unchanged while the inner box fades from white toward dark gray as its initial healing supply is used; lights show unused player charges. A compact readout below Vitals explains healing, full health, range, charge reservations and deployment rejection without covering the crosshair. Once all charges are assigned, the kit remains until recipients finish healing or the depletion timeout expires, then emits a harmless visual burst. One kit per Medic may be active at a time. Every fresh kit has independent player charges; a previously healed player can use a new kit after taking damage.
+
+Select Support and a standard or upgraded Ammo Supply Kit to deploy a portable crate. Press F while looking at a placed crate within 2 m to refill both firearm reserves and sticky bombs; firearm magazines still require R. Standard crates serve one player, upgraded crates three different players, once each per crate. Full ammunition uses no charge. Launcher rounds and hand grenades are already unlimited in this prototype; resupply does not reset explosive cooldowns or detonate/remove deployed bombs. Crates have an olive-drab body, dark gunmetal frame/lid rim/reinforcing ribs, brass cartridge markings and latch, and amber supply lights, distinct from white/red medical packs. The inner body fades to dark olive as stock is spent; hardware stays unchanged. They reuse compact corner feedback. One crate per owner may be active; empty crates disappear with a harmless burst, and others expire after 120 seconds or owner disconnect/respawn. Any player may move a crate with E and throw it with left-click, without changing its owner. Resupply requires an unheld crate and clear line of sight. Compact artillery remains planned.
 
 The Nebulizer menu is shared by initial deployment, pausing and respawn; returning to it opens the Deploy tab. Settings lives in a tab, and the Deploy action stays at the top while the menu scrolls. In development builds, enable **Developer Mode** on the Deploy tab to reveal **Developer Settings**. Developer tools have Options, Weapons and Map Editor sub-tabs. The offline Map Editor supports search, multi-select placement and dragging placed assets to move them; **Reset Placements** removes developer placements. It includes physics boxes, an explosive cuboid physics box for direct comparison with explosive barrels, wooden and explosive barrels, non-firing powered ragdolls, destructible brick-grid house placeholders and cover. New spawnable assets register their metadata with the developer asset catalogue and then appear in the editor automatically. Developer tuning presets are named and saved in this browser; **Promote & Export Defaults** also downloads validated JSON for review before changing source defaults. Asset spawning and weapon tuning are blocked while connecting to or playing on a server.
 

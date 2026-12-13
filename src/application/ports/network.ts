@@ -30,6 +30,11 @@ export interface NetworkPort {
   sendExplosive(message: ExplosiveMessage): void;
   sendStickyDetonate(): void;
   sendStickyGrab(stickyId: string): void;
+  sendMedicalKitGrab(id: string): void;
+  sendAmmoCrateGrab(id: string): void;
+  sendAmmoCrateUse(id: string): void;
+  sendWeaponReload(weapon: number): void;
+  sendWeaponSelection(weapon: number): void;
   sendStickyReload(): void;
   sendBotDifficulty(percent: number): void;
   startRevive(victimId: string): void;

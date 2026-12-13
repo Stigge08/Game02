@@ -29,6 +29,10 @@ import type { NetworkPort } from "../application/ports/network.js";
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import type { RagdollSnapshot } from "../../shared/ragdolls.js";
 import type { RagdollWeaponSlot } from "../../shared/ragdolls.js";
+import type { MedicalKitSnapshot } from "../game/medicalKitPhysics.js";
+import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
+import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
+import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -54,6 +58,14 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onAmmoCrate?: (snapshot: PortablePackSnapshot) => void;
+  onAmmoCrateRemove?: (id: string) => void;
+  onAmmoCrateDepleted?: (position: { x: number; y: number; z: number }) => void;
+  onAmmoSupply?: (message: AmmoSupplyMessage) => void;
+  onMedicalKit?: (snapshot: MedicalKitSnapshot) => void;
+  onMedicalKitRemove?: (id: string) => void;
+  onMedicalKitDepleted?: (position: { x: number; y: number; z: number }) => void;
+  onMedicalKitFeedback?: (feedback: MedicalKitFeedback | undefined) => void;
   onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"]; holder: string; ownerId: string; lifecycle: string; placementMode: string }) => void;
   onExplosiveRemove?: (id: string) => void;
   onExplosion?: (position: ExplosionMessage) => void;
@@ -186,6 +198,11 @@ export class NetworkClient implements NetworkPort {
 
   sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
+  sendMedicalKitGrab(id: string): void { this.sendReliable(MESSAGES.grabMedicalKit, { id }); }
+  sendAmmoCrateGrab(id: string): void { this.sendReliable(MESSAGES.grabAmmoCrate, { id }); }
+  sendAmmoCrateUse(id: string): void { this.sendReliable(MESSAGES.useAmmoCrate, { id }); }
+  sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
+  sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
 
   startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
@@ -412,10 +429,37 @@ export class NetworkClient implements NetworkPort {
       callbacks.onChange(explosive, () => emitExplosive(id, explosive));
     });
     callbacks.onRemove("explosives", (_explosive, id) => this.events.onExplosiveRemove?.(id));
+    const emitMedicalKit = (kit: MedicalKitSnapshot) => this.events.onMedicalKit?.({
+      id: kit.id, ownerId: kit.ownerId, holder: kit.holder, x: kit.x, y: kit.y, z: kit.z,
+      qx: kit.qx, qy: kit.qy, qz: kit.qz, qw: kit.qw, remaining: kit.remaining, capacity: kit.capacity,
+      supplyFraction: kit.supplyFraction,
+    });
+    callbacks.onAdd("medicalKits", (kit) => {
+      emitMedicalKit(kit);
+      callbacks.onChange(kit, () => emitMedicalKit(kit));
+    });
+    callbacks.onRemove("medicalKits", (_kit, id) => this.events.onMedicalKitRemove?.(id));
+    const emitAmmoCrate = (crate: PortablePackSnapshot) => this.events.onAmmoCrate?.({
+      id: crate.id, ownerId: crate.ownerId, holder: crate.holder, x: crate.x, y: crate.y, z: crate.z,
+      qx: crate.qx, qy: crate.qy, qz: crate.qz, qw: crate.qw,
+      remaining: crate.remaining, capacity: crate.capacity, supplyFraction: crate.supplyFraction,
+    });
+    callbacks.onAdd("ammoCrates", (crate) => {
+      emitAmmoCrate(crate);
+      callbacks.onChange(crate, () => emitAmmoCrate(crate));
+    });
+    callbacks.onRemove("ammoCrates", (_crate, id) => this.events.onAmmoCrateRemove?.(id));
+    room.onMessage(MESSAGES.ammoCrateDepleted, (position: { x: number; y: number; z: number }) =>
+      this.events.onAmmoCrateDepleted?.(position));
+    room.onMessage(MESSAGES.ammoSupply, (message: AmmoSupplyMessage) => this.events.onAmmoSupply?.(message));
+    room.onMessage(MESSAGES.medicalKitDepleted, (position: { x: number; y: number; z: number }) =>
+      this.events.onMedicalKitDepleted?.(position));
+    room.onMessage(MESSAGES.medicalKitFeedback, (feedback: MedicalKitFeedback | null) =>
+      this.events.onMedicalKitFeedback?.(feedback ?? undefined));
     room.onMessage(MESSAGES.explosion, (message: ExplosionMessage) => this.events.onExplosion?.(message));
     room.onMessage(MESSAGES.explosiveRejected, (reason: string) => this.events.onExplosiveRejected?.(reason));
     room.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => {
-      if (Number.isInteger(message?.ammo) && message.ammo >= 0 && message.ammo <= 5) this.events.onStickyAmmo?.(message.ammo);
+      if (Number.isInteger(message?.ammo) && message.ammo >= 0 && message.ammo <= STICKY_BOMB_CAPACITY) this.events.onStickyAmmo?.(message.ammo);
     });
     room.onMessage(MESSAGES.classLoadoutConfirmed, (message: ClassLoadoutConfirmedMessage) =>
       this.events.onClassLoadoutConfirmed?.({

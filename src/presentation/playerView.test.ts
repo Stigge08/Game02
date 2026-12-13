@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { PlayerView } from "./playerView.js";
 import { PLAYER_VIEW_TUNING as T } from "./playerViewTuning.js";
 import { findPickupTarget } from "../game/pickupTarget.js";
+import { SupplyPackVisuals } from "../adapters/rendering/three/supplyPackVisuals.js";
+import { EYE_HEIGHT } from "../../shared/protocol.js";
 
 function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 3, 0.3), new THREE.MeshBasicMaterial());
@@ -11,6 +13,27 @@ function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
 }
 
 describe("player camera perspectives", () => {
+  it.each(["medical", "ammo"] as const)("keeps %s pack pickup anchored to the player eye in third person", (kind) => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    view.setMode("third-person");
+    view.update(new THREE.Vector3(), 0, -0.9, EYE_HEIGHT, false, 1 / 60, []);
+    const ray = new THREE.Ray(camera.position, camera.getWorldDirection(new THREE.Vector3()));
+    const point = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.15), new THREE.Vector3())!;
+    const scene = new THREE.Scene(), blockers: THREE.Object3D[] = [];
+    const packs = new SupplyPackVisuals(scene, blockers, kind, () => "player", () => {});
+    packs.update({
+      id: "pack", ownerId: "owner", holder: "", x: point.x, y: point.y, z: point.z,
+      qx: 0, qy: 0, qz: 0, qw: 1, remaining: 1, capacity: 1, supplyFraction: 1,
+    });
+    try {
+      expect(packs.pick(camera)).toBeUndefined();
+      expect(packs.pick(view.interactionCamera(view.eye, blockers))?.id).toBe("pack");
+    } finally {
+      packs.clear();
+    }
+  });
+
   it("preserves first-person eye, bob and aim and switches back without a camera offset", () => {
     const camera = new THREE.PerspectiveCamera(T.normalFov);
     const view = new PlayerView(camera);
