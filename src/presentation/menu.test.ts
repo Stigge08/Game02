@@ -86,6 +86,14 @@ function createElements(): MenuElements {
     weaponApplyButton: {
       addEventListener: vi.fn(),
     } as unknown as HTMLButtonElement,
+    blastWeaponSelect: {
+      value: "grenade",
+      addEventListener: vi.fn(),
+    } as unknown as HTMLSelectElement,
+    blastRadiusInput: { value: "4", addEventListener: vi.fn() } as unknown as HTMLInputElement,
+    blastImpulseInput: { value: "1", addEventListener: vi.fn() } as unknown as HTMLInputElement,
+    blastDamageInput: { value: "1", addEventListener: vi.fn() } as unknown as HTMLInputElement,
+    blastApplyButton: { addEventListener: vi.fn() } as unknown as HTMLButtonElement,
     devModeStatus: {
       textContent: "",
     } as HTMLElement,
@@ -141,6 +149,42 @@ describe("GameMenu", () => {
     expect(elements.classPanel.hidden).toBe(false);
     expect(elements.settingsPanel.hidden).toBe(true);
     expect(elements.game.classList.add).toHaveBeenCalledWith("menu-open");
+  });
+
+  it("loads and applies the selected explosive blast tuning", () => {
+    const elements = createElements();
+    const listeners = new Map<string, EventListener>();
+    elements.blastWeaponSelect.addEventListener = vi.fn((type, listener) => {
+      listeners.set(`select:${type}`, listener as EventListener);
+    });
+    elements.blastApplyButton.addEventListener = vi.fn((type, listener) => {
+      listeners.set(`apply:${type}`, listener as EventListener);
+    });
+    const onTune = vi.fn();
+    const onSelection = vi.fn();
+    new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onTune, onSelection);
+
+    elements.blastWeaponSelect.value = "impactGrenade";
+    listeners.get("select:change")?.({} as Event);
+    expect(onSelection).toHaveBeenCalledWith("impactGrenade");
+
+    elements.blastRadiusInput.value = "6.5";
+    elements.blastImpulseInput.value = "1.8";
+    elements.blastDamageInput.value = "0.75";
+    listeners.get("apply:click")?.({} as Event);
+    expect(onTune).toHaveBeenCalledWith({
+      kind: "impactGrenade",
+      blastRadius: 6.5,
+      blastImpulse: 1.8,
+      blastDamage: 0.75,
+    });
+
+    const fieldElements = createElements();
+    const menu = new GameMenu(fieldElements, vi.fn());
+    menu.setBlastTuningFields({ blastRadius: 5, blastImpulse: 2, blastDamage: 1.5 });
+    expect(fieldElements.blastRadiusInput.value).toBe("5");
+    expect(fieldElements.blastImpulseInput.value).toBe("2");
+    expect(fieldElements.blastDamageInput.value).toBe("1.5");
   });
 
   it("keeps the top action label in sync with range state", () => {

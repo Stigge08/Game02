@@ -84,6 +84,15 @@ describe("brick integrity", () => {
     expect(() => client.restore([{ index: 0, value: 999 }])).toThrow();
   });
 
+  it("uses a supplied radius and damage value for explosive impact tuning", () => {
+    const integrity = new BrickIntegrity(fractureStructure([wall]));
+    const origin = { x: 0, y: 1, z: -0.6 };
+    const defaultHits = brickBlastHits(origin, integrity, () => true);
+    const smallerHits = brickBlastHits(origin, integrity, () => true, 0.75, 200);
+    expect(smallerHits.length).toBeLessThan(defaultHits.length);
+    expect(smallerHits.every((hit) => hit.damage <= 200)).toBe(true);
+  });
+
   it("applies blast falloff only to exposed intact bricks within the radius", () => {
     const integrity = new BrickIntegrity(fractureStructure([wall]));
     const origin = { x: 0, y: 1, z: -0.6 };

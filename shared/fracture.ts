@@ -257,14 +257,17 @@ export function brickBlastHits(
   origin: Vector,
   integrity: BrickIntegrity,
   exposed: (index: number, point: Vector) => boolean,
+  radius = BRICK_BLAST_RADIUS,
+  damage = BRICK_BLAST_DAMAGE,
 ): BrickHit[] {
   const hits: BrickHit[] = [];
+  if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(damage) || damage < 0) return hits;
   for (const brick of integrity.bricks) {
     if (!integrity.isIntact(brick.index)) continue;
     const point = closestPointOnBrick(brick, origin);
     const distance = Math.hypot(point.x - origin.x, point.y - origin.y, point.z - origin.z);
-    if (distance >= BRICK_BLAST_RADIUS || !exposed(brick.index, point)) continue;
-    hits.push({ index: brick.index, damage: Math.max(1, Math.round(BRICK_BLAST_DAMAGE * (1 - distance / BRICK_BLAST_RADIUS))) });
+    if (distance >= radius || !exposed(brick.index, point)) continue;
+    hits.push({ index: brick.index, damage: Math.max(1, Math.round(damage * (1 - distance / radius))) });
   }
   return hits;
 }

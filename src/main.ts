@@ -23,6 +23,7 @@ import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } 
 import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
 import {
   ARENA_BRICKS,
+  BRICK_BLAST_RADIUS,
   BrickIntegrity,
   brickBlastHits,
   connectedGroups,
@@ -61,6 +62,7 @@ import { GameHud } from "./presentation/hud";
 import { GameMenu } from "./presentation/menu";
 import { getDeveloperAssets, searchDeveloperAssets, subscribeDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
 import {
+  DEFAULT_EXPLOSIVE_TUNING,
   DEFAULT_TUNING_PRESET,
   hasTuningPreset,
   loadTuningPreset,
@@ -68,6 +70,7 @@ import {
   promoteTuningPreset,
   resetTuningPreset,
   saveTuningPreset,
+  type ExplosiveTuningKind,
   type TuningPreset,
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
@@ -600,6 +603,11 @@ const weaponReloadInput =
   getElement<HTMLInputElement>("#dev-reload");
 const weaponApplyButton =
   getElement<HTMLButtonElement>("#dev-weapon-apply");
+const blastWeaponSelect = getElement<HTMLSelectElement>("#dev-blast-weapon");
+const blastRadiusInput = getElement<HTMLInputElement>("#dev-blast-radius");
+const blastImpulseInput = getElement<HTMLInputElement>("#dev-blast-impulse");
+const blastDamageInput = getElement<HTMLInputElement>("#dev-blast-damage");
+const blastApplyButton = getElement<HTMLButtonElement>("#dev-blast-apply");
 const devModeStatus =
   getElement<HTMLElement>("#dev-mode-status");
 const assetSearchInput = getElement<HTMLInputElement>("#asset-search");
@@ -668,6 +676,11 @@ const gameMenu = new GameMenu(
     weaponFireRateInput,
     weaponReloadInput,
     weaponApplyButton,
+    blastWeaponSelect,
+    blastRadiusInput,
+    blastImpulseInput,
+    blastDamageInput,
+    blastApplyButton,
     devModeStatus,
   },
   (value) => {
@@ -706,6 +719,22 @@ const gameMenu = new GameMenu(
     persistTuningPreset();
   },
   (enabled) => setDevEnemiesEnabled(enabled),
+  (tune) => {
+    if (network?.status === "online" || network?.status === "connecting") {
+      devModeStatus.textContent = "EXPLOSIVE TUNING DISABLED ONLINE";
+      setToast("EXPLOSIVE TUNING DISABLED ONLINE");
+      return;
+    }
+    explosiveTuning[tune.kind] = normalizeTuningPreset({
+      explosives: { [tune.kind]: tune },
+    }).explosives[tune.kind];
+    physicsCombat?.setBlastTuning(tune.kind, explosiveTuning[tune.kind]);
+    gameMenu.setBlastTuningFields(explosiveTuning[tune.kind]);
+    devModeStatus.textContent = "EXPLOSIVE TUNING APPLIED";
+    persistTuningPreset();
+    setToast("EXPLOSIVE TUNING APPLIED");
+  },
+  (kind) => gameMenu.setBlastTuningFields(explosiveTuning[kind]),
 );
 if (import.meta.env.DEV) devModeButton.hidden = false;
 const performanceMonitor = new PerformanceMonitor(
@@ -850,6 +879,7 @@ let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
 let lastWheelWeaponSwitch = -Infinity;
 let botDifficultyPercent = 10;
+let explosiveTuning = structuredClone(DEFAULT_EXPLOSIVE_TUNING);
 
 function browserStorage(): Storage | undefined {
   try { return window.localStorage; } catch { return undefined; }
@@ -866,6 +896,7 @@ function currentTuningPreset(): TuningPreset {
       "0": { damage: weapons[0].damage, fireRate: weapons[0].fireRate, reloadTime: weapons[0].reloadTime },
       "1": { damage: weapons[1].damage, fireRate: weapons[1].fireRate, reloadTime: weapons[1].reloadTime },
     },
+    explosives: explosiveTuning,
   });
 }
 
@@ -886,6 +917,9 @@ function applyTuningPreset(value: unknown): void {
   for (const index of [0, 1] as const) {
     weaponSystem.configure(index, preset.weapons[String(index) as "0" | "1"]);
   }
+  explosiveTuning = structuredClone(preset.explosives);
+  for (const kind of ["grenade", "impactGrenade"] as const) physicsCombat?.setBlastTuning(kind, explosiveTuning[kind]);
+  gameMenu.setBlastTuningFields(explosiveTuning[blastWeaponSelect.value as ExplosiveTuningKind]);
   updateHud();
 }
 
@@ -1460,37 +1494,43 @@ function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point:
   const x = point.x - origin.x;
   const z = point.z - origin.z;
   const length = Math.hypot(x, z) || 1;
-  const force = BLAST_RAGDOLL_IMPULSE * strength;
+  const force = BLAST_RAGDOLL_IMPULSE * strength * impulseMultiplier;
   return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
 }
 
 function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
+  const online = network?.status === "online" || network?.status === "connecting";
+  const tuning = online ? DEFAULT_EXPLOSIVE_TUNING.grenade
+    : kind === "grenade" || kind === "impactGrenade" ? combat.getBlastTuning(kind)
+      : DEFAULT_EXPLOSIVE_TUNING.grenade;
+  const structuralRadius = BRICK_BLAST_RADIUS * (tuning.blastRadius / BLAST_RADIUS);
   showExplosion(position);
   // Cover checks run before anything breaks so bricks shield each other within one blast.
-  const brickHits = network?.status === "online" ? [] : brickBlastHits(position, bricks, (index, point) => {
+  const brickHits = online ? [] : brickBlastHits(position, bricks, (index, point) => {
     const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
     if (!collider) throw new Error(`Missing brick collider: ${index}`);
-    return combat.blastStrength(position, point, undefined, collider.handle) > 0;
-  });
-  if (network?.status !== "online") {
+    return combat.blastStrength(position, point, undefined, collider.handle, tuning.blastRadius) > 0;
+  }, structuralRadius).map((hit) => ({ ...hit, damage: tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
+  if (!online) {
     for (const house of developerHouses.values()) {
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
-        combat.blastStrength(position, point, undefined, house.colliders[index].handle) > 0,
-      );
+        combat.blastStrength(position, point, undefined, house.colliders[index].handle, tuning.blastRadius) > 0,
+      structuralRadius).map((hit) => ({ ...hit, damage: tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
       applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
     }
   }
-  pushCosmeticsFromBlast(position);
+  pushCosmeticsFromBlast(position, tuning.blastRadius, tuning.blastImpulse);
   for (const target of targets) {
     if (!target.root.visible) continue;
     const point = target.root.position
       .clone()
       .add(new THREE.Vector3(0, 1.2, 0));
-    const strength = combat.blastStrength(position, point);
+    const strength = combat.blastStrength(position, point, undefined, undefined, tuning.blastRadius);
     if (strength > 0) {
-      damageTarget(target, Math.max(1, Math.round(100 * strength)), undefined, blastRagdollImpulse(position, point, strength));
+      const damage = tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(100 * strength * tuning.blastDamage));
+      if (damage > 0) damageTarget(target, damage, undefined, blastRagdollImpulse(position, point, strength, tuning.blastImpulse));
     }
   }
   if (!playerHealth.dead) {
@@ -1499,10 +1539,10 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       x: body.x,
       y: body.y + body.height / 2,
       z: body.z,
-    });
+    }, undefined, undefined, tuning.blastRadius);
     if (strength > 0) {
-      pendingDeathImpulse = blastRagdollImpulse(position, body, strength);
-      const rawDamage = Math.max(1, Math.round(100 * strength));
+      pendingDeathImpulse = blastRagdollImpulse(position, body, strength, tuning.blastImpulse);
+      const rawDamage = tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(100 * strength * tuning.blastDamage));
       const damage = kind === "enemyImpactGrenade"
         ? scaleBotDamage(rawDamage, botDifficultyPercent)
         : rawDamage;
@@ -3350,6 +3390,7 @@ async function start() {
       },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
+    for (const kind of ["grenade", "impactGrenade"] as const) physicsCombat.setBlastTuning(kind, explosiveTuning[kind]);
     updatePlayer(0);
     for (const target of targets) physicsCombat.addTarget(target.root.position);
     for (let index = 0; index < physicsSandbox.bodies.length; index += 1) {

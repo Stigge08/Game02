@@ -476,6 +476,24 @@
               <button id="dev-weapon-apply" type="button">
                 APPLY WEAPON TUNE
               </button>
+              <section class="dev-section" aria-labelledby="explosive-tuning-title">
+                <div class="dev-section-heading">
+                  <strong id="explosive-tuning-title">EXPLOSIVE IMPACT TUNING</strong>
+                  <span>OFFLINE ONLY</span>
+                </div>
+                <label for="dev-blast-weapon">Explosive</label>
+                <select id="dev-blast-weapon">
+                  <option value="grenade">HAND GRENADE (G)</option>
+                  <option value="impactGrenade">GRENADE LAUNCHER</option>
+                </select>
+                <div class="dev-fields">
+                  <label>Blast radius (m)<input id="dev-blast-radius" type="number" min="0.5" max="12" step="0.1" value="4" /></label>
+                  <label>Impulse multiplier<input id="dev-blast-impulse" type="number" min="0" max="5" step="0.1" value="1" /></label>
+                  <label>Damage multiplier<input id="dev-blast-damage" type="number" min="0" max="5" step="0.1" value="1" /></label>
+                </div>
+                <button id="dev-blast-apply" type="button">APPLY EXPLOSIVE TUNE</button>
+                <small>Changes affect the selected player explosive in offline play. Enemy and online explosions keep server defaults.</small>
+              </section>
               <section
                 class="dev-section"
                 aria-labelledby="tuning-presets-title"

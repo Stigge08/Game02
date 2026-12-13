@@ -23,8 +23,15 @@ export type MenuElements = {
   weaponFireRateInput: HTMLInputElement;
   weaponReloadInput: HTMLInputElement;
   weaponApplyButton: HTMLButtonElement;
+  blastWeaponSelect: HTMLSelectElement;
+  blastRadiusInput: HTMLInputElement;
+  blastImpulseInput: HTMLInputElement;
+  blastDamageInput: HTMLInputElement;
+  blastApplyButton: HTMLButtonElement;
   devModeStatus: HTMLElement;
 };
+
+export type BlastTune = { kind: "grenade" | "impactGrenade"; blastRadius: number; blastImpulse: number; blastDamage: number };
 
 export type WeaponTune = {
   weaponIndex: number;
@@ -45,6 +52,8 @@ export class GameMenu {
     private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
     private readonly onBotDifficultyChange: (percent: number) => void = () => {},
     private readonly onDevEnemiesChange: (enabled: boolean) => void = () => {},
+    private readonly onBlastTune: (tune: BlastTune) => void = () => {},
+    private readonly onBlastSelection: (kind: "grenade" | "impactGrenade") => void = () => {},
   ) {
     this.bind();
   }
@@ -79,6 +88,12 @@ export class GameMenu {
     );
     this.elements.developerTabButton.hidden = !visible;
     if (!visible && this.activeTab === "developer") this.selectTab("settings");
+  }
+
+  setBlastTuningFields(tuning: { blastRadius: number; blastImpulse: number; blastDamage: number }): void {
+    this.elements.blastRadiusInput.value = String(tuning.blastRadius);
+    this.elements.blastImpulseInput.value = String(tuning.blastImpulse);
+    this.elements.blastDamageInput.value = String(tuning.blastDamage);
   }
 
   updateDiagnostics(performanceText: string, physicsText: string): void {
@@ -136,6 +151,17 @@ export class GameMenu {
     });
     this.elements.invincibleInput.addEventListener("change", () => {
       this.onInvincibleChange(this.elements.invincibleInput.checked);
+    });
+    this.elements.blastWeaponSelect.addEventListener("change", () => {
+      this.onBlastSelection(this.elements.blastWeaponSelect.value as "grenade" | "impactGrenade");
+    });
+    this.elements.blastApplyButton.addEventListener("click", () => {
+      this.onBlastTune({
+        kind: this.elements.blastWeaponSelect.value as "grenade" | "impactGrenade",
+        blastRadius: Number(this.elements.blastRadiusInput.value),
+        blastImpulse: Number(this.elements.blastImpulseInput.value),
+        blastDamage: Number(this.elements.blastDamageInput.value),
+      });
     });
     this.elements.weaponApplyButton.addEventListener("click", () => {
       const tune: WeaponTune = {
