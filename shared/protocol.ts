@@ -220,7 +220,7 @@ export function isClassToolActionMessage(message: unknown): message is ClassTool
     request.toolOptionId.length <= 64;
 }
 
-export type ExplosionMessage = { x: number; y: number; z: number };
+export type ExplosionMessage = { x: number; y: number; z: number; impulseMultiplier?: number };
 /**
  * Broadcast when bricks take authoritative damage, so clients can throw their local fracture
  * pieces away from the impact. `strength` is a launch speed in m/s.
