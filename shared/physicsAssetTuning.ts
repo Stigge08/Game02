@@ -43,17 +43,13 @@ export const PHYSICS_ASSET_TUNING = {
   barrels: {
     radius: 0.4,
     height: 1,
-    wooden: {
-      mass: 0.5,
-      friction: 0.7,
-      restitution: 0.05,
-      materialId: "material-barrel-wood",
-    },
-    explosive: {
-      mass: 0.5,
-      friction: 0.7,
-      restitution: 0.05,
-      materialId: "material-barrel-explosive",
+    // Shared physical properties: changing mass/friction/restitution tunes both barrel variants.
+    mass: 0.5,
+    friction: 0.7,
+    restitution: 0.05,
+    materialId: {
+      wooden: "material-barrel-wood",
+      explosive: "material-barrel-explosive",
     },
   },
 } as const;
