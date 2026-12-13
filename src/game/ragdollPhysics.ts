@@ -14,6 +14,7 @@ import { RAGDOLL_GROUP } from "./physicsGroups.js";
 import {
   RagdollAnimationController,
   type RagdollMovementInput,
+  type RagdollJointAngles,
 } from "./ragdollAnimation.js";
 
 type Vector = { x: number; y: number; z: number };
@@ -39,7 +40,12 @@ export type RagdollBodyPart = { name: RagdollPartName; body: RAPIER.RigidBody; c
 
 type Rig = {
   parts: RagdollBodyPart[];
-  joints: { joint: RAPIER.ImpulseJoint; definition: RagdollJointDef; childMass: number }[];
+  joints: {
+    joint: RAPIER.ImpulseJoint;
+    definition: RagdollJointDef;
+    childMass: number;
+    motorTarget: RagdollJointAngles;
+  }[];
   remaining: number;
   persistent: boolean;
   powered: boolean;
@@ -188,7 +194,7 @@ export class RagdollPhysics {
         SPHERICAL_AXES.forEach((axis, index) => raw.jointSetLimits(joint.handle, axis, limits[index][0], limits[index][1]));
       }
       joint.setContactsEnabled(false);
-      return { joint, definition, childMass };
+      return { joint, definition, childMass, motorTarget: { x: 0, y: 0, z: 0 } };
     });
 
     const rig: Rig = {
@@ -220,20 +226,32 @@ export class RagdollPhysics {
     const rig = this.rigs.get(id);
     if (!rig?.powered) return;
     const frame = rig.animation.update(input, delta);
-    for (const { joint, definition } of rig.joints) {
+    for (const { joint, definition, motorTarget } of rig.joints) {
       const target = frame.pose[definition.child] ?? { x: 0, y: 0, z: 0 };
       if (definition.kind === "revolute") {
-        (joint as RAPIER.RevoluteImpulseJoint).configureMotorPosition(
-          target.x,
-          POWERED_STIFFNESS,
-          POWERED_DAMPING,
-        );
+        if (Math.abs(target.x - motorTarget.x) > 0.001) {
+          (joint as RAPIER.RevoluteImpulseJoint).configureMotorPosition(
+            target.x,
+            POWERED_STIFFNESS,
+            POWERED_DAMPING,
+          );
+          motorTarget.x = target.x;
+        }
         continue;
       }
       const raw = rawJointSet(joint);
-      raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngX, target.x, 0, POWERED_STIFFNESS, POWERED_DAMPING);
-      raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngY, target.y, 0, POWERED_STIFFNESS, POWERED_DAMPING);
-      raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngZ, target.z, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+      if (Math.abs(target.x - motorTarget.x) > 0.001) {
+        raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngX, target.x, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+        motorTarget.x = target.x;
+      }
+      if (Math.abs(target.y - motorTarget.y) > 0.001) {
+        raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngY, target.y, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+        motorTarget.y = target.y;
+      }
+      if (Math.abs(target.z - motorTarget.z) > 0.001) {
+        raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngZ, target.z, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+        motorTarget.z = target.z;
+      }
     }
   }
 
@@ -294,7 +312,12 @@ export class RagdollPhysics {
     if (powered) rig.animation.reset();
     const pelvis = rig.parts[0].body;
     pelvis.setBodyType(powered ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Dynamic, true);
-    for (const { joint, definition, childMass } of rig.joints) {
+    for (const { joint, definition, childMass, motorTarget } of rig.joints) {
+      if (powered) {
+        motorTarget.x = 0;
+        motorTarget.y = 0;
+        motorTarget.z = 0;
+      }
       const damping = JOINT_DAMPING_PER_KG * childMass;
       if (definition.kind === "revolute") {
         const revolute = joint as RAPIER.RevoluteImpulseJoint;
