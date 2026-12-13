@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BARRELS, EXPLOSIVE_BARREL, ExplosiveBarrels } from "./barrels.js";
 import { WEAPON_RULES } from "./protocol.js";
 
@@ -52,8 +52,12 @@ describe("explosive barrels", () => {
   it("burns faster with more damage; lethal firearm damage keeps its immediate fuse", () => {
     const barrels = new ExplosiveBarrels(boxes);
     barrels.damage(2, 10);
-    barrels.damage(2, 75); // 3 s off the 8 s burn
-    expect(barrels.step(4.9)).toEqual([]);
+    const additionalDamage = 75;
+    barrels.damage(2, additionalDamage);
+    const remainingBurn =
+      EXPLOSIVE_BARREL.burnSeconds -
+      additionalDamage * EXPLOSIVE_BARREL.burnSecondsPerDamage;
+    expect(barrels.step(remainingBurn - 0.1)).toEqual([]);
     expect(barrels.step(0.2)).toEqual([2]);
 
     const shot = new ExplosiveBarrels(boxes);
@@ -64,10 +68,16 @@ describe("explosive barrels", () => {
   });
 
   it("shortens an already-critical fuse by 1/25 second per additional damage point", () => {
-    const barrels = new ExplosiveBarrels(boxes);
-    barrels.damage(2, EXPLOSIVE_BARREL.maxHealth, 0, true);
-    barrels.damage(2, 25);
-    expect(barrels.step(1 / 60)).toEqual([2]);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const barrels = new ExplosiveBarrels(boxes);
+      barrels.damage(2, EXPLOSIVE_BARREL.maxHealth, 0, true);
+      expect(barrels.step(0.5)).toEqual([]);
+      barrels.damage(2, 25);
+      expect(barrels.step(1 / 60)).toEqual([2]);
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it("puts lethal blast damage into a randomized critical burning fuse and ignores invalid damage", () => {
