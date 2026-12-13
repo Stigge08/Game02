@@ -8,6 +8,7 @@ import {
   type RagdollWeaponSlot,
 } from "../../shared/ragdolls.js";
 import { RagdollPhysics, type RagdollStart } from "./ragdollPhysics.js";
+import type { RagdollMovementInput, RagdollAnimationState } from "./ragdollAnimation.js";
 
 type Vector = { x: number; y: number; z: number };
 type Visual = {
@@ -108,6 +109,14 @@ export class RagdollSystem {
 
   setRootPose(id: string, position: Vector, yaw: number): void {
     this.physics.setRootPose(id, position, yaw);
+  }
+
+  setMovement(id: string, input: RagdollMovementInput, delta: number): void {
+    this.physics.setMovement(id, input, delta);
+  }
+
+  movementState(id: string): RagdollAnimationState | undefined {
+    return this.physics.movementState(id);
   }
 
   /** Physical hit reaction plus a short colour flash. */
