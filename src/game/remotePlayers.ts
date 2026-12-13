@@ -3,7 +3,7 @@ import type { RagdollSystem } from "./ragdoll";
 import { PoseTrack } from "./poseTrack";
 
 const COLORS = [0x4aa3df, 0xe0a030, 0x8f6fd6, 0x3fbf8f, 0xd6586f, 0xc9d34a, 0x56c7c7, 0xd98c5f];
-type Avatar = { track: PoseTrack; alive: boolean };
+type Avatar = { track: PoseTrack; alive: boolean; lastPose?: PoseMessage };
 type RigStart = { position: { x: number; y: number; z: number }; yaw: number; powered: true };
 
 export function avatarColor(id: string): number {
@@ -61,6 +61,7 @@ export class RemotePlayers {
     }
     avatar.track.clear();
     avatar.track.push(pose, time);
+    avatar.lastPose = pose;
     avatar.alive = true;
     this.reviveRig(id, pose);
   }
@@ -87,12 +88,29 @@ export class RemotePlayers {
     return ragdolls.spawn(id, "player", start, 0, avatarColor(id));
   }
 
-  update(time: number): void {
+  update(time: number, delta = 1 / 60): void {
+    const elapsed = Math.max(delta, 1 / 120);
     for (const [id, avatar] of this.avatars) {
       const pose = avatar.track.sample(time);
       if (!pose || !avatar.alive) continue;
       if (this.ensureRig(id, pose) && this.getRagdolls()?.isPowered(id)) {
+        const previous = avatar.lastPose;
+        const velocity = previous
+          ? {
+              x: (pose.x - previous.x) / elapsed,
+              y: (pose.y - previous.y) / elapsed,
+              z: (pose.z - previous.z) / elapsed,
+            }
+          : { x: 0, y: 0, z: 0 };
+        const grounded = pose.y <= 0.08 && velocity.y <= 0.75;
         this.getRagdolls()?.setRootPose(id, { x: pose.x, y: pose.y, z: pose.z }, pose.yaw);
+        this.getRagdolls()?.setMovement(id, {
+          velocity,
+          yaw: pose.yaw,
+          grounded,
+          crouching: pose.crouching ?? false,
+        }, delta);
+        avatar.lastPose = pose;
       }
     }
   }
@@ -100,6 +118,8 @@ export class RemotePlayers {
   private reviveRig(id: string, pose: PoseMessage): void {
     const ragdolls = this.getRagdolls();
     if (!ragdolls) return;
+    const avatar = this.avatars.get(id);
+    if (avatar) avatar.lastPose = pose;
     if (!ragdolls.has(id)) this.ensureRig(id, pose);
     else ragdolls.revive(id, { x: pose.x, y: pose.y, z: pose.z }, pose.yaw);
   }
