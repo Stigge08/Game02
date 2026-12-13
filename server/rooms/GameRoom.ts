@@ -589,18 +589,18 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   /** Shared blast outcome for player explosives and target-carried impact grenades. */
-  private applyExplosion(position: Vec3, owner: string, sourceCollider?: number): void {
+  private applyExplosion(position: Vec3, owner: string, sourceCollider?: number, impulseMultiplier = 1): void {
     const boxes = this.boxes;
     if (!boxes) throw new Error("Cannot apply an explosion before physics initialization");
 
-      this.broadcast(MESSAGES.explosion, position satisfies ExplosionMessage);
+      this.broadcast(MESSAGES.explosion, { ...position, impulseMultiplier } satisfies ExplosionMessage);
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point, sourceCollider));
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
       const blastImpulse = (point: Vec3, strength: number): Vec3 => {
         const x = point.x - position.x;
         const z = point.z - position.z;
         const length = Math.hypot(x, z) || 1;
-        const force = BLAST_RAGDOLL_IMPULSE * strength;
+        const force = BLAST_RAGDOLL_IMPULSE * strength * impulseMultiplier;
         return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
       };
       for (const target of this.sim.targets) {
@@ -650,7 +650,8 @@ export class GameRoom extends Room<{ state: GameState }> {
           killed: result.killed,
         } satisfies HitMessage);
       }
-    }, ({ position, owner, sourceCollider }) => this.applyExplosion(position, owner, sourceCollider));
+    }, ({ position, owner, sourceCollider, impulseMultiplier }) =>
+      this.applyExplosion(position, owner, sourceCollider, impulseMultiplier));
     const liveExplosives = new Set<string>();
     for (const snapshot of boxes.explosiveSnapshots()) {
       liveExplosives.add(snapshot.id);
