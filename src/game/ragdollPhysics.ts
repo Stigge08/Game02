@@ -11,6 +11,10 @@ import {
   type RagdollShape,
 } from "../../shared/ragdolls.js";
 import { RAGDOLL_GROUP } from "./physicsGroups.js";
+import {
+  RagdollAnimationController,
+  type RagdollMovementInput,
+} from "./ragdollAnimation.js";
 
 type Vector = { x: number; y: number; z: number };
 
@@ -39,6 +43,7 @@ type Rig = {
   remaining: number;
   persistent: boolean;
   powered: boolean;
+  animation: RagdollAnimationController;
 };
 
 const SPAWN_LIFT = 0.02;
@@ -186,7 +191,14 @@ export class RagdollPhysics {
       return { joint, definition, childMass };
     });
 
-    const rig: Rig = { parts, joints, remaining: persistent ? Infinity : start.remaining ?? RAGDOLL_LIFETIME_SECONDS, persistent, powered: false };
+    const rig: Rig = {
+      parts,
+      joints,
+      remaining: persistent ? Infinity : start.remaining ?? RAGDOLL_LIFETIME_SECONDS,
+      persistent,
+      powered: false,
+      animation: new RagdollAnimationController(),
+    };
     this.rigs.set(id, rig);
     this.setPowered(rig, persistent);
     const impulse = clampRagdollImpulse(start.impulse ?? { x: 0, y: 0, z: 0 });
@@ -201,6 +213,32 @@ export class RagdollPhysics {
     const rest = restTransform(RAGDOLL_PARTS[0], position, yaw);
     rig.parts[0].body.setNextKinematicTranslation(rest.translation);
     rig.parts[0].body.setNextKinematicRotation(rest.rotation);
+  }
+
+  /** Updates a powered rig's locomotion pose from world velocity, stance and grounded state. */
+  setMovement(id: string, input: RagdollMovementInput, delta: number): void {
+    const rig = this.rigs.get(id);
+    if (!rig?.powered) return;
+    const frame = rig.animation.update(input, delta);
+    for (const { joint, definition } of rig.joints) {
+      const target = frame.pose[definition.child] ?? { x: 0, y: 0, z: 0 };
+      if (definition.kind === "revolute") {
+        (joint as RAPIER.RevoluteImpulseJoint).configureMotorPosition(
+          target.x,
+          POWERED_STIFFNESS,
+          POWERED_DAMPING,
+        );
+        continue;
+      }
+      const raw = rawJointSet(joint);
+      raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngX, target.x, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+      raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngY, target.y, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+      raw.jointConfigureMotor(joint.handle, RAPIER.JointAxis.AngZ, target.z, 0, POWERED_STIFFNESS, POWERED_DAMPING);
+    }
+  }
+
+  movementState(id: string) {
+    return this.rigs.get(id)?.animation.state;
   }
 
   /** Applies a hit impulse at a world point to the nearest part of a rig (e.g. a bullet impact). */
@@ -253,6 +291,7 @@ export class RagdollPhysics {
 
   private setPowered(rig: Rig, powered: boolean): void {
     rig.powered = powered;
+    if (powered) rig.animation.reset();
     const pelvis = rig.parts[0].body;
     pelvis.setBodyType(powered ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Dynamic, true);
     for (const { joint, definition, childMass } of rig.joints) {
