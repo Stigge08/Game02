@@ -515,7 +515,12 @@ export class BoxSim {
 
   private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void, sourceBody?: RAPIER.RigidBody): void {
     this.applyBlastImpulse(position, owner, sourceBody);
-    onExplosion({ position, owner, ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}), impulseMultiplier: sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1 });
+    onExplosion({
+      position,
+      owner,
+      ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}),
+      impulseMultiplier: sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1,
+    });
   }
 
   /** Keeps a kinematic body per AI target so boxes collide with them. */
