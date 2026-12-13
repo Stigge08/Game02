@@ -472,12 +472,12 @@ export class BoxSim {
     return 1 - distance / BLAST_RADIUS;
   }
 
-  applyBlastImpulse(position: Vec3, owner: string): void {
+  applyBlastImpulse(position: Vec3, owner: string, sourceBody?: RAPIER.RigidBody): void {
     const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vec3; length: number }[] = [];
     for (const [index, body] of this.sandbox.bodies.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
-      const strength = this.blastStrength(position, point, body);
+      const strength = this.blastStrength(position, point, body, sourceBody?.collider(0).handle);
       if (strength <= 0) continue;
       const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
       affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
@@ -501,16 +501,17 @@ export class BoxSim {
 
   /** Removes a detonated barrel and explodes it with the shared explosive blast. */
   private detonateBarrel(index: number, onExplosion: (explosion: Explosion) => void): void {
-    const position = { ...this.sandbox.bodies[index].translation() };
+    const sourceBody = this.sandbox.bodies[index];
+    const position = { ...sourceBody.translation() };
     for (const player of this.players.values()) {
       if (player.grab.heldIndex === index) player.grab.drop();
     }
-    this.explode(position, this.lastToucher[index] ?? "", onExplosion);
+    this.explode(position, this.lastToucher[index] ?? "", onExplosion, sourceBody);
     this.sandbox.setBoxEnabled(index, false);
   }
 
-  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
-    this.applyBlastImpulse(position, owner);
+  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void, sourceBody?: RAPIER.RigidBody): void {
+    this.applyBlastImpulse(position, owner, sourceBody);
     onExplosion({ position, owner });
   }
 
