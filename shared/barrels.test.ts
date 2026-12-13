@@ -63,6 +63,13 @@ describe("explosive barrels", () => {
     expect(shot.step(1 / 60)).toEqual([2]);
   });
 
+  it("shortens an already-critical fuse by 1/25 second per additional damage point", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    barrels.damage(2, EXPLOSIVE_BARREL.maxHealth, 0, true);
+    barrels.damage(2, 25);
+    expect(barrels.step(1 / 60)).toEqual([2]);
+  });
+
   it("puts lethal blast damage into a randomized critical burning fuse and ignores invalid damage", () => {
     const barrels = new ExplosiveBarrels(boxes);
     expect(barrels.damage(2, Number.NaN)).toBe(EXPLOSIVE_BARREL.maxHealth);
