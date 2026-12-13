@@ -285,7 +285,9 @@ describe("physics sandbox", () => {
       box.setTranslation({ x: -5, y: 20, z: 0 }, true);
       barrel.setTranslation({ x: 5, y: 20, z: 0 }, true);
       const linearVelocity = { x: 4, y: 2, z: -3 };
-      const angularVelocity = { x: 2, y: -1, z: 3 };
+      // Compare damping around the cylinder's symmetry axis. A cube and cylinder have
+      // different inertia tensors, so arbitrary multi-axis spin is not expected to match.
+      const angularVelocity = { x: 0, y: 2, z: 0 };
       box.setLinvel(linearVelocity, true);
       barrel.setLinvel(linearVelocity, true);
       box.setAngvel(angularVelocity, true);
