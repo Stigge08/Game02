@@ -101,6 +101,11 @@ const TUNING = {
     mouseSensitivity: 0.0021,
     maxPitch: Math.PI * 0.48,
   },
+  camera: {
+    thirdPersonDistance: 3.2,
+    thirdPersonShoulderOffset: 0.55,
+    thirdPersonHeightOffset: 0.5,
+  },
   targetShots: {
     radius: 0.16,
     aimSpread: 1.6,
@@ -837,6 +842,7 @@ const playerHealth = new PlayerHealth(100, 2.5);
 const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER, STICKY_BOMB]);
 
 let pointerLocked = false;
+let thirdPersonView = false;
 let hasEnteredRange = false;
 let aimHeld = false;
 let fireHeld = false;
@@ -926,6 +932,37 @@ function addOutline(
   );
   mesh.add(outline);
 }
+
+
+function createLocalPlayerAvatar(): THREE.Group {
+  const root = new THREE.Group();
+  const part = (
+    geometry: THREE.BufferGeometry,
+    color: THREE.ColorRepresentation,
+    position: VectorTuple,
+  ) => {
+    const mesh = new THREE.Mesh(geometry, toonMaterial(color));
+    mesh.position.set(...position);
+    root.add(mesh);
+    addOutline(mesh);
+  };
+  part(new THREE.BoxGeometry(0.52, 0.72, 0.3), 0x53675d, [0, 1.12, 0]);
+  part(new THREE.SphereGeometry(0.17, 12, 8), 0xd4b99a, [0, 1.65, 0]);
+  part(new THREE.BoxGeometry(0.36, 0.12, 0.32), 0x39463d, [0, 1.81, 0.01]);
+  for (const side of [-1, 1]) {
+    part(new THREE.BoxGeometry(0.2, 0.76, 0.22), 0x39463d, [side * 0.14, 0.39, 0]);
+    part(new THREE.BoxGeometry(0.19, 0.65, 0.2), 0x53675d, [side * 0.38, 1.12, -0.02]);
+    part(new THREE.BoxGeometry(0.22, 0.12, 0.34), 0x292f2c, [side * 0.14, 0.08, -0.06]);
+  }
+  // A blockout rifle makes the silhouette clear from behind.
+  part(new THREE.BoxGeometry(0.14, 0.13, 0.56), 0x28332f, [0.27, 1.12, -0.28]);
+  part(new THREE.BoxGeometry(0.12, 0.22, 0.14), 0x8a674e, [0.27, 0.96, -0.12]);
+  root.visible = false;
+  scene.add(root);
+  return root;
+}
+
+const localPlayerAvatar = createLocalPlayerAvatar();
 
 function createBox(
   id: string,
@@ -1711,6 +1748,7 @@ function damagePlayer(damage: number, fromServer = false) {
 }
 
 function killPlayer() {
+  localPlayerAvatar.visible = false;
   browserInput.keys.clear();
   fireHeld = false;
   aimHeld = false;
@@ -1808,12 +1846,36 @@ function updatePlayer(delta: number) {
   const targetHeight = playerHeight;
   const bob =
     moving && player.grounded ? Math.sin(performance.now() * 0.009) * 0.018 : 0;
-  camera.position.set(
-    player.position.x,
-    player.position.y + targetHeight + bob,
-    player.position.z,
-  );
-  camera.rotation.set(player.pitch, -player.yaw, 0, "YXZ");
+  if (thirdPersonView) {
+    const target = new THREE.Vector3(
+      player.position.x,
+      player.position.y + targetHeight * 0.76,
+      player.position.z,
+    );
+    camera.position.set(
+      target.x + Math.sin(player.yaw) * TUNING.camera.thirdPersonDistance + Math.cos(player.yaw) * TUNING.camera.thirdPersonShoulderOffset,
+      target.y + TUNING.camera.thirdPersonHeightOffset,
+      target.z + Math.cos(player.yaw) * TUNING.camera.thirdPersonDistance - Math.sin(player.yaw) * TUNING.camera.thirdPersonShoulderOffset,
+    );
+    const aimDirection = new THREE.Vector3(
+      -Math.sin(player.yaw) * Math.cos(player.pitch),
+      Math.sin(player.pitch),
+      -Math.cos(player.yaw) * Math.cos(player.pitch),
+    );
+    camera.lookAt(target.addScaledVector(aimDirection, 8));
+    localPlayerAvatar.position.set(player.position.x, player.position.y, player.position.z);
+    localPlayerAvatar.rotation.y = -player.yaw;
+    localPlayerAvatar.scale.y = player.isCrouching ? 0.78 : 1;
+    localPlayerAvatar.visible = !playerHealth.dead;
+  } else {
+    camera.position.set(
+      player.position.x,
+      player.position.y + targetHeight + bob,
+      player.position.z,
+    );
+    camera.rotation.set(player.pitch, -player.yaw, 0, "YXZ");
+    localPlayerAvatar.visible = false;
+  }
   camera.fov += ((aimHeld ? 57 : 76) - camera.fov) * Math.min(1, delta * 11);
   camera.updateProjectionMatrix();
 
@@ -2231,6 +2293,11 @@ browserInput = new BrowserInputAdapter(
     return;
   }
   if (performanceMonitor.isBenchmarking) return;
+  if (event.code === "KeyV" && !event.repeat) {
+    thirdPersonView = !thirdPersonView;
+    setToast(thirdPersonView ? "THIRD-PERSON VIEW" : "FIRST-PERSON VIEW");
+    return;
+  }
   if (["Space", "ControlLeft", "ControlRight"].includes(event.code)) {
     event.preventDefault();
   }
@@ -2470,7 +2537,7 @@ function animate(now: number) {
     if (!playerHealth.dead) updateWeapon(delta);
     updateTargets(delta);
   }
-  weaponHolder.visible = !isHoldingObject();
+  weaponHolder.visible = !isHoldingObject() && !thirdPersonView;
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
   if (worldInspector.isHeld) {

@@ -159,6 +159,8 @@ Record date, command and pass/fail summary below after running. Do not infer suc
   - Online hit reactions use the recent shot ray (own shots or replicated tracers) passing the target; kill impulses come from the server ragdoll trigger. Online target reactions were not browser-verified in this pass.
   - Offline target motion now uses the shared `TARGET_DEFS` parameters (the centre target's offline sweep changed from 0.65 m to the server's 1.15 m).
 
+- Third-person player view: **Implemented in source / verification pending** — `V` toggles from the default first-person view to an over-the-shoulder camera with a procedural cel-shaded local soldier. Player movement and server-owned online outcomes remain unchanged. Automated and browser verification have not been run.
+
 ## Update policy
 
 Use this file as the sole detailed feature status inventory. Feature specs contain requirements and design rationale; roadmap contains sequencing and exit gates. When changing a status, include a source/test/manual-test evidence note and distinguish code present from validated behaviour.

@@ -35,6 +35,7 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Ctrl        | Crouch                                       |
 | Space       | Jump                                         |
 | Mouse       | Look                                         |
+| V           | Toggle first-person / third-person view     |
 | Right mouse | Aim; switch Bomb / Detonator mode when sticky bombs are selected |
 | Left mouse  | Fire/use; throw a held box or sticky bomb; use the selected sticky-bomb mode |
 | R           | Reload (sticky bombs refill to 5; deployed bombs stay) |
