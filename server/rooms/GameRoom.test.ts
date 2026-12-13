@@ -651,7 +651,8 @@ describe("game room", () => {
       expect(hits).toEqual([expect.objectContaining({ id: "barrel-explosive-1", health: 50 })]);
       expect(observer.state.boxes.get("barrel-explosive-1")!.active).toBe(true);
       shooter.send(MESSAGES.shot, shot);
-      await wait(600);
+      // The neighbouring barrels use staggered 0.5–1.5 s critical fuses.
+      await wait(1_800);
       expect(hits[1]).toMatchObject({ id: "barrel-explosive-1", health: 0 });
       // The neighbouring explosive barrels are set off in a chain.
       expect(seen).toHaveLength(3);
