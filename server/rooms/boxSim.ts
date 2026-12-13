@@ -463,7 +463,7 @@ export class BoxSim {
       const hit = this.sandbox.world.castRay(
         new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance }),
         distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => collider.handle !== excludeCollider && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
+        (collider) => collider.handle !== excludeCollider && collider.parent() !== sourceBody && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
           !this.explosives.has(collider.handle) &&
           ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
       );
@@ -472,12 +472,12 @@ export class BoxSim {
     return 1 - distance / BLAST_RADIUS;
   }
 
-  applyBlastImpulse(position: Vec3, owner: string): void {
+  applyBlastImpulse(position: Vec3, owner: string, sourceBody?: RAPIER.RigidBody): void {
     const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vec3; length: number }[] = [];
     for (const [index, body] of this.sandbox.bodies.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
-      const strength = this.blastStrength(position, point, body);
+      const strength = this.blastStrength(position, point, body, undefined, sourceBody);
       if (strength <= 0) continue;
       const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
       affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
@@ -505,12 +505,12 @@ export class BoxSim {
     for (const player of this.players.values()) {
       if (player.grab.heldIndex === index) player.grab.drop();
     }
-    this.explode(position, this.lastToucher[index] ?? "", onExplosion);
+    this.explode(position, this.lastToucher[index] ?? "", onExplosion, this.sandbox.bodies[index]);
     this.sandbox.setBoxEnabled(index, false);
   }
 
-  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void): void {
-    this.applyBlastImpulse(position, owner);
+  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void, sourceBody?: RAPIER.RigidBody): void {
+    this.applyBlastImpulse(position, owner, sourceBody);
     onExplosion({ position, owner });
   }
 
