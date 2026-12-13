@@ -14,8 +14,6 @@ import {
   STRESS_BOX_SIZE,
 } from "../../shared/physicsBoxes.js";
 import {
-  BARREL_ANGULAR_DAMPING,
-  BARREL_LINEAR_DAMPING,
   BARREL_RADIUS,
   type BarrelKind,
 } from "../../shared/barrels.js";
@@ -198,7 +196,6 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
       position.y,
       position.z,
     );
-    if (material.barrel) desc.setLinearDamping(BARREL_LINEAR_DAMPING).setAngularDamping(BARREL_ANGULAR_DAMPING);
     const body = this.world.createRigidBody(desc);
     this.world.createCollider(
       (material.barrel

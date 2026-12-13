@@ -275,6 +275,39 @@ describe("physics sandbox", () => {
       sandbox.world.free();
     }
   });
+  it("gives barrels the same undamped rigid-body response as physics boxes", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const boxIndex = sandbox.boxKinds.findIndex((kind) => kind === "box");
+      const barrelIndex = sandbox.boxKinds.findIndex((kind) => kind === "barrel");
+      const box = sandbox.bodies[boxIndex];
+      const barrel = sandbox.bodies[barrelIndex];
+      box.setTranslation({ x: -5, y: 20, z: 0 }, true);
+      barrel.setTranslation({ x: 5, y: 20, z: 0 }, true);
+      const linearVelocity = { x: 4, y: 2, z: -3 };
+      const angularVelocity = { x: 2, y: -1, z: 3 };
+      box.setLinvel(linearVelocity, true);
+      barrel.setLinvel(linearVelocity, true);
+      box.setAngvel(angularVelocity, true);
+      barrel.setAngvel(angularVelocity, true);
+
+      for (let i = 0; i < 30; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+
+      const boxLinear = box.linvel();
+      const barrelLinear = barrel.linvel();
+      const boxAngular = box.angvel();
+      const barrelAngular = barrel.angvel();
+      expect(barrelLinear.x).toBeCloseTo(boxLinear.x, 5);
+      expect(barrelLinear.y).toBeCloseTo(boxLinear.y, 5);
+      expect(barrelLinear.z).toBeCloseTo(boxLinear.z, 5);
+      expect(barrelAngular.x).toBeCloseTo(boxAngular.x, 5);
+      expect(barrelAngular.y).toBeCloseTo(boxAngular.y, 5);
+      expect(barrelAngular.z).toBeCloseTo(boxAngular.z, 5);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("builds barrels as upright cylinders that stand still and roll on their side", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
