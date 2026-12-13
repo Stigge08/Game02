@@ -15,8 +15,10 @@ import {
 } from "../../shared/physicsBoxes.js";
 import {
   BARREL_RADIUS,
+  BARREL_HEIGHT,
   type BarrelKind,
 } from "../../shared/barrels.js";
+import { PHYSICS_ASSET_TUNING as ASSET } from "../../shared/physicsAssetTuning.js";
 
 export {
   DEFAULT_BOX_FRICTION,
@@ -131,12 +133,13 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   addStressBox(position: { x: number; y: number; z: number }, kind: StressBoxKind = "box", barrelKind: BarrelKind = "wooden"): boolean {
     if (this.stressBoxCount >= MAX_STRESS_BOXES) return false;
     this.stressCounter += 1;
-    const size = kind === "barrel" ? 1 : STRESS_BOX_SIZE;
-    const materialId = barrelKind === "explosive"
-      ? "material-barrel-explosive"
-      : kind === "barrel" ? "material-barrel-wood" : DEFAULT_BOX_MATERIAL;
-    const mass = kind === "barrel" ? barrelKind === "explosive" ? 4 : 5 : STRESS_BOX_MASS;
-    this.bodies.push(this.createBox(position, mass, size, kind === "barrel" ? { barrel: barrelKind } : {}));
+    const barrelTuning = ASSET.barrels[barrelKind];
+    const size = kind === "barrel" ? BARREL_HEIGHT : ASSET.stressBox.size;
+    const materialId = kind === "barrel" ? barrelTuning.materialId : DEFAULT_BOX_MATERIAL;
+    const mass = kind === "barrel" ? barrelTuning.mass : ASSET.stressBox.mass;
+    this.bodies.push(this.createBox(position, mass, size, kind === "barrel"
+      ? { barrel: barrelKind, friction: barrelTuning.friction, restitution: barrelTuning.restitution }
+      : {}));
     this.boxSizes.push(size);
     this.boxIds.push(`physics-stress-${this.stressCounter}`);
     this.boxMaterials.push(materialId);
