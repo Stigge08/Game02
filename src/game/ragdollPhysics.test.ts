@@ -172,6 +172,44 @@ describe("ragdoll physics", () => {
     expect(RAGDOLL_LIFETIME_SECONDS).toBeGreaterThan(1);
   });
 
+  it("animates powered locomotion and cleanly hands control back to death physics", () => {
+    const physics = world();
+    const ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("runner", { position: { x: 0, y: 0, z: 0 }, powered: true });
+    const leg = ragdolls.parts("runner")!.find((part) => part.name === "upper-leg-left")!.body;
+    const restRotation = leg.rotation();
+
+    ragdolls.setMovement("runner", {
+      velocity: { x: 0, y: 0, z: -7 },
+      yaw: 0,
+      grounded: true,
+    }, 1 / 30);
+    expect(ragdolls.movementState("runner")).toBe("run");
+    simulate(physics, 1);
+    const animatedRotation = leg.rotation();
+    expect(Math.abs(animatedRotation.x - restRotation.x) +
+      Math.abs(animatedRotation.y - restRotation.y) +
+      Math.abs(animatedRotation.z - restRotation.z) +
+      Math.abs(animatedRotation.w - restRotation.w)).toBeGreaterThan(0.01);
+    expect(maxJointGap(ragdolls, "runner")).toBeLessThan(0.12);
+
+    ragdolls.kill("runner", { x: 0, y: 3, z: 8 });
+    expect(ragdolls.isPowered("runner")).toBe(false);
+    ragdolls.setMovement("runner", {
+      velocity: { x: 0, y: 0, z: 0 },
+      yaw: 0,
+      grounded: true,
+      crouching: true,
+    }, 1 / 60);
+    expect(ragdolls.movementState("runner")).toBe("run");
+    simulate(physics, 1);
+    expect(maxJointGap(ragdolls, "runner")).toBeLessThan(0.15);
+    for (const part of ragdolls.parts("runner")!) {
+      const position = part.body.translation();
+      expect(Number.isFinite(position.x + position.y + position.z)).toBe(true);
+    }
+  });
+
   describe("powered target rigs", () => {
     const head = (ragdolls: RagdollPhysics, id: string) =>
       ragdolls.parts(id)!.find((part) => part.name === "head")!.body.translation();

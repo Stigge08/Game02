@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { avatarColor, RemotePlayers } from "./remotePlayers";
 
-const pose = (x: number, yaw = 0) => ({ x, y: 0, z: 2, yaw, pitch: 0 });
+const pose = (x: number, yaw = 0, crouching = false, grounded = true, verticalVelocity = 0) => ({ x, y: 0, z: 2, yaw, pitch: 0, crouching, grounded, verticalVelocity });
 
 function create() {
   const rigs = new Map<string, { powered: boolean }>();
@@ -10,6 +10,7 @@ function create() {
     isPowered: (id: string) => rigs.get(id)?.powered ?? false,
     spawn: vi.fn((id: string) => { rigs.set(id, { powered: true }); return true; }),
     setRootPose: vi.fn(),
+    setMovement: vi.fn(),
     revive: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = true; }),
     kill: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = false; }),
     remove: vi.fn((id: string) => { rigs.delete(id); }),
@@ -29,6 +30,24 @@ describe("remote players", () => {
     expect(rigs.get("a")?.powered).toBe(true);
     expect(controller.spawn).toHaveBeenCalledOnce();
     expect(controller.setRootPose).toHaveBeenLastCalledWith("a", { x: 1, y: 0, z: 2 }, 0.5);
+    expect(controller.setMovement).toHaveBeenCalled();
+  });
+
+  it("passes derived velocity and replicated crouch stance into locomotion", () => {
+    const { controller, players } = create();
+    players.add("a", pose(0), 0);
+    players.update(0.2, 0.05);
+    players.pushPose("a", pose(0.1, 0, true, false, 5), 0.25);
+    players.update(0.4, 0.05);
+    expect(controller.setMovement).toHaveBeenLastCalledWith(
+      "a",
+      expect.objectContaining({
+        velocity: { x: 2, y: 5, z: 0 },
+        grounded: false,
+        crouching: true,
+      }),
+      0.05,
+    );
   });
 
   it("uses the same rig for death, cleanup, and respawn", () => {

@@ -1835,13 +1835,28 @@ function updateServerTargets(delta: number) {
   for (const target of targets) {
     const snapshot = serverTargets.get(target.id);
     if (!snapshot) continue;
+    const previousX = target.root.position.x;
+    const previousZ = target.root.position.z;
     target.root.position.x += (snapshot.x - target.root.position.x) * follow;
     target.root.position.z += (snapshot.z - target.root.position.z) * follow;
-    if (target.root.visible === snapshot.alive) continue;
-    target.root.visible = snapshot.alive;
-    // The kill impulse arrives with the server's ragdoll trigger (onRagdoll).
-    if (snapshot.alive) reviveTarget(target);
-    else ragdollSystem?.kill(target.id);
+    if (target.root.visible !== snapshot.alive) {
+      target.root.visible = snapshot.alive;
+      // The kill impulse arrives with the server's ragdoll trigger (onRagdoll).
+      if (snapshot.alive) reviveTarget(target);
+      else ragdollSystem?.kill(target.id);
+    }
+    if (snapshot.alive) {
+      const elapsed = Math.max(delta, 1 / 120);
+      ragdollSystem?.setMovement(target.id, {
+        velocity: {
+          x: (target.root.position.x - previousX) / elapsed,
+          y: 0,
+          z: (target.root.position.z - previousZ) / elapsed,
+        },
+        yaw: TARGET_YAW,
+        grounded: true,
+      }, delta);
+    }
   }
   for (const projectile of serverProjectiles.values()) {
     projectile.mesh.position.lerp(projectile.goal, Math.min(1, delta * 20));
@@ -1916,6 +1931,8 @@ function updateTargets(delta: number) {
   }
   targetMotionTime += delta;
   for (const target of targets) {
+    const previousX = target.root.position.x;
+    const previousZ = target.root.position.z;
     const position = targetPosition(target.def, targetMotionTime);
     target.root.position.x = position.x;
     target.root.position.z = position.z;
@@ -1929,6 +1946,19 @@ function updateTargets(delta: number) {
         ragdollSystem?.setHeldWeapon(target.id, target.weaponSlot);
         target.fireCooldown = 0.5;
       }
+    }
+
+    if (target.root.visible) {
+      const elapsed = Math.max(delta, 1 / 120);
+      ragdollSystem?.setMovement(target.id, {
+        velocity: {
+          x: (target.root.position.x - previousX) / elapsed,
+          y: 0,
+          z: (target.root.position.z - previousZ) / elapsed,
+        },
+        yaw: TARGET_YAW,
+        grounded: true,
+      }, delta);
     }
 
     if (
@@ -2330,7 +2360,7 @@ function animate(now: number) {
   );
   const delta = Math.min((now - previousTime) / 1000, 0.05);
   previousTime = now;
-  remotePlayers?.update(performance.now() / 1000);
+  remotePlayers?.update(performance.now() / 1000, delta);
   updateRevivePrompt(now);
   ragdollSystem?.update(delta);
   if (network) {
@@ -2357,6 +2387,9 @@ function animate(now: number) {
     z: player.position.z,
     yaw: player.yaw,
     pitch: player.pitch,
+    crouching: player.isCrouching,
+    grounded: player.grounded,
+    verticalVelocity: player.verticalVelocity,
   });
   if (pointerLocked) {
     if (physicsSandbox) {

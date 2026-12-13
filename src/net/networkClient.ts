@@ -106,7 +106,16 @@ export function onlineSettings(
 }
 
 function poseOf(source: PoseMessage): PoseMessage {
-  return { x: source.x, y: source.y, z: source.z, yaw: source.yaw, pitch: source.pitch };
+  return {
+    x: source.x,
+    y: source.y,
+    z: source.z,
+    yaw: source.yaw,
+    pitch: source.pitch,
+    crouching: source.crouching ?? false,
+    ...(source.grounded === undefined ? {} : { grounded: source.grounded }),
+    ...(source.verticalVelocity === undefined ? {} : { verticalVelocity: source.verticalVelocity }),
+  };
 }
 
 function samePose(a: PoseMessage, b: PoseMessage): boolean {
@@ -115,7 +124,10 @@ function samePose(a: PoseMessage, b: PoseMessage): boolean {
     Math.abs(a.y - b.y) < POSE_EPSILON &&
     Math.abs(a.z - b.z) < POSE_EPSILON &&
     Math.abs(a.yaw - b.yaw) < POSE_EPSILON &&
-    Math.abs(a.pitch - b.pitch) < POSE_EPSILON
+    Math.abs(a.pitch - b.pitch) < POSE_EPSILON &&
+    (a.crouching ?? false) === (b.crouching ?? false) &&
+    (a.grounded ?? null) === (b.grounded ?? null) &&
+    Math.abs((a.verticalVelocity ?? 0) - (b.verticalVelocity ?? 0)) < POSE_EPSILON
   );
 }
 

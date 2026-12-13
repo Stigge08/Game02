@@ -150,10 +150,11 @@ Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/doc
 - CCD on all parts; `RAGDOLL_GROUP` so ragdolls never push players or stop shots.
 - Spawn transfers the victim's yaw and velocity (local player) and applies the killing impulse to the chest (shot direction or radial blast). Later blasts push existing ragdolls.
 - Online: the server decides deaths and records only trigger data (position, yaw, velocity, impulse, weapon slot, lifetime) in `state.ragdolls`; every client simulates the rig. Late joiners older than 1 second spawn without replaying the impulse. The local player's own ragdoll uses local velocity.
-- Settle/sleep is used for inactive ragdolls; recovery into an animated state is not implemented (bodies are removed on respawn or after 12 seconds).
+- Settle/sleep is used for inactive death ragdolls. A get-up animation from a downed physics pose is not implemented; respawn resets the same rig to its standing pose and re-enables powered motors. Timed death bodies are removed after 12 seconds.
 
 - **Targets have one model: their ragdoll.** A target's body is a *powered* rig: the pelvis is kinematic and follows the target path, and acceleration-based joint position motors (stiffness 900, damping 45) hold the rest pose. Hits shove the struck part (offline from the projectile impact point; online from the recent shot ray that passed the target) and the body springs back. Death switches the motors to damping and the pelvis to dynamic, so the same body goes limp with the kill impulse; respawn snaps it upright. Powered rigs are persistent and outside the death-ragdoll budget/lifetime.
 - Every bot randomly receives one of the player's carbine, sidekick or launcher slots when it initially spawns and on each respawn. The server replicates that slot; the matching cloned model, projectile, rate and damage rule follow it. The stationary practice dummy keeps a launcher but remains non-firing.
+- **Powered-rig locomotion animation.** The same 15-part Rapier rig now animates living targets and remote players through joint position motors. Procedural idle, walk, run, crouch, jump, fall and landing poses are selected from horizontal/vertical velocity, local forward/sideways direction, grounded transitions and crouch stance. Gait phase follows movement speed; joint targets are exponentially blended for smooth state changes. Crouch stance, grounded state and vertical velocity are replicated as validated pose metadata for remote presentation only; older clients fall back to pose-derived vertical movement. Server-owned health, movement validation and combat outcomes are unchanged. On death, position motors are replaced by the existing zero-target velocity damping, so the killing impulse and subsequent collisions take over the same connected bodies. Respawn resets animation targets to neutral before powering the rig again. The local first-person player has no visible third-person body while alive.
 - Target gameplay hitboxes (`TARGET_HITBOXES` in [targets.ts](../../shared/targets.ts)) match the rig (top ≈ 1.74 m) and are shared by client projectiles, server hitscan and server box impacts.
 - A stationary, non-firing `target-practice` dummy stands at (5, 8) near the main spawn for hit-reaction practice.
 
@@ -161,6 +162,7 @@ Remaining requirements: recovery/get-up animation for players, and ragdolls driv
 
 ## Test scenarios
 
+- Powered locomotion: idle, walk/run, crouch, forward/back/strafe, jump/fall/landing; verify smooth motor blending, death during movement handing the same rig to free physics, and neutral powered reset on respawn.
 - Near, distant, shielded and repeated explosions.
 - Direct hit and connected-component propagation.
 - Loss of anchor/support path and roof/component detachment.

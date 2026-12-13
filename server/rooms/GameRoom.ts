@@ -126,11 +126,17 @@ export class GameRoom extends Room<{ state: GameState }> {
         message,
         lastAt === undefined ? 0 : (now - lastAt) / 1000,
       );
+      const previousY = player.y;
       player.x = pose.x;
       player.y = pose.y;
       player.z = pose.z;
       player.yaw = pose.yaw;
       player.pitch = pose.pitch;
+      player.crouching = message.crouching ?? false;
+      const poseDelta = lastAt === undefined ? 0 : Math.max((now - lastAt) / 1000, 1 / 120);
+      const inferredVerticalVelocity = poseDelta > 0 ? (pose.y - previousY) / poseDelta : 0;
+      player.verticalVelocity = message.verticalVelocity ?? inferredVerticalVelocity;
+      player.grounded = message.grounded ?? (pose.y <= 0.08 && inferredVerticalVelocity <= 0.75);
       this.boxes?.setPose(client.sessionId, pose);
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {

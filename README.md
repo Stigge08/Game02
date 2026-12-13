@@ -66,7 +66,7 @@ To share outside your network, `npm run online:share` uses temporary Cloudflare 
 
 ## Current limitations
 
-- Procedural blockout arena and simple remote avatars; no full player animation system.
+- Procedural blockout arena; living target and remote-player rigs use procedural joint-motor locomotion, but there is no authored animation set or full local third-person player presentation.
 - No tactical soldier AI (moving/shooting training targets are not tactical bots).
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.

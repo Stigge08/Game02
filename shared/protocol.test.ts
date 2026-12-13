@@ -5,6 +5,11 @@ describe("pose message", () => {
   it("accepts finite numeric poses and rejects anything else", () => {
     const pose = { x: 1, y: 0, z: -2, yaw: 0.5, pitch: 0 };
     expect(isPoseMessage(pose)).toBe(true);
+    expect(isPoseMessage({ ...pose, crouching: true })).toBe(true);
+    expect(isPoseMessage({ ...pose, crouching: "yes" })).toBe(false);
+    expect(isPoseMessage({ ...pose, grounded: false, verticalVelocity: -4 })).toBe(true);
+    expect(isPoseMessage({ ...pose, grounded: 1 })).toBe(false);
+    expect(isPoseMessage({ ...pose, verticalVelocity: Infinity })).toBe(false);
     expect(isPoseMessage({ ...pose, x: Number.NaN })).toBe(false);
     expect(isPoseMessage({ ...pose, y: Infinity })).toBe(false);
     expect(isPoseMessage({ ...pose, yaw: "1" })).toBe(false);
