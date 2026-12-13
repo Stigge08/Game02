@@ -58,6 +58,16 @@ export class PoseTrack {
       crouching: t < 0.5
         ? before.pose.crouching ?? false
         : after.pose.crouching ?? false,
+      ...(before.pose.grounded === undefined && after.pose.grounded === undefined
+        ? {}
+        : { grounded: t < 0.5 ? before.pose.grounded ?? false : after.pose.grounded ?? false }),
+      ...(before.pose.verticalVelocity === undefined && after.pose.verticalVelocity === undefined
+        ? {}
+        : {
+            verticalVelocity:
+              (before.pose.verticalVelocity ?? 0) +
+              ((after.pose.verticalVelocity ?? 0) - (before.pose.verticalVelocity ?? 0)) * t,
+          }),
     };
   }
 }
