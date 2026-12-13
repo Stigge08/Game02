@@ -138,6 +138,7 @@ export class ExplosiveBarrels {
       }
       this.fuses.delete(index);
       this.critical.delete(index);
+      this.health.set(index, 0);
       detonating.push(index);
     }
     return detonating;
