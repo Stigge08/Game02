@@ -27,4 +27,5 @@ Apply the `PLAN -> REVIEW -> IMPLEMENT -> TEST -> DOCUMENT` workflow and the blu
 - Run the relevant test, type-check and build commands. Run browser/two-client smoke tests for affected input, rendering or multiplayer behavior.
 - Update canonical documentation only with evidence; do not mark tests or features passing unless they were executed and verified.
 - Report changed files, rationale, test results, unresolved decisions and risks.
+- Before opening or updating a pull request, run the relevant automated tests and required type-check/build commands, then report the exact commands and results. Do not open or update a pull request when required checks fail or have not been run; explain any blocker instead.
 - Always create a branch with changes. never commit directly to main
