@@ -49,7 +49,7 @@ describe("explosive barrels", () => {
     expect(barrels.damage(2, 10)).toBe(0);
   });
 
-  it("burns faster with more damage and still explodes instantly at zero health", () => {
+  it("burns faster with more damage; lethal firearm damage keeps its immediate fuse", () => {
     const barrels = new ExplosiveBarrels(boxes);
     barrels.damage(2, 10);
     barrels.damage(2, 75); // 3 s off the 8 s burn
@@ -63,12 +63,14 @@ describe("explosive barrels", () => {
     expect(shot.step(1 / 60)).toEqual([2]);
   });
 
-  it("delays chained detonations by the fuse and ignores invalid damage", () => {
+  it("puts lethal blast damage into a randomized critical burning fuse and ignores invalid damage", () => {
     const barrels = new ExplosiveBarrels(boxes);
     expect(barrels.damage(2, Number.NaN)).toBe(EXPLOSIVE_BARREL.maxHealth);
     expect(barrels.damage(2, -10)).toBe(EXPLOSIVE_BARREL.maxHealth);
-    expect(barrels.damage(2, EXPLOSIVE_BARREL.blastDamage, EXPLOSIVE_BARREL.chainFuseSeconds)).toBe(0);
-    expect(barrels.step(EXPLOSIVE_BARREL.chainFuseSeconds / 2)).toEqual([]);
-    expect(barrels.step(EXPLOSIVE_BARREL.chainFuseSeconds)).toEqual([2]);
+    expect(barrels.damage(2, EXPLOSIVE_BARREL.blastDamage, 0, true)).toBe(1);
+    expect(barrels.isBurning(2)).toBe(true);
+    expect(barrels.step(EXPLOSIVE_BARREL.criticalFuseMinSeconds - 0.01)).toEqual([]);
+    expect(barrels.step(EXPLOSIVE_BARREL.criticalFuseMaxSeconds)).toEqual([2]);
+    expect(barrels.isBurning(2)).toBe(false);
   });
 });
