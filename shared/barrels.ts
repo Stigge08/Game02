@@ -5,9 +5,6 @@ export type BarrelKind = "wooden" | "explosive";
 
 export const BARREL_RADIUS = 0.4;
 export const BARREL_HEIGHT = 1;
-// Rapier has no rolling resistance, so damping keeps a rolling barrel from coasting forever.
-export const BARREL_LINEAR_DAMPING = 0.1;
-export const BARREL_ANGULAR_DAMPING = 0.5;
 
 export const EXPLOSIVE_BARREL = {
   // Two firearm hits (carbine 75, sidekick 100) detonate a barrel; one hit only damages it.
