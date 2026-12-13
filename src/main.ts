@@ -4,6 +4,10 @@ import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
 import { WEAPON_CATALOGUE } from "../shared/weapons";
 import { SoldierClassSelection } from "./presentation/classSelection";
+import { createMedicalKitModel } from "./adapters/rendering/three/medicalKitModel";
+import type { MedicalKitPhysics, MedicalKitSnapshot } from "./game/medicalKitPhysics";
+import { MEDICAL_KIT, type MedicalKitFeedback } from "../shared/medicalKit";
+import { medicalKitFeedbackText } from "./presentation/medicalKitFeedback";
 import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
@@ -170,6 +174,7 @@ const serverBoxes = new Map<string, BoxSnapshot>();
 let boxesNetworked = false;
 const serverProjectiles = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3 }>();
 const serverExplosives = new Map<string, { mesh: THREE.Mesh; goal: THREE.Vector3; kind: string; holder: string; ownerId: string; lifecycle: string; placementMode: string }>();
+const medicalKitVisuals = new Map<string, { model: ReturnType<typeof createMedicalKitModel>; snapshot: MedicalKitSnapshot }>();
 // One brick model: authoritative offline, a mirror of server state while online.
 const bricks = new BrickIntegrity();
 const brickByCollider = new Map<number, number>();
@@ -198,6 +203,8 @@ network = online.enabled
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status === "online") {
+          medicalKits?.clear();
+          clearMedicalKitVisuals();
           network?.sendBotDifficulty(botDifficultyPercent);
           network?.sendClassLoadout(soldierClassSelection.selectedClassId, soldierClassSelection.selectedToolOptionIds);
         }
@@ -207,6 +214,7 @@ network = online.enabled
           applyBrickChanges(bricks.restore([]));
         }
         if (status === "offline" || status === "error") {
+          activeMedicalKitFeedback = undefined;
           // The mirrored server brick state simply becomes the local offline state.
           serverTargets.clear();
           serverBoxes.clear();
@@ -217,6 +225,7 @@ network = online.enabled
             if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
           }
           serverExplosives.clear();
+          clearMedicalKitVisuals();
         }
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
       },
@@ -282,6 +291,26 @@ network = online.enabled
       onStickyAmmo: (ammo) => {
         const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
         if (sticky) { sticky.ammo = ammo; sticky.reloadTimer = 0; updateHud(); }
+      },
+      onMedicalKit: (snapshot) => updateMedicalKitVisual(snapshot),
+      onMedicalKitRemove: (id) => removeMedicalKitVisual(id),
+      onMedicalKitDepleted: (position) => showExplosion(position, true),
+      onMedicalKitFeedback: (feedback) => renderMedicalKitFeedback(feedback),
+      onClassToolValidated: (result) => {
+        if (result.toolOptionId === "medical-kit" || result.toolOptionId === "medical-kit-upgraded") {
+          medicalKitNotice("MEDICAL KIT DEPLOYED", `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL`);
+        }
+      },
+      onClassLoadoutRejected: (reason) => setToast(`LOADOUT: ${reason.replaceAll("_", " ")}`),
+      onClassToolRejected: (result) => {
+        const detail = result.reason === "KIT_ALREADY_DEPLOYED"
+          ? "ONE ACTIVE KIT / WAIT FOR IT TO FINISH OR EXPIRE"
+          : result.reason === "HANDS_OCCUPIED" ? "DROP HELD OBJECT BEFORE DEPLOYING"
+          : result.reason === "DEPLOYMENT_UNAVAILABLE" ? "THE SERVER CANNOT DEPLOY A KIT YET"
+          : result.reason === "TOOL_NOT_EQUIPPED" ? "EQUIP THE KIT BEFORE ENTERING THE RANGE"
+          : result.reason === "PLAYER_NOT_ALIVE" ? "A REVIVE OR RESPAWN IS REQUIRED"
+          : "THE SERVER REJECTED THE REQUEST";
+        medicalKitNotice("KIT NOT DEPLOYED", detail);
       },
       onExplosive: (id, position) => {
         let projectile = serverExplosives.get(id);
@@ -502,6 +531,7 @@ let physicsSandbox: PhysicsSandbox | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
 let physicsGrab: PhysicsGrabPort | undefined;
 let physicsCombat: PhysicsCombat | undefined;
+let medicalKits: MedicalKitPhysics | undefined;
 // Offline barrel health; online the server owns it and replicates detonation through box state.
 const explosiveBarrels = new ExplosiveBarrels(BOXES);
 let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep" | "registerBricks" | "clearBricks" | "unregisterBricks" | "spawnDestroyed" | "spawnIsland">) | undefined;
@@ -523,6 +553,36 @@ const ammoReserve = getElement<HTMLElement>("#ammo-reserve");
 const reloadStatus = getElement<HTMLElement>("#reload-status");
 const playerHealthDisplay = getElement<HTMLElement>("#player-health");
 const playerHealthBar = getElement<HTMLElement>("#player-health-bar");
+const medicalKitReadout = getElement<HTMLElement>("#medical-kit-feedback");
+const medicalKitReadoutTitle = getElement<HTMLElement>("#medical-kit-feedback-title");
+const medicalKitReadoutDetail = getElement<HTMLElement>("#medical-kit-feedback-detail");
+let medicalKitFeedbackUntil = 0;
+let medicalKitNoticeUntil = 0;
+let activeMedicalKitFeedback: MedicalKitFeedback | undefined;
+
+function setMedicalKitReadout(title: string, detail: string) {
+  if (medicalKitReadoutTitle.textContent !== title) medicalKitReadoutTitle.textContent = title;
+  if (medicalKitReadoutDetail.textContent !== detail) medicalKitReadoutDetail.textContent = detail;
+  medicalKitReadout.hidden = false;
+  medicalKitFeedbackUntil = performance.now() + 2000;
+}
+
+function medicalKitNotice(title: string, detail: string) {
+  setMedicalKitReadout(title, detail);
+  medicalKitNoticeUntil = medicalKitFeedbackUntil;
+}
+
+function renderMedicalKitFeedback(feedback: MedicalKitFeedback | undefined) {
+  const stateChanged = feedback?.state !== activeMedicalKitFeedback?.state;
+  activeMedicalKitFeedback = feedback;
+  if (!feedback) return;
+  if (stateChanged && (feedback.state === "full" || feedback.state === "depleted" || feedback.state === "expired")) {
+    medicalKitNoticeUntil = 0;
+  }
+  if (performance.now() < medicalKitNoticeUntil) return;
+  const { title, detail } = medicalKitFeedbackText(feedback);
+  setMedicalKitReadout(title, detail);
+}
 const respawnStatus = getElement<HTMLElement>("#respawn-status");
 const downedScreen = getElement<HTMLElement>("#downed-screen");
 const downedBleedout = getElement<HTMLElement>("#downed-bleedout");
@@ -865,6 +925,7 @@ const projectileMaterials = {
 const explosions: {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   timer: number;
+  small: boolean;
 }[] = [];
 
 const player = {
@@ -1481,11 +1542,11 @@ function launchPhysicsProjectile(
   return true;
 }
 
-function showExplosion(position: { x: number; y: number; z: number }) {
+function showExplosion(position: { x: number; y: number; z: number }, small = false) {
   const mesh = new THREE.Mesh(
     projectileGeometry,
     new THREE.MeshBasicMaterial({
-      color: 0xffad39,
+      color: small ? 0x7dff8d : 0xffad39,
       transparent: true,
       opacity: 0.7,
       depthWrite: false,
@@ -1493,7 +1554,51 @@ function showExplosion(position: { x: number; y: number; z: number }) {
   );
   mesh.position.set(position.x, position.y, position.z);
   scene.add(mesh);
-  explosions.push({ mesh, timer: 0.35 });
+  explosions.push({ mesh, timer: 0.35, small });
+}
+
+function updateMedicalKitVisual(snapshot: MedicalKitSnapshot) {
+  let visual = medicalKitVisuals.get(snapshot.id);
+  const localId = network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
+  const wasHeld = visual?.snapshot.holder === localId;
+  if (!visual) {
+    const model = createMedicalKitModel(snapshot.capacity);
+    scene.add(model.root);
+    shotBlockers.push(model.body);
+    visual = { model, snapshot };
+    medicalKitVisuals.set(snapshot.id, visual);
+  }
+  visual.snapshot = snapshot;
+  visual.model.root.position.set(snapshot.x, snapshot.y, snapshot.z);
+  visual.model.root.quaternion.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw);
+  visual.model.setRemaining(snapshot.remaining, snapshot.supplyFraction);
+  if (wasHeld !== (snapshot.holder === localId)) syncWeaponPresentation();
+}
+
+function removeMedicalKitVisual(id: string) {
+  const visual = medicalKitVisuals.get(id);
+  if (!visual) return;
+  scene.remove(visual.model.root);
+  const index = shotBlockers.indexOf(visual.model.body);
+  if (index >= 0) shotBlockers.splice(index, 1);
+  visual.model.dispose();
+  medicalKitVisuals.delete(id);
+  syncWeaponPresentation();
+}
+
+function clearMedicalKitVisuals() {
+  for (const id of medicalKitVisuals.keys()) removeMedicalKitVisual(id);
+}
+
+function heldMedicalKit(): string | undefined {
+  const actor = network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
+  return [...medicalKitVisuals].find(([, visual]) => visual.snapshot.holder === actor)?.[0];
+}
+
+function findMedicalKit(): string | undefined {
+  const candidates = [...medicalKitVisuals].filter(([, visual]) => !visual.snapshot.holder && visual.snapshot.remaining > 0);
+  const index = findPickupTarget(camera, shotBlockers, candidates.map(([, visual]) => visual.model.body), 2.8);
+  return index === undefined ? undefined : candidates[index][0];
 }
 
 /** Local, presentation-only blast response shared by offline and server explosions. */
@@ -1578,12 +1683,18 @@ function isHoldingObject(): boolean {
   return physicsGrab?.heldIndex !== undefined ||
     heldServerBox() !== undefined ||
     physicsCombat?.heldStickyBomb !== undefined ||
-    heldServerStickyBomb() !== undefined;
+    heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined;
 }
 
 function throwHeldObject(): boolean {
   if (!isHoldingObject()) return false;
   const direction = camera.getWorldDirection(new THREE.Vector3());
+  if (heldMedicalKit()) {
+    if (network?.status === "online") network.sendThrow(direction);
+    else medicalKits?.release(LOCAL_RAGDOLL_ID, direction);
+    setToast("MEDICAL KIT THROWN");
+    return true;
+  }
   if (network?.status === "online") {
     const stickyBombHeld = heldServerStickyBomb() !== undefined;
     if (!stickyBombHeld && heldServerBox() === undefined) return false;
@@ -1772,6 +1883,7 @@ function killPlayer() {
   physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
   physicsCombat?.dropStickyBomb();
+  medicalKits?.release(LOCAL_RAGDOLL_ID);
   physicsPlayer?.setEnabled(false);
   setToast("PLAYER DOWN");
 }
@@ -1780,6 +1892,7 @@ function respawnPlayer(
   position: { x: number; y: number; z: number } = player.spawnPoint,
 ) {
   if (network?.status !== "online") physicsCombat?.clearStickyBombs();
+  if (network?.status !== "online") medicalKits?.removeOwned(LOCAL_RAGDOLL_ID);
   const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
   if (sticky) { sticky.ammo = 5; sticky.reserveAmmo = 0; sticky.reloadTimer = 0; }
   ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
@@ -2140,7 +2253,7 @@ function updateTransientEffects(delta: number) {
     const explosion = explosions[i];
     explosion.timer -= delta;
     const progress = 1 - Math.max(0, explosion.timer) / 0.35;
-    explosion.mesh.scale.setScalar(0.3 + progress * 2.2);
+    explosion.mesh.scale.setScalar((0.3 + progress * 2.2) * (explosion.small ? 0.25 : 1));
     explosion.mesh.material.opacity = (1 - progress) * 0.7;
     if (explosion.timer <= 0) {
       scene.remove(explosion.mesh);
@@ -2311,19 +2424,37 @@ browserInput = new BrowserInputAdapter(
     }
     return;
   }
-  if (event.code === "KeyI") {
+  if (event.code === "KeyQ") {
+    const option = soldierClassSelection.selectedToolOptionIds[0];
+    if (soldierClassSelection.selectedClassId !== "medic" || (option !== "medical-kit" && option !== "medical-kit-upgraded")) {
+      medicalKitNotice("KIT NOT EQUIPPED", "SELECT MEDIC AND A MEDICAL KIT");
+    } else if (isHoldingObject()) {
+      medicalKitNotice("HANDS OCCUPIED", "DROP HELD OBJECT BEFORE DEPLOYING");
+    } else if (network?.status === "connecting") {
+      medicalKitNotice("WAITING FOR SERVER", "DEPLOY AFTER CONNECTING");
+    } else if (network?.status === "online") {
+      network.sendClassToolAction(option);
+    } else if (!medicalKits?.deploy(LOCAL_RAGDOLL_ID, option === "medical-kit" ? "standard" : "upgraded", camera.position, camera.getWorldDirection(new THREE.Vector3()))) {
+      medicalKitNotice("KIT ALREADY DEPLOYED", "WAIT FOR IT TO FINISH OR EXPIRE");
+    } else {
+      medicalKitNotice("MEDICAL KIT DEPLOYED", `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL`);
+    }
+  } else if (event.code === "KeyI") {
     worldInspector.setHeld(true);
   } else if (event.code === "Space" && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
   } else if (event.code === "KeyE" && physicsGrab && network?.status === "online") {
-    if (heldServerBox() !== undefined || heldServerStickyBomb() !== undefined) {
+    if (heldServerBox() !== undefined || heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined) {
       network.sendRelease();
     } else {
       fireHeld = false;
       aimHeld = false;
+      const medicalId = findMedicalKit();
       const stickyId = findServerStickyBomb();
-      if (stickyId) {
+      if (medicalId) {
+        network.sendMedicalKitGrab(medicalId);
+      } else if (stickyId) {
         network.sendStickyGrab(stickyId);
       } else {
         const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
@@ -2332,7 +2463,10 @@ browserInput = new BrowserInputAdapter(
       }
     }
   } else if (event.code === "KeyE" && physicsGrab && physicsCombat) {
-    if (physicsCombat.heldStickyBomb) {
+    if (heldMedicalKit()) {
+      medicalKits?.release(LOCAL_RAGDOLL_ID);
+      setToast("MEDICAL KIT DROPPED");
+    } else if (physicsCombat.heldStickyBomb) {
       physicsCombat.dropStickyBomb();
       setToast("STICKY BOMB DROPPED");
       syncWeaponPresentation();
@@ -2342,8 +2476,11 @@ browserInput = new BrowserInputAdapter(
     } else {
       fireHeld = false;
       aimHeld = false;
+      const medicalId = findMedicalKit();
       const sticky = findLocalStickyBomb();
-      if (sticky) {
+      if (medicalId && medicalKits?.grab(medicalId, LOCAL_RAGDOLL_ID, camera.position, () => true)) {
+        setToast("MEDICAL KIT HELD — E DROP / LEFT CLICK THROW");
+      } else if (sticky) {
         if (physicsCombat.grabStickyBomb(sticky.collider.handle)) { setToast("STICKY BOMB HELD — E DROP / LEFT CLICK THROW"); syncWeaponPresentation(); }
       } else {
         const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
@@ -2426,6 +2563,8 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  if (activeMedicalKitFeedback) renderMedicalKitFeedback(activeMedicalKitFeedback);
+  if (now >= medicalKitFeedbackUntil) medicalKitReadout.hidden = true;
   updateRevivePrompt(now);
   if (network) {
     const simulated = network.simulated
@@ -2487,6 +2626,9 @@ function animate(now: number) {
           if (pointerLocked && !performanceMonitor.isBenchmarking && !playerHealth.dead) {
             updatePlayer(timestep);
           }
+          if (!networked && medicalKits?.heldBy(LOCAL_RAGDOLL_ID)) {
+            medicalKits.moveHeld(LOCAL_RAGDOLL_ID, camera.position, camera.getWorldDirection(new THREE.Vector3()));
+          }
           ragdollSystem?.prepareStep(timestep);
           if (physicsGrab?.heldIndex !== undefined || physicsCombat?.heldStickyBomb) {
             const direction = camera.getWorldDirection(new THREE.Vector3());
@@ -2503,6 +2645,13 @@ function animate(now: number) {
         () => {
           physicsCombat?.afterStep(timestep);
           if (!networked) {
+            const local = { id: LOCAL_RAGDOLL_ID, ...playerBody(), health: playerHealth.health, alive: !playerHealth.dead, downed: false };
+            medicalKits?.step(timestep, [local], (position) => showExplosion(position, true),
+              (_playerId, feedback) => renderMedicalKitFeedback(feedback));
+            if (local.health > playerHealth.health) {
+              playerHealth.revive(local.health);
+              updateHud();
+            }
             for (const index of explosiveBarrels.step(timestep)) detonateBarrel(index);
           }
           if (fractureDebris && physicsCombat) {
@@ -2524,6 +2673,12 @@ function animate(now: number) {
           rotation.w,
         );
       });
+      if (!networked && medicalKits) {
+        const snapshots = medicalKits.snapshots();
+        const live = new Set(snapshots.map((snapshot) => snapshot.id));
+        for (const snapshot of snapshots) updateMedicalKitVisual(snapshot);
+        for (const id of medicalKitVisuals.keys()) if (!live.has(id)) removeMedicalKitVisual(id);
+      }
       updateBarrelFlames(networked);
       if (fractureDebris) pieceRenderer?.update(fractureDebris.values());
       for (const [projectile, visual] of projectileVisuals) {
@@ -3372,9 +3527,11 @@ async function start() {
     const { PhysicsPlayer } = await import("./game/physicsPlayer");
     const { PhysicsGrab } = await import("./game/physicsGrab");
     const { PhysicsCombat } = await import("./game/physicsCombat");
+    const { MedicalKitPhysics } = await import("./game/medicalKitPhysics");
     const { FractureDebris } = await import("./game/fractureDebris");
     const { RagdollSystem } = await import("./game/ragdoll");
     physicsSandbox = await createPhysicsSandbox(allColliders);
+    medicalKits = new MedicalKitPhysics(physicsSandbox.world);
     fractureDebris = new FractureDebris(physicsSandbox.world);
     ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createTargetHeldWeapon);
     spawnTargetRigs();
@@ -3484,7 +3641,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP BOX, BARREL OR STICKY BOMB, G THROW HELD OBJECT / GRENADE, 3 LAUNCHER.";
+      "PHYSICS SANDBOX: E PICK UP / DROP, LEFT CLICK THROW HELD OBJECT, G GRENADE, Q MEDICAL KIT.";
     physicsReady = true;
     playButton.disabled = false;
     syncDeveloperAssetAvailability();

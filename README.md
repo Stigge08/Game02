@@ -36,10 +36,11 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 | Space       | Jump                                         |
 | Mouse       | Look                                         |
 | Right mouse | Aim; switch Bomb / Detonator mode when sticky bombs are selected |
-| Left mouse  | Fire/use; throw a held box or sticky bomb; use the selected sticky-bomb mode |
+| Left mouse  | Fire/use; throw a held object; use the selected sticky-bomb mode |
 | R           | Reload (sticky bombs refill to 5; deployed bombs stay) |
 | Mouse wheel or 1 / 2 / 3 / 4 | Cycle/select weapons and sticky bombs |
-| E           | Grab/drop a nearby physics box or sticky bomb |
+| E           | Grab/drop a nearby physics box, sticky bomb or medical kit |
+| Q           | Deploy the selected Medic medical kit |
 | Hold F      | Revive the nearest downed player within 2.5 m; on-screen progress confirms the server-side action |
 | Respawn button (while downed) | Click, or focus and press Enter / Space; enabled after 3 seconds |
 | T (while downed) | Optional early-respawn shortcut after 3 seconds |
@@ -51,6 +52,8 @@ Open the Vite URL (normally `http://127.0.0.1:5173/`) and click **Enter Range** 
 Rapier physics is always enabled. The training range contains pushable and throwable boxes, targets, two firearms, launcher rounds and grenades, and structural destruction: every hut and building wall, support and roof is a grid of ~0.5 m bricks that firearms chip and explosives blast apart into small physical pieces, and sections that lose every path to the ground fall. Targets are physical ragdolls that react to every hit and go limp when killed; a stationary practice dummy that never shoots back stands just ahead and to the right of the main spawn. `K` spawns 25 offline stress boxes at a time (up to 500); `L` clears them. The physics HUD reports average/max step time.
 
 The Settings menu includes **Bot difficulty**, a 0–100% slider defaulting to 10%. It scales only damage from target-fired weapons for the local player. Target fire, explosions and structural damage remain active at 0%; player weapons are unchanged.
+
+Select Medic and a standard (one player) or upgraded (three players) medical kit in the Deploy menu. A kit heals injured players within 2 m at 10 HP/s. Its steel frame stays unchanged while the inner box fades from white toward dark gray as its initial healing supply is used; lights show unused player charges. A compact readout below Vitals explains healing, full health, range, charge reservations and deployment rejection without covering the crosshair. Once all charges are assigned, the kit remains until recipients finish healing or the depletion timeout expires, then emits a harmless visual burst. One kit per Medic may be active at a time. Every fresh kit has independent player charges; a previously healed player can use a new kit after taking damage.
 
 The Nebulizer menu is shared by initial deployment, pausing and respawn; returning to it opens the Deploy tab. Settings lives in a tab, and the Deploy action stays at the top while the menu scrolls. In development builds, enable **Developer Mode** on the Deploy tab to reveal **Developer Settings**. Developer tools have Options, Weapons and Map Editor sub-tabs. The offline Map Editor supports search, multi-select placement and dragging placed assets to move them; **Reset Placements** removes developer placements. It includes physics boxes, an explosive cuboid physics box for direct comparison with explosive barrels, wooden and explosive barrels, non-firing powered ragdolls, destructible brick-grid house placeholders and cover. New spawnable assets register their metadata with the developer asset catalogue and then appear in the editor automatically. Developer tuning presets are named and saved in this browser; **Promote & Export Defaults** also downloads validated JSON for review before changing source defaults. Asset spawning and weapon tuning are blocked while connecting to or playing on a server.
 

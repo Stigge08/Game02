@@ -288,6 +288,36 @@ button {
   background: var(--lime);
 }
 
+.medical-kit-feedback {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(210px, 30vw);
+  padding: 7px 9px;
+  border-left: 2px solid var(--lime);
+  background: #172324cf;
+  pointer-events: none;
+}
+
+.medical-kit-feedback[hidden] {
+  display: none;
+}
+
+.medical-kit-feedback strong,
+.medical-kit-feedback span {
+  display: block;
+  font: 9px/1.5 var(--mono);
+}
+
+.medical-kit-feedback strong {
+  color: var(--lime);
+}
+
+.medical-kit-feedback span {
+  color: #dce6df;
+  font-size: 8px;
+}
+
 .revive-feedback {
   position: absolute;
   top: calc(50% + 42px);
@@ -927,6 +957,21 @@ button {
   font: 8px/1.45 var(--mono);
   letter-spacing: 0.05em;
   white-space: normal;
+}
+
+.class-tool-choice {
+  padding: 6px 8px;
+  border: 1px solid #d8f5a733;
+  background: transparent;
+  color: #dce6df;
+  font: 8px/1.45 var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.class-tool-choice[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
 }
 
 .settings-reset {

@@ -42,6 +42,9 @@ describe("soldier default loadouts", () => {
   });
 
   it("accepts only available, unique options within the selected class equipment limit", () => {
+    expect(isValidSoldierToolSelection("medic", ["medical-kit-upgraded"])).toBe(true);
+    expect(isValidSoldierToolSelection("medic", ["medical-kit", "medical-kit-upgraded"])).toBe(false);
+    expect(isValidSoldierToolSelection("support", ["medical-kit-upgraded"])).toBe(false);
     expect(isValidSoldierToolSelection("support", ["compact-artillery"])).toBe(true);
     expect(isValidSoldierToolSelection("support", ["ammo-supply-kit", "compact-artillery"])).toBe(false);
     expect(isValidSoldierToolSelection("support", ["repair-tool"])).toBe(false);

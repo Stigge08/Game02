@@ -39,7 +39,7 @@ describe("GameHud", () => {
         reserveAmmo: 72,
         reloadTimer: 0.5,
       },
-      health: 64,
+      health: 99.8,
       maxHealth: 100,
       aimHeld: true,
       pointerLocked: true,
@@ -51,8 +51,8 @@ describe("GameHud", () => {
     expect(elements.ammoCurrent.textContent).toBe("07");
     expect(elements.ammoReserve.textContent).toBe("72");
     expect(elements.reloadStatus.textContent).toBe("RELOADING");
-    expect(elements.playerHealth.textContent).toBe("064");
-    expect(elements.playerHealthBar.style.width).toBe("64%");
+    expect(elements.playerHealth.textContent).toBe("099");
+    expect(elements.playerHealthBar.style.width).toBe("99.8%");
   });
 
   it("formats unlimited-ammo weapons", () => {

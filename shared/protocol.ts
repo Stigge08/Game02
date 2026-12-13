@@ -30,6 +30,9 @@ export const MESSAGES = {
   reloadSticky: "reloadSticky",
   grabSticky: "grabSticky",
   stickyAmmo: "stickyAmmo",
+  grabMedicalKit: "grabMedicalKit",
+  medicalKitDepleted: "medicalKitDepleted",
+  medicalKitFeedback: "medicalKitFeedback",
   botDifficulty: "botDifficulty",
   setClassLoadout: "setClassLoadout",
   classLoadoutConfirmed: "classLoadoutConfirmed",
@@ -206,7 +209,7 @@ export type ClassToolActionMessage = { requestId: string; toolOptionId: string }
 export type ClassToolActionValidatedMessage = { requestId: string; toolOptionId: string };
 export type ClassToolActionRejectedMessage = {
   requestId: string;
-  reason: "INVALID_REQUEST" | "PLAYER_NOT_ALIVE" | "TOOL_NOT_EQUIPPED";
+  reason: "INVALID_REQUEST" | "PLAYER_NOT_ALIVE" | "TOOL_NOT_EQUIPPED" | "DEPLOYMENT_UNAVAILABLE" | "HANDS_OCCUPIED" | "KIT_ALREADY_DEPLOYED";
 };
 
 export function isClassLoadoutMessage(message: unknown): message is ClassLoadoutMessage {

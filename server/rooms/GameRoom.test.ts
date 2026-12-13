@@ -19,6 +19,7 @@ import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "..
 import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
 import { TARGET_DEFS } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
+import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -805,6 +806,67 @@ describe("game room", () => {
       await wait(250);
       expect(owner.state.explosives.has(deployed.id)).toBe(false);
       expect(explosions).toHaveLength(1);
+    } finally {
+      await owner.leave();
+      await mover.leave();
+    }
+  });
+
+  it("authoritatively deploys, moves, heals and removes a medical kit for both clients", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create(GAME_ROOM);
+    const mover = await client.joinById(owner.roomId);
+    const effectsA: unknown[] = [];
+    const effectsB: unknown[] = [];
+    const rejected: { reason: string }[] = [];
+    const feedback: (MedicalKitFeedback | null)[] = [];
+    owner.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsA.push(effect));
+    mover.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsB.push(effect));
+    mover.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
+    owner.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
+    mover.onMessage(MESSAGES.medicalKitFeedback, (status) => feedback.push(status));
+    try {
+      owner.send(MESSAGES.setClassLoadout, { classId: "medic", toolOptionIds: ["medical-kit"] });
+      owner.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
+      mover.send(MESSAGES.useClassTool, { requestId: "spoof", toolOptionId: "medical-kit" });
+      await wait(200);
+      expect(rejected).toContainEqual(expect.objectContaining({ reason: "TOOL_NOT_EQUIPPED" }));
+      owner.send(MESSAGES.useClassTool, { requestId: "deploy", toolOptionId: "medical-kit" });
+      await wait(300);
+      const localRoom = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
+      const kit = [...localRoom.state.medicalKits.values()][0];
+      if (!kit) throw new Error("Medical kit was not deployed");
+      expect(mover.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, remaining: 1 });
+      owner.send(MESSAGES.useClassTool, { requestId: "duplicate-kit", toolOptionId: "medical-kit" });
+      await wait(100);
+      expect(rejected).toContainEqual(expect.objectContaining({ reason: "KIT_ALREADY_DEPLOYED" }));
+      expect(localRoom.state.medicalKits.size).toBe(1);
+      const moverState = localRoom.state.players.get(mover.sessionId)!;
+      Object.assign(moverState, { x: kit.x, y: Math.max(0, kit.y - EYE_HEIGHT), z: kit.z });
+      mover.send(MESSAGES.grabMedicalKit, { id: kit.id });
+      await wait(200);
+      expect(owner.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
+      mover.send(MESSAGES.release, {});
+      await wait(100);
+      Object.assign(moverState, { x: kit.x, y: kit.y, z: kit.z, health: 99 });
+      await wait(400);
+      expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
+      expect(owner.state.medicalKits.has(kit.id)).toBe(false);
+      expect(mover.state.medicalKits.has(kit.id)).toBe(false);
+      expect(effectsA).toHaveLength(1);
+      expect(effectsB).toHaveLength(1);
+      owner.send(MESSAGES.useClassTool, { requestId: "deploy-again", toolOptionId: "medical-kit" });
+      await wait(150);
+      const secondKit = [...localRoom.state.medicalKits.values()][0];
+      if (!secondKit) throw new Error("Second medical kit was not deployed");
+      expect(secondKit.id).not.toBe(kit.id);
+      Object.assign(moverState, { x: secondKit.x, y: secondKit.y, z: secondKit.z, health: PLAYER_MAX_HEALTH - 2 });
+      await wait(500);
+      expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
+      expect(owner.state.medicalKits.has(secondKit.id)).toBe(false);
+      expect(feedback).toContainEqual(expect.objectContaining({ state: "healing" }));
+      expect(feedback).toContainEqual(expect.objectContaining({ state: "full" }));
     } finally {
       await owner.leave();
       await mover.leave();

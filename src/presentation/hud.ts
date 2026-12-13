@@ -70,7 +70,7 @@ export class GameHud {
     this.elements.reloadStatus.textContent =
       weapon.reloadTimer > 0 ? "RELOADING" : "";
 
-    this.elements.playerHealth.textContent = String(state.health).padStart(3, "0");
+    this.elements.playerHealth.textContent = String(Math.floor(state.health)).padStart(3, "0");
     const healthPercent =
       state.maxHealth > 0 ? (state.health / state.maxHealth) * 100 : 0;
     this.elements.playerHealthBar.style.width = `${healthPercent}%`;

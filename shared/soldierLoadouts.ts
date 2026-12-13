@@ -4,6 +4,7 @@ import { WEAPON_CATALOGUE, type WeaponId } from "./weapons.js";
 export type SoldierToolOptionId =
   | "breach-kit"
   | "medical-kit"
+  | "medical-kit-upgraded"
   | "ammo-supply-kit"
   | "compact-artillery"
   | "sentry-gun-kit"
@@ -43,12 +44,18 @@ const TOOL_CONFIGURATIONS = {
     toolOptions: [
       {
         id: "medical-kit",
-        name: "Medical Kit",
+        name: "Medical Kit (Standard)",
         summary: "Keep teammates alive and bring downed squad members back into the fight.",
         capabilities: ["Revive downed teammates", "Throw medical packs to restore health"],
       },
+      {
+        id: "medical-kit-upgraded",
+        name: "Medical Kit (Upgraded)",
+        summary: "A medical kit with three unique-player healing charges.",
+        capabilities: ["Revive downed teammates", "Throw medical packs to restore health"],
+      },
     ],
-    availableToolOptionIds: ["medical-kit"],
+    availableToolOptionIds: ["medical-kit", "medical-kit-upgraded"],
     defaultToolOptionIds: ["medical-kit"],
     maxEquippedToolOptions: 1,
   },

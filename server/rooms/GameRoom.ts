@@ -10,6 +10,7 @@ import {
   isShotMessage,
   isThrowMessage,
   MAX_PLAYERS,
+  EYE_HEIGHT,
   MESSAGES,
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
@@ -59,7 +60,10 @@ import {
   ProjectileNetState,
   TargetNetState,
   RagdollNetState,
+  MedicalKitNetState,
 } from "../../shared/gameState.js";
+import { MedicalKitPhysics } from "../../src/game/medicalKitPhysics.js";
+import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { TARGET_YAW, targetBounds } from "../../shared/targets.js";
 import { getDefaultSoldierLoadout, isValidSoldierToolSelection } from "../../shared/soldierLoadouts.js";
 import { scaleBotDamage } from "../../shared/targets.js";
@@ -99,6 +103,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   readonly ragdolls = new RagdollRegistry();
   private readonly shotBlockers: Aabb[] = [...PRISTINE_SHOT_BLOCKERS];
   boxes?: BoxSim;
+  private medicalKits?: MedicalKitPhysics;
+  private readonly lastMedicalKitFeedback = new Map<string, string>();
   private readonly lastPoseAt = new Map<string, number>();
   private readonly lastShotAt = new Map<string, number>();
   private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
@@ -143,19 +149,35 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
       const player = this.state.players.get(client.sessionId);
-      if (player?.alive && !player.downed && isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
+      if (player?.alive && !player.downed && !this.medicalKits?.heldBy(client.sessionId) && isGrabMessage(message)) this.boxes?.grab(client.sessionId, message.boxId);
     },
     [MESSAGES.grabSticky]: (client: Client, message: StickyGrabMessage) => {
       const player = this.state.players.get(client.sessionId);
-      if (player?.alive && !player.downed && isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
+      if (player?.alive && !player.downed && !this.medicalKits?.heldBy(client.sessionId) && isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
+    },
+    [MESSAGES.grabMedicalKit]: (client: Client, message: { id: string }) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player?.alive || player.downed || this.boxes?.hasHeldObject(client.sessionId) ||
+          typeof message?.id !== "string" || message.id.length > 64) return;
+      const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+      this.medicalKits?.grab(message.id, client.sessionId, eye, (origin, target) => {
+        const dx = target.x - origin.x, dy = target.y - origin.y, dz = target.z - origin.z;
+        const distance = Math.hypot(dx, dy, dz);
+        return distance < 1e-6 || nearestBlocker(origin, { x: dx / distance, y: dy / distance, z: dz / distance }, this.shotBlockers) >= distance - 0.24;
+      });
     },
     [MESSAGES.release]: (client: Client) => {
       const player = this.state.players.get(client.sessionId);
-      if (player?.alive && !player.downed) this.boxes?.release(client.sessionId);
+      if (player?.alive && !player.downed) {
+        this.medicalKits?.release(client.sessionId);
+        this.boxes?.release(client.sessionId);
+      }
     },
     [MESSAGES.throw]: (client: Client, message: ThrowMessage) => {
       const player = this.state.players.get(client.sessionId);
-      if (player?.alive && !player.downed && isThrowMessage(message)) this.boxes?.throwHeld(client.sessionId, message.direction);
+      if (player?.alive && !player.downed && isThrowMessage(message)) {
+        if (!this.medicalKits?.release(client.sessionId, message.direction)) this.boxes?.throwHeld(client.sessionId, message.direction);
+      }
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
     [MESSAGES.startRevive]: (client: Client, message: { victimId: string }) => this.startRevive(client, message),
@@ -227,8 +249,25 @@ export class GameRoom extends Room<{ state: GameState }> {
       return;
     }
 
-    // Stage 5.1 validates authority and ownership only. Tool-specific handlers
-    // will execute effects in their own implementation stages.
+    if (message.toolOptionId === "medical-kit" || message.toolOptionId === "medical-kit-upgraded") {
+      const horizontal = Math.cos(player.pitch);
+      const direction = { x: Math.sin(player.yaw) * horizontal, y: Math.sin(player.pitch), z: -Math.cos(player.yaw) * horizontal };
+      const origin = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+      if (this.boxes?.hasHeldObject(player.id) || this.medicalKits?.heldBy(player.id)) {
+        client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "HANDS_OCCUPIED" });
+        return;
+      }
+      if (!this.medicalKits) {
+        client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "DEPLOYMENT_UNAVAILABLE" });
+        return;
+      }
+      if (!this.medicalKits.deploy(player.id, message.toolOptionId === "medical-kit" ? "standard" : "upgraded", origin, direction)) {
+        client.send(MESSAGES.classToolRejected, { requestId: message.requestId, reason: "KIT_ALREADY_DEPLOYED" });
+        return;
+      }
+    }
+
+    // Other class tools remain validation-only until their implementation stages.
     client.send(MESSAGES.classToolValidated, {
       requestId: message.requestId,
       toolOptionId: message.toolOptionId,
@@ -405,6 +444,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const wasDowned = damagePlayerState(victim, damage);
     if (wasDowned) {
       this.boxes?.release(victim.id);
+      this.medicalKits?.release(victim.id);
       this.downedKillers.set(victim.id, killerId);
       this.cancelRevivesFor(victim.id);
       this.broadcast(MESSAGES.downed, {
@@ -645,6 +685,11 @@ export class GameRoom extends Room<{ state: GameState }> {
   private tickBoxes(delta: number) {
     const boxes = this.boxes;
     if (!boxes) return;
+    for (const player of this.state.players.values()) {
+      const horizontal = Math.cos(player.pitch);
+      this.medicalKits?.moveHeld(player.id, { x: player.x, y: player.y + EYE_HEIGHT, z: player.z },
+        { x: Math.sin(player.yaw) * horizontal, y: Math.sin(player.pitch), z: -Math.cos(player.yaw) * horizontal });
+    }
     for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
     boxes.step(delta, ({ targetId, damage, credit, boxId }) => {
       const result = this.sim.damage(targetId, damage);
@@ -663,6 +708,20 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }, ({ position, owner, sourceCollider, impulseMultiplier }) =>
       this.applyExplosion(position, owner, sourceCollider, impulseMultiplier));
+    this.medicalKits?.step(delta, this.state.players.values(),
+      (position) => this.broadcast(MESSAGES.medicalKitDepleted, position),
+      (playerId, feedback) => this.sendMedicalKitFeedback(playerId, feedback));
+    const liveMedicalKits = new Set<string>();
+    for (const snapshot of this.medicalKits?.snapshots() ?? []) {
+      liveMedicalKits.add(snapshot.id);
+      let synced = this.state.medicalKits.get(snapshot.id);
+      if (!synced) {
+        synced = new MedicalKitNetState();
+        this.state.medicalKits.set(snapshot.id, synced);
+      }
+      Object.assign(synced, snapshot);
+    }
+    for (const id of this.state.medicalKits.keys()) if (!liveMedicalKits.has(id)) this.state.medicalKits.delete(id);
     const liveExplosives = new Set<string>();
     for (const snapshot of boxes.explosiveSnapshots()) {
       liveExplosives.add(snapshot.id);
@@ -703,6 +762,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   async onCreate() {
     this.boxes = await BoxSim.create(this.shotBlockers);
+    this.medicalKits = new MedicalKitPhysics(this.boxes.sandbox.world);
     for (let index = 0; index < this.boxes.boxCount; index += 1) {
       const synced = new BoxNetState();
       Object.assign(synced, this.boxes.snapshot(index));
@@ -720,6 +780,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.setSimulationInterval((deltaMs) => this.tick(deltaMs), 1000 / 30);
   }
 
+  private sendMedicalKitFeedback(playerId: string, feedback: MedicalKitFeedback | undefined) {
+    const message = feedback ? { ...feedback, distance: Math.ceil(feedback.distance) } : null;
+    const key = JSON.stringify(message);
+    if (this.lastMedicalKitFeedback.get(playerId) === key) return;
+    this.lastMedicalKitFeedback.set(playerId, key);
+    this.clients.find((client) => client.sessionId === playerId)?.send(MESSAGES.medicalKitFeedback, message);
+  }
+
   private respawn(id: string) {
     const player = this.state.players.get(id);
     if (!player) return;
@@ -729,6 +797,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.bleedoutRemaining = 0;
     this.ragdolls.remove(id);
     this.boxes?.removeStickyBombs(id);
+    this.medicalKits?.release(id);
+    this.medicalKits?.removeOwned(id);
     this.stickyAmmo.set(id, 5);
     this.stickyReloadReadyAt.delete(id);
     this.clients.find((client) => client.sessionId === id)?.send(MESSAGES.stickyAmmo, { ammo: 5 });
@@ -756,12 +826,16 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onDispose() {
+    this.medicalKits?.clear();
     this.boxes?.dispose();
   }
 
   onLeave(client: Client, _code: CloseCode) {
+    this.lastMedicalKitFeedback.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
     this.boxes?.removePlayer(client.sessionId);
+    this.medicalKits?.release(client.sessionId);
+    this.medicalKits?.removeOwned(client.sessionId);
     this.ragdolls.remove(client.sessionId);
     this.lastPoseAt.delete(client.sessionId);
     this.lastShotAt.delete(client.sessionId);
