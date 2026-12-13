@@ -603,6 +603,11 @@ const weaponReloadInput =
   getElement<HTMLInputElement>("#dev-reload");
 const weaponApplyButton =
   getElement<HTMLButtonElement>("#dev-weapon-apply");
+const blastWeaponSelect = getElement<HTMLSelectElement>("#dev-blast-weapon");
+const blastRadiusInput = getElement<HTMLInputElement>("#dev-blast-radius");
+const blastImpulseInput = getElement<HTMLInputElement>("#dev-blast-impulse");
+const blastDamageInput = getElement<HTMLInputElement>("#dev-blast-damage");
+const blastApplyButton = getElement<HTMLButtonElement>("#dev-blast-apply");
 const devModeStatus =
   getElement<HTMLElement>("#dev-mode-status");
 const assetSearchInput = getElement<HTMLInputElement>("#asset-search");
@@ -671,6 +676,11 @@ const gameMenu = new GameMenu(
     weaponFireRateInput,
     weaponReloadInput,
     weaponApplyButton,
+    blastWeaponSelect,
+    blastRadiusInput,
+    blastImpulseInput,
+    blastDamageInput,
+    blastApplyButton,
     devModeStatus,
   },
   (value) => {
@@ -709,6 +719,23 @@ const gameMenu = new GameMenu(
     persistTuningPreset();
   },
   (enabled) => setDevEnemiesEnabled(enabled),
+  (tune) => {
+    if (network?.status === "online" || network?.status === "connecting") {
+      devModeStatus.textContent = "EXPLOSIVE TUNING DISABLED ONLINE";
+      setToast("EXPLOSIVE TUNING DISABLED ONLINE");
+      return;
+    }
+    explosiveTuning[tune.kind] = {
+      blastRadius: tune.blastRadius,
+      blastImpulse: tune.blastImpulse,
+      blastDamage: tune.blastDamage,
+    };
+    physicsCombat?.setBlastTuning(tune.kind, explosiveTuning[tune.kind]);
+    devModeStatus.textContent = "EXPLOSIVE TUNING APPLIED";
+    persistTuningPreset();
+    setToast("EXPLOSIVE TUNING APPLIED");
+  },
+  (kind) => gameMenu.setBlastTuningFields(explosiveTuning[kind]),
 );
 if (import.meta.env.DEV) devModeButton.hidden = false;
 const performanceMonitor = new PerformanceMonitor(
@@ -891,6 +918,9 @@ function applyTuningPreset(value: unknown): void {
   for (const index of [0, 1] as const) {
     weaponSystem.configure(index, preset.weapons[String(index) as "0" | "1"]);
   }
+  explosiveTuning = structuredClone(preset.explosives);
+  for (const kind of ["grenade", "impactGrenade"] as const) physicsCombat?.setBlastTuning(kind, explosiveTuning[kind]);
+  gameMenu.setBlastTuningFields(explosiveTuning[blastWeaponSelect.value as ExplosiveTuningKind]);
   updateHud();
 }
 
