@@ -8,6 +8,8 @@ import { stickyBounceVelocity } from "./stickyBounce";
 import { blastImpulsePoint } from "./blastImpulse";
 
 type Vector = { x: number; y: number; z: number };
+export type BlastTuning = { blastRadius: number; blastImpulse: number; blastDamage: number };
+export type PlayerExplosiveKind = "grenade" | "impactGrenade";
 export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "stickyBomb" | "enemyBullet" | "enemyImpactGrenade";
 export type PhysicsProjectile = {
   body: RAPIER.RigidBody;
@@ -49,6 +51,10 @@ export class PhysicsCombat {
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
   private readonly explosiveBarrelBoxes = new Set<number>(BOXES.flatMap((box, index) => box.barrel === "explosive" ? [index] : []));
+  private readonly blastTunings: Record<PlayerExplosiveKind, BlastTuning> = {
+    grenade: { blastRadius: BLAST_RADIUS, blastImpulse: 1, blastDamage: 1 },
+    impactGrenade: { blastRadius: BLAST_RADIUS, blastImpulse: 1, blastDamage: 1 },
+  };
   readonly hooks: RAPIER.PhysicsHooks = {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -78,6 +84,21 @@ export class PhysicsCombat {
     private readonly isColliderEnabled?: (handle: number) => boolean,
   ) {
     boxes.forEach((box, index) => this.boxHandles.set(box.collider(0).handle, index));
+  }
+
+  setBlastTuning(kind: PlayerExplosiveKind, tuning: BlastTuning): void {
+    if (!Number.isFinite(tuning.blastRadius) || tuning.blastRadius < 0.5 || tuning.blastRadius > 12 ||
+        !Number.isFinite(tuning.blastImpulse) || tuning.blastImpulse < 0 || tuning.blastImpulse > 5 ||
+        !Number.isFinite(tuning.blastDamage) || tuning.blastDamage < 0 || tuning.blastDamage > 5) {
+      throw new RangeError("Invalid explosive blast tuning");
+    }
+    this.blastTunings[kind] = { ...tuning };
+  }
+
+  getBlastTuning(kind: ProjectileKind): BlastTuning {
+    return kind === "grenade" || kind === "impactGrenade"
+      ? { ...this.blastTunings[kind] }
+      : { blastRadius: BLAST_RADIUS, blastImpulse: 1, blastDamage: 1 };
   }
 
   get canLaunch(): boolean {
@@ -363,12 +384,12 @@ export class PhysicsCombat {
     }
   }
 
-  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number): number {
+  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number, radius = BLAST_RADIUS): number {
     const x = point.x - origin.x;
     const y = point.y - origin.y;
     const z = point.z - origin.z;
     const distance = Math.hypot(x, y, z);
-    if (distance >= BLAST_RADIUS) return 0;
+    if (distance >= radius) return 0;
     if (distance > 0.001) {
       const ray = new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance });
       const hit = this.world.castRay(
@@ -380,7 +401,7 @@ export class PhysicsCombat {
       );
       if (hit) return 0;
     }
-    return 1 - distance / BLAST_RADIUS;
+    return 1 - distance / radius;
   }
 
   /** Detonates a non-projectile explosive (an explosive barrel) with the sticky bomb's blast. */
@@ -393,7 +414,7 @@ export class PhysicsCombat {
     for (const [index, body] of this.boxes.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
-      const strength = this.blastStrength(position, point, body, sourceBody?.collider(0).handle);
+      const strength = this.blastStrength(position, point, body, sourceBody?.collider(0).handle, tuning.blastRadius);
       if (strength <= 0) continue;
       const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
       affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
@@ -402,13 +423,13 @@ export class PhysicsCombat {
     for (const { index, body, strength, direction, length } of affected) {
       this.onBoxBlast(index, strength, "impulse");
       const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
-      const force = 6 * strength * multiplier;
+      const force = 6 * strength * multiplier * tuning.blastImpulse;
       const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
         : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length };
       body.applyImpulseAtPoint(impulse, blastImpulsePoint(body.translation(), impulse, index), true);
     }
-    for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
+    for (const { index, strength } of affected) this.onBoxBlast(index, strength * tuning.blastDamage, "damage");
     this.onExplosion(position, kind);
   }
 
