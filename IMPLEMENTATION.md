@@ -34,6 +34,7 @@
 |---|---|---|
 | Rapier integration and fixed-step simulation | Implemented | Client and server simulation modules; fixed-step described as 60 Hz. |
 | Dynamic boxes, stacking, mass/friction/restitution | Implemented | `src/game/physicsSandbox.ts`, shared/server physics modules and associated tests. |
+| Central physics asset archetype tuning | Implemented in source / verification pending | `shared/physicsAssetTuning.ts` is the single tuning table for common box, stack, target, light-prop, heavy-box, stress-box and barrel physics/material archetypes. Predefined and developer-spawned props consume these presets; placement coordinates/IDs remain separate. |
 | Barrel rigid-body parity with physics boxes | Implemented in source / verification pending | Barrels retain their cylindrical collider and material/mass tuning, with the same default zero linear/angular damping as ordinary boxes. The angular regression compares spin around the cylinder's symmetry axis; arbitrary multi-axis angular velocity is shape/inertia-dependent and should not be identical between a cylinder and cube. Test execution remains pending. |
 | Push, grab, hold, drop and throw boxes | Implemented | Offline and validated server-owned online interactions. Held boxes and sticky bombs suppress weapon visibility/firing; left-click throws the held object, while `G` remains hand grenade only. |
 | Physical bullets/projectiles and explosive interactions | Implemented | Client helpers and server hitscan/projectile/explosive simulation. |
