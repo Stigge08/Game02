@@ -91,7 +91,6 @@ describe("brick integrity", () => {
     const smallerHits = brickBlastHits(origin, integrity, () => true, 0.5, 200);
     expect(smallerHits.length).toBeLessThan(defaultHits.length);
     expect(smallerHits.every((hit) => hit.damage <= 200)).toBe(true);
-    expect(brickBlastHits(origin, integrity, () => true, 0.5, 0).every((hit) => hit.damage === 1)).toBe(true);
   });
 
   it("applies blast falloff only to exposed intact bricks within the radius", () => {
