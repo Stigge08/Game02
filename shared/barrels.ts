@@ -32,7 +32,7 @@ const barrel = (
   id,
   barrel,
   position: { x, y: BARREL_HEIGHT / 2, z },
-  mass: barrel === "wooden" ? 1 : 1,
+  mass: barrel === "wooden" ? 0.5 : 0.5,
   size: BARREL_HEIGHT,
   friction: 0.7,
   restitution: 0.05,
