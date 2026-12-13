@@ -86,4 +86,4 @@ Start at [Documentation Index](documentation/INDEX.md).
 - [Implementation status and verification ledger](IMPLEMENTATION.md)
 - [Asset sources/licenses](documentation/production/assets-and-licenses.md)
 
-World tuning is currently grouped in `TUNING` near the top of `src/main.ts`. The inspector's object IDs can be searched in the source; physics box definitions are in `src/game/physicsSandbox.ts`.
+Player movement and target-shot tuning is grouped in `TUNING` near the top of `src/main.ts`. Shared physics asset archetype values (mass, size, friction, restitution, collider dimensions and material IDs) are centralized in `shared/physicsAssetTuning.ts`; asset placement/IDs remain in `shared/physicsBoxes.ts` and `shared/barrels.ts`. Change an archetype there to tune every instance that uses it.
