@@ -12,6 +12,24 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
+  it("gives server-simulated blast-affected boxes angular velocity", async () => {
+    const sim = await BoxSim.create();
+    try {
+      run(sim, 0.5);
+      const index = sim.indexOf("physics-target-box");
+      const body = sim.sandbox.bodies[index];
+      const center = body.translation();
+      sim.applyBlastImpulse({ x: center.x - 1, y: center.y, z: center.z }, "p");
+      const angular = body.angvel();
+      const linear = body.linvel();
+      expect(Math.hypot(angular.x, angular.y, angular.z)).toBeGreaterThan(0.01);
+      expect(Math.hypot(linear.x, linear.y, linear.z)).toBeGreaterThan(0.1);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+
   it("lets players grab and throw barrels through the box grab; standard barrels never explode", async () => {
     const sim = await BoxSim.create();
     try {

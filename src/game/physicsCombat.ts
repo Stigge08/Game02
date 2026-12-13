@@ -5,6 +5,7 @@ import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
 import { stickyBounceVelocity } from "./stickyBounce";
+import { blastImpulsePoint } from "./blastImpulse";
 
 type Vector = { x: number; y: number; z: number };
 export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "stickyBomb" | "enemyBullet" | "enemyImpactGrenade";
@@ -402,9 +403,10 @@ export class PhysicsCombat {
       this.onBoxBlast(index, strength, "impulse");
       const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
-      body.applyImpulse(length < 0.001
+      const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
-        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length }, true);
+        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length };
+      body.applyImpulseAtPoint(impulse, blastImpulsePoint(body.translation(), impulse, index), true);
     }
     for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
     this.onExplosion(position, kind);

@@ -12,6 +12,23 @@ import { DEBRIS_GROUP, RAGDOLL_GROUP } from "./physicsGroups";
 import { RagdollPhysics } from "./ragdollPhysics";
 
 describe("physics combat", () => {
+  it("gives offline blast-affected boxes angular velocity", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const body = sandbox.bodies[0];
+      const center = body.translation();
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      combat.explodeAt({ x: center.x - 1, y: center.y, z: center.z });
+      const angular = body.angvel();
+      const linear = body.linvel();
+      expect(Math.hypot(angular.x, angular.y, angular.z)).toBeGreaterThan(0.01);
+      expect(Math.hypot(linear.x, linear.y, linear.z)).toBeGreaterThan(0.1);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+
   it("bounces a sticky bomb off a standing target ragdoll and sticks it to the ground behind", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
