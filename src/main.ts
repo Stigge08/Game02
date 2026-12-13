@@ -22,7 +22,7 @@ import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
 import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
 import {
-  ARENA_BRICKS,
+  ARENA_BRICKS,\n  BRICK_BLAST_RADIUS,
   BrickIntegrity,
   brickBlastHits,
   connectedGroups,
@@ -58,17 +58,17 @@ import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
-import { GameMenu } from "./presentation/menu";
+import { GameMenu, type BlastTune } from "./presentation/menu";
 import { getDeveloperAssets, searchDeveloperAssets, subscribeDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
 import {
-  DEFAULT_TUNING_PRESET,
+  DEFAULT_EXPLOSIVE_TUNING,\n  DEFAULT_TUNING_PRESET,
   hasTuningPreset,
   loadTuningPreset,
   normalizeTuningPreset,
   promoteTuningPreset,
   resetTuningPreset,
   saveTuningPreset,
-  type TuningPreset,
+  type ExplosiveTuningKind,\n  type TuningPreset,
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import type { RagdollSystem } from "./game/ragdoll";
@@ -849,7 +849,7 @@ let targetMotionTime = 0;
 let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
 let lastWheelWeaponSwitch = -Infinity;
-let botDifficultyPercent = 10;
+let botDifficultyPercent = 10;\nlet explosiveTuning = structuredClone(DEFAULT_EXPLOSIVE_TUNING);
 
 function browserStorage(): Storage | undefined {
   try { return window.localStorage; } catch { return undefined; }
@@ -1460,37 +1460,43 @@ function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point:
   const x = point.x - origin.x;
   const z = point.z - origin.z;
   const length = Math.hypot(x, z) || 1;
-  const force = BLAST_RAGDOLL_IMPULSE * strength;
+  const force = BLAST_RAGDOLL_IMPULSE * strength * impulseMultiplier;
   return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
 }
 
 function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
+  const online = network?.status === "online" || network?.status === "connecting";
+  const tuning = online ? DEFAULT_EXPLOSIVE_TUNING.grenade
+    : kind === "grenade" || kind === "impactGrenade" ? combat.getBlastTuning(kind)
+      : DEFAULT_EXPLOSIVE_TUNING.grenade;
+  const structuralRadius = BRICK_BLAST_RADIUS * (tuning.blastRadius / BLAST_RADIUS);
   showExplosion(position);
   // Cover checks run before anything breaks so bricks shield each other within one blast.
-  const brickHits = network?.status === "online" ? [] : brickBlastHits(position, bricks, (index, point) => {
+  const brickHits = online ? [] : brickBlastHits(position, bricks, (index, point) => {
     const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
     if (!collider) throw new Error(`Missing brick collider: ${index}`);
-    return combat.blastStrength(position, point, undefined, collider.handle) > 0;
-  });
-  if (network?.status !== "online") {
+    return combat.blastStrength(position, point, undefined, collider.handle, tuning.blastRadius) > 0;
+  }, structuralRadius).map((hit) => ({ ...hit, damage: Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
+  if (!online) {
     for (const house of developerHouses.values()) {
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
-        combat.blastStrength(position, point, undefined, house.colliders[index].handle) > 0,
-      );
+        combat.blastStrength(position, point, undefined, house.colliders[index].handle, tuning.blastRadius) > 0,
+      structuralRadius).map((hit) => ({ ...hit, damage: Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
       applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
     }
   }
-  pushCosmeticsFromBlast(position);
+  pushCosmeticsFromBlast(position, tuning.blastRadius, tuning.blastImpulse);
   for (const target of targets) {
     if (!target.root.visible) continue;
     const point = target.root.position
       .clone()
       .add(new THREE.Vector3(0, 1.2, 0));
-    const strength = combat.blastStrength(position, point);
+    const strength = combat.blastStrength(position, point, undefined, undefined, tuning.blastRadius);
     if (strength > 0) {
-      damageTarget(target, Math.max(1, Math.round(100 * strength)), undefined, blastRagdollImpulse(position, point, strength));
+      const damage = Math.max(0, Math.round(100 * strength * tuning.blastDamage));
+      if (damage > 0) damageTarget(target, damage, undefined, blastRagdollImpulse(position, point, strength, tuning.blastImpulse));
     }
   }
   if (!playerHealth.dead) {
@@ -1499,10 +1505,10 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       x: body.x,
       y: body.y + body.height / 2,
       z: body.z,
-    });
+    }, undefined, undefined, tuning.blastRadius);
     if (strength > 0) {
-      pendingDeathImpulse = blastRagdollImpulse(position, body, strength);
-      const rawDamage = Math.max(1, Math.round(100 * strength));
+      pendingDeathImpulse = blastRagdollImpulse(position, body, strength, tuning.blastImpulse);
+      const rawDamage = Math.max(0, Math.round(100 * strength * tuning.blastDamage));
       const damage = kind === "enemyImpactGrenade"
         ? scaleBotDamage(rawDamage, botDifficultyPercent)
         : rawDamage;
