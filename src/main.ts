@@ -2388,6 +2388,8 @@ function animate(now: number) {
     yaw: player.yaw,
     pitch: player.pitch,
     crouching: player.isCrouching,
+    grounded: player.grounded,
+    verticalVelocity: player.verticalVelocity,
   });
   if (pointerLocked) {
     if (physicsSandbox) {
