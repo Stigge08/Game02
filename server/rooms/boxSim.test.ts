@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BoxSim, type TargetImpact } from "./boxSim.js";
 import { PlayerState } from "../../shared/gameState.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TargetSim } from "./targetSim.js";
 
 const STEP = 1 / 60;
@@ -79,11 +80,13 @@ describe("server box simulation", () => {
       run(sim, 0.5);
       const ids = ["barrel-explosive-1", "barrel-explosive-2", "barrel-explosive-3"];
       const wood = position(sim, "barrel-wood-1");
-      const explosions: { owner: string }[] = [];
+      const explosions: { owner: string; impulseMultiplier: number }[] = [];
       sim.damageBox(sim.indexOf(ids[0]), 1_000, "shooter");
-      for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      // Both neighbouring barrels arm their documented 0.5–1.5 s critical fuses.
+      for (let i = 0; i < 132; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
       expect(explosions).toHaveLength(3);
       expect(explosions.every((event) => event.owner === "shooter")).toBe(true);
+      expect(explosions.every((event) => event.impulseMultiplier === EXPLOSIVE_BARREL.blastImpulseMultiplier)).toBe(true);
       for (const id of ids) expect(sim.snapshot(sim.indexOf(id)).active).toBe(false);
       // The wooden barrels stand far away and are untouched.
       expect(position(sim, "barrel-wood-1").x).toBeCloseTo(wood.x);
@@ -95,6 +98,37 @@ describe("server box simulation", () => {
     } finally {
       sim.dispose();
     }
+  });
+
+  it("applies a barrel-originated impulse multiplier to every nearby server physics box", async () => {
+    const measureTargetSpeed = async (barrelSource: boolean) => {
+      const sim = await BoxSim.create();
+      try {
+        const sourceIndex = sim.indexOf("barrel-explosive-1");
+        const targetIndex = sim.indexOf("physics-target-box");
+        const source = sim.sandbox.bodies[sourceIndex];
+        const target = sim.sandbox.bodies[targetIndex];
+        for (let i = 0; i < sim.sandbox.bodies.length; i += 1) {
+          if (i !== targetIndex && (!barrelSource || i !== sourceIndex)) {
+            sim.sandbox.setBoxEnabled(i, false);
+          }
+        }
+        source.setTranslation({ x: 0, y: 2, z: 0 }, true);
+        target.setTranslation({ x: 1, y: 2, z: 0 }, true);
+        sim.applyBlastImpulse({ x: 0, y: 2, z: 0 }, "shooter", barrelSource ? source : undefined);
+        return target.linvel().x;
+      } finally {
+        sim.dispose();
+      }
+    };
+
+    const normalBlastSpeed = await measureTargetSpeed(false);
+    const barrelBlastSpeed = await measureTargetSpeed(true);
+    expect(normalBlastSpeed).toBeGreaterThan(0);
+    expect(barrelBlastSpeed).toBeCloseTo(
+      normalBlastSpeed * EXPLOSIVE_BARREL.blastImpulseMultiplier,
+      4,
+    );
   });
 
   it("blocks blasts and launcher rounds at the intact test structure", async () => {

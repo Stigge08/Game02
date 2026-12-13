@@ -1,6 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
-import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
@@ -48,7 +47,6 @@ export class PhysicsCombat {
   private elapsed = 0;
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
-  private readonly explosiveBarrelBoxes = new Set<number>(BOXES.flatMap((box, index) => box.barrel === "explosive" ? [index] : []));
   readonly hooks: RAPIER.PhysicsHooks = {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -69,7 +67,7 @@ export class PhysicsCombat {
     private readonly world: RAPIER.World,
     private readonly boxes: readonly RAPIER.RigidBody[],
     private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
-    private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number) => void,
+    private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number, impulseMultiplier?: number) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
@@ -84,13 +82,11 @@ export class PhysicsCombat {
     return this.projectiles.size < MAX_PROJECTILES;
   }
 
-  registerBox(index: number, explosiveBarrel = false): void {
+  registerBox(index: number): void {
     this.boxHandles.set(this.boxes[index].collider(0).handle, index);
-    if (explosiveBarrel) this.explosiveBarrelBoxes.add(index);
   }
 
   forgetBoxesFrom(index: number): void {
-    for (const boxIndex of this.explosiveBarrelBoxes) if (boxIndex >= index) this.explosiveBarrelBoxes.delete(boxIndex);
     for (const [handle, boxIndex] of this.boxHandles) {
       if (boxIndex >= index) {
         this.boxHandles.delete(handle);
@@ -401,7 +397,8 @@ export class PhysicsCombat {
     // Motion is applied first; damage/ignition is evaluated only after all objects receive the blast.
     for (const { index, body, strength, direction, length } of affected) {
       this.onBoxBlast(index, strength, "impulse");
-      const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      // The multiplier belongs to the exploding barrel, not the object receiving the impulse.
+      const multiplier = sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
       const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
@@ -409,7 +406,7 @@ export class PhysicsCombat {
       body.applyImpulseAtPoint(impulse, blastImpulsePoint(body.translation(), impulse, index), true);
     }
     for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
-    this.onExplosion(position, kind, sourceBody?.collider(0).handle);
+    this.onExplosion(position, kind, sourceBody?.collider(0).handle, sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1);
   }
 
   private remove(projectile: PhysicsProjectile): void {

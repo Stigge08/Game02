@@ -9,17 +9,17 @@ export const BARREL_HEIGHT = 1;
 export const EXPLOSIVE_BARREL = {
   // Two firearm hits (carbine 75, sidekick 100) detonate a barrel; one hit only damages it.
   maxHealth: 150,
-  // Blast impulse is deliberately stronger for explosive barrels to propagate chains spatially.
+  // A barrel-originated blast is stronger for every affected physics object, so the chain spreads spatially.
   blastImpulseMultiplier: 10,
-  // Blast damage at the explosion centre with the shared linear falloff, so a nearby
-  // explosion detonates barrels within ~2.5 m and only damages those farther away.
-  blastDamage: 200,
+  // Blast damage uses the shared 4 m linear falloff. At 210 damage, the nearby sandbox
+  // cluster (about 1.0–1.1 m from the source) enters the critical fuse together.
+  blastDamage: 210,
   // Critical barrels burn briefly so blast-driven motion can spread the chain.
   criticalFuseMinSeconds: 0.5,
   criticalFuseMaxSeconds: 1.5,
   // A gun hit or blast that does not destroy the barrel sets it burning; it explodes when the
   // burn runs out, and every further point of damage burns this many seconds off the timer.
-  burnSeconds: 5,
+  burnSeconds: 8,
   burnSecondsPerDamage: 1 / 25,
 } as const;
 
@@ -32,7 +32,7 @@ const barrel = (
   id,
   barrel,
   position: { x, y: BARREL_HEIGHT / 2, z },
-  mass: barrel === "wooden" ? 1 : 1,
+  mass: barrel === "wooden" ? 0.5 : 0.5,
   size: BARREL_HEIGHT,
   friction: 0.7,
   restitution: 0.05,
