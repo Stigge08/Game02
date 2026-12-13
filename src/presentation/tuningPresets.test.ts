@@ -35,6 +35,21 @@ describe("tuning presets", () => {
     expect(preset.weapons["0"]).toEqual({ damage: 0, fireRate: 50, reloadTime: 0 });
   });
 
+  it("adds validated hand-grenade and launcher blast tuning while migrating older presets", () => {
+    const oldPreset = normalizeTuningPreset({ version: 1, weapons: { "0": { damage: 75 }, "1": { damage: 34 } } });
+    expect(oldPreset.explosives.grenade).toEqual({ blastRadius: 4, blastImpulse: 1, blastDamage: 1 });
+    expect(oldPreset.explosives.impactGrenade).toEqual({ blastRadius: 4, blastImpulse: 1, blastDamage: 1 });
+
+    const tuned = normalizeTuningPreset({
+      explosives: {
+        grenade: { blastRadius: 30, blastImpulse: -2, blastDamage: 2.5 },
+        impactGrenade: { blastRadius: 6.5, blastImpulse: 1.8, blastDamage: 0.75 },
+      },
+    });
+    expect(tuned.explosives.grenade).toEqual({ blastRadius: 12, blastImpulse: 0, blastDamage: 2.5 });
+    expect(tuned.explosives.impactGrenade).toEqual({ blastRadius: 6.5, blastImpulse: 1.8, blastDamage: 0.75 });
+  });
+
   it("saves, promotes, and resets persistent defaults", () => {
     const store = storage();
     const custom = normalizeTuningPreset({ name: "aim lab", botDifficulty: 35, mouseSensitivity: 0.003 });
