@@ -5,8 +5,45 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { RagdollSystem } from "./ragdoll.js";
 import { RAGDOLL_BUDGET, RAGDOLL_PARTS } from "../../shared/ragdolls.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
+import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
 
 describe("client ragdoll presentation", () => {
+  it("renders a lowered sprint rifle and restores muzzle alignment when aiming", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
+    world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.1, 100).setTranslation(0, -0.1, 0));
+    const scene = new THREE.Scene();
+    const rigs = new RagdollSystem(world, scene);
+    rigs.spawn("actor", "player", { position: { x: 0, y: 0, z: 0 }, powered: true }, 0);
+    try {
+      let step = 0;
+      let loweredHandHeight = 0;
+      const yaw = 0.4, pitch = 0.2;
+      for (const aiming of [false, true]) {
+        for (let i = 0; i < 90; i++) {
+          rigs.setRootPose("actor", { x: 0, y: 0, z: -step++ * M.sprintSpeed / 60 }, yaw);
+          rigs.setMovement("actor", { velocity: { x: 0, y: 0, z: -M.sprintSpeed }, yaw, pitch,
+            grounded: true, armed: true, aiming }, 1 / 60);
+          rigs.prepareStep(1 / 60);
+          world.step();
+          rigs.update(1 / 60, 1);
+        }
+        scene.updateMatrixWorld(true);
+        const weapon = rigs.meshes("actor").find(mesh => mesh.children.length > 0)!.children[0];
+        const muzzle = weapon.getWorldDirection(new THREE.Vector3()).negate();
+        const angle = pitch - (aiming ? 0 : T.sprintWeaponLowerAngle);
+        const expected = new THREE.Vector3(Math.sin(yaw) * Math.cos(angle), Math.sin(angle), -Math.cos(yaw) * Math.cos(angle));
+        expect(muzzle.angleTo(expected)).toBeLessThan(0.001);
+        const handHeight = rigs.physics.animationFrame("actor")!.transforms["hand-right"].position.y;
+        if (!aiming) loweredHandHeight = handHeight;
+        else expect(handHeight).toBeGreaterThan(loweredHandHeight + 0.1);
+      }
+    } finally {
+      rigs.remove("actor");
+      world.free();
+    }
+  });
+
   it("creates one mesh per rig part, follows the bodies and disposes evicted rigs", async () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });

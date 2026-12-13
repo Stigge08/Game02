@@ -16,6 +16,7 @@ import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { MAX_STRESS_BOXES, STRESS_BOX_SIZE } from "./game/physicsSandbox";
 import type { PhysicsPlayer } from "./game/physicsPlayer";
+import { PLAYER_MOVEMENT_TUNING } from "./game/playerMovementTuning";
 import type { PhysicsGrab } from "./game/physicsGrab";
 import type { FractureDebris } from "./game/fractureDebris";
 import type {
@@ -97,9 +98,7 @@ import type {
 
 const TUNING = {
   player: {
-    walkSpeed: 5.2,
-    sprintSpeed: 8.2,
-    crouchSpeed: 2.8,
+    ...PLAYER_MOVEMENT_TUNING,
     acceleration: 13,
     jumpStrength: 7.3,
     gravity: 21,

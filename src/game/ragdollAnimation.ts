@@ -1,9 +1,11 @@
 import type { RagdollPartName } from "../../shared/ragdolls.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import {
-  WALK_CLIP, RUN_CLIP, CROUCH_CLIP, IDLE_POSE, KNEEL_POSE, AIM_POSE, JUMP_POSE, FALL_POSE, DOWNED_POSE,
-  sampleClip, blendJointPoses, type FootSide,
+  WALK_CLIP, FAST_WALK_CLIP, RUN_CLIP, CROUCH_CLIP, IDLE_POSE, KNEEL_POSE, READY_POSE, AIM_POSE, LOW_READY_POSE, JUMP_POSE, FALL_POSE, DOWNED_POSE,
+  sampleClip, blendClipSamples, blendJointPoses, type FootSide,
   STRAFE_LEFT_CLIP, STRAFE_RIGHT_CLIP,
+  WALK_SIDE_LEFT_CLIP, WALK_SIDE_RIGHT_CLIP, FAST_SIDE_LEFT_CLIP, FAST_SIDE_RIGHT_CLIP,
+  RUN_SIDE_LEFT_CLIP, RUN_SIDE_RIGHT_CLIP, CROUCH_SIDE_LEFT_CLIP, CROUCH_SIDE_RIGHT_CLIP,
   turnStepHeight,
 } from "./characterAnimationClips.js";
 import {
@@ -12,7 +14,7 @@ import {
   type JointAngles, type JointPose, type Vector, type CharacterPose,
 } from "./characterPose.js";
 import {
-  newFootContact, releaseContact, updateFootContact, solveLeg,
+  newFootContact, releaseContact, updateFootContact, solveLeg, footSole,
   type FootSupportQueries, type FootContact,
 } from "./characterFootPlant.js";
 
@@ -68,6 +70,10 @@ export class RagdollAnimationController {
   private contacts = { left: newFootContact(), right: newFootContact() };
   private reactions: JointPose = {};
   private aimWeight = 0;
+  private adsWeight = 0;
+  private sprintWeight = 0;
+  private runWeight = 0;
+  private previousTransforms?: CharacterPose;
   private facingYaw?: number;
   private plantedYaw?: number;
   private turnRemaining = 0;
@@ -96,6 +102,10 @@ export class RagdollAnimationController {
     this.crouchTravel = undefined;
     this.reactions = {};
     this.aimWeight = 0;
+    this.adsWeight = 0;
+    this.sprintWeight = 0;
+    this.runWeight = 0;
+    this.previousTransforms = undefined;
     this.facingYaw = undefined;
     this.plantedYaw = undefined;
     this.turnRemaining = 0;
@@ -184,61 +194,83 @@ export class RagdollAnimationController {
       : !input.grounded ? (input.velocity.y > 0.6 ? "jump" : "fall")
       : this.landingRemaining > 0 ? "landing"
       : input.crouching ? "crouch" : moving ? (run ? "run" : "walk") : "idle";
-    const kneeling = state === "crouch" && !moving;
+    const airborne = state === "jump" || state === "fall";
+    const kneeling = input.crouching === true && input.grounded && !input.downed && !moving;
     if (kneeling !== this.kneeling) this.clearContacts();
     this.kneeling = kneeling;
     const blend = 1 - Math.exp(-dt * T.blendRate);
     const stanceBlend = 1 - Math.exp(-dt * (state === "crouch" ? T.crouchStanceBlendRate : T.stanceBlendRate));
     this.kneelWeight += ((kneeling ? 1 : 0) - this.kneelWeight) * stanceBlend;
     const kneelBlend = this.kneelWeight * this.kneelWeight * (3 - 2 * this.kneelWeight);
-    this.toeWeight += ((state === "crouch" && moving ? 1 : 0) - this.toeWeight) * stanceBlend;
+    this.toeWeight += ((input.crouching && input.grounded && !input.downed && moving ? 1 : 0) - this.toeWeight) * stanceBlend;
     const clip = input.crouching ? CROUCH_CLIP : run ? RUN_CLIP : WALK_CLIP;
-    const baseStride = input.crouching ? T.crouchStride : run ? T.runStride : T.walkStride;
-    const stride = baseStride * Math.abs(forward) + T.lateralStride * Math.abs(right) +
-      (input.crouching ? (T.crouchStraightStride - T.crouchStride) * Math.max(0, Math.abs(forward) - Math.abs(right)) : 0);
+    const fastWalk = clamp((speed - T.fastWalkStartSpeed) / (T.fastWalkFullSpeed - T.fastWalkStartSpeed), 0, 1);
+    const fastSide = clamp((speed - T.sideBlendStartSpeed) / (T.sideBlendFullSpeed - T.sideBlendStartSpeed), 0, 1);
+    this.runWeight += ((run && moving && input.grounded && !input.crouching && !input.downed ? 1 : 0) - this.runWeight) * blend;
+    const walkStride = T.walkStride + (T.fastWalkStride - T.walkStride) * fastWalk;
+    const baseStride = input.crouching ? T.crouchStride : walkStride + (T.runStride - walkStride) * this.runWeight;
+    const walkSideStride = T.walkSideStride + (T.fastWalkSideStride - T.walkSideStride) * fastSide;
+    const sideStride = walkSideStride + (T.runSideStride - walkSideStride) * this.runWeight;
+    const directionSum = Math.abs(forward) + Math.abs(right);
+    const stride = input.crouching
+      ? baseStride * Math.abs(forward) + T.lateralStride * Math.abs(right) +
+        (T.crouchStraightStride - T.crouchStride) * Math.max(0, Math.abs(forward) - Math.abs(right)) +
+        (T.crouchSideStride - T.lateralStride) * Math.max(0, Math.abs(right) - Math.abs(forward))
+      : (baseStride * Math.abs(forward) + sideStride * Math.abs(right)) / Math.max(directionSum, 1e-5);
     if (!input.crouching || discontinuity) this.crouchTravel = undefined;
     else if (moving) this.crouchTravel = { forward, right, stride };
     if (moving && input.grounded && !input.downed && !discontinuity) this.phase = (this.phase + distance / Math.max(stride, T.lateralStride)) % 1;
-    const sample = sampleClip(clip, this.phase);
+    const sample = input.crouching ? sampleClip(clip, this.phase) : blendClipSamples(
+      blendClipSamples(sampleClip(WALK_CLIP, this.phase), sampleClip(FAST_WALK_CLIP, this.phase), fastWalk),
+      sampleClip(RUN_CLIP, this.phase), this.runWeight);
     let target = moving ? sample.pose : IDLE_POSE;
     if (state === "jump") target = JUMP_POSE;
     if (state === "fall") target = FALL_POSE;
     if (state === "downed") target = DOWNED_POSE;
     if (kneeling) target = KNEEL_POSE;
+    const armed = !input.downed && input.armed !== false && (input.armed || input.aiming);
+    const loweredSprint = armed && state === "run" && !input.aiming;
+    if (loweredSprint) target = { ...target, ...LOW_READY_POSE };
+    const lateralWeight = Math.abs(right) / Math.max(directionSum, 1e-5);
+    const fastStance = Math.max(fastWalk, fastSide * lateralWeight);
+    const walkDrop = T.walkPelvisDrop + (T.fastWalkPelvisDrop - T.walkPelvisDrop) * fastStance;
     const landing = this.landingStrength * this.landingRemaining / T.landingDuration;
     const targetDrop = input.downed ? -T.downedPelvisDrop : state === "jump" || state === "fall" ? 0
-      : kneeling ? -T.kneelPelvisDrop : input.crouching ? -T.crouchPelvisDrop : moving ? -(run ? T.runPelvisDrop : T.walkPelvisDrop) : -0.015;
+      : kneeling ? -T.kneelPelvisDrop : input.crouching ? -T.crouchPelvisDrop : moving
+        ? -(walkDrop + (T.runPelvisDrop - walkDrop) * this.runWeight) : -0.015;
     const maxDrop = kneeling ? T.kneelPelvisDrop : state === "landing" ? T.landingMaxPelvisDrop : T.maxPelvisDrop;
     this.pelvisOffset += ((state === "downed" ? targetDrop : Math.max(-maxDrop, targetDrop - landing * T.landingPelvisCompression)) - this.pelvisOffset) * (state === "crouch" ? stanceBlend : blend);
-    this.pelvisBack += ((input.downed ? 0 : kneeling ? T.kneelPelvisBack : input.crouching ? T.crouchPelvisBack : run ? T.runPelvisBack : landing * T.landingPelvisBack) - this.pelvisBack) * stanceBlend;
+    this.pelvisBack += ((input.downed ? 0 : kneeling ? T.kneelPelvisBack : input.crouching ? T.crouchPelvisBack
+      : moving ? (run ? T.runPelvisBack : T.walkPelvisBack) : landing * T.landingPelvisBack) - this.pelvisBack) * stanceBlend;
     const targetPelvisPitch = input.downed ? T.downedPelvisPitch
+      : airborne && moving ? -forward * T.airbornePelvisPitch
       : input.crouching && moving && input.grounded ? -forward * T.crouchMovementPelvisPitch : 0;
     this.pelvisPitch += (targetPelvisPitch - this.pelvisPitch) * stanceBlend;
     this.currentPose = blendJointPoses(this.currentPose, target, blend);
     const pose: JointPose = { ...this.currentPose };
     const chest = pose.chest ?? ZERO;
-    const directionLean = moving && input.grounded && !input.downed
-      ? forward * (input.crouching ? T.crouchMovementTorsoLean : T.movementTorsoLean) : 0;
-    const targetLean = forward < -0.1 && moving && input.grounded && !input.downed
-      ? -forward * T.movementTorsoLean - chest.x : -directionLean;
+    const canLean = moving && (input.grounded || airborne) && !input.downed;
+    const leanStrength = airborne ? T.airborneTorsoLean : input.crouching ? T.crouchMovementTorsoLean : T.movementTorsoLean;
+    const directionLean = canLean ? forward * leanStrength : 0;
+    const targetLean = forward < -0.1 && canLean ? -forward * leanStrength - chest.x : -directionLean;
     this.movementLean += (targetLean - this.movementLean) * stanceBlend;
-    const targetSideLean = moving && input.grounded && !input.downed
-      ? -right * (input.crouching ? T.crouchMovementTorsoSideLean : T.movementTorsoSideLean) : 0;
+    const targetSideLean = canLean
+      ? -right * (input.crouching && !airborne ? T.crouchMovementTorsoSideLean : T.movementTorsoSideLean) : 0;
     this.movementSideLean += (targetSideLean - this.movementSideLean) * stanceBlend;
     pose.chest = { ...chest, x: chest.x + this.movementLean - landing * 0.12, z: chest.z + this.movementSideLean };
     if (!moving && !input.downed) pose.chest.x += Math.sin(this.clock * 1.7) * 0.01;
-    const armed = !input.downed && input.armed !== false && (input.armed || input.aiming);
-    this.aimWeight += ((armed ? 1 : 0) - this.aimWeight) * blend;
+    this.aimWeight += ((armed && !loweredSprint ? 1 : 0) - this.aimWeight) * blend;
+    this.adsWeight += ((armed && input.aiming ? 1 : 0) - this.adsWeight) * blend;
+    this.sprintWeight += ((loweredSprint ? 1 : 0) - this.sprintWeight) * blend;
     if (this.aimWeight > 0.001) {
       const pitch = clamp(input.pitch ?? 0, -1.5, 1.5);
-      const aimPose = { ...AIM_POSE,
-        "upper-arm-right": { x: 0.5 + pitch * 0.6, y: 0.35, z: 0.08 },
-        "lower-arm-right": { x: 1.7, y: 0, z: 0 },
-        "hand-right": { x: -0.3, y: 0, z: 0 },
-      };
+      const aimPose = blendJointPoses(READY_POSE, AIM_POSE, this.adsWeight);
+      aimPose["upper-arm-right"] = { ...aimPose["upper-arm-right"]!, x: aimPose["upper-arm-right"]!.x + pitch * 0.6 };
       Object.assign(pose, blendJointPoses(pose, { ...pose, ...aimPose }, this.aimWeight));
-      pose.chest = { ...(pose.chest ?? ZERO), x: clamp((pose.chest?.x ?? 0) + pitch * 0.25 * this.aimWeight, -0.4, 0.7) };
-      pose.head = { ...(pose.head ?? ZERO), x: clamp((input.pitch ?? 0) * 0.5, -0.6, 0.7) };
+      pose.chest = { ...(pose.chest ?? ZERO), x: clamp((pose.chest?.x ?? 0) +
+        pitch * 0.25 * this.aimWeight - T.aimTorsoLean * this.adsWeight, -0.4, 0.7) };
+      pose.head = { ...(pose.head ?? ZERO), x: clamp((input.pitch ?? 0) * 0.5 - pose.chest.x * this.adsWeight, -0.6, 0.7),
+        z: T.aimHeadTilt * this.adsWeight };
     }
     for (const [name, reaction] of Object.entries(this.reactions)) {
       const part = name as RagdollPartName, original = pose[part] ?? ZERO;
@@ -246,8 +278,9 @@ export class RagdollAnimationController {
       this.reactions[part] = { x: reaction.x * Math.exp(-dt * T.reactionRecovery), y: 0, z: reaction.z * Math.exp(-dt * T.reactionRecovery) };
     }
     let transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack, this.pelvisPitch);
-    const weaponRotation = armed ? multiply(quaternion({ x: 0, y: -requestedYaw, z: 0 }), quaternion({ x: input.pitch ?? 0, y: 0, z: 0 })) : undefined;
-    if (armed && this.aimWeight > 0.9) {
+    const weaponRotation = armed ? multiply(quaternion({ x: 0, y: -requestedYaw, z: 0 }),
+      quaternion({ x: (input.pitch ?? 0) - T.sprintWeaponLowerAngle * this.sprintWeight, y: 0, z: 0 })) : undefined;
+    if (armed) {
       const shoulder = add(transforms.chest.position, rotate(transforms.chest.rotation, { x: -0.25, y: 0.17, z: 0 }));
       const grip = add(transforms["hand-right"].position, rotate(weaponRotation!, { x: -0.02, y: 0, z: -0.05 }));
       const d = rotate(conjugate(transforms.chest.rotation), subtract(grip, shoulder));
@@ -264,33 +297,67 @@ export class RagdollAnimationController {
       const footMotion = input.crouching && !moving && this.crouchTravel ? this.crouchTravel : { forward, right, stride };
       const movingFeet = moving || input.crouching && this.toeWeight > 0.001;
       const footBlend = input.crouching ? this.toeWeight : 1;
-      const lateral = sampleClip(footMotion.right < 0 ? STRAFE_LEFT_CLIP : STRAFE_RIGHT_CLIP, this.phase);
+      const leftward = footMotion.right < 0;
+      const legacySide = sampleClip(leftward ? STRAFE_LEFT_CLIP : STRAFE_RIGHT_CLIP, this.phase);
+      const crouchSide = sampleClip(leftward ? CROUCH_SIDE_LEFT_CLIP : CROUCH_SIDE_RIGHT_CLIP, this.phase);
+      const crouchSideWeight = Math.max(0, Math.abs(footMotion.right) - Math.abs(footMotion.forward));
+      const lateral = input.crouching ? blendClipSamples(legacySide, crouchSide, crouchSideWeight) : blendClipSamples(
+        blendClipSamples(sampleClip(leftward ? WALK_SIDE_LEFT_CLIP : WALK_SIDE_RIGHT_CLIP, this.phase),
+          sampleClip(leftward ? FAST_SIDE_LEFT_CLIP : FAST_SIDE_RIGHT_CLIP, this.phase), fastSide),
+        sampleClip(leftward ? RUN_SIDE_LEFT_CLIP : RUN_SIDE_RIGHT_CLIP, this.phase), this.runWeight);
       const lateralWeight = Math.abs(footMotion.right) / Math.max(Math.abs(footMotion.forward) + Math.abs(footMotion.right), 1e-5);
+      const walkStance = WALK_CLIP.contact.left[1] + (FAST_WALK_CLIP.contact.left[1] - WALK_CLIP.contact.left[1]) * fastWalk;
+      const forwardStance = input.crouching ? CROUCH_CLIP.contact.left[1]
+        : walkStance + (RUN_CLIP.contact.left[1] - walkStance) * this.runWeight;
+      const walkSideStance = WALK_SIDE_RIGHT_CLIP.contact.left[1] +
+        (FAST_SIDE_RIGHT_CLIP.contact.left[1] - WALK_SIDE_RIGHT_CLIP.contact.left[1]) * fastSide;
+      const sideStance = input.crouching ? STRAFE_RIGHT_CLIP.contact.left[1] +
+        (CROUCH_SIDE_RIGHT_CLIP.contact.left[1] - STRAFE_RIGHT_CLIP.contact.left[1]) * crouchSideWeight
+        : walkSideStance + (RUN_SIDE_RIGHT_CLIP.contact.left[1] - walkSideStance) * this.runWeight;
+      const stanceLength = forwardStance + (sideStance - forwardStance) * lateralWeight;
       for (const side of ["left", "right"] as const) {
+        const contact = this.contacts[side];
+        const soleForward = !input.crouching && movingFeet ? T.crouchToePlant : this.toeWeight * T.crouchToePlant;
+        const soleSide = (side === "left" ? T.footSidePlant : -T.footSidePlant) *
+          (input.crouching ? crouchSideWeight * footBlend : movingFeet ? lateralWeight : 0);
+        if (!input.crouching && Math.hypot(soleForward - contact.soleForward, soleSide - contact.soleSide) > T.reachTolerance) releaseContact(contact);
+        contact.soleForward = soleForward;
+        contact.soleSide = soleSide;
         const key = movingFeet ? sample[side] : { x: side === "left" ? -0.095 : 0.095, y: 0, z: -0.04 };
         const travel = (key.z + 0.04) * (footMotion.stride / baseStride) * footBlend;
         const sideKey = lateral[side];
+        const sideTravel = input.crouching
+          ? (legacySide[side].x - key.x) * footMotion.stride / T.lateralStride * (1 - crouchSideWeight) +
+            (crouchSide[side].x - key.x) * footMotion.stride / T.crouchSideStride * crouchSideWeight
+          : (sideKey.x - key.x) * footMotion.stride / sideStride;
         const local = {
-          x: movingFeet ? key.x + (sideKey.x - key.x) * footMotion.stride / T.lateralStride * Math.abs(footMotion.right) * footBlend : key.x,
+          x: (movingFeet ? key.x + sideTravel * Math.abs(footMotion.right) * footBlend : key.x) + soleSide,
           y: !moving && this.turnRemaining > 0 && this.turnSide === side
             ? turnStepHeight(1 - this.turnRemaining / T.turnStepDuration)
             : (key.y + (movingFeet ? sideKey.y - key.y : 0) * lateralWeight) * footBlend,
-          z: -0.04 + travel * footMotion.forward - this.toeWeight * T.crouchToePlant -
+          z: -0.04 + travel * footMotion.forward - soleForward -
             (side === "left" ? this.kneelWeight * T.kneelLeadFootForward : 0),
         };
-        const desired = add(position, rotate(quaternion({ x: 0, y: -input.yaw, z: 0 }), local));
-        const interval = clip.contact[side];
+        let desired = add(position, rotate(quaternion({ x: 0, y: -input.yaw, z: 0 }), local));
+        const start = side === "left" ? 0 : 0.5;
         const stance = (kneeling ? side === "left" && this.kneelWeight > 0.9
-          : (!moving || (this.phase >= interval[0] && this.phase < interval[1]))) &&
+          : (!moving || (this.phase >= start && this.phase < start + stanceLength))) &&
           !(side === "right" && this.kneelWeight > 0.001) &&
           !(this.turnRemaining > 0 && this.turnSide === side);
-        const contact = this.contacts[side];
-        contact.soleForward = this.toeWeight * T.crouchToePlant;
+        const changingGait = state !== this.currentState && (state === "walk" || state === "run") &&
+          (this.currentState === "walk" || this.currentState === "run");
+        if ((!stance || changingGait && !contact.support) && !discontinuity && this.previousTransforms && !input.crouching) {
+          const previous = add(footSole(this.previousTransforms[`foot-${side}`], soleForward, soleSide), displacement);
+          const swingBlend = 1 - Math.exp(-dt * T.swingBlendRate);
+          desired = { x: previous.x + (desired.x - previous.x) * swingBlend,
+            y: previous.y + (desired.y - previous.y) * swingBlend,
+            z: previous.z + (desired.z - previous.z) * swingBlend };
+        }
         const sole = queries ? updateFootContact(contact, desired, stance, input.yaw, dt, queries) : desired;
-        let solved = solveLeg(side, transforms, sole, contact.support?.normal ?? { x: 0, y: 1, z: 0 }, contact.support ? contact.yaw : input.yaw, contact.soleForward);
+        let solved = solveLeg(side, transforms, sole, contact.support?.normal ?? { x: 0, y: 1, z: 0 }, contact.support ? contact.yaw : input.yaw, contact.soleForward, contact.soleSide);
         if (solved.error > T.reachTolerance && contact.support) {
           releaseContact(contact);
-          solved = solveLeg(side, transforms, desired, { x: 0, y: 1, z: 0 }, input.yaw, contact.soleForward);
+          solved = solveLeg(side, transforms, desired, { x: 0, y: 1, z: 0 }, input.yaw, contact.soleForward, contact.soleSide);
         }
         Object.assign(pose, side === "right" && this.kneelWeight > 0.001
           ? blendJointPoses(solved.joints, { ...solved.joints,
@@ -306,6 +373,7 @@ export class RagdollAnimationController {
     }
     this.turnRemaining = Math.max(0, this.turnRemaining - dt);
     this.currentState = state;
+    this.previousTransforms = transforms;
     this.landingRemaining = Math.max(0, this.landingRemaining - dt);
     return { state, pose, transforms, speed, forward, right, phase: this.phase, pelvisOffset: this.pelvisOffset, contacts: this.contacts, weaponRotation, discontinuity: Boolean(discontinuity) };
   }

@@ -11,6 +11,7 @@ import { add, rotate } from "./characterPose.js";
 import { PhysicsPlayer } from "./physicsPlayer.js";
 import { EYE_HEIGHT } from "../../shared/protocol.js";
 import { GROUND_HALF_EXTENT, PHYSICS_GRAVITY } from "../../shared/physicsBoxes.js";
+import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
 
 describe("authored foot planting and pose ownership", () => {
   beforeAll(async () => { await RAPIER.init(); });
@@ -81,7 +82,7 @@ describe("authored foot planting and pose ownership", () => {
           const contact = frame.contacts[side];
           if (!contact.support || contact.weight < T.acceptance.contactWeight) continue;
           expect(contact.support.id).toBe(ground.handle);
-          const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward);
+          const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward, contact.soleSide);
           expect(Math.abs(sole.y)).toBeLessThanOrEqual(T.acceptance.soleHeightError);
           drifts.push(Math.hypot(sole.x - contact.support.position.x, sole.z - contact.support.position.z));
         }
@@ -102,6 +103,13 @@ describe("authored foot planting and pose ownership", () => {
     [2.1, 2.1, false], [7, 0, false], [1.5, 0, true],
     [-2.1, 2.1, false], [2.1, -2.1, false], [-2.1, -2.1, false],
     [-1.5, 0, true], [0, 1.5, true], [1, -1, true],
+    [M.walkSpeed, 0, false], [-M.walkSpeed, 0, false],
+    [0, M.walkSpeed, false], [0, -M.walkSpeed, false],
+    [M.sprintSpeed, 0, false], [-M.sprintSpeed, 0, false],
+    [0, M.sprintSpeed, false], [0, -M.sprintSpeed, false],
+    [M.walkSpeed * Math.SQRT1_2, M.walkSpeed * Math.SQRT1_2, false],
+    [M.sprintSpeed * Math.SQRT1_2, -M.sprintSpeed * Math.SQRT1_2, false],
+    [0, M.crouchSpeed, true], [0, -M.crouchSpeed, true],
   ])("locks supported feet for movement %s/%s crouch=%s", (forward, right, crouching) => {
     const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
     world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.1, 100).setTranslation(0, -0.1, 0));
@@ -124,7 +132,7 @@ describe("authored foot planting and pose ownership", () => {
         const contact = frame.contacts[side];
         if (!contact.support || contact.weight < T.acceptance.contactWeight) continue;
         acquired++;
-        const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward);
+        const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward, contact.soleSide);
         drifts.push(Math.hypot(sole.x - contact.support.position.x, sole.z - contact.support.position.z));
         expect(Math.abs(sole.y - contact.support.position.y), `frame ${i}, ${side}, pelvis ${frame.pelvisOffset}`).toBeLessThanOrEqual(T.acceptance.soleHeightError);
         for (const x of [-0.05, 0.05]) for (const z of [-0.1, 0.1]) {

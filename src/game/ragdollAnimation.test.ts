@@ -3,10 +3,173 @@ import { RagdollAnimationController } from "./ragdollAnimation.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import { footSole } from "./characterFootPlant.js";
 import { add, rotate, length, subtract } from "./characterPose.js";
+import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
+import { sampleShowcase } from "./animationShowcase.js";
 
 const grounded = { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true };
+const flatSupport = {
+  probe: (position: { x: number; y: number; z: number }) => ({
+    id: 0, position: { ...position, y: 0 }, origin: { x: 0, y: 0, z: 0 },
+    rotation: { x: 0, y: 0, z: 0, w: 1 }, normal: { x: 0, y: 1, z: 0 },
+  }),
+  resolve: (id: number, position: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }) => ({
+    id, position, normal, origin: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 },
+  }),
+};
 
 describe("ragdoll locomotion animation", () => {
+  it.each([
+    [M.walkSpeed, 1, 0, false], [M.walkSpeed, -1, 0, false],
+    [M.sprintSpeed, 1, 0, false], [M.sprintSpeed, 0, -1, false],
+    [M.walkSpeed, 0, 1, false], [M.walkSpeed, 0, -1, false],
+    [M.walkSpeed, Math.SQRT1_2, Math.SQRT1_2, false],
+    [M.crouchSpeed, 0, 1, true], [M.crouchSpeed, 0, -1, true],
+  ])("keeps actual-speed gait cadence bounded (%s, %s/%s, crouch=%s)", (speed, forward, right, crouching) => {
+    const animation = new RagdollAnimationController();
+    const input = { ...grounded, crouching, velocity: { x: right * speed, y: 0, z: -forward * speed } };
+    let previous = animation.update(input, 1 / 60);
+    let cycles = 0;
+    for (let i = 0; i < 120; i++) {
+      const next = animation.update(input, 1 / 60);
+      cycles += (next.phase - previous.phase + 1) % 1;
+      previous = next;
+    }
+    expect(cycles / 2).toBeLessThanOrEqual(T.acceptance.maxGaitCyclesPerSecond);
+    expect(cycles / 2).toBeGreaterThan(1.5);
+    if (crouching) expect(cycles / 2).toBeCloseTo(M.crouchSpeed / T.crouchStraightStride);
+  });
+
+  it("gives sprint a higher knee recovery and stronger lean than fast walking", () => {
+    const measure = (speed: number) => {
+      const animation = new RagdollAnimationController();
+      const input = { ...grounded, velocity: { x: 0, y: 0, z: -speed } };
+      for (let i = 0; i < 60; i++) animation.update(input, 1 / 60);
+      let height = 0, lean = 0;
+      for (let i = 0; i < 120; i++) {
+        const frame = animation.update(input, 1 / 60);
+        height = Math.max(height, footSole(frame.transforms["foot-left"]).y, footSole(frame.transforms["foot-right"]).y);
+        lean = Math.max(lean, -frame.pose.chest!.x);
+      }
+      return { height, lean };
+    };
+    const walking = measure(M.walkSpeed), sprint = measure(M.sprintSpeed);
+    expect(sprint.height).toBeGreaterThan(walking.height + 0.05);
+    expect(sprint.lean).toBeGreaterThan(walking.lean + 0.03);
+  });
+
+  it("blends fast-walk and sprint cadence without resetting phase or sliding supported feet", () => {
+    const animation = new RagdollAnimationController();
+    let z = 0;
+    const step = (speed: number) => {
+      z -= speed / 60;
+      return animation.update({ ...grounded, position: { x: 0, y: 0, z }, velocity: { x: 0, y: 0, z: -speed } }, 1 / 60, flatSupport);
+    };
+    let previous = step(M.walkSpeed);
+    for (let i = 1; i < 102; i++) previous = step(M.walkSpeed);
+    let acceptedContacts = 0;
+    for (const speed of [M.sprintSpeed, M.walkSpeed, M.sprintSpeed]) {
+      for (let i = 0; i < 30; i++) {
+        const next = step(speed);
+        const advance = (next.phase - previous.phase + 1) % 1;
+        expect(advance).toBeGreaterThan(0);
+        if (i === 0) {
+          expect(advance).toBeGreaterThan(speed / 60 / T.runStride + 0.0001);
+          expect(advance).toBeLessThan(speed / 60 / T.fastWalkStride - 0.0001);
+        }
+        for (const side of ["left", "right"] as const) {
+          const contact = next.contacts[side];
+          if (!contact.support || contact.weight < T.acceptance.contactWeight) continue;
+          acceptedContacts++;
+          const sole = footSole(next.transforms[`foot-${side}`], contact.soleForward, contact.soleSide);
+          expect(Math.abs(sole.y)).toBeLessThanOrEqual(T.acceptance.soleHeightError);
+          expect(Math.hypot(sole.x - contact.support.position.x, sole.z - contact.support.position.z))
+            .toBeLessThanOrEqual(T.acceptance.footDriftMax);
+        }
+        previous = next;
+      }
+    }
+    expect(acceptedContacts).toBeGreaterThan(10);
+  });
+
+  it("visibly braces aiming without changing idle contacts or muzzle direction", () => {
+    const animation = new RagdollAnimationController();
+    const input = { ...grounded, armed: true };
+    let ready = animation.update(input, 1 / 60, flatSupport);
+    for (let i = 0; i < 90; i++) ready = animation.update(input, 1 / 60, flatSupport);
+    const handHeight = ready.transforms["hand-right"].position.y;
+    const chestPitch = ready.pose.chest!.x;
+    const phase = ready.phase;
+    let aimed = animation.update({ ...input, aiming: true }, 1 / 60, flatSupport);
+    expect(aimed.transforms["hand-right"].position.y - handHeight).toBeLessThan(0.08);
+    for (let i = 0; i < 90; i++) aimed = animation.update({ ...input, aiming: true }, 1 / 60, flatSupport);
+    expect(aimed.transforms["hand-right"].position.y).toBeGreaterThan(handHeight + 0.08);
+    expect(aimed.pose.chest!.x).toBeLessThan(chestPitch - 0.03);
+    expect(aimed.pose.head!.z).toBeCloseTo(T.aimHeadTilt, 3);
+    expect(aimed.phase).toBe(phase);
+    expect(rotate(aimed.weaponRotation!, { x: 0, y: 0, z: -1 }).y).toBeCloseTo(0, 5);
+    expect(aimed.contacts.left.support?.id).toBe(0);
+    expect(aimed.contacts.right.support?.id).toBe(0);
+  });
+
+  it.each([
+    [1, 0, 5], [-1, 0, 5], [0, 1, 5], [0, -1, 5],
+    [1, 0, -4], [-1, 0, -4], [0, 1, -4], [0, -1, -4],
+  ])("leans in airborne movement %s/%s at vertical speed %s", (forward, right, vertical) => {
+    const animation = new RagdollAnimationController();
+    const input = { ...grounded, grounded: false,
+      velocity: { x: right * M.walkSpeed, y: vertical, z: -forward * M.walkSpeed } };
+    let frame = animation.update(input, 1 / 60);
+    for (let i = 0; i < 90; i++) frame = animation.update(input, 1 / 60);
+    if (forward) {
+      expect(frame.pose.chest!.x * forward).toBeLessThan(-0.1);
+      expect(frame.transforms.pelvis.rotation.x * forward).toBeLessThan(-0.01);
+    }
+    if (right) expect(frame.pose.chest!.z * right).toBeLessThan(-0.1);
+    expect(frame.contacts.left.weight + frame.contacts.right.weight).toBe(0);
+  });
+
+  it.each([0, M.crouchSpeed])("keeps low crouch supports through a ballistic landing at speed %s", (speed) => {
+    const animation = new RagdollAnimationController();
+    let acquired = 0;
+    for (let i = 0; i < 120; i++) animation.update({
+      ...grounded, crouching: true, position: { x: i * speed / 60, y: 0, z: 0 },
+      velocity: { x: speed, y: 0, z: 0 },
+    }, 1 / 60, flatSupport);
+    for (let i = 0; i < 60; i++) {
+      const jump = sampleShowcase("jump-low", i / 60).input;
+      const frame = animation.update({ ...jump, yaw: 0, crouching: true,
+        position: { x: (120 + i) * speed / 60, y: jump.position.y, z: 0 },
+        velocity: { x: speed, y: jump.velocity.y, z: 0 },
+      }, 1 / 60, flatSupport);
+      if (frame.state !== "landing") continue;
+      for (const side of ["left", "right"] as const) {
+        const contact = frame.contacts[side];
+        if (!contact.support || contact.weight < T.acceptance.contactWeight) continue;
+        acquired++;
+        const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward, contact.soleSide);
+        expect(Math.abs(sole.y)).toBeLessThanOrEqual(T.acceptance.soleHeightError);
+      }
+    }
+    expect(acquired).toBeGreaterThan(0);
+  });
+
+  it("lowers the rifle only for non-aiming sprint and blends back to the requested aim", () => {
+    const animation = new RagdollAnimationController();
+    const input = { ...grounded, armed: true, pitch: 0.2, velocity: { x: 0, y: 0, z: -M.sprintSpeed } };
+    let frame = animation.update(input, 1 / 60);
+    for (let i = 0; i < 60; i++) frame = animation.update(input, 1 / 60);
+    const lowered = rotate(frame.weaponRotation!, { x: 0, y: 0, z: -1 }).y;
+    expect(lowered).toBeCloseTo(Math.sin(input.pitch - T.sprintWeaponLowerAngle), 3);
+    const firstAim = animation.update({ ...input, aiming: true }, 1 / 60);
+    expect(rotate(firstAim.weaponRotation!, { x: 0, y: 0, z: -1 }).y).toBeLessThan(Math.sin(input.pitch));
+    for (let i = 0; i < 60; i++) frame = animation.update({ ...input, aiming: true }, 1 / 60);
+    expect(rotate(frame.weaponRotation!, { x: 0, y: 0, z: -1 }).y).toBeCloseTo(Math.sin(input.pitch), 3);
+    for (let i = 0; i < 60; i++) frame = animation.update({
+      ...input, velocity: { x: 0, y: 0, z: -M.walkSpeed },
+    }, 1 / 60);
+    expect(rotate(frame.weaponRotation!, { x: 0, y: 0, z: -1 }).y).toBeCloseTo(Math.sin(input.pitch), 3);
+  });
+
   it.each([1, -1])("uses longer, slower crouch steps straight %s without changing diagonal cadence", (forward) => {
     const straight = new RagdollAnimationController(), diagonal = new RagdollAnimationController();
     let ahead = straight.update({ ...grounded, crouching: true, velocity: { x: 0, y: 0, z: -forward } }, 1 / 60);
@@ -35,7 +198,7 @@ describe("ragdoll locomotion animation", () => {
     expect(up.x * Math.sign(right)).toBeGreaterThan(0.05);
   });
 
-  it("smooths lateral lean through reversals, stopping and airborne movement", () => {
+  it("smooths lateral lean through reversals and stopping and retains it in the air", () => {
     const animation = new RagdollAnimationController();
     const input = { ...grounded, velocity: { x: 3, y: 0, z: 0 } };
     for (let i = 0; i < 90; i++) animation.update(input, 1 / 60);
@@ -48,7 +211,7 @@ describe("ragdoll locomotion animation", () => {
     for (let i = 0; i < 90; i++) animation.update(input, 1 / 60);
     let airborne = animation.update({ ...input, grounded: false }, 1 / 60);
     for (let i = 0; i < 90; i++) airborne = animation.update({ ...input, grounded: false }, 1 / 60);
-    expect(Math.abs(airborne.pose.chest!.z)).toBeLessThan(0.001);
+    expect(airborne.pose.chest!.z).toBeCloseTo(-T.movementTorsoSideLean, 3);
   });
 
   it("covers idle, walking, running and crouching states", () => {
@@ -133,15 +296,7 @@ describe("ragdoll locomotion animation", () => {
   });
 
   it("compresses planted knees more for harder landings, caps compression and recovers", () => {
-    const queries = {
-      probe: (position: { x: number; y: number; z: number }) => ({
-        id: 0, position: { ...position, y: 0 }, origin: { x: 0, y: 0, z: 0 },
-        rotation: { x: 0, y: 0, z: 0, w: 1 }, normal: { x: 0, y: 1, z: 0 },
-      }),
-      resolve: (id: number, position: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }) => ({
-        id, position, normal, origin: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 },
-      }),
-    };
+    const queries = flatSupport;
     const land = (impact: number, afterCrouch = false) => {
       const controller = new RagdollAnimationController();
       if (afterCrouch) for (let i = 0; i < 30; i++) controller.update({
