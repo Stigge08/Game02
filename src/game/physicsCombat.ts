@@ -383,16 +383,16 @@ export class PhysicsCombat {
   }
 
   /** Detonates a non-projectile explosive (an explosive barrel) with the sticky bomb's blast. */
-  explodeAt(position: Vector): void {
-    this.explode(position, "stickyBomb");
+  explodeAt(position: Vector, sourceBody?: RAPIER.RigidBody): void {
+    this.explode(position, "stickyBomb", sourceBody);
   }
 
-  private explode(position: Vector, kind: ProjectileKind): void {
+  private explode(position: Vector, kind: ProjectileKind, sourceBody?: RAPIER.RigidBody): void {
     const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vector; length: number }[] = [];
     for (const [index, body] of this.boxes.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
-      const strength = this.blastStrength(position, point, body);
+      const strength = this.blastStrength(position, point, body, sourceBody?.collider(0).handle);
       if (strength <= 0) continue;
       const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
       affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
