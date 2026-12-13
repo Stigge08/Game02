@@ -67,7 +67,7 @@ export class PhysicsCombat {
     private readonly world: RAPIER.World,
     private readonly boxes: readonly RAPIER.RigidBody[],
     private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
-    private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number) => void,
+    private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number, impulseMultiplier?: number) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
@@ -406,7 +406,7 @@ export class PhysicsCombat {
       body.applyImpulseAtPoint(impulse, blastImpulsePoint(body.translation(), impulse, index), true);
     }
     for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
-    this.onExplosion(position, kind, sourceBody?.collider(0).handle);
+    this.onExplosion(position, kind, sourceBody?.collider(0).handle, sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1);
   }
 
   private remove(projectile: PhysicsProjectile): void {
