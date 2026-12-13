@@ -1512,7 +1512,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
     if (!collider) throw new Error(`Missing brick collider: ${index}`);
     return combat.blastStrength(position, point, undefined, collider.handle, tuning.blastRadius) > 0;
-  }, structuralRadius).map((hit) => ({ ...hit, damage: Math.max(0, Math.round(hit.damage * tuning.blastDamage)) }));
+  }, structuralRadius).map((hit) => ({ ...hit, damage: tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
   if (!online) {
     for (const house of developerHouses.values()) {
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
@@ -1529,7 +1529,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       .add(new THREE.Vector3(0, 1.2, 0));
     const strength = combat.blastStrength(position, point, undefined, undefined, tuning.blastRadius);
     if (strength > 0) {
-      const damage = Math.max(0, Math.round(100 * strength * tuning.blastDamage));
+      const damage = tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(100 * strength * tuning.blastDamage));
       if (damage > 0) damageTarget(target, damage, undefined, blastRagdollImpulse(position, point, strength, tuning.blastImpulse));
     }
   }
@@ -1542,7 +1542,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     }, undefined, undefined, tuning.blastRadius);
     if (strength > 0) {
       pendingDeathImpulse = blastRagdollImpulse(position, body, strength, tuning.blastImpulse);
-      const rawDamage = Math.max(0, Math.round(100 * strength * tuning.blastDamage));
+      const rawDamage = tuning.blastDamage <= 0 ? 0 : Math.max(1, Math.round(100 * strength * tuning.blastDamage));
       const damage = kind === "enemyImpactGrenade"
         ? scaleBotDamage(rawDamage, botDifficultyPercent)
         : rawDamage;
