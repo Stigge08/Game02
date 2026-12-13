@@ -1513,7 +1513,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
     if (!collider) throw new Error(`Missing brick collider: ${index}`);
     return combat.blastStrength(position, point, undefined, collider.handle, tuning.blastRadius) > 0;
-  }, structuralRadius).map((hit) => ({ ...hit, damage: Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
+  }, structuralRadius).map((hit) => ({ ...hit, damage: Math.max(0, Math.round(hit.damage * tuning.blastDamage)) }));
   if (!online) {
     for (const house of developerHouses.values()) {
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
