@@ -2587,7 +2587,7 @@ function spawnStressBatch() {
     const z = -6 + (Math.floor(i / 5) - 2) * 0.7;
     if (!physicsSandbox.addStressBox({ x, y: height, z })) break;
     const index = physicsSandbox.bodies.length - 1;
-    physicsCombat.registerBox(index);
+    physicsCombat.registerBox(index, physicsSandbox.boxBarrels[index] === "explosive");
     addPhysicsMesh(index);
     added += 1;
   }
