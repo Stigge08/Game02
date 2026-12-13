@@ -410,6 +410,7 @@ export class PhysicsCombat {
   }
 
   private explode(position: Vector, kind: ProjectileKind, sourceBody?: RAPIER.RigidBody): void {
+    const tuning = this.getBlastTuning(kind);
     const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vector; length: number }[] = [];
     for (const [index, body] of this.boxes.entries()) {
       if (!body.isEnabled()) continue;
