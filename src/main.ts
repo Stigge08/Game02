@@ -1479,7 +1479,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
         combat.blastStrength(position, point, undefined, house.colliders[index].handle, sourceCollider) > 0,
       );
-      applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
+      applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH * impulseMultiplier });
     }
   }
   pushCosmeticsFromBlast(position, impulseMultiplier);
@@ -1510,7 +1510,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       pendingDeathImpulse = undefined;
     }
   }
-  damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
+  damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH * impulseMultiplier });
 }
 
 function isHoldingObject(): boolean {
