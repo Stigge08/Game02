@@ -179,8 +179,12 @@ describe("GameMenu", () => {
       blastDamage: 0.75,
     });
 
-    const menu = new GameMenu(createElements(), vi.fn());
+    const fieldElements = createElements();
+    const menu = new GameMenu(fieldElements, vi.fn());
     menu.setBlastTuningFields({ blastRadius: 5, blastImpulse: 2, blastDamage: 1.5 });
+    expect(fieldElements.blastRadiusInput.value).toBe("5");
+    expect(fieldElements.blastImpulseInput.value).toBe("2");
+    expect(fieldElements.blastDamageInput.value).toBe("1.5");
   });
 
   it("keeps the top action label in sync with range state", () => {
