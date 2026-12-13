@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { avatarColor, RemotePlayers } from "./remotePlayers";
 
-const pose = (x: number, yaw = 0, crouching = false) => ({ x, y: 0, z: 2, yaw, pitch: 0, crouching });
+const pose = (x: number, yaw = 0, crouching = false, grounded = true, verticalVelocity = 0) => ({ x, y: 0, z: 2, yaw, pitch: 0, crouching, grounded, verticalVelocity });
 
 function create() {
   const rigs = new Map<string, { powered: boolean }>();
@@ -37,13 +37,13 @@ describe("remote players", () => {
     const { controller, players } = create();
     players.add("a", pose(0), 0);
     players.update(0.2, 0.05);
-    players.pushPose("a", pose(0.1, 0, true), 0.25);
+    players.pushPose("a", pose(0.1, 0, true, false, 5), 0.25);
     players.update(0.4, 0.05);
     expect(controller.setMovement).toHaveBeenLastCalledWith(
       "a",
       expect.objectContaining({
-        velocity: { x: 2, y: 0, z: 0 },
-        grounded: true,
+        velocity: { x: 2, y: 5, z: 0 },
+        grounded: false,
         crouching: true,
       }),
       0.05,
