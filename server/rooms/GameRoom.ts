@@ -131,6 +131,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.z = pose.z;
       player.yaw = pose.yaw;
       player.pitch = pose.pitch;
+      player.crouching = message.crouching ?? false;
       this.boxes?.setPose(client.sessionId, pose);
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
