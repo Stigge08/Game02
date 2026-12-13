@@ -5,17 +5,20 @@ These rules apply to human contributors and AI coding agents. Keep changes incre
 ## Required workflow: PLAN → REVIEW → IMPLEMENT → TEST → DOCUMENT
 
 ### 1. Plan
+
 - Restate the requested outcome, scope, acceptance criteria and explicit non-goals.
 - Identify affected files, dependencies, risks, multiplayer authority and performance implications.
 - For broad work, propose stages and pause for approval where architectural or destructive choices are involved.
 
 ### 2. Review
+
 - Read the canonical docs and inspect actual code before assuming a system exists.
 - Search for reusable helpers/tests; do not create duplicate paths.
 - Separate current implementation from aspirational requirements.
 - Preserve unrelated user changes and existing behavior.
 
 ### 3. Implement
+
 - Prefer the smallest cohesive change.
 - Keep responsibilities separated and interfaces explicit.
 - Avoid unrelated refactors, dependencies and speculative abstractions.
@@ -24,6 +27,7 @@ These rules apply to human contributors and AI coding agents. Keep changes incre
 - Do not put Three.js/DOM/Colyseus/Rapier-specific objects into engine-neutral shared domain models.
 
 ### 4. Test
+
 Run the relevant focused tests, then as appropriate:
 
 ```sh
@@ -35,6 +39,7 @@ npm run build
 Also perform browser and two-client smoke tests for changes that affect input, rendering, networking or multiplayer. Measure performance for physics/destruction/network changes. Never report a test as passing unless it was actually run; include command and result.
 
 ### 5. Document
+
 - Update [IMPLEMENTATION.md](../IMPLEMENTATION.md) only with evidence-backed status.
 - Update [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) only when sequence, dependencies or gates change.
 - Update the owning feature spec for design/requirements changes.
@@ -76,6 +81,7 @@ Also perform browser and two-client smoke tests for changes that affect input, r
 ## Definition of done
 
 A change is done when:
+
 - acceptance criteria are met and behavior is integrated;
 - relevant automated tests pass and results are reported;
 - typecheck/build and affected browser/multiplayer smoke tests pass;
@@ -85,4 +91,4 @@ A change is done when:
 
 ## AI coding-agent instruction
 
-Inspect first, state assumptions, plan changes, reuse existing systems, implement narrowly, run tests, and report files changed plus evidence. Do not invent completed features, silently delete unique requirements, or perform a large architecture rewrite without explicit approval.
+Inspect first, state assumptions, plan changes, evaluate if we can reuse existing systems, implement narrowly, run tests, and report files changed plus evidence. Do not invent completed features, silently delete unique requirements, or perform a large architecture rewrite without explicit approval.
