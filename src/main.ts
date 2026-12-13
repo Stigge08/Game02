@@ -3277,8 +3277,11 @@ async function start() {
         if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
         projectileVisuals.delete(projectile);
       },
-      (index, strength) => {
-        if (physicsGrab?.heldIndex === index) physicsGrab.drop();
+      (index, strength, phase) => {
+        if (phase === "impulse") {
+          if (physicsGrab?.heldIndex === index) physicsGrab.drop();
+          return;
+        }
         if (network?.status !== "online") {
           explosiveBarrels.damage(index, EXPLOSIVE_BARREL.blastDamage * strength, 0, true);
         }
