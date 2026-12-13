@@ -628,7 +628,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           client.send(MESSAGES.hit, { victim: player.id, damage, health: player.health, killed: false } satisfies HitMessage);
         }
       }
-      if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH);
+      if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH * impulseMultiplier);
   }
 
   private tickBoxes(delta: number) {
