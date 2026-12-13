@@ -1,6 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
-import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
