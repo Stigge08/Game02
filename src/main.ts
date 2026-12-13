@@ -3356,6 +3356,7 @@ async function start() {
       },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
+    for (const kind of ["grenade", "impactGrenade"] as const) physicsCombat.setBlastTuning(kind, explosiveTuning[kind]);
     updatePlayer(0);
     for (const target of targets) physicsCombat.addTarget(target.root.position);
     for (let index = 0; index < physicsSandbox.bodies.length; index += 1) {
