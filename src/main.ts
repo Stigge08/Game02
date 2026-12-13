@@ -1456,7 +1456,12 @@ function pushCosmeticsFromBlast(position: { x: number; y: number; z: number }, i
   ragdollSystem?.applyBlast(position, BLAST_RADIUS, 6 * impulseMultiplier);
 }
 
-function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point: { x: number; y: number; z: number }, strength: number, impulseMultiplier = 1) {
+function blastRagdollImpulse(
+  origin: { x: number; y: number; z: number },
+  point: { x: number; y: number; z: number },
+  strength: number,
+  impulseMultiplier = 1,
+) {
   const x = point.x - origin.x;
   const z = point.z - origin.z;
   const length = Math.hypot(x, z) || 1;
@@ -1464,7 +1469,12 @@ function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point:
   return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
 }
 
-function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind, sourceCollider?: number, impulseMultiplier = 1) {
+function handleExplosion(
+  position: { x: number; y: number; z: number },
+  kind: ProjectileKind,
+  sourceCollider?: number,
+  impulseMultiplier = 1,
+) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
   showExplosion(position);
@@ -1490,7 +1500,12 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       .add(new THREE.Vector3(0, 1.2, 0));
     const strength = combat.blastStrength(position, point);
     if (strength > 0) {
-      damageTarget(target, Math.max(1, Math.round(100 * strength)), undefined, blastRagdollImpulse(position, point, strength, impulseMultiplier));
+      damageTarget(
+        target,
+        Math.max(1, Math.round(100 * strength)),
+        undefined,
+        blastRagdollImpulse(position, point, strength, impulseMultiplier),
+      );
     }
   }
   if (!playerHealth.dead) {
