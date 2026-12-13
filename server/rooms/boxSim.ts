@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
 import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
+import { blastImpulsePoint } from "../../src/game/blastImpulse.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
@@ -489,9 +490,10 @@ export class BoxSim {
       }
       const multiplier = this.sandbox.boxBarrels[index] === "explosive" ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
-      body.applyImpulse(length < 0.001
+      const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
-        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length }, true);
+        : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length };
+      body.applyImpulseAtPoint(impulse, blastImpulsePoint(body.translation(), impulse, index), true);
       this.lastToucher[index] = owner;
     }
     for (const { index, strength } of affected) {
