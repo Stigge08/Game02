@@ -88,7 +88,7 @@ describe("brick integrity", () => {
     const integrity = new BrickIntegrity(fractureStructure([wall]));
     const origin = { x: 0, y: 1, z: -0.6 };
     const defaultHits = brickBlastHits(origin, integrity, () => true);
-    const smallerHits = brickBlastHits(origin, integrity, () => true, 0.5, 200);
+    const smallerHits = brickBlastHits(origin, integrity, () => true, 0.75, 200);
     expect(smallerHits.length).toBeLessThan(defaultHits.length);
     expect(smallerHits.every((hit) => hit.damage <= 200)).toBe(true);
   });
