@@ -55,6 +55,9 @@ export class PoseTrack {
       z: before.pose.z + (after.pose.z - before.pose.z) * t,
       yaw: lerpAngle(before.pose.yaw, after.pose.yaw, t),
       pitch: before.pose.pitch + (after.pose.pitch - before.pose.pitch) * t,
+      crouching: t < 0.5
+        ? before.pose.crouching ?? false
+        : after.pose.crouching ?? false,
     };
   }
 }
