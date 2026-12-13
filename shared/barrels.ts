@@ -19,7 +19,7 @@ export const EXPLOSIVE_BARREL = {
   criticalFuseMaxSeconds: 1.5,
   // A gun hit or blast that does not destroy the barrel sets it burning; it explodes when the
   // burn runs out, and every further point of damage burns this many seconds off the timer.
-  burnSeconds: 5,
+  burnSeconds: 8,
   burnSecondsPerDamage: 1 / 25,
 } as const;
 
