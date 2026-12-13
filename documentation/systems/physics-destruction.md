@@ -6,7 +6,7 @@
 
 - Rapier (`@dimforge/rapier3d-compat` 0.21) is used for browser/offline physics and server-owned online physical simulations, with a 60 Hz fixed step and bounded catch-up in [physicsSandbox.ts](../../src/game/physicsSandbox.ts).
 - Dynamic boxes support stacking, mass, friction/restitution, pushing, grabbing/holding, dropping and throwing.
-- **Barrels are physics boxes.** Entries in `BOXES` with a `barrel` kind ([barrels.ts](../../shared/barrels.ts)) get an upright Rapier cylinder collider (r 0.4 m, h 1 m) with linear/angular damping instead of a cuboid, so they stand, tip and roll, and reuse every box path: pushing, `E` grab/drop, left-click throw, shot impulses, blast impulses and online box replication. Standard (wooden) barrels never take damage. Explosive barrels have 150 health: one firearm hit damages them (carbine 75, sidekick 100), a second detonates them. Explosions deal 400 × blast falloff to explosive barrels, so barrels within ~2.5 m of a blast detonate after a 0.15 s fuse (chain reactions). A gun hit or blast that leaves health above zero sets the barrel burning (flame on the lid, replicated as `burning` on the box): it explodes after 8 s, and every further point of damage removes 1/25 s from the timer. Throws and collisions never damage or ignite barrels. A detonated barrel is disabled in physics and hidden, then explodes with the sticky bomb blast: players, targets, ragdolls, boxes and structural bricks. Health and fuses use the shared `ExplosiveBarrels` rules on both sides; online the server owns damage and detonation, credits the attacker, sends the remaining health in `boxHit`, and replicates `active = false` on the box. Detonated barrels do not respawn during a session (online: room lifetime).
+- **Barrels are physics boxes.** Entries in `BOXES` with a `barrel` kind ([barrels.ts](../../shared/barrels.ts)) get an upright Rapier cylinder collider (r 0.4 m, h 1 m) with linear/angular damping instead of a cuboid, so they stand, tip and roll, and reuse every box path: pushing, `E` grab/drop, left-click throw, shot impulses, blast impulses and online box replication. Standard (wooden) barrels never take damage. Explosive barrels have 150 health and follow the staggered, physics-driven chain-reaction rules below. Their explosion uses the existing sticky-bomb blast, affecting players, targets, ragdolls, boxes, barrels and structural bricks. Health, ignition and fuse state use shared `ExplosiveBarrels` rules on both sides; online the server owns damage and detonation, credits the attacker, sends remaining health in `boxHit`, and replicates `active = false` only after triggering the explosion. Detonated barrels do not respawn during a session (online: room lifetime).
 - Local player weapons use physical projectiles; online firearm hits and damage are server validated. Explosives and server-owned boxes are simulated authoritatively online.
 - **Every structural component is a brick grid.** [shared/fracture.ts](../../shared/fracture.ts) splits all supports, walls and roofs of the test hut and both sandbox buildings into ~0.5 m bricks (1,128 bricks, stable indexes). Each intact brick is one static Rapier cuboid collider; the client draws all of them with one instanced mesh.
 - **Support is per brick.** Bricks are face-connected (also across components); a brick touching the ground is grounded. When bricks are destroyed, every intact brick that lost its face-connected path to the ground becomes *detached*. Holes do not collapse a building; cutting every path to the ground does.
@@ -17,7 +17,46 @@
 
 Physics, character collision, projectiles, explosives, fracture pieces, ragdolls and destruction are one core gameplay system. Structural collision, cover and routes come from authoritative brick state in the same fixed-step worlds; only falling pieces are presentation physics.
 
-### Decision: falling pieces are client-local presentation
+## Explosive barrel chain-reaction requirements
+
+Explosive barrels should behave like **Half-Life 2 barrels**: explosions impart motion and ignite nearby barrels, which then detonate at staggered times. Avoid near-simultaneous in-place detonations that collapse a chain into one explosion cluster.
+
+### Chain reactions and critical state
+
+- A blast whose damage would reduce an explosive barrel to 0 health or below must **not detonate it immediately**.
+- Instead, enter a **critical burning state**: clamp health to 1, enable burning, and start a short randomized fuse of **0.5–1.5 seconds**.
+- The barrel remains a live physics object during this fuse. It can be launched, roll, tumble and travel before its secondary explosion.
+- This critical fuse is distinct from the ordinary burning fuse. Repeated qualifying blast damage must not reset it or cause immediate detonation.
+
+### Explosion impulse ordering and strength
+
+- Apply the explosion's physical impulse to affected objects **before evaluating/applying blast damage**.
+- Explosive barrels receive a **2.5× blast-impulse multiplier** relative to normal physics objects.
+- Impulses should produce clearly visible airborne movement of nearby barrels, enabling the chain reaction to spread spatially.
+- Preserve the normal blast falloff, cover/exposure rules and applicable physics limits; the multiplier is specifically for explosive barrels.
+
+### Ignition and ordinary burning fuse
+
+- Any firearm or blast damage that leaves an explosive barrel alive ignites it.
+- A normally ignited barrel uses the existing **8-second fuse**.
+- Every additional point of damage reduces its remaining fuse by **1/25 second (0.04 s)**. Do not lengthen or reset the fuse when taking further damage.
+- Throws and collision impacts are purely physical: they must never deal damage or ignite a barrel.
+
+### Detonation lifecycle
+
+- When either the critical fuse or ordinary burning fuse expires, trigger the existing sticky-bomb explosion behavior.
+- The blast must affect players, targets, ragdolls, boxes, explosive barrels and structural bricks.
+- Keep the barrel visible and physically present until its explosion has actually been triggered. Only then hide/disable/remove it from active simulation and replicate the inactive state. Avoid a pre-explosion visual pop-out.
+- Preserve server authority for online barrel health, ignition/fuse transitions, impulse/damage ordering, detonation and inactive-state replication; clients must not independently decide authoritative outcomes.
+
+### Desired chain-reaction sequence
+
+1. An initial explosion launches nearby explosive barrels (with the barrel-specific impulse multiplier).
+2. The blast ignites surviving barrels; lethal blast damage leaves them at 1 health in critical burning state.
+3. Their short randomized fuses allow them to move and spread the reaction before detonating.
+4. Secondary explosions occur at distinct positions and times, producing a visible cascading chain rather than one simultaneous cluster.
+
+## Decision: falling pieces are client-local presentation
 
 Chosen by the project owner on 2026-12-11 in place of server-simulated gameplay debris. The server owns which bricks exist (collision, cover, line of sight, routes); falling chips and islands are simulated per client and never block players, shots, grenades or blast exposure. This keeps bandwidth bounded (one `int16` per changed brick) and allows hundreds of small pieces. Piece positions may differ slightly between clients.
 
