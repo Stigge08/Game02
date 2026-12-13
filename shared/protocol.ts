@@ -1,11 +1,14 @@
 import type { ExplosiveKind } from "./explosives.js";
 import { WEAPON_CATALOGUE } from "./weapons.js";
+import { isSentryVariant, type SentryRequest } from "./sentry.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
 export const DEFAULT_SERVER_PORT = 2567;
 
 export const MESSAGES = {
+  sentryAction: "sentryAction",
+  sentryFeedback: "sentryFeedback",
   pose: "pose",
   shot: "shot",
   weaponEffect: "weaponEffect",
@@ -133,7 +136,7 @@ export type ShotMessage = {
 };
 
 export type WeaponEffectMessage =
-  | { kind: "firearm"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
+  | { kind: "firearm" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
   | { kind: "launcher"; shooterId: string };
 
 const isFiniteNumber = (value: unknown): value is number =>
@@ -143,6 +146,16 @@ function isVector(value: unknown): value is { x: number; y: number; z: number } 
   if (typeof value !== "object" || value === null) return false;
   const vector = value as Record<string, unknown>;
   return isFiniteNumber(vector.x) && isFiniteNumber(vector.y) && isFiniteNumber(vector.z);
+}
+
+export function isSentryRequest(value: unknown): value is SentryRequest {
+  if (typeof value !== "object" || value === null) return false;
+  const request = value as Record<string, unknown>;
+  const id = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64;
+  if (!id(request.requestId)) return false;
+  if (request.action === "grab" || request.action === "toggle") return id(request.id);
+  return request.action === "place" && isSentryVariant(request.variant) && isVector(request.point) &&
+    isFiniteNumber(request.yaw) && (request.id === undefined || id(request.id));
 }
 
 export function isShotMessage(message: unknown): message is ShotMessage {

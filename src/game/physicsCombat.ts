@@ -2,9 +2,10 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { BLAST_RADIUS, EXPLOSIVE_RULES } from "../../shared/explosives.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
-import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
+import { ENEMY_PROJECTILE_GROUP, PLAYER_GROUP, PROJECTILE_GROUP, SENTRY_PROJECTILE_GROUP, STICKY_BOMB_GROUP, TARGET_GROUP, isCosmeticGroup, isRagdollGroup } from "./physicsGroups";
 import { stickyBounceVelocity } from "./stickyBounce";
 import { blastImpulsePoint } from "./blastImpulse";
+import { SENTRY } from "../../shared/sentry.js";
 
 type Vector = { x: number; y: number; z: number };
 export type ProjectileKind = "bullet" | "impactGrenade" | "grenade" | "stickyBomb" | "enemyBullet" | "enemyImpactGrenade";
@@ -17,9 +18,12 @@ export type PhysicsProjectile = {
   shooterIndex?: number;
   previousVelocity: Vector;
   stuck?: boolean;
+  sentryId?: string;
+  ownerId?: string;
+  sourceCollider?: number;
 };
 /** `damage` is the firearm damage carried by the bullet; 0 for launcher rounds, whose blast deals damage. */
-export type BoxHit = { index: number; impulse: number; speedChange: number; damage: number };
+export type BoxHit = { index: number; impulse: number; speedChange: number; damage: number; projectile?: PhysicsProjectile };
 
 const PROJECTILES = {
   bullet: { radius: 0.045, mass: 0.015, speed: 100, lifetime: 1.5 },
@@ -51,6 +55,7 @@ export class PhysicsCombat {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
       const other = projectile?.collider.handle === a ? b : a;
+      if (projectile?.sourceCollider === other) return null;
       if (projectile?.kind === "stickyBomb" && projectile === this.heldStickyBombProjectile) return null;
       if (
         (projectile?.kind === "enemyBullet" || projectile?.kind === "enemyImpactGrenade") &&
@@ -66,7 +71,7 @@ export class PhysicsCombat {
   constructor(
     private readonly world: RAPIER.World,
     private readonly boxes: readonly RAPIER.RigidBody[],
-    private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
+    private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector, projectile?: PhysicsProjectile) => void,
     private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number, impulseMultiplier?: number) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
@@ -80,6 +85,16 @@ export class PhysicsCombat {
 
   get canLaunch(): boolean {
     return this.projectiles.size < MAX_PROJECTILES;
+  }
+
+  prepareSentryStep(delta: number): void {
+    if (delta <= 0) return;
+    for (const projectile of this.projectiles.values()) {
+      if (!projectile.sentryId || projectile.remaining >= delta) continue;
+      const velocity = projectile.body.linvel();
+      const fraction = Math.max(0, projectile.remaining) / delta;
+      projectile.body.setLinvel({ x: velocity.x * fraction, y: velocity.y * fraction, z: velocity.z * fraction }, true);
+    }
   }
 
   registerBox(index: number): void {
@@ -138,7 +153,8 @@ export class PhysicsCombat {
     for (const collider of target.colliders) collider.setEnabled(visible);
   }
 
-  launch(kind: ProjectileKind, origin: Vector, direction: Vector, damage = 0, shooterIndex?: number): PhysicsProjectile | undefined {
+  launch(kind: ProjectileKind, origin: Vector, direction: Vector, damage = 0, shooterIndex?: number,
+    sentry?: { id: string; ownerId: string; sourceCollider?: number; range: number }): PhysicsProjectile | undefined {
     if (!this.canLaunch) return undefined;
     if ((kind === "enemyBullet" || kind === "enemyImpactGrenade") && (shooterIndex === undefined || !Number.isInteger(shooterIndex) || shooterIndex < 0 || shooterIndex >= this.targets.length)) {
       throw new RangeError("Invalid projectile shooter");
@@ -146,12 +162,13 @@ export class PhysicsCombat {
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (!Number.isFinite(length) || length === 0) throw new RangeError("Invalid projectile direction");
     const config = PROJECTILES[kind];
-    const speed = config.speed / length;
+    const projectileSpeed = sentry && kind === "bullet" ? SENTRY.projectileSpeed : config.speed;
+    const speed = projectileSpeed / length;
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(origin.x, origin.y, origin.z)
         .setLinvel(direction.x * speed, direction.y * speed, direction.z * speed)
-        .setGravityScale(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? 0 : 1)
+        .setGravityScale(sentry || kind === "enemyBullet" || kind === "enemyImpactGrenade" ? 0 : 1)
         .setCcdEnabled(true)
         .setCanSleep(false),
     );
@@ -161,13 +178,16 @@ export class PhysicsCombat {
         : RAPIER.ColliderDesc.ball(config.radius))
         .setMass(config.mass)
         .setRestitution(kind === "grenade" ? 0.45 : 0)
-        .setCollisionGroups(kind === "enemyBullet" || kind === "enemyImpactGrenade" ? ENEMY_PROJECTILE_GROUP : kind === "stickyBomb" ? STICKY_BOMB_GROUP : PROJECTILE_GROUP)
-        .setActiveHooks(kind === "enemyBullet" || kind === "enemyImpactGrenade" || kind === "stickyBomb" ? RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : RAPIER.ActiveHooks.NONE)
+        .setCollisionGroups(sentry ? SENTRY_PROJECTILE_GROUP : kind === "enemyBullet" || kind === "enemyImpactGrenade" ? ENEMY_PROJECTILE_GROUP : kind === "stickyBomb" ? STICKY_BOMB_GROUP : PROJECTILE_GROUP)
+        .setActiveHooks(sentry || kind === "enemyBullet" || kind === "enemyImpactGrenade" || kind === "stickyBomb" ? RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : RAPIER.ActiveHooks.NONE)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       body,
     );
     const previousVelocity = { x: direction.x * speed, y: direction.y * speed, z: direction.z * speed };
-    const projectile = { body, collider, kind, damage, remaining: config.lifetime, shooterIndex, previousVelocity };
+    const projectile: PhysicsProjectile = { body, collider, kind, damage,
+      remaining: sentry ? Math.min(config.lifetime, sentry.range / projectileSpeed) : config.lifetime,
+      shooterIndex, previousVelocity,
+      ...(sentry ? { sentryId: sentry.id, ownerId: sentry.ownerId, sourceCollider: sentry.sourceCollider } : {}) };
     this.projectiles.set(collider.handle, projectile);
     return projectile;
   }
@@ -223,6 +243,7 @@ export class PhysicsCombat {
           impulse,
           speedChange: impulse / this.boxes[boxIndex].mass(),
           damage: projectile.kind === "bullet" ? projectile.damage : 0,
+          projectile,
         });
       }
       this.remove(projectile);
@@ -233,6 +254,7 @@ export class PhysicsCombat {
         projectile.damage,
         hitDirection,
         position,
+        projectile,
       );
       else this.onBulletImpact?.(other, projectile.damage, projectile);
     }

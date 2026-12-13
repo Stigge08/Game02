@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PhysicsGrab } from "../../src/game/physicsGrab.js";
+import { SENTRY_PROJECTILE_GROUP, TARGET_GROUP } from "../../src/game/physicsGroups.js";
 import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { blastImpulsePoint } from "../../src/game/blastImpulse.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
@@ -156,6 +157,10 @@ export class BoxSim {
       pose: { x: feet.x, y: feet.y, z: feet.z, yaw: 0, pitch: 0 },
       alive: true,
     });
+  }
+
+  isPlayerCollider(id: string, handle: number): boolean {
+    return this.players.get(id)?.collider.handle === handle;
   }
 
   removePlayer(id: string): void {
@@ -356,6 +361,17 @@ export class BoxSim {
     return index === undefined ? undefined : { index, distance: hit.time_of_impact };
   }
 
+  castSentryShell(origin: Vec3, direction: Vec3, reach: number, sourceCollider?: number): number | undefined {
+    const hit = this.sandbox.world.castShape(
+      origin, { x: 0, y: 0, z: 0, w: 1 }, direction,
+      new RAPIER.Ball(EXPLOSIVE_RULES.impactGrenade.radius), 0, reach, true,
+      undefined, SENTRY_PROJECTILE_GROUP, undefined, undefined,
+      (collider) => collider.handle !== sourceCollider && !this.explosives.has(collider.handle) &&
+        this.sandbox.isColliderEnabled(collider.handle),
+    );
+    return hit?.time_of_impact;
+  }
+
   /** Applies a shot impulse at the box centre and reports the impulse and speed change. */
   applyShotImpulse(index: number, direction: Vec3, impulse: number, shooter: string): { impulse: number; speedChange: number } {
     const body = this.sandbox.bodies[index];
@@ -538,7 +554,7 @@ export class BoxSim {
       const shapes = TARGET_HITBOXES.map(({ center, half }) =>
         RAPIER.ColliderDesc.cuboid(...half).setTranslation(...center));
       for (const shape of shapes) {
-        const collider = this.sandbox.world.createCollider(shape, body);
+        const collider = this.sandbox.world.createCollider(shape.setCollisionGroups(TARGET_GROUP), body);
         this.targetColliders.set(collider.handle, id);
       }
       this.targets.set(id, body);

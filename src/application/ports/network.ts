@@ -1,5 +1,6 @@
 import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
+import type { SentryRequest } from "../../../shared/sentry.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -43,6 +44,7 @@ export interface NetworkPort {
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): void;
+  sendSentryAction(request: SentryRequest): void;
   sendGrab(boxId: string): void;
   sendRelease(): void;
   sendThrow(direction: ThrowMessage["direction"]): void;

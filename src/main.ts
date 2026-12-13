@@ -11,6 +11,8 @@ import { medicalKitFeedbackText } from "./presentation/medicalKitFeedback";
 import type { AmmoCratePhysics } from "./game/ammoCratePhysics";
 import { AMMO_CRATE, refillAmmunition, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../shared/ammoCrate";
 import { ammoCrateFeedbackText } from "./presentation/ammoCrateFeedback";
+import { SentryClient } from "./game/sentryClient";
+import { SENTRY, sentryVariantForTool, type SentryShot } from "../shared/sentry";
 import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
@@ -205,6 +207,7 @@ network = online.enabled
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status === "online") {
+          sentryClient.clear();
           medicalKits?.clear();
           ammoCrates?.clear();
           ammoCrateVisuals.clear();
@@ -218,6 +221,7 @@ network = online.enabled
           applyBrickChanges(bricks.restore([]));
         }
         if (status === "offline" || status === "error") {
+          sentryClient.clear();
           activeMedicalKitFeedback = undefined;
           // The mirrored server brick state simply becomes the local offline state.
           serverTargets.clear();
@@ -255,12 +259,15 @@ network = online.enabled
       },
       onWeaponEffect: (effect) => {
         remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
-        if (effect.kind === "firearm") {
-          recordShotRay(effect.origin, {
+        if (effect.kind === "firearm" || effect.kind === "sentry-shell") {
+          const direction = {
             x: effect.end.x - effect.origin.x,
             y: effect.end.y - effect.origin.y,
             z: effect.end.z - effect.origin.z,
-          });
+          };
+          sentryClient.visuals.fire(effect.shooterId, direction);
+          if (effect.kind === "sentry-shell") return;
+          recordShotRay(effect.origin, direction);
           createTracer(
             new THREE.Vector3(effect.origin.x, effect.origin.y, effect.origin.z),
             new THREE.Vector3(effect.end.x, effect.end.y, effect.end.z),
@@ -305,6 +312,9 @@ network = online.enabled
       onAmmoCrateRemove: (id) => ammoCrateVisuals.remove(id),
       onAmmoCrateDepleted: (position) => showExplosion(position, true),
       onAmmoSupply: (message) => receiveAmmoSupply(message),
+      onSentry: (snapshot) => { sentryClient.receive(snapshot); syncWeaponPresentation(); },
+      onSentryRemove: (id) => { sentryClient.remove(id); syncWeaponPresentation(); },
+      onSentryFeedback: (feedback) => { sentryClient.feedback(feedback); syncWeaponPresentation(); },
       onClassToolValidated: (result) => {
         if (result.toolOptionId === "medical-kit" || result.toolOptionId === "medical-kit-upgraded") {
           medicalKitNotice("MEDICAL KIT DEPLOYED", `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL`);
@@ -908,6 +918,16 @@ const shotBlockers: THREE.Object3D[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
 const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", packActorId, () => syncWeaponPresentation());
 const ammoCrateVisuals = new SupplyPackVisuals(scene, shotBlockers, "ammo", packActorId, () => syncWeaponPresentation());
+const sentryClient = new SentryClient(camera, scene, {
+  actorId: () => packActorId() ?? LOCAL_RAGDOLL_ID,
+  status: () => network?.status ?? "offline",
+  variant: () => soldierClassSelection.selectedClassId === "engineer"
+    ? sentryVariantForTool(soldierClassSelection.selectedToolOptionIds[0]) : undefined,
+  holdingOther: () => isHoldingObject() && !sentryClient.held() && !sentryClient.previewActive,
+  yaw: () => player.yaw,
+  notice: medicalKitNotice,
+  send: (request) => network?.sendSentryAction(request),
+}, shotBlockers);
 const targets: TargetState[] = [];
 const targetProjectileGeometry = new THREE.SphereGeometry(
   TUNING.targetShots.radius,
@@ -1538,6 +1558,7 @@ function launchPhysicsProjectile(
   origin = camera.position,
   direction = camera.getWorldDirection(new THREE.Vector3()),
   shooterIndex?: number,
+  sentryShot?: SentryShot,
 ): boolean {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const projectile = physicsCombat.launch(
@@ -1546,6 +1567,8 @@ function launchPhysicsProjectile(
     direction,
     damage,
     shooterIndex,
+    sentryShot && { id: sentryShot.id, ownerId: sentryShot.ownerId,
+      sourceCollider: sentryClient.physics?.colliderHandle(sentryShot.id), range: sentryShot.range },
   );
   if (!projectile) {
     setToast("PROJECTILE LIMIT REACHED");
@@ -1680,7 +1703,7 @@ function handleExplosion(
     const point = target.root.position
       .clone()
       .add(new THREE.Vector3(0, 1.2, 0));
-    const strength = combat.blastStrength(position, point);
+    const strength = combat.blastStrength(position, point, undefined, sourceCollider);
     if (strength > 0) {
       damageTarget(
         target,
@@ -1696,7 +1719,7 @@ function handleExplosion(
       x: body.x,
       y: body.y + body.height / 2,
       z: body.z,
-    });
+    }, undefined, sourceCollider);
     if (strength > 0) {
       pendingDeathImpulse = blastRagdollImpulse(position, body, strength, impulseMultiplier);
       const rawDamage = Math.max(1, Math.round(100 * strength));
@@ -1707,6 +1730,12 @@ function handleExplosion(
       pendingDeathImpulse = undefined;
     }
   }
+  if (network?.status !== "online") {
+    for (const sentry of sentryClient.snapshots()) {
+      const strength = combat.blastStrength(position, sentry, undefined, sentryClient.physics?.colliderHandle(sentry.id), sourceCollider);
+      if (strength > 0) sentryClient.physics?.damage(sentry.id, Math.max(1, Math.round(100 * strength)));
+    }
+  }
   damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH * impulseMultiplier });
 }
 
@@ -1714,7 +1743,8 @@ function isHoldingObject(): boolean {
   return physicsGrab?.heldIndex !== undefined ||
     heldServerBox() !== undefined ||
     physicsCombat?.heldStickyBomb !== undefined ||
-    heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined || ammoCrateVisuals.held() !== undefined;
+    heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined || ammoCrateVisuals.held() !== undefined ||
+    sentryClient.held() !== undefined || sentryClient.previewActive;
 }
 
 function throwHeldObject(): boolean {
@@ -1826,6 +1856,7 @@ function damageTarget(
   hitDirection: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
   ragdollImpulse?: { x: number; y: number; z: number },
   hitPoint: { x: number; y: number; z: number } = targetChest(target),
+  silent = false,
 ) {
   // Online, target health belongs to the server.
   if (network?.status === "online") return;
@@ -1837,13 +1868,15 @@ function damageTarget(
     z: (hitDirection.z / directionLength) * SHOT_RAGDOLL_IMPULSE,
   } : undefined);
 
-  hitMarker.classList.add("is-visible");
-  hitMarkerTimer = 0.16;
-  setToast(
-    target.health <= 0 ? "TARGET DOWN" : "CONFIRMED HIT",
-    1.3,
-    `DAMAGE ${damage} — ${Math.max(0, target.health)} HP LEFT`,
-  );
+  if (!silent) {
+    hitMarker.classList.add("is-visible");
+    hitMarkerTimer = 0.16;
+    setToast(
+      target.health <= 0 ? "TARGET DOWN" : "CONFIRMED HIT",
+      1.3,
+      `DAMAGE ${damage} — ${Math.max(0, target.health)} HP LEFT`,
+    );
+  }
 
   if (target.health <= 0) {
     ragdollSystem?.flash(target.id);
@@ -1905,6 +1938,8 @@ function damagePlayer(damage: number, fromServer = false) {
 }
 
 function killPlayer() {
+  sentryClient.cancel();
+  sentryClient.physics?.release(LOCAL_RAGDOLL_ID);
   browserInput.keys.clear();
   fireHeld = false;
   aimHeld = false;
@@ -1932,6 +1967,7 @@ function respawnPlayer(
   if (network?.status !== "online") physicsCombat?.clearStickyBombs();
   if (network?.status !== "online") medicalKits?.removeOwned(LOCAL_RAGDOLL_ID);
   if (network?.status !== "online") ammoCrates?.removeOwned(LOCAL_RAGDOLL_ID);
+  if (network?.status !== "online") sentryClient.physics?.removeOwned(LOCAL_RAGDOLL_ID);
   const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
   if (sticky) { sticky.ammo = STICKY_BOMB_CAPACITY; sticky.reserveAmmo = 0; sticky.reloadTimer = 0; }
   ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
@@ -2355,6 +2391,7 @@ browserInput = new BrowserInputAdapter(
       game.classList.toggle("is-playing", pointerLocked || downed);
       game.classList.toggle("is-paused", !pointerLocked && !downed);
       if (!pointerLocked) {
+        sentryClient.cancel();
         fireHeld = false;
         aimHeld = false;
         browserInput.keys.clear();
@@ -2382,6 +2419,17 @@ browserInput = new BrowserInputAdapter(
     onMouseDown: (button) => {
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
+      if (button === 2 && sentryClient.previewActive) {
+        sentryClient.cancel();
+        syncWeaponPresentation();
+        return;
+      }
+      if (button === 0 && sentryClient.primary()) {
+        fireHeld = false;
+        aimHeld = false;
+        syncWeaponPresentation();
+        return;
+      }
       if (button === 0) {
         if (primaryClickAction(isHoldingObject()) === "throw-held-object") {
           fireHeld = false;
@@ -2423,6 +2471,7 @@ browserInput = new BrowserInputAdapter(
     },
     onKeyDown: (event) => {
   if (event.code === "Escape") {
+    sentryClient.cancel();
     gameMenu.setPlayButtonMode(hasEnteredRange);
     gameMenu.openDeployMenu();
     if (pointerLocked) document.exitPointerLock();
@@ -2455,16 +2504,27 @@ browserInput = new BrowserInputAdapter(
 
   if (event.repeat) return;
   if (locallyDowned) return;
+  if (event.code === "KeyG" && (sentryClient.previewActive || sentryClient.held())) {
+    medicalKitNotice("HANDS OCCUPIED", sentryClient.held() ? "PLACE THE HELD SENTRY FIRST" : "CANCEL PLACEMENT PREVIEW FIRST");
+    return;
+  }
   if (event.code === "KeyF") {
     const nearestId = network?.status === "online" ? nearestDownedPlayerWithinReviveRange() : undefined;
     if (nearestId) {
       reviveRequestPending = true;
       renderReviveFeedback("REQUESTING REVIVE", "WAITING FOR SERVER CONFIRMATION", 0);
       network?.startRevive(nearestId);
-    } else useAmmoCrate();
+    } else if (!sentryClient.interact("toggle")) useAmmoCrate();
     return;
   }
   if (event.code === "KeyQ") {
+    if (sentryClient.previewActive || sentryClient.held() || soldierClassSelection.selectedClassId === "engineer") {
+      fireHeld = false;
+      aimHeld = false;
+      sentryClient.togglePreview();
+      syncWeaponPresentation();
+      return;
+    }
     const option = soldierClassSelection.selectedToolOptionIds[0];
     const medical = soldierClassSelection.selectedClassId === "medic" && (option === "medical-kit" || option === "medical-kit-upgraded");
     const ammunition = soldierClassSelection.selectedClassId === "support" && (option === "ammo-supply-kit" || option === "ammo-supply-kit-upgraded");
@@ -2482,6 +2542,11 @@ browserInput = new BrowserInputAdapter(
       medicalKitNotice(medical ? "MEDICAL KIT DEPLOYED" : "AMMO CRATE DEPLOYED",
         medical ? `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL` : "LOOK AT CRATE / F RESUPPLY / E MOVE");
     }
+  } else if (event.code === "KeyE" && (sentryClient.held() || (!isHoldingObject() && sentryClient.interact("grab")))) {
+    fireHeld = false;
+    aimHeld = false;
+    if (sentryClient.held()) sentryClient.togglePreview();
+    syncWeaponPresentation();
   } else if (event.code === "KeyI") {
     worldInspector.setHeld(true);
   } else if (event.code === "Space" && player.grounded) {
@@ -2675,6 +2740,7 @@ function animate(now: number) {
       physicsSandbox.step(
         delta,
         () => {
+          physicsCombat?.prepareSentryStep(timestep);
           animationSampleTime += timestep;
           if (Math.abs(now / 1000 - animationSampleTime) > 0.25) animationSampleTime = now / 1000;
           remotePlayers?.update(animationSampleTime, timestep);
@@ -2695,6 +2761,7 @@ function animate(now: number) {
           if (!networked && ammoCrates?.heldBy(LOCAL_RAGDOLL_ID)) {
             ammoCrates.moveHeld(LOCAL_RAGDOLL_ID, camera.position, camera.getWorldDirection(new THREE.Vector3()));
           }
+          if (!networked) sentryClient.physics?.moveHeld(LOCAL_RAGDOLL_ID, camera.position, camera.getWorldDirection(new THREE.Vector3()));
           ragdollSystem?.prepareStep(timestep);
           if (physicsGrab?.heldIndex !== undefined || physicsCombat?.heldStickyBomb) {
             const direction = camera.getWorldDirection(new THREE.Vector3());
@@ -2715,6 +2782,16 @@ function animate(now: number) {
             medicalKits?.step(timestep, [local], (position) => showExplosion(position, true),
               (_playerId, feedback) => renderMedicalKitFeedback(feedback));
             ammoCrates?.step(timestep, () => receiveAmmoSupply({ result: "expired", remaining: 0, capacity: 0 }));
+            sentryClient.physics?.step(timestep, targets.map((target) => ({
+              id: target.id, x: target.root.position.x, y: targetChest(target).y,
+              z: target.root.position.z, alive: target.root.visible,
+            })), (shot) => {
+              const launched = launchPhysicsProjectile(SENTRY.variants[shot.variant].projectile, shot.damage,
+                new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z),
+                new THREE.Vector3(shot.direction.x, shot.direction.y, shot.direction.z), undefined, shot);
+              if (launched) sentryClient.visuals.fire(shot.id, shot.direction);
+              return launched;
+            });
             if (local.health > playerHealth.health) {
               playerHealth.revive(local.health);
               updateHud();
@@ -2744,6 +2821,7 @@ function animate(now: number) {
         medicalKitVisuals.sync(medicalKits.snapshots());
       }
       if (!networked && ammoCrates) ammoCrateVisuals.sync(ammoCrates.snapshots());
+      sentryClient.update(delta, pointerLocked && !playerHealth.dead && !performanceMonitor.isBenchmarking);
       updateBarrelFlames(networked);
       if (fractureDebris) pieceRenderer?.update(fractureDebris.values());
       for (const [projectile, visual] of projectileVisuals) {
@@ -3594,11 +3672,16 @@ async function start() {
     const { PhysicsCombat } = await import("./game/physicsCombat");
     const { MedicalKitPhysics } = await import("./game/medicalKitPhysics");
     const { AmmoCratePhysics } = await import("./game/ammoCratePhysics");
+    const { SentryPhysics } = await import("./game/sentryPhysics");
     const { FractureDebris } = await import("./game/fractureDebris");
     const { RagdollSystem } = await import("./game/ragdoll");
     physicsSandbox = await createPhysicsSandbox(allColliders);
     medicalKits = new MedicalKitPhysics(physicsSandbox.world);
     ammoCrates = new AmmoCratePhysics(physicsSandbox.world);
+    sentryClient.physics = new SentryPhysics(physicsSandbox.world,
+      (handle) => physicsSandbox!.isColliderEnabled(handle),
+      (actorId, handle) => actorId === (network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID) &&
+        (physicsPlayer?.isCollider(handle) ?? false));
     fractureDebris = new FractureDebris(physicsSandbox.world);
     ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createTargetHeldWeapon);
     spawnTargetRigs();
@@ -3620,9 +3703,9 @@ async function start() {
     physicsCombat = new PhysicsCombat(
       physicsSandbox.world,
       physicsSandbox.bodies,
-      (index, damage, direction, point) => {
+      (index, damage, direction, point, projectile) => {
         const target = targets[index];
-        if (target.root.visible) damageTarget(target, damage, direction, undefined, point);
+        if (target.root.visible) damageTarget(target, damage, direction, undefined, point, !!projectile?.sentryId);
       },
       handleExplosion,
       (projectile, position) => {
@@ -3652,9 +3735,10 @@ async function start() {
         if (!playerHealth.dead && physicsPlayer?.isCollider(colliderHandle))
           damagePlayer(scaleBotDamage(damage, botDifficultyPercent));
       },
-      ({ index, impulse, speedChange, damage }) => {
+      ({ index, impulse, speedChange, damage, projectile }) => {
         if (network?.status === "online") return;
         const health = explosiveBarrels.damage(index, damage);
+        if (projectile?.sentryId) return;
         if (health !== undefined) {
           showBarrelHealth(health);
           return;
@@ -3666,6 +3750,7 @@ async function start() {
         );
       },
       (colliderHandle, damage, projectile) => {
+        if (network?.status !== "online" && sentryClient.physics?.hitCollider(colliderHandle, damage)) return;
         const index = brickByCollider.get(colliderHandle);
         const velocity = projectile.previousVelocity;
         const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 1;
@@ -3680,7 +3765,7 @@ async function start() {
             z: brick.position[2] - (velocity.z / speed) * 0.5,
           };
           damageBricksLocally([{ index, damage: structural }], impact);
-          setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
+          if (!projectile.sentryId) setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
           return;
         }
         const developerBrick = developerHouseByCollider.get(colliderHandle);
@@ -3693,7 +3778,7 @@ async function start() {
           z: brick.position[2] - (velocity.z / speed) * 0.5,
         };
         applyDeveloperHouseDamage(house, [{ index: brickIndex, damage: structural }], impact);
-        setToast("STRUCTURE DAMAGED", 1, `${house.id} — ${structural} DAMAGE`);
+        if (!projectile.sentryId) setToast("STRUCTURE DAMAGED", 1, `${house.id} — ${structural} DAMAGE`);
       },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
@@ -3708,7 +3793,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP, LEFT CLICK THROW HELD OBJECT, G GRENADE, Q SUPPLY KIT, F RESUPPLY.";
+      "PHYSICS SANDBOX: E PICK UP / DROP, LEFT CLICK THROW / PLACE SENTRY, G GRENADE, Q CLASS KIT / PREVIEW, F RESUPPLY / SENTRY TOGGLE.";
     physicsReady = true;
     playButton.disabled = false;
     syncDeveloperAssetAvailability();

@@ -11,8 +11,86 @@ import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBlastHits, firearmBr
 import { DEBRIS_GROUP, RAGDOLL_GROUP } from "./physicsGroups";
 import { RagdollPhysics } from "./ragdollPhysics";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels";
+import { SENTRY } from "../../shared/sentry";
+import { EXPLOSIVE_RULES } from "../../shared/explosives";
 
 describe("physics combat", () => {
+  it("sentry bullets ignore their source, stop on players and never damage them", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const source = sandbox.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(12, 1, 12));
+      const sourceCollider = sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.4, 0.5, 0.4), source);
+      const player = new PhysicsPlayer(sandbox.world, { x: 14, y: 0, z: 12 }, 0.34, 1.72);
+      let playerDamage = 0, targetDamage = 0, impact: number | undefined;
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies,
+        (_index, damage) => { targetDamage += damage; }, () => {}, () => {}, () => {},
+        (_handle, damage) => { playerDamage += damage; }, undefined, (handle) => { impact = handle; });
+      combat.addTarget({ x: 16, y: 0, z: 12 });
+      const bullet = combat.launch("bullet", { x: 12, y: 1, z: 12 }, { x: 1, y: 0, z: 0 }, SENTRY.variants.light.damage,
+        undefined, { id: "sentry", ownerId: "owner", sourceCollider: sourceCollider.handle, range: SENTRY.variants.light.range });
+      expect(bullet).toBeDefined();
+      for (let i = 0; i < 12; i++) {
+        sandbox.step(PHYSICS_TIMESTEP, () => combat.prepareSentryStep(PHYSICS_TIMESTEP),
+          () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(player.isCollider(impact!)).toBe(true);
+      expect(playerDamage).toBe(0);
+      expect(targetDamage).toBe(0);
+    } finally { sandbox.world.free(); }
+  });
+
+  it("stops physical sentry bullets exactly at configured range on the last step", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      let endX = 0;
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {},
+        (_bullet, point) => { endX = point.x; }, () => {}, () => {});
+      const origin = { x: -10, y: 8, z: 12 };
+      combat.launch("bullet", origin, { x: 1, y: 0, z: 0 }, SENTRY.variants.light.damage,
+        undefined, { id: "sentry", ownerId: "owner", range: SENTRY.variants.light.range });
+      for (let i = 0; i < 12; i++) {
+        sandbox.step(PHYSICS_TIMESTEP, () => combat.prepareSentryStep(PHYSICS_TIMESTEP),
+          () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(endX - origin.x).toBeCloseTo(SENTRY.variants.light.range, 4);
+    } finally { sandbox.world.free(); }
+  });
+
+  it("Heavy shells ignore their source, detonate once at cover, and keep normal blast occlusion", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const origin = { x: 12, y: 1, z: 12 };
+      const source = sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.42, 0.5, 0.42).setTranslation(12, 0.5, 12));
+      sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 1, 0.7).setTranslation(14, 1, 12));
+      const blasts: { x: number; exposed: number; shielded: number }[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies,
+        () => { throw new Error("Shell applied direct target damage"); },
+        (point, kind, _sourceCollider, multiplier) => {
+          expect(kind).toBe("impactGrenade");
+          expect(multiplier).toBe(1);
+          blasts.push({ x: point.x,
+            exposed: combat.blastStrength(point, { x: 13, y: 1, z: 12.5 }),
+            shielded: combat.blastStrength(point, { x: 15, y: 1, z: 12 }),
+          });
+        },
+        () => {}, () => {}, () => { throw new Error("Shell applied direct player damage"); },
+        undefined, () => { throw new Error("Shell applied bullet impact damage"); });
+      const heavy = SENTRY.variants.heavy;
+      const shell = combat.launch(heavy.projectile, origin, { x: 1, y: 0, z: 0 }, heavy.damage,
+        undefined, { id: "sentry", ownerId: "owner", sourceCollider: source.handle, range: heavy.range });
+      expect(shell?.body.linvel().x).toBe(EXPLOSIVE_RULES.impactGrenade.speed);
+      for (let i = 0; i < 12; i++) {
+        sandbox.step(PHYSICS_TIMESTEP, () => combat.prepareSentryStep(PHYSICS_TIMESTEP),
+          () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(blasts).toHaveLength(1);
+      expect(blasts[0].x).toBeGreaterThan(13.5);
+      expect(blasts[0].x).toBeLessThan(14);
+      expect(blasts[0].exposed).toBeGreaterThan(0);
+      expect(blasts[0].shielded).toBe(0);
+      expect(combat.projectiles.size).toBe(0);
+    } finally { sandbox.world.free(); }
+  });
   it("gives offline blast-affected boxes angular velocity", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

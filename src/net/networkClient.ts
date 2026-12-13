@@ -33,6 +33,7 @@ import type { MedicalKitSnapshot } from "../game/medicalKitPhysics.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
 import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
+import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySnapshot } from "../../shared/sentry.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -58,6 +59,9 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onSentry?: (snapshot: SentrySnapshot) => void;
+  onSentryRemove?: (id: string) => void;
+  onSentryFeedback?: (feedback: SentryFeedback) => void;
   onAmmoCrate?: (snapshot: PortablePackSnapshot) => void;
   onAmmoCrateRemove?: (id: string) => void;
   onAmmoCrateDepleted?: (position: { x: number; y: number; z: number }) => void;
@@ -204,6 +208,7 @@ export class NetworkClient implements NetworkPort {
   sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
   sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
+  sendSentryAction(request: SentryRequest): void { this.sendReliable(MESSAGES.sentryAction, request); }
 
   startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
   cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }
@@ -449,6 +454,21 @@ export class NetworkClient implements NetworkPort {
       callbacks.onChange(crate, () => emitAmmoCrate(crate));
     });
     callbacks.onRemove("ammoCrates", (_crate, id) => this.events.onAmmoCrateRemove?.(id));
+    const emitSentry = (sentry: { id: string; variant: string; ownerId: string; holder: string;
+      x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number;
+      aimYaw: number; aimPitch: number; health: number; rounds: number; age: number; state: string }) => {
+      if (!isSentryVariant(sentry.variant)) {
+        console.error(`[online] Invalid sentry variant: ${sentry.variant}`);
+        return;
+      }
+      this.events.onSentry?.({ ...sentry, variant: sentry.variant });
+    };
+    callbacks.onAdd("sentries", (sentry) => {
+      emitSentry(sentry);
+      callbacks.onChange(sentry, () => emitSentry(sentry));
+    });
+    callbacks.onRemove("sentries", (_sentry, id) => this.events.onSentryRemove?.(id));
+    room.onMessage(MESSAGES.sentryFeedback, (feedback: SentryFeedback) => this.events.onSentryFeedback?.(feedback));
     room.onMessage(MESSAGES.ammoCrateDepleted, (position: { x: number; y: number; z: number }) =>
       this.events.onAmmoCrateDepleted?.(position));
     room.onMessage(MESSAGES.ammoSupply, (message: AmmoSupplyMessage) => this.events.onAmmoSupply?.(message));

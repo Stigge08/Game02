@@ -4,6 +4,9 @@ export const PLAYER_GROUP = 0x0001fffd;
 // Enemy shots hit the player, but must not block character movement queries.
 export const PLAYER_QUERY_GROUP = 0x0001fff5;
 export const PROJECTILE_GROUP = 0x0002fffc;
+// Both memberships let sentry bullets contact player and target masks; only those
+// bodies and default-group world geometry can stop them.
+export const SENTRY_PROJECTILE_GROUP = 0x00820005;
 export const TARGET_GROUP = 0x0004000a;
 export const ENEMY_PROJECTILE_GROUP = 0x0008fff5;
 // Client-local fracture pieces and ragdolls collide with the world, boxes and each other, but never
