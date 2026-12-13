@@ -41,7 +41,7 @@ export type BoxSnapshot = {
   burning: boolean;
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
-export type Explosion = { position: Vec3; owner: string };
+export type Explosion = { position: Vec3; owner: string; sourceCollider?: number };
 export type ExplosiveSnapshot = {
   id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
   ownerId: string; lifecycle: string; placementMode: string;
@@ -118,10 +118,10 @@ export class BoxSim {
   }
 
   /** True when nothing but the brick itself lies between the blast and `point`. */
-  brickBlastExposed(origin: Vec3, index: number, point: Vec3): boolean {
+  brickBlastExposed(origin: Vec3, index: number, point: Vec3, sourceCollider?: number): boolean {
     const collider = this.sandbox.staticColliders[BRICK_COLLIDER_BASE + index];
     if (!collider) throw new RangeError(`Unknown brick: ${index}`);
-    return this.blastStrength(origin, point, undefined, collider.handle) > 0;
+    return this.blastStrength(origin, point, undefined, collider.handle, sourceCollider) > 0;
   }
 
   get boxCount(): number {
@@ -454,7 +454,7 @@ export class BoxSim {
     }));
   }
 
-  blastStrength(origin: Vec3, point: Vec3, excludeBody?: RAPIER.RigidBody, excludeCollider?: number): number {
+  blastStrength(origin: Vec3, point: Vec3, excludeBody?: RAPIER.RigidBody, excludeCollider?: number, additionalExcludeCollider?: number): number {
     const x = point.x - origin.x;
     const y = point.y - origin.y;
     const z = point.z - origin.z;
@@ -464,7 +464,7 @@ export class BoxSim {
       const hit = this.sandbox.world.castRay(
         new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance }),
         distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => collider.handle !== excludeCollider && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
+        (collider) => collider.handle !== excludeCollider && collider.handle !== additionalExcludeCollider && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
           !this.explosives.has(collider.handle) &&
           ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
       );
@@ -514,7 +514,7 @@ export class BoxSim {
 
   private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void, sourceBody?: RAPIER.RigidBody): void {
     this.applyBlastImpulse(position, owner, sourceBody);
-    onExplosion({ position, owner });
+    onExplosion({ position, owner, ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}) });
   }
 
   /** Keeps a kinematic body per AI target so boxes collide with them. */

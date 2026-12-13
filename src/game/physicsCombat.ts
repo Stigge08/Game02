@@ -69,7 +69,7 @@ export class PhysicsCombat {
     private readonly world: RAPIER.World,
     private readonly boxes: readonly RAPIER.RigidBody[],
     private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
-    private readonly onExplosion: (position: Vector, kind: ProjectileKind) => void,
+    private readonly onExplosion: (position: Vector, kind: ProjectileKind, sourceCollider?: number) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
     private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
@@ -363,7 +363,7 @@ export class PhysicsCombat {
     }
   }
 
-  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number): number {
+  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number, additionalExcludeCollider?: number): number {
     const x = point.x - origin.x;
     const y = point.y - origin.y;
     const z = point.z - origin.z;
@@ -373,7 +373,7 @@ export class PhysicsCombat {
       const ray = new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance });
       const hit = this.world.castRay(
         ray, distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => collider.handle !== excludeCollider && (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
+        (collider) => collider.handle !== excludeCollider && collider.handle !== additionalExcludeCollider && (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
           !this.projectiles.has(collider.handle) &&
           collider.collisionGroups() !== PLAYER_GROUP &&
           !isCosmeticGroup(collider.collisionGroups()),
@@ -409,7 +409,7 @@ export class PhysicsCombat {
       body.applyImpulseAtPoint(impulse, blastImpulsePoint(body.translation(), impulse, index), true);
     }
     for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
-    this.onExplosion(position, kind);
+    this.onExplosion(position, kind, sourceBody?.collider(0).handle);
   }
 
   private remove(projectile: PhysicsProjectile): void {

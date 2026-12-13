@@ -1464,7 +1464,7 @@ function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point:
   return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
 }
 
-function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind) {
+function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind, sourceCollider?: number) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
   showExplosion(position);
@@ -1472,12 +1472,12 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
   const brickHits = network?.status === "online" ? [] : brickBlastHits(position, bricks, (index, point) => {
     const collider = physicsSandbox?.staticColliders[brickColliderBase + index];
     if (!collider) throw new Error(`Missing brick collider: ${index}`);
-    return combat.blastStrength(position, point, undefined, collider.handle) > 0;
+    return combat.blastStrength(position, point, undefined, collider.handle, sourceCollider) > 0;
   });
   if (network?.status !== "online") {
     for (const house of developerHouses.values()) {
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
-        combat.blastStrength(position, point, undefined, house.colliders[index].handle) > 0,
+        combat.blastStrength(position, point, undefined, house.colliders[index].handle, sourceCollider) > 0,
       );
       applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
     }
