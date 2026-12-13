@@ -86,4 +86,13 @@ Start at [Documentation Index](documentation/INDEX.md).
 - [Implementation status and verification ledger](IMPLEMENTATION.md)
 - [Asset sources/licenses](documentation/production/assets-and-licenses.md)
 
-Player movement and target-shot tuning is grouped in `TUNING` near the top of `src/main.ts`. Shared physics asset archetype values (mass, size, friction, restitution, collider dimensions and material IDs) are centralized in `shared/physicsAssetTuning.ts`; asset placement/IDs remain in `shared/physicsBoxes.ts` and `shared/barrels.ts`. Change an archetype there to tune every instance that uses it.
+## Centralized gameplay tuning
+
+Future implementations must reuse or extend the appropriate canonical tuning owner rather than scattering gameplay constants across implementation files. Before adding a tunable value, search for an existing owner. If none exists, add it to a domain-specific tuning module and route relevant instances through it. Keep tuning data separate from object placement, identity and runtime logic. Avoid duplicating values between client and server; shared values must preserve server authority.
+
+- Physics asset properties (mass, dimensions, friction, restitution, collider dimensions and material IDs): `shared/physicsAssetTuning.ts`.
+- Player movement and target-shot tuning: the existing `TUNING` configuration near the top of `src/main.ts`; migrate it only as part of a relevant, incremental system change.
+- Weapons (damage, cadence, reload, recoil, spread and projectile properties), explosives (blast radius, damage, impulse, falloff and fuse), and other domains: use their existing canonical source until a dedicated domain-specific tuning module is established. Do not create competing copies.
+- Planned modules such as `shared/weaponTuning.ts`, `shared/explosiveTuning.ts` and `shared/movementTuning.ts` are examples of possible future owners, not files that currently exist.
+
+Centralization is incremental: do not perform broad unrelated migrations merely to move constants. See [Development Guidelines](documentation/DEVELOPMENT_GUIDELINES.md#centralized-tuning-and-configuration) for the mandatory contributor rule.
