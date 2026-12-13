@@ -10,10 +10,10 @@ export const EXPLOSIVE_BARREL = {
   // Two firearm hits (carbine 75, sidekick 100) detonate a barrel; one hit only damages it.
   maxHealth: 150,
   // Blast impulse is deliberately stronger for explosive barrels to propagate chains spatially.
-  blastImpulseMultiplier: 8,
+  blastImpulseMultiplier: 10,
   // Blast damage at the explosion centre with the shared linear falloff, so a nearby
   // explosion detonates barrels within ~2.5 m and only damages those farther away.
-  blastDamage: 400,
+  blastDamage: 200,
   // Critical barrels burn briefly so blast-driven motion can spread the chain.
   criticalFuseMinSeconds: 0.5,
   criticalFuseMaxSeconds: 1.5,
