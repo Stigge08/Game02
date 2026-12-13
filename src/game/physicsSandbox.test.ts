@@ -150,6 +150,40 @@ describe("physics sandbox", () => {
     }
   });
 
+  it("creates an explosive box with the same cuboid physics as a standard box", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const base = sandbox.baseBoxCount;
+      expect(sandbox.addStressBox({ x: -5, y: 20, z: 0 })).toBe(true);
+      expect(sandbox.addStressBox({ x: 5, y: 20, z: 0 }, "box", "explosive")).toBe(true);
+      const standard = sandbox.bodies[base];
+      const explosive = sandbox.bodies[base + 1];
+      expect(sandbox.boxKinds[base + 1]).toBe("box");
+      expect(sandbox.boxBarrels[base + 1]).toBeUndefined();
+      expect(sandbox.boxExplosives[base + 1]).toBe(true);
+      expect(sandbox.boxMaterials[base + 1]).toBe("material-barrel-explosive");
+      expect(explosive.collider(0).shape.type).toBe(RAPIER.ShapeType.Cuboid);
+      expect(explosive.mass()).toBeCloseTo(standard.mass());
+      expect(explosive.collider(0).friction()).toBeCloseTo(standard.collider(0).friction());
+      expect(explosive.collider(0).restitution()).toBeCloseTo(standard.collider(0).restitution());
+      const linear = { x: 4, y: 2, z: -3 };
+      const angular = { x: 2, y: -1, z: 3 };
+      standard.setLinvel(linear, true);
+      explosive.setLinvel(linear, true);
+      standard.setAngvel(angular, true);
+      explosive.setAngvel(angular, true);
+      for (let i = 0; i < 30; i += 1) sandbox.step(PHYSICS_TIMESTEP);
+      for (const axis of ["x", "y", "z"] as const) {
+        expect(explosive.linvel()[axis]).toBeCloseTo(standard.linvel()[axis], 5);
+        expect(explosive.angvel()[axis]).toBeCloseTo(standard.angvel()[axis], 5);
+      }
+      sandbox.removeStressBoxes();
+      expect(sandbox.boxExplosives).toHaveLength(base);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("spawns physics props and moves, disables, and removes static placement colliders", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

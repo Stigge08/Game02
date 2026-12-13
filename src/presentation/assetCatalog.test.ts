@@ -5,11 +5,13 @@ describe("developer asset catalog", () => {
   it("searches descriptions and names within an optional category", () => {
     expect(searchDeveloperAssets("ragdoll").map((asset) => asset.id)).toEqual(["ragdoll"]);
     expect(searchDeveloperAssets("", "props").map((asset) => asset.id)).toEqual(["barrel", "explosive-barrel", "cover"]);
+    expect(searchDeveloperAssets("explosive", "physics").map((asset) => asset.id)).toEqual(["explosive-box"]);
     expect(searchDeveloperAssets("push, grab")).toHaveLength(1);
   });
 
   it("has unique asset ids and thumbnail classes", () => {
     expect(new Set(DEVELOPER_ASSETS.map((asset) => asset.id)).size).toBe(DEVELOPER_ASSETS.length);
+    expect(DEVELOPER_ASSETS.find((asset) => asset.id === "explosive-box")?.kind).toBe("explosive-box");
     expect(DEVELOPER_ASSETS.every((asset) => asset.thumbnail.startsWith("asset-thumb-"))).toBe(true);
   });
 

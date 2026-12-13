@@ -1570,6 +1570,10 @@ button {
   color: #f2c230;
   text-shadow: 0 0 9px #c0392b;
 }
+.asset-thumb-explosive-box {
+  color: #ff765f;
+  text-shadow: 0 0 9px #c0392b;
+}
 .asset-thumb-ragdoll {
   color: #78b9d1;
 }

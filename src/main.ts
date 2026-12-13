@@ -2524,7 +2524,7 @@ function detonateBarrel(index: number) {
 function updateBarrelFlames(networked: boolean) {
   if (!physicsSandbox) return;
   for (let index = 0; index < physicsSandbox.boxBarrels.length; index += 1) {
-    if (physicsSandbox.boxBarrels[index] !== "explosive") continue;
+    if (!physicsSandbox.boxExplosives[index]) continue;
     const flame = physicsMeshes[index].userData.flame as THREE.Mesh | undefined;
     if (!flame) continue;
     const burning = networked
@@ -2567,15 +2567,24 @@ function addPhysicsMesh(index: number) {
     return;
   }
   const size = physicsSandbox.boxSizes[index];
-  physicsMeshes.push(
-    createBox(
-      physicsSandbox.boxIds[index],
-      [position.x, position.y, position.z],
-      [size, size, size],
-      physicsSandbox.boxMaterials[index] as WorldMaterialId,
-      { collidable: false, blocksShots: true },
-    ),
+  const mesh = createBox(
+    physicsSandbox.boxIds[index],
+    [position.x, position.y, position.z],
+    [size, size, size],
+    physicsSandbox.boxMaterials[index] as WorldMaterialId,
+    { collidable: false, blocksShots: true },
   );
+  if (physicsSandbox.boxExplosives[index]) {
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.13, 0.36, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85 }),
+    );
+    flame.position.y = size / 2 + 0.18;
+    flame.visible = false;
+    mesh.add(flame);
+    mesh.userData.flame = flame;
+  }
+  physicsMeshes.push(mesh);
 }
 
 function spawnStressBatch() {
@@ -2615,7 +2624,11 @@ function clearStressBoxes() {
     if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
     mesh.geometry.dispose();
     for (const child of mesh.children) {
-      if (child instanceof THREE.LineSegments) child.geometry.dispose();
+      if (child instanceof THREE.LineSegments || child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((material) => material.dispose());
+      }
     }
   }
   stressBatches = 0;
@@ -2626,6 +2639,7 @@ const ASSET_GLYPHS: Record<DeveloperAsset["kind"], string> = {
   box: "▧",
   barrel: "◉",
   "explosive-barrel": "✹",
+  "explosive-box": "▣",
   ragdoll: "♟",
   house: "⌂",
   cover: "▰",
@@ -2785,10 +2799,11 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
   }
   developerAssetCounter += 1;
   const id = `dev-${asset.id}-${developerAssetCounter}`;
-  if (asset.kind === "box" || asset.kind === "stress" || asset.kind === "barrel" || asset.kind === "explosive-barrel") {
+  if (asset.kind === "box" || asset.kind === "explosive-box" || asset.kind === "stress" || asset.kind === "barrel" || asset.kind === "explosive-barrel") {
     if (!physicsSandbox || !physicsCombat) return false;
     const isBarrel = asset.kind === "barrel" || asset.kind === "explosive-barrel";
-    const barrelKind = asset.kind === "explosive-barrel" ? "explosive" : "wooden";
+    const isExplosive = asset.kind === "explosive-barrel" || asset.kind === "explosive-box";
+    const barrelKind = isExplosive ? "explosive" : "wooden";
     const kind = isBarrel ? "barrel" : "box";
     const y = kind === "barrel" ? 0.55 : 0.35;
     if (!physicsSandbox.addStressBox({ x, y, z }, kind, barrelKind)) {
@@ -2797,7 +2812,7 @@ function spawnDeveloperAsset(asset: DeveloperAsset, x: number, z: number): boole
       return false;
     }
     const index = physicsSandbox.bodies.length - 1;
-    if (asset.kind === "explosive-barrel") explosiveBarrels.register(index);
+    if (isExplosive) explosiveBarrels.register(index);
     physicsCombat.registerBox(index);
     addPhysicsMesh(index);
     registerDeveloperPlacement(asset, id, x, z, (nextX, nextZ) => {
