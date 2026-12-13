@@ -133,14 +133,13 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   addStressBox(position: { x: number; y: number; z: number }, kind: StressBoxKind = "box", barrelKind: BarrelKind = "wooden"): boolean {
     if (this.stressBoxCount >= MAX_STRESS_BOXES) return false;
     this.stressCounter += 1;
-    const barrelTuning = ASSET.barrels[barrelKind];
     const size = kind === "barrel" ? BARREL_HEIGHT : ASSET.stressBox.size;
     const materialId = barrelKind === "explosive"
-      ? ASSET.barrels.explosive.materialId
-      : kind === "barrel" ? ASSET.barrels.wooden.materialId : DEFAULT_BOX_MATERIAL;
-    const mass = kind === "barrel" ? barrelTuning.mass : ASSET.stressBox.mass;
+      ? ASSET.barrels.materialId.explosive
+      : kind === "barrel" ? ASSET.barrels.materialId.wooden : DEFAULT_BOX_MATERIAL;
+    const mass = kind === "barrel" ? ASSET.barrels.mass : ASSET.stressBox.mass;
     this.bodies.push(this.createBox(position, mass, size, kind === "barrel"
-      ? { barrel: barrelKind, friction: barrelTuning.friction, restitution: barrelTuning.restitution }
+      ? { barrel: barrelKind, friction: ASSET.barrels.friction, restitution: ASSET.barrels.restitution }
       : {}));
     this.boxSizes.push(size);
     this.boxIds.push(`physics-stress-${this.stressCounter}`);
