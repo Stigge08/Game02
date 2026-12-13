@@ -725,12 +725,11 @@ const gameMenu = new GameMenu(
       setToast("EXPLOSIVE TUNING DISABLED ONLINE");
       return;
     }
-    explosiveTuning[tune.kind] = {
-      blastRadius: tune.blastRadius,
-      blastImpulse: tune.blastImpulse,
-      blastDamage: tune.blastDamage,
-    };
+    explosiveTuning[tune.kind] = normalizeTuningPreset({
+      explosives: { [tune.kind]: tune },
+    }).explosives[tune.kind];
     physicsCombat?.setBlastTuning(tune.kind, explosiveTuning[tune.kind]);
+    gameMenu.setBlastTuningFields(explosiveTuning[tune.kind]);
     devModeStatus.textContent = "EXPLOSIVE TUNING APPLIED";
     persistTuningPreset();
     setToast("EXPLOSIVE TUNING APPLIED");
