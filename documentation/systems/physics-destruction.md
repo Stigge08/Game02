@@ -162,6 +162,7 @@ Remaining requirements: recovery/get-up animation for players, and ragdolls driv
 
 ## Test scenarios
 
+- Powered locomotion: idle, walk/run, crouch, forward/back/strafe, jump/fall/landing; verify smooth motor blending, death during movement handing the same rig to free physics, and neutral powered reset on respawn.
 - Near, distant, shielded and repeated explosions.
 - Direct hit and connected-component propagation.
 - Loss of anchor/support path and roof/component detachment.
