@@ -5,11 +5,12 @@ export type DeveloperAsset = {
   category: AssetCategory;
   description: string;
   thumbnail: string;
-  kind: "box" | "barrel" | "explosive-barrel" | "ragdoll" | "house" | "cover" | "stress";
+  kind: "box" | "explosive-box" | "barrel" | "explosive-barrel" | "ragdoll" | "house" | "cover" | "stress";
 };
 
 const developerAssets: DeveloperAsset[] = [
-  { id: "box", name: "Physics Box", category: "physics", description: "A one metre dynamic box for push, grab, and throw testing.", thumbnail: "asset-thumb-box", kind: "box" },
+  { id: "box", name: "Physics Box", category: "physics", description: "A small dynamic box for push, grab, throw and blast-response testing.", thumbnail: "asset-thumb-box", kind: "box" },
+  { id: "explosive-box", name: "Explosive Physics Box", category: "physics", description: "The same small cuboid body, mass and material as a physics box, with explosive health, burning and detonation. Compare its blast response directly with the cylindrical barrel.", thumbnail: "asset-thumb-explosive-box", kind: "explosive-box" },
   { id: "barrel", name: "Practice Barrel", category: "props", description: "A wooden, rolling cylinder with a live physics body for movement and impact tests.", thumbnail: "asset-thumb-barrel", kind: "barrel" },
   { id: "explosive-barrel", name: "Explosive Barrel", category: "props", description: "A rolling explosive drum that burns when hit and detonates after sustained damage or a second hit.", thumbnail: "asset-thumb-explosive-barrel", kind: "explosive-barrel" },
   { id: "ragdoll", name: "Player Ragdoll", category: "characters", description: "A powered player rig that can be inspected and pushed by physics.", thumbnail: "asset-thumb-ragdoll", kind: "ragdoll" },
