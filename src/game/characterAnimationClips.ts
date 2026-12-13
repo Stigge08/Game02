@@ -1,5 +1,6 @@
 import type { JointPose, Vector } from "./characterPose.js";
 import { ZERO, quaternion, angles, slerp } from "./characterPose.js";
+import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 
 export type FootSide = "left" | "right";
 export type ClipKey = {
@@ -12,8 +13,8 @@ export type MovementClip = { keys: readonly ClipKey[]; contact: Record<FootSide,
 
 const foot = (x: number, y: number, z: number): Vector => ({ x, y, z });
 const arms = (left: number, right: number, elbow: number, lean: number, twist: number): JointPose => ({
-  chest: { x: lean, y: twist, z: 0 },
-  head: { x: -lean * 0.4, y: -twist * 0.5, z: 0 },
+  chest: { x: -lean - T.forwardTorsoLean, y: twist, z: 0 },
+  head: { x: lean * 0.4, y: -twist * 0.5, z: 0 },
   "upper-arm-left": { x: left, y: 0, z: -0.07 },
   "upper-arm-right": { x: right, y: 0, z: 0.07 },
   "lower-arm-left": { x: elbow, y: 0, z: 0 },
@@ -89,6 +90,12 @@ export function turnStepHeight(phase: number): number {
 }
 
 export const IDLE_POSE = arms(0.04, 0.04, 0.25, 0, 0);
+export const KNEEL_POSE: JointPose = {
+  ...arms(0.15, 0.15, 0.5, 0.08, 0),
+  "upper-leg-right": { x: T.kneelHipAngle, y: 0, z: 0 },
+  "lower-leg-right": { x: -T.kneelKneeBend, y: 0, z: 0 },
+  "foot-right": { x: 0.5, y: 0, z: 0 },
+};
 export const AIM_POSE: JointPose = {
   "upper-arm-right": { x: 1.25, y: -0.12, z: 0.12 },
   "lower-arm-right": { x: 0.35, y: 0, z: 0 },
@@ -97,28 +104,32 @@ export const AIM_POSE: JointPose = {
   "lower-arm-left": { x: 0.6, y: 0, z: 0 },
 };
 export const JUMP_POSE: JointPose = {
-  ...arms(-0.5, -0.5, 0.8, -0.12, 0),
-  "upper-leg-left": { x: 0.55, y: 0, z: 0 },
-  "upper-leg-right": { x: 0.4, y: 0, z: 0 },
-  "lower-leg-left": { x: -1.1, y: 0, z: 0 },
-  "lower-leg-right": { x: -0.85, y: 0, z: 0 },
+  ...arms(-0.5, -0.5, 0.8, 0.06, 0),
+  "upper-leg-left": { x: T.jumpHipLift, y: 0, z: 0 },
+  "upper-leg-right": { x: T.jumpHipLift, y: 0, z: 0 },
+  "lower-leg-left": { x: -T.jumpKneeBend, y: 0, z: 0 },
+  "lower-leg-right": { x: -T.jumpKneeBend, y: 0, z: 0 },
 };
 export const FALL_POSE: JointPose = {
   ...arms(0.15, 0.15, 0.55, 0.08, 0),
   "upper-arm-left": { x: 0.15, y: 0, z: -0.6 },
   "upper-arm-right": { x: 0.15, y: 0, z: 0.6 },
-  "upper-leg-left": { x: 0.25, y: 0, z: 0 },
-  "upper-leg-right": { x: 0.2, y: 0, z: 0 },
-  "lower-leg-left": { x: -0.55, y: 0, z: 0 },
-  "lower-leg-right": { x: -0.45, y: 0, z: 0 },
+  "upper-leg-left": { x: T.fallHipLift, y: 0, z: 0 },
+  "upper-leg-right": { x: T.fallHipLift, y: 0, z: 0 },
+  "lower-leg-left": { x: -T.fallKneeBend, y: 0, z: 0 },
+  "lower-leg-right": { x: -T.fallKneeBend, y: 0, z: 0 },
 };
 export const DOWNED_POSE: JointPose = {
-  ...arms(0.6, 0.6, 1.1, 0.65, 0),
-  head: { x: -0.3, y: 0, z: 0 },
-  "upper-leg-left": { x: 1.3, y: 0, z: -0.15 },
-  "upper-leg-right": { x: 1.3, y: 0, z: 0.15 },
-  "lower-leg-left": { x: -2.1, y: 0, z: 0 },
-  "lower-leg-right": { x: -2.1, y: 0, z: 0 },
+  ...arms(T.downedShoulderAngle, T.downedShoulderAngle, T.downedElbowBend, 0.32, 0),
+  head: { x: 0.2, y: 0, z: 0 },
+  "hand-left": { x: T.downedWristAngle, y: 0, z: 0 },
+  "hand-right": { x: T.downedWristAngle, y: 0, z: 0 },
+  "upper-leg-left": { x: T.downedHipAngle, y: 0, z: 0 },
+  "upper-leg-right": { x: T.downedHipAngle, y: 0, z: 0 },
+  "lower-leg-left": { x: -T.downedKneeBend, y: 0, z: 0 },
+  "lower-leg-right": { x: -T.downedKneeBend, y: 0, z: 0 },
+  "foot-left": { x: 0.5, y: 0, z: 0 },
+  "foot-right": { x: 0.5, y: 0, z: 0 },
 };
 
 export function blendJointPoses(a: JointPose, b: JointPose, t: number): JointPose {

@@ -13,12 +13,13 @@ export type FootSupportQueries = {
 };
 export type FootContact = {
   weight: number;
+  soleForward: number;
   support?: FootSupport;
   localPosition?: Vector;
   localNormal?: Vector;
   yaw: number;
 };
-export const newFootContact = (): FootContact => ({ weight: 0, yaw: 0 });
+export const newFootContact = (): FootContact => ({ weight: 0, soleForward: 0, yaw: 0 });
 
 export function releaseContact(contact: FootContact): void {
   contact.weight = 0;
@@ -57,14 +58,14 @@ export function updateFootContact(
   };
 }
 
-export function footSole(part: CharacterPose[keyof CharacterPose]): Vector {
-  const offset = rotate(part.rotation, { x: 0, y: -0.03, z: 0 });
+export function footSole(part: CharacterPose[keyof CharacterPose], soleForward = 0): Vector {
+  const offset = rotate(part.rotation, { x: 0, y: -0.03, z: -soleForward });
   return add(part.position, offset);
 }
 
 /** Two rigid segments, a forward knee pole and the canonical hinge/hip/ankle limits. */
 export function solveLeg(
-  side: FootSide, pose: CharacterPose, targetSole: Vector, normal: Vector, yaw: number,
+  side: FootSide, pose: CharacterPose, targetSole: Vector, normal: Vector, yaw: number, soleForward = 0,
 ): { joints: JointPose; error: number } {
   const pelvis = pose.pelvis;
   const hip = add(pelvis.position, rotate(pelvis.rotation, { x: side === "left" ? -0.095 : 0.095, y: -0.11, z: 0 }));
@@ -79,10 +80,11 @@ export function solveLeg(
   let ankle = hip;
   let adjustedSole = targetSole;
   for (let iteration = 0; iteration < 5; iteration++) {
-    const tiltClearance = 0.05 * Math.abs(rotate(footRotation, { x: 1, y: 0, z: 0 }).y) +
-      0.1 * Math.abs(rotate(footRotation, { x: 0, y: 0, z: 1 }).y);
+    const footForwardY = rotate(footRotation, { x: 0, y: 0, z: 1 }).y;
+    const tiltClearance = Math.max(0, 0.05 * Math.abs(rotate(footRotation, { x: 1, y: 0, z: 0 }).y) +
+      0.1 * Math.abs(footForwardY) - soleForward * footForwardY);
     adjustedSole = { ...targetSole, y: targetSole.y + tiltClearance };
-    const soleOffset = rotate(footRotation, { x: 0, y: -0.065, z: footCenter[2] });
+    const soleOffset = rotate(footRotation, { x: 0, y: -0.065, z: footCenter[2] - soleForward });
     const delta = rotate(invRoot, subtract(subtract(adjustedSole, soleOffset), hip));
     const distance = clamp(length(delta), Math.abs(thighLength - shinLength) + 0.001, thighLength + shinLength - 0.0001);
     const roll = Math.atan2(delta.x, -delta.y);
@@ -96,13 +98,13 @@ export function solveLeg(
     ankleAngles = limitAngles(`foot-${side}`, angles(multiply(conjugate(shinRotation), footRotation)));
     footRotation = multiply(shinRotation, quaternion(ankleAngles));
   }
-  const actual = add(ankle, rotate(footRotation, { x: 0, y: -0.065, z: footCenter[2] }));
+  const actual = add(ankle, rotate(footRotation, { x: 0, y: -0.065, z: footCenter[2] - soleForward }));
   return {
     joints: {
       [`upper-leg-${side}`]: hipAngles,
       [`lower-leg-${side}`]: { x: knee, y: 0, z: 0 },
       [`foot-${side}`]: ankleAngles,
     },
-    error: length(subtract(actual, adjustedSole)),
+    error: length(subtract(actual, soleForward > T.reachTolerance ? targetSole : adjustedSole)),
   };
 }

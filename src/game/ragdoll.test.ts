@@ -77,7 +77,7 @@ describe("client ragdoll presentation", () => {
       mesh.children.every((child) => child.name !== "player-weapon-0"))).toBe(true);
   });
 
-  it("keeps the muzzle aligned while aiming and transfers the interpolated visible pose on death", async () => {
+  it.each(["death", "downed"])("keeps the muzzle aligned while aiming and transfers the interpolated visible pose on %s", async (handoff) => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
     world.createCollider(RAPIER.ColliderDesc.cuboid(30, 0.1, 30).setTranslation(0, -0.1, 0));
@@ -99,7 +99,12 @@ describe("client ragdoll presentation", () => {
     const expected = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     expect(muzzle.angleTo(expected)).toBeLessThan(0.001);
     const visible = meshes.map(mesh => ({ p: mesh.position.clone(), q: mesh.quaternion.clone() }));
-    rigs.kill("actor", { x: 0, y: 2, z: 3 });
+    if (handoff === "death") rigs.kill("actor", { x: 0, y: 2, z: 3 });
+    else {
+      rigs.setMovement("actor", { velocity: { x: 1, y: 0, z: 0 }, yaw, pitch, grounded: true, armed: true, downed: true }, 0);
+      rigs.prepareStep(1 / 60);
+      expect(rigs.isPowered("actor")).toBe(false);
+    }
     rigs.physics.parts("actor")!.forEach((part, i) => {
       const p = part.body.translation(), q = part.body.rotation();
       expect(visible[i].p.distanceTo(new THREE.Vector3(p.x, p.y, p.z))).toBeLessThan(T.acceptance.handoffPosition);

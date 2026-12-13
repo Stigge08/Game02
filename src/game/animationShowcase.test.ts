@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANIMATION_SHOWCASE, sampleShowcase } from "./animationShowcase.js";
+import { ANIMATION_SHOWCASE, SHOWCASE_LAYOUT, sampleShowcase } from "./animationShowcase.js";
 import { RagdollAnimationController } from "./ragdollAnimation.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 
@@ -42,7 +42,32 @@ describe("animation inspection scenarios", () => {
     expect(sampleShowcase("death", 3).dead).toBe(true);
     expect(sampleShowcase("death", 6.1).dead).toBe(false);
     expect(sampleShowcase("downed", 3).input.downed).toBe(true);
-    expect(sampleShowcase("downed", 5).input.downed).toBe(false);
+    expect(sampleShowcase("downed", 5).input.downed).toBe(true);
+    expect(sampleShowcase("downed", 0.5).dead).toBe(false);
+    expect(sampleShowcase("downed", 0.5).input.downed).toBe(false);
+    expect(sampleShowcase("downed", 3).dead).toBe(false);
+    expect(sampleShowcase("downed", 5).dead).toBe(false);
+    expect(sampleShowcase("downed", 8).dead).toBe(true);
     expect(sampleShowcase("aim", 1).input.aiming).toBe(true);
+  });
+
+  it("keeps the crouch transition preview low while reversing lean and stopping", () => {
+    const duration = 2 * Math.PI * SHOWCASE_LAYOUT.travel / (T.crouchStride * 2);
+    const controller = new RagdollAnimationController();
+    let forwardLean = false, backwardLean = false, stopped = false;
+    for (let frame = 0; frame < Math.ceil((duration + 1) * 60); frame++) {
+      const sample = sampleShowcase("crouch-transitions", frame / 60);
+      expect(sample.input.crouching).toBe(true);
+      expect(sample.dead).toBe(false);
+      const result = controller.update(sample.input, 1 / 60);
+      expect(result.state).toBe("crouch");
+      forwardLean ||= result.forward > 0.8 && result.pose.chest!.x < 0;
+      backwardLean ||= result.forward < -0.8 && result.pose.chest!.x > 0;
+      stopped ||= frame / 60 > duration && result.speed === 0;
+    }
+    expect({ forwardLean, backwardLean, stopped }).toEqual({ forwardLean: true, backwardLean: true, stopped: true });
+    const before = sampleShowcase("crouch-transitions", 0.1).input;
+    const after = sampleShowcase("crouch-transitions", 0.101).input;
+    expect((after.position.z - before.position.z) / 0.001).toBeCloseTo(before.velocity.z, 2);
   });
 });

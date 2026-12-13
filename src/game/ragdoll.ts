@@ -124,6 +124,9 @@ export class RagdollSystem {
   }
 
   setMovement(id: string, input: RagdollMovementInput, delta: number): void {
+    if (input.downed && this.physics.isPowered(id) && this.physics.movementState(id) !== "downed") {
+      this.transferVisiblePose(id);
+    }
     this.physics.setMovement(id, input, delta);
   }
 
@@ -164,6 +167,11 @@ export class RagdollSystem {
   }
 
   kill(id: string, impulse?: Vector): void {
+    if (this.physics.isPowered(id)) this.transferVisiblePose(id);
+    this.physics.kill(id, impulse);
+  }
+
+  private transferVisiblePose(id: string): void {
     const visual = this.visuals.get(id);
     if (visual && this.physics.isPowered(id)) {
       for (const part of this.physics.parts(id) ?? []) {
@@ -174,7 +182,6 @@ export class RagdollSystem {
         visual.previous.get(part.name)!.rotation.copy(mesh.quaternion);
       }
     }
-    this.physics.kill(id, impulse);
   }
 
   revive(id: string, position: Vector, yaw: number): void {

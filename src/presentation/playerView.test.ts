@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { PlayerView } from "./playerView.js";
+import { PLAYER_VIEW_TUNING as T } from "./playerViewTuning.js";
+import { findPickupTarget } from "../game/pickupTarget.js";
+
+function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 3, 0.3), new THREE.MeshBasicMaterial());
+  mesh.position.set(x, y, z);
+  return mesh;
+}
+
+describe("player camera perspectives", () => {
+  it("preserves first-person eye, bob and aim and switches back without a camera offset", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    const feet = new THREE.Vector3(2, 0, 4);
+    view.update(feet, 0.4, 0.2, 1.72, false, 1 / 60, [], 0.01);
+    expect(camera.position.toArray()).toEqual([2, 1.73, 4]);
+    expect(view.aimDirection(view.eye, []).distanceTo(camera.getWorldDirection(new THREE.Vector3()))).toBeLessThan(1e-6);
+    view.setMode("third-person");
+    view.update(feet, 0.4, 0.2, 1.72, false, 1 / 60, []);
+    expect(view.bodyVisible).toBe(true);
+    view.setMode("first-person");
+    view.update(feet, 0.4, 0.2, 1.72, false, 0, []);
+    expect(camera.position.toArray()).toEqual([2, 1.72, 4]);
+    expect(view.bodyVisible).toBe(false);
+  });
+
+  it("shortens the boom before world cover, ignores hidden geometry and restores smoothly", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    view.setMode("third-person");
+    const feet = new THREE.Vector3();
+    const wall = box(0, 1.5, 1.5, 10);
+    view.update(feet, 0, 0, 1.72, false, 1 / 60, [wall]);
+    expect(camera.position.z).toBeLessThan(1.35);
+    const shortened = camera.position.distanceTo(view.eye);
+    const hidden = new THREE.Group();
+    hidden.visible = false;
+    hidden.add(wall);
+    view.update(feet, 0, 0, 1.72, false, 1 / 60, [wall]);
+    expect(camera.position.distanceTo(view.eye)).toBeGreaterThan(shortened);
+    expect(camera.position.z).toBeLessThan(T.distance);
+    for (let i = 0; i < 120; i++) view.update(feet, 0, 0, 1.72, false, 1 / 60, []);
+    expect(camera.position.z).toBeCloseTo(T.distance, 3);
+    view.update(feet, 0, 0, 1.72, false, 1 / 60, [box(0, 1.5, 0.4, 10)]);
+    expect(view.bodyVisible).toBe(false);
+  });
+
+  it("converges eye-origin shots onto the third-person reticle without granting camera pickup reach", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    view.setMode("third-person");
+    view.update(new THREE.Vector3(), 0, 0, 1.72, false, 1 / 60, []);
+    const target = box(T.shoulder, 1.8, -8);
+    const aim = view.aimDirection(view.eye, [target]);
+    const ray = new THREE.Raycaster(view.eye, aim);
+    const hit = ray.intersectObject(target)[0];
+    expect(hit.point.x).toBeCloseTo(camera.position.x);
+    expect(hit.point.y).toBeCloseTo(camera.position.y);
+    expect(findPickupTarget(view.interactionCamera(view.eye, [target]), [target], [target], 2.8)).toBeUndefined();
+    const cover = box(0, 1.5, -1, 0.25);
+    expect(findPickupTarget(view.interactionCamera(view.eye, [target]), [cover, target], [target], 12)).toBeUndefined();
+  });
+
+  it("keeps the chase camera above the floor when looking upward", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    view.setMode("third-person");
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(38, 38), new THREE.MeshBasicMaterial());
+    floor.rotation.x = -Math.PI / 2;
+    view.update(new THREE.Vector3(), 0, 1.4, 1.72, false, 1 / 60, [floor]);
+    expect(camera.position.y).toBeGreaterThan(0);
+  });
+});

@@ -20,6 +20,7 @@ export class AnimationGallery {
   private paused = false;
   private speed = 1;
   private readonly dead = new Set<string>();
+  private revivedDownedCycle?: number;
 
   static async create(host: HTMLElement): Promise<AnimationGallery> {
     await RAPIER.init();
@@ -79,8 +80,15 @@ export class AnimationGallery {
       this.time = 0;
       this.accumulator = 0;
       this.dead.clear();
+      this.revivedDownedCycle = undefined;
       ANIMATION_SHOWCASE.forEach((entry, i) => this.rigs.revive(entry.id, showcaseOrigin(i), Math.PI));
       this.rigs.update(0);
+    }, { signal: this.listeners.signal });
+    panel.querySelector<HTMLButtonElement>("#animation-revive")!.addEventListener("click", () => {
+      if (!sampleShowcase("downed", this.time).input.downed || this.dead.has("downed")) return;
+      this.revivedDownedCycle = Math.floor(this.time / 10);
+      this.paused = false;
+      pause.textContent = "PAUSE";
     }, { signal: this.listeners.signal });
   }
 
@@ -91,6 +99,10 @@ export class AnimationGallery {
         this.time += PHYSICS_TIMESTEP;
         ANIMATION_SHOWCASE.forEach((entry, index) => {
           const sample = sampleShowcase(entry.id, this.time);
+          if (entry.id === "downed" && this.revivedDownedCycle === Math.floor(this.time / 10)) {
+            sample.input.downed = false;
+            sample.dead = false;
+          }
           const origin = showcaseOrigin(index);
           const position = {
             x: origin.x + sample.input.position.x,
@@ -117,6 +129,9 @@ export class AnimationGallery {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.host.parentElement!.querySelector("#animation-time")!.textContent = `${this.time.toFixed(2)} s`;
+    this.host.parentElement!.querySelector<HTMLButtonElement>("#animation-revive")!.disabled =
+      !sampleShowcase("downed", this.time).input.downed || this.dead.has("downed") ||
+      this.revivedDownedCycle === Math.floor(this.time / 10);
     for (const label of this.labels) {
       const point = label.position.clone().project(this.camera);
       label.element.hidden = point.z < -1 || point.z > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1;

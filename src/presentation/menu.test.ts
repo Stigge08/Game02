@@ -52,6 +52,10 @@ function createElements(): MenuElements {
     botDifficultyOutput: {
       value: "10%",
     } as unknown as HTMLOutputElement,
+    playerViewSelect: {
+      value: "first-person",
+      addEventListener: vi.fn(),
+    } as unknown as HTMLSelectElement,
     devModeButton: {
       textContent: "",
       addEventListener: vi.fn(),
@@ -93,6 +97,20 @@ function createElements(): MenuElements {
 }
 
 describe("GameMenu", () => {
+  it("changes camera view from normal Settings without enabling Developer Mode", () => {
+    const elements = createElements();
+    const listeners = new Map<string, EventListener>();
+    elements.playerViewSelect.addEventListener = vi.fn((type, listener) => listeners.set(type, listener as EventListener));
+    const onView = vi.fn();
+    const menu = new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onView);
+    menu.openSettings();
+    elements.playerViewSelect.value = "third-person";
+    listeners.get("change")!({} as Event);
+    expect(onView).toHaveBeenCalledWith("third-person");
+    expect(elements.developerTabButton.hidden).toBe(true);
+    elements.playerViewSelect.value = "invalid";
+    expect(() => listeners.get("change")!({} as Event)).toThrow(RangeError);
+  });
   it("switches between Deploy and Settings in the same menu", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());

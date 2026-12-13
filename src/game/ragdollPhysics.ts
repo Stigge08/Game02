@@ -10,14 +10,14 @@ import {
   type RagdollJointDef,
   type RagdollShape,
 } from "../../shared/ragdolls.js";
-import { RAGDOLL_GROUP, PLAYER_QUERY_GROUP, isCosmeticGroup } from "./physicsGroups.js";
+import { RAGDOLL_GROUP, PLAYER_GROUP, PLAYER_QUERY_GROUP, isCosmeticGroup } from "./physicsGroups.js";
 import {
   RagdollAnimationController,
   type RagdollMovementInput,
   type RagdollAnimationFrame,
 } from "./ragdollAnimation.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
-import { add, rotate, scale, length } from "./characterPose.js";
+import { add, rotate, scale, length, blendCharacterPoses, type CharacterPose } from "./characterPose.js";
 import type { FootSupport, FootSupportQueries } from "./characterFootPlant.js";
 
 type Vector = { x: number; y: number; z: number };
@@ -53,6 +53,9 @@ type Rig = {
   input: RagdollMovementInput;
   frame?: RagdollAnimationFrame;
   deathImpulseApplied: boolean;
+  downedElapsed?: number;
+  recovery?: { source: CharacterPose; elapsed: number };
+  wasDowned: boolean;
 };
 
 
@@ -110,20 +113,25 @@ export class RagdollPhysics {
       const hit = this.world.castRayAndGetNormal(
         ray, T.probeDepth, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
         PLAYER_QUERY_GROUP, undefined, undefined,
-        collider => collider.isEnabled() && (collider.parent()?.isEnabled() ?? true) && !isCosmeticGroup(collider.collisionGroups()),
+        collider => this.isSupportCollider(collider),
       );
       if (!hit || hit.normal.y < T.minSupportNormalY) return undefined;
       return this.support(hit.collider, ray.pointAt(hit.timeOfImpact), hit.normal);
     },
     resolve: (id, localPosition, localNormal) => {
       const collider = this.world.getCollider(id);
-      if (!collider?.isValid() || !collider.isEnabled() || !(collider.parent()?.isEnabled() ?? true)) return undefined;
+      if (!collider?.isValid() || !this.isSupportCollider(collider)) return undefined;
       const rotation = collider.rotation();
       const normal = rotate(rotation, localNormal);
       if (normal.y < T.minSupportNormalY) return undefined;
       return this.support(collider, add(collider.translation(), rotate(rotation, localPosition)), normal);
     },
   };
+
+  private isSupportCollider(collider: RAPIER.Collider): boolean {
+    return collider.isEnabled() && (collider.parent()?.isEnabled() ?? true) &&
+      collider.collisionGroups() !== PLAYER_GROUP && !isCosmeticGroup(collider.collisionGroups());
+  }
 
   private support(collider: RAPIER.Collider, position: Vector, normal: Vector): FootSupport {
     return { id: collider.handle, position, normal, origin: collider.translation(), rotation: collider.rotation() };
@@ -227,6 +235,7 @@ export class RagdollPhysics {
       yaw,
       input: { velocity, yaw, grounded: true },
       deathImpulseApplied: false,
+      wasDowned: false,
     };
     this.rigs.set(id, rig);
     this.setPowered(rig, persistent);
@@ -244,7 +253,7 @@ export class RagdollPhysics {
   /** Stores the accepted gameplay feet origin; animation never modifies it. */
   setRootPose(id: string, position: Vector, yaw: number): void {
     const rig = this.rigs.get(id);
-    if (!rig?.powered) return;
+    if (!rig || (!rig.powered && rig.downedElapsed === undefined && !rig.recovery)) return;
     rig.root = { ...position };
     rig.yaw = yaw;
   }
@@ -252,20 +261,47 @@ export class RagdollPhysics {
   /** Stores presentation intent; prepareStep evaluates it exactly once per physics step. */
   setMovement(id: string, input: RagdollMovementInput, _delta: number): void {
     const rig = this.rigs.get(id);
-    if (!rig?.powered) return;
+    if (!rig || (!rig.powered && rig.downedElapsed === undefined && !rig.recovery)) return;
     rig.input = { ...input };
   }
 
   prepareStep(delta: number): void {
     for (const rig of this.rigs.values()) {
+      if (rig.powered && rig.input.downed && !rig.wasDowned) {
+        this.setPowered(rig, false);
+        rig.downedElapsed = 0;
+        rig.recovery = undefined;
+        const impulse = rotate({ x: 0, y: Math.sin(-rig.yaw / 2), z: 0, w: Math.cos(-rig.yaw / 2) },
+          { x: 0, y: T.downedImpulse.up, z: -T.downedImpulse.forward });
+        rig.parts.find(part => part.name === "chest")!.body.applyImpulse(impulse, true);
+      }
+      rig.wasDowned = rig.input.downed ?? false;
+      if (rig.downedElapsed !== undefined) {
+        if (rig.input.downed && rig.downedElapsed < T.downedRagdollDuration) {
+          rig.downedElapsed += delta;
+          continue;
+        }
+        const source = Object.fromEntries(rig.parts.map(part => [part.name, {
+          position: { ...part.body.translation() }, rotation: { ...part.body.rotation() },
+        }])) as CharacterPose;
+        this.setPowered(rig, true);
+        rig.recovery = { source, elapsed: 0 };
+        rig.downedElapsed = undefined;
+      }
       if (!rig.powered) continue;
       const previous = rig.frame;
       const input = { ...rig.input, position: rig.root, yaw: rig.yaw };
-      const discontinuity = input.discontinuity || (previous && length({
+      const discontinuity = input.discontinuity || (!rig.recovery && previous && length({
         x: rig.root.x - previous.transforms.pelvis.position.x,
         y: 0, z: rig.root.z - previous.transforms.pelvis.position.z,
       }) > T.teleportDistance);
       rig.frame = rig.animation.update({ ...input, discontinuity }, delta, this.supportQueries);
+      if (rig.recovery) {
+        const weight = Math.min(1, rig.recovery.elapsed / T.downedRecoveryDuration);
+        rig.frame.transforms = blendCharacterPoses(rig.recovery.source, rig.frame.transforms, weight * weight * (3 - 2 * weight));
+        rig.recovery.elapsed += delta;
+        if (weight >= 1) rig.recovery = undefined;
+      }
       rig.input.discontinuity = false;
       for (const part of rig.parts) {
         const transform = rig.frame.transforms[part.name];
@@ -315,6 +351,10 @@ export class RagdollPhysics {
   kill(id: string, impulse?: Vector): void {
     const rig = this.rigs.get(id);
     if (!rig) return;
+    rig.downedElapsed = undefined;
+    rig.recovery = undefined;
+    rig.input.downed = false;
+    rig.wasDowned = false;
     if (rig.powered) this.setPowered(rig, false);
     const clamped = clampRagdollImpulse(impulse ?? { x: 0, y: 0, z: 0 });
     if (!rig.deathImpulseApplied && (clamped.x || clamped.y || clamped.z)) {
@@ -327,6 +367,9 @@ export class RagdollPhysics {
   revive(id: string, position: Vector, yaw: number): void {
     const rig = this.rigs.get(id);
     if (!rig) return;
+    rig.downedElapsed = undefined;
+    rig.recovery = undefined;
+    rig.wasDowned = false;
     rig.parts.forEach((part, index) => {
       const rest = restTransform(RAGDOLL_PARTS[index], position, yaw);
       part.body.setTranslation(rest.translation, true);

@@ -1,7 +1,7 @@
 import type { RagdollPartName } from "../../shared/ragdolls.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import {
-  WALK_CLIP, RUN_CLIP, CROUCH_CLIP, IDLE_POSE, AIM_POSE, JUMP_POSE, FALL_POSE, DOWNED_POSE,
+  WALK_CLIP, RUN_CLIP, CROUCH_CLIP, IDLE_POSE, KNEEL_POSE, AIM_POSE, JUMP_POSE, FALL_POSE, DOWNED_POSE,
   sampleClip, blendJointPoses, type FootSide,
   STRAFE_LEFT_CLIP, STRAFE_RIGHT_CLIP,
   turnStepHeight,
@@ -58,6 +58,13 @@ export class RagdollAnimationController {
   private previousPosition?: Vector;
   private pelvisOffset = 0;
   private pelvisBack = 0;
+  private pelvisPitch = 0;
+  private kneelWeight = 0;
+  private kneeling = false;
+  private movementLean = 0;
+  private movementSideLean = 0;
+  private toeWeight = 0;
+  private crouchTravel?: { forward: number; right: number; stride: number };
   private contacts = { left: newFootContact(), right: newFootContact() };
   private reactions: JointPose = {};
   private aimWeight = 0;
@@ -74,11 +81,19 @@ export class RagdollAnimationController {
     this.wasGrounded = true;
     this.landingRemaining = 0;
     this.incomingVerticalSpeed = 0;
+    this.landingStrength = 0;
     this.currentPose = {};
     this.currentState = "idle";
     this.previousPosition = undefined;
     this.pelvisOffset = 0;
     this.pelvisBack = 0;
+    this.pelvisPitch = 0;
+    this.kneelWeight = 0;
+    this.kneeling = false;
+    this.movementLean = 0;
+    this.movementSideLean = 0;
+    this.toeWeight = 0;
+    this.crouchTravel = undefined;
     this.reactions = {};
     this.aimWeight = 0;
     this.facingYaw = undefined;
@@ -125,6 +140,9 @@ export class RagdollAnimationController {
     const relativeDisplacement = subtract(displacement, supportMovement);
     const discontinuity = input.discontinuity || length(displacement) > T.teleportDistance;
     if (discontinuity) {
+      this.landingRemaining = 0;
+      this.landingStrength = 0;
+      this.incomingVerticalSpeed = 0;
       this.clearContacts();
       this.facingYaw = requestedYaw;
       input.yaw = requestedYaw;
@@ -142,10 +160,13 @@ export class RagdollAnimationController {
     const safeSpeed = Math.max(Math.hypot(vx, vz), 1e-5);
     const forward = (vx * Math.sin(input.yaw) - vz * Math.cos(input.yaw)) / safeSpeed;
     const right = (vx * Math.cos(input.yaw) + vz * Math.sin(input.yaw)) / safeSpeed;
-    if (!input.grounded) this.incomingVerticalSpeed = Math.min(this.incomingVerticalSpeed, input.velocity.y);
+    if (!input.grounded) {
+      this.landingRemaining = 0;
+      this.incomingVerticalSpeed = Math.min(this.incomingVerticalSpeed, input.velocity.y);
+    }
     if (input.grounded && !this.wasGrounded && !discontinuity) {
       this.landingRemaining = T.landingDuration;
-      this.landingStrength = clamp(-this.incomingVerticalSpeed / 10, 0.15, 1);
+      this.landingStrength = clamp(-this.incomingVerticalSpeed / T.landingFullImpactSpeed, T.landingMinStrength, 1);
       this.incomingVerticalSpeed = 0;
     }
     this.wasGrounded = input.grounded;
@@ -163,25 +184,48 @@ export class RagdollAnimationController {
       : !input.grounded ? (input.velocity.y > 0.6 ? "jump" : "fall")
       : this.landingRemaining > 0 ? "landing"
       : input.crouching ? "crouch" : moving ? (run ? "run" : "walk") : "idle";
+    const kneeling = state === "crouch" && !moving;
+    if (kneeling !== this.kneeling) this.clearContacts();
+    this.kneeling = kneeling;
+    const blend = 1 - Math.exp(-dt * T.blendRate);
+    const stanceBlend = 1 - Math.exp(-dt * (state === "crouch" ? T.crouchStanceBlendRate : T.stanceBlendRate));
+    this.kneelWeight += ((kneeling ? 1 : 0) - this.kneelWeight) * stanceBlend;
+    const kneelBlend = this.kneelWeight * this.kneelWeight * (3 - 2 * this.kneelWeight);
+    this.toeWeight += ((state === "crouch" && moving ? 1 : 0) - this.toeWeight) * stanceBlend;
     const clip = input.crouching ? CROUCH_CLIP : run ? RUN_CLIP : WALK_CLIP;
     const baseStride = input.crouching ? T.crouchStride : run ? T.runStride : T.walkStride;
-    const stride = baseStride * Math.abs(forward) + T.lateralStride * Math.abs(right);
+    const stride = baseStride * Math.abs(forward) + T.lateralStride * Math.abs(right) +
+      (input.crouching ? (T.crouchStraightStride - T.crouchStride) * Math.max(0, Math.abs(forward) - Math.abs(right)) : 0);
+    if (!input.crouching || discontinuity) this.crouchTravel = undefined;
+    else if (moving) this.crouchTravel = { forward, right, stride };
     if (moving && input.grounded && !input.downed && !discontinuity) this.phase = (this.phase + distance / Math.max(stride, T.lateralStride)) % 1;
     const sample = sampleClip(clip, this.phase);
     let target = moving ? sample.pose : IDLE_POSE;
     if (state === "jump") target = JUMP_POSE;
     if (state === "fall") target = FALL_POSE;
     if (state === "downed") target = DOWNED_POSE;
+    if (kneeling) target = KNEEL_POSE;
     const landing = this.landingStrength * this.landingRemaining / T.landingDuration;
-    const targetDrop = input.downed ? -0.42 : state === "jump" || state === "fall" ? 0
-      : input.crouching ? -T.crouchPelvisDrop : moving ? -(run ? T.runPelvisDrop : T.walkPelvisDrop) : -0.015;
-    const blend = 1 - Math.exp(-dt * T.blendRate);
-    this.pelvisOffset += ((state === "downed" ? targetDrop : Math.max(-T.maxPelvisDrop, targetDrop - landing * 0.06)) - this.pelvisOffset) * blend;
-    this.pelvisBack += ((input.crouching ? T.crouchPelvisBack : run ? T.runPelvisBack : 0) - this.pelvisBack) * blend;
+    const targetDrop = input.downed ? -T.downedPelvisDrop : state === "jump" || state === "fall" ? 0
+      : kneeling ? -T.kneelPelvisDrop : input.crouching ? -T.crouchPelvisDrop : moving ? -(run ? T.runPelvisDrop : T.walkPelvisDrop) : -0.015;
+    const maxDrop = kneeling ? T.kneelPelvisDrop : state === "landing" ? T.landingMaxPelvisDrop : T.maxPelvisDrop;
+    this.pelvisOffset += ((state === "downed" ? targetDrop : Math.max(-maxDrop, targetDrop - landing * T.landingPelvisCompression)) - this.pelvisOffset) * (state === "crouch" ? stanceBlend : blend);
+    this.pelvisBack += ((input.downed ? 0 : kneeling ? T.kneelPelvisBack : input.crouching ? T.crouchPelvisBack : run ? T.runPelvisBack : landing * T.landingPelvisBack) - this.pelvisBack) * stanceBlend;
+    const targetPelvisPitch = input.downed ? T.downedPelvisPitch
+      : input.crouching && moving && input.grounded ? -forward * T.crouchMovementPelvisPitch : 0;
+    this.pelvisPitch += (targetPelvisPitch - this.pelvisPitch) * stanceBlend;
     this.currentPose = blendJointPoses(this.currentPose, target, blend);
     const pose: JointPose = { ...this.currentPose };
     const chest = pose.chest ?? ZERO;
-    pose.chest = { ...chest, x: chest.x + landing * 0.12, z: chest.z - right * Math.min(speed / 8, 1) * 0.08 };
+    const directionLean = moving && input.grounded && !input.downed
+      ? forward * (input.crouching ? T.crouchMovementTorsoLean : T.movementTorsoLean) : 0;
+    const targetLean = forward < -0.1 && moving && input.grounded && !input.downed
+      ? -forward * T.movementTorsoLean - chest.x : -directionLean;
+    this.movementLean += (targetLean - this.movementLean) * stanceBlend;
+    const targetSideLean = moving && input.grounded && !input.downed
+      ? -right * (input.crouching ? T.crouchMovementTorsoSideLean : T.movementTorsoSideLean) : 0;
+    this.movementSideLean += (targetSideLean - this.movementSideLean) * stanceBlend;
+    pose.chest = { ...chest, x: chest.x + this.movementLean - landing * 0.12, z: chest.z + this.movementSideLean };
     if (!moving && !input.downed) pose.chest.x += Math.sin(this.clock * 1.7) * 0.01;
     const armed = !input.downed && input.armed !== false && (input.armed || input.aiming);
     this.aimWeight += ((armed ? 1 : 0) - this.aimWeight) * blend;
@@ -201,7 +245,7 @@ export class RagdollAnimationController {
       pose[part] = limitAngles(part, { x: original.x + reaction.x, y: original.y, z: original.z + reaction.z });
       this.reactions[part] = { x: reaction.x * Math.exp(-dt * T.reactionRecovery), y: 0, z: reaction.z * Math.exp(-dt * T.reactionRecovery) };
     }
-    let transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack);
+    let transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack, this.pelvisPitch);
     const weaponRotation = armed ? multiply(quaternion({ x: 0, y: -requestedYaw, z: 0 }), quaternion({ x: input.pitch ?? 0, y: 0, z: 0 })) : undefined;
     if (armed && this.aimWeight > 0.9) {
       const shoulder = add(transforms.chest.position, rotate(transforms.chest.rotation, { x: -0.25, y: 0.17, z: 0 }));
@@ -217,34 +261,46 @@ export class RagdollAnimationController {
       pose["lower-arm-left"] = { x: Math.acos(clamp((distance ** 2 - upper ** 2 - lower ** 2) / (2 * upper * lower), -1, 1)), y: 0, z: 0 };
     }
     if (input.grounded && !input.downed) {
-      const lateral = sampleClip(right < 0 ? STRAFE_LEFT_CLIP : STRAFE_RIGHT_CLIP, this.phase);
-      const lateralWeight = Math.abs(right) / Math.max(Math.abs(forward) + Math.abs(right), 1e-5);
+      const footMotion = input.crouching && !moving && this.crouchTravel ? this.crouchTravel : { forward, right, stride };
+      const movingFeet = moving || input.crouching && this.toeWeight > 0.001;
+      const footBlend = input.crouching ? this.toeWeight : 1;
+      const lateral = sampleClip(footMotion.right < 0 ? STRAFE_LEFT_CLIP : STRAFE_RIGHT_CLIP, this.phase);
+      const lateralWeight = Math.abs(footMotion.right) / Math.max(Math.abs(footMotion.forward) + Math.abs(footMotion.right), 1e-5);
       for (const side of ["left", "right"] as const) {
-        const key = moving ? sample[side] : { x: side === "left" ? -0.095 : 0.095, y: 0, z: -0.04 };
-        const travel = (key.z + 0.04) * (stride / baseStride);
+        const key = movingFeet ? sample[side] : { x: side === "left" ? -0.095 : 0.095, y: 0, z: -0.04 };
+        const travel = (key.z + 0.04) * (footMotion.stride / baseStride) * footBlend;
         const sideKey = lateral[side];
         const local = {
-          x: moving ? key.x + (sideKey.x - key.x) * stride / T.lateralStride * Math.abs(right) : key.x,
+          x: movingFeet ? key.x + (sideKey.x - key.x) * footMotion.stride / T.lateralStride * Math.abs(footMotion.right) * footBlend : key.x,
           y: !moving && this.turnRemaining > 0 && this.turnSide === side
             ? turnStepHeight(1 - this.turnRemaining / T.turnStepDuration)
-            : key.y + (moving ? sideKey.y - key.y : 0) * lateralWeight,
-          z: -0.04 + travel * forward,
+            : (key.y + (movingFeet ? sideKey.y - key.y : 0) * lateralWeight) * footBlend,
+          z: -0.04 + travel * footMotion.forward - this.toeWeight * T.crouchToePlant -
+            (side === "left" ? this.kneelWeight * T.kneelLeadFootForward : 0),
         };
         const desired = add(position, rotate(quaternion({ x: 0, y: -input.yaw, z: 0 }), local));
         const interval = clip.contact[side];
-        const stance = (!moving || (this.phase >= interval[0] && this.phase < interval[1])) &&
+        const stance = (kneeling ? side === "left" && this.kneelWeight > 0.9
+          : (!moving || (this.phase >= interval[0] && this.phase < interval[1]))) &&
+          !(side === "right" && this.kneelWeight > 0.001) &&
           !(this.turnRemaining > 0 && this.turnSide === side);
         const contact = this.contacts[side];
+        contact.soleForward = this.toeWeight * T.crouchToePlant;
         const sole = queries ? updateFootContact(contact, desired, stance, input.yaw, dt, queries) : desired;
-        let solved = solveLeg(side, transforms, sole, contact.support?.normal ?? { x: 0, y: 1, z: 0 }, contact.support ? contact.yaw : input.yaw);
+        let solved = solveLeg(side, transforms, sole, contact.support?.normal ?? { x: 0, y: 1, z: 0 }, contact.support ? contact.yaw : input.yaw, contact.soleForward);
         if (solved.error > T.reachTolerance && contact.support) {
           releaseContact(contact);
-          solved = solveLeg(side, transforms, desired, { x: 0, y: 1, z: 0 }, input.yaw);
+          solved = solveLeg(side, transforms, desired, { x: 0, y: 1, z: 0 }, input.yaw, contact.soleForward);
         }
-        Object.assign(pose, solved.joints);
+        Object.assign(pose, side === "right" && this.kneelWeight > 0.001
+          ? blendJointPoses(solved.joints, { ...solved.joints,
+            "upper-leg-right": KNEEL_POSE["upper-leg-right"],
+            "lower-leg-right": KNEEL_POSE["lower-leg-right"],
+            "foot-right": KNEEL_POSE["foot-right"],
+          }, kneelBlend) : solved.joints);
       }
     } else this.clearContacts();
-    transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack);
+    transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack, this.pelvisPitch);
     for (const side of ["left", "right"] as const) {
       for (const part of [`upper-leg-${side}`, `lower-leg-${side}`, `foot-${side}`] as const) this.currentPose[part] = pose[part];
     }

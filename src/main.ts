@@ -59,6 +59,7 @@ import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
 import { GameMenu } from "./presentation/menu";
+import { PlayerView } from "./presentation/playerView";
 import { getDeveloperAssets, searchDeveloperAssets, subscribeDeveloperAssets, type DeveloperAsset, type AssetCategory } from "./presentation/assetCatalog";
 import {
   DEFAULT_TUNING_PRESET,
@@ -368,6 +369,8 @@ network = online.enabled
         );
       },
       onLocalState: (state) => {
+        if (state.downed) beginLocalDownedPresentation();
+        else if (!state.alive) ragdollSystem?.kill(LOCAL_RAGDOLL_ID);
         if (!state.downed && (state.health > 0 || !state.alive)) {
           earlyRespawnRequested = false;
           downedScreen.hidden = true;
@@ -384,7 +387,7 @@ network = online.enabled
         if (lost > 0) damagePlayer(lost, true);
         else if (!state.downed && state.health > playerHealth.health) {
           playerHealth.revive(state.health);
-          ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+          if (playerView.mode === "first-person") ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
           physicsPlayer?.setEnabled(true);
           respawnStatus.hidden = true;
           updateHud();
@@ -409,6 +412,7 @@ network = online.enabled
       },
       onDowned: (message) => {
         if (message.victim === network?.localId) {
+          beginLocalDownedPresentation();
           earlyRespawnRequested = false;
           localDownedScreenActive = true;
           if (pointerLocked) document.exitPointerLock();
@@ -421,7 +425,10 @@ network = online.enabled
       onRevived: (message) => {
         downedRemotePlayers.delete(message.victim);
         remotePlayers?.setDowned(message.victim, false);
-        if (message.victim === network?.localId) setToast("REVIVED — 80 HP", 2);
+        if (message.victim === network?.localId) {
+          if (playerView.mode === "first-person") ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+          setToast("REVIVED — 80 HP", 2);
+        }
       },
       onReviveStatus: (message) => {
         if (message.active) {
@@ -483,6 +490,10 @@ network = online.enabled
           ragdollSystem.kill(snapshot.id, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
           return;
         }
+        if (local && ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
+          ragdollSystem.kill(LOCAL_RAGDOLL_ID, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
+          return;
+        }
         ragdollSystem.spawn(local ? LOCAL_RAGDOLL_ID : snapshot.id, snapshot.kind, {
           position: { x: snapshot.x, y: snapshot.y, z: snapshot.z },
           yaw: snapshot.yaw,
@@ -509,6 +520,7 @@ let ragdollSystem: RagdollSystem | undefined;
 let brickRenderer: BrickRenderer | undefined;
 let pieceRenderer: FracturePieceRenderer | undefined;
 const LOCAL_RAGDOLL_ID = "local-player";
+let localRigWeapon: RagdollWeaponSlot | undefined;
 // Set while applying a blast so the local death ragdoll inherits its impulse.
 let pendingDeathImpulse: { x: number; y: number; z: number } | undefined;
 const physicsMeshes: THREE.Mesh[] = [];
@@ -581,6 +593,7 @@ const mouseSensitivityOutput =
   getElement<HTMLOutputElement>("#mouse-sensitivity-output");
 const botDifficultyInput = getElement<HTMLInputElement>("#bot-difficulty");
 const botDifficultyOutput = getElement<HTMLOutputElement>("#bot-difficulty-output");
+const playerViewSelect = getElement<HTMLSelectElement>("#player-view");
 const devModeButton = getElement<HTMLButtonElement>("#dev-mode-button");
 const devDiagnostics = getElement<
   HTMLElement & { hidden: boolean }
@@ -673,7 +686,7 @@ function updateAnimationGallery(delta: number): void {
       if (!galleryVisible()) gallery.dispose();
       else {
         animationGallery = gallery;
-        animationStatus.textContent = "16 rigs. Pause, slow down or focus a rig for close inspection.";
+        animationStatus.textContent = "Pause, slow down or focus a rig for close inspection. Compare the small-hop and high-jump landings.";
       }
     })
     .catch((error: unknown) => {
@@ -703,6 +716,7 @@ const gameMenu = new GameMenu(
     sensitivityOutput: mouseSensitivityOutput,
     botDifficultyInput,
     botDifficultyOutput,
+    playerViewSelect,
     devModeButton,
     devDiagnostics,
     devPerformance,
@@ -752,6 +766,13 @@ const gameMenu = new GameMenu(
     persistTuningPreset();
   },
   (enabled) => setDevEnemiesEnabled(enabled),
+  (mode) => {
+    playerView.setMode(mode);
+    canvas.setAttribute("aria-label", mode === "third-person" ? "Third-person shooter game" : "First-person shooter game");
+    updatePlayerCamera(0);
+    updateLocalPlayerRig(0);
+    weaponHolder.visible = mode === "first-person" && !isHoldingObject();
+  },
 );
 if (import.meta.env.DEV) devModeButton.hidden = false;
 const performanceMonitor = new PerformanceMonitor(
@@ -765,6 +786,8 @@ const {
   renderer,
   gradientMap,
 } = createThreeWorld(canvas, window.devicePixelRatio);
+const playerView = new PlayerView(camera);
+const cameraSurfaces: THREE.Object3D[] = [];
 
 /**
  * A target's only visible body is its powered ragdoll rig (see RagdollSystem). `root` tracks the
@@ -1046,6 +1069,7 @@ function buildArena() {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   scene.add(ground);
+  cameraSurfaces.push(ground);
   worldInspector.register(ground, {
     objectId: "arena-ground",
     materialId: "material-ground",
@@ -1453,8 +1477,8 @@ function createTracer(start: THREE.Vector3, end: THREE.Vector3) {
 function launchPhysicsProjectile(
   kind: ProjectileKind,
   damage = 0,
-  origin = camera.position,
-  direction = camera.getWorldDirection(new THREE.Vector3()),
+  origin = playerEyePosition(),
+  direction = playerAimDirection(),
   shooterIndex?: number,
 ): boolean {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
@@ -1583,7 +1607,7 @@ function isHoldingObject(): boolean {
 
 function throwHeldObject(): boolean {
   if (!isHoldingObject()) return false;
-  const direction = camera.getWorldDirection(new THREE.Vector3());
+  const direction = playerAimDirection();
   if (network?.status === "online") {
     const stickyBombHeld = heldServerStickyBomb() !== undefined;
     if (!stickyBombHeld && heldServerBox() === undefined) return false;
@@ -1637,8 +1661,8 @@ function fireWeapon() {
 
   const weapon = weaponSystem.getActive();
   if (activeIndex === STICKY_BOMB_INDEX) {
-    const direction = camera.getWorldDirection(new THREE.Vector3());
-    if (network?.status === "online") network.sendExplosive({ kind: "stickyBomb", origin: camera.position, direction });
+    const direction = playerAimDirection();
+    if (network?.status === "online") network.sendExplosive({ kind: "stickyBomb", origin: playerEyePosition(), direction });
     else launchPhysicsProjectile("stickyBomb", 0);
     updateHud();
     return;
@@ -1651,19 +1675,19 @@ function fireWeapon() {
 
   const isLauncher = activeIndex === GRENADE_LAUNCHER_INDEX;
   if (network?.status === "online" && isLauncher) {
-    const direction = camera.getWorldDirection(new THREE.Vector3());
-    network.sendExplosive({ kind: "impactGrenade", origin: camera.position, direction });
+    const direction = playerAimDirection();
+    network.sendExplosive({ kind: "impactGrenade", origin: playerEyePosition(), direction });
     updateHud();
     return;
   }
   // Online, the server resolves hitscan damage; the local projectile only pushes boxes.
   if (network?.status === "online" && !isLauncher) {
-    const aim = new THREE.Vector3();
-    camera.getWorldDirection(aim);
-    recordShotRay(camera.position, aim);
+    const aim = playerAimDirection();
+    const origin = playerEyePosition();
+    recordShotRay(origin, aim);
     network.sendShot({
       weapon: weaponSystem.getActiveIndex(),
-      origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+      origin: { x: origin.x, y: origin.y, z: origin.z },
       direction: { x: aim.x, y: aim.y, z: aim.z },
     });
   }
@@ -1762,18 +1786,33 @@ function killPlayer() {
   aimHeld = false;
   // Online, the server's ragdoll trigger spawns the body (see onRagdoll) with this velocity.
   if (network?.status !== "online") {
-    ragdollSystem?.spawn(LOCAL_RAGDOLL_ID, "player", {
+    if (ragdollSystem?.has(LOCAL_RAGDOLL_ID)) ragdollSystem.kill(LOCAL_RAGDOLL_ID, pendingDeathImpulse);
+    else ragdollSystem?.spawn(LOCAL_RAGDOLL_ID, "player", {
       position: { x: player.position.x, y: player.position.y, z: player.position.z },
       yaw: player.yaw,
       velocity: localPlayerVelocity(),
       impulse: pendingDeathImpulse,
     });
   }
+
   physicsCombat?.clearEnemyProjectiles();
   physicsGrab?.drop();
   physicsCombat?.dropStickyBomb();
   physicsPlayer?.setEnabled(false);
   setToast("PLAYER DOWN");
+}
+
+function beginLocalDownedPresentation(): void {
+  if (!ragdollSystem) return;
+  if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
+    localRigWeapon = localWeaponSlot();
+    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", {
+      position: player.position, yaw: player.yaw, velocity: localPlayerVelocity(), powered: true,
+    }, localRigWeapon);
+  }
+  ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, {
+    velocity: localPlayerVelocity(), yaw: player.yaw, grounded: player.grounded, downed: true,
+  }, 0);
 }
 
 function respawnPlayer(
@@ -1783,6 +1822,7 @@ function respawnPlayer(
   const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
   if (sticky) { sticky.ammo = 5; sticky.reserveAmmo = 0; sticky.reloadTimer = 0; }
   ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+  localRigWeapon = undefined;
   player.position.set(position.x, position.y, position.z);
   player.velocity.set(0, 0, 0);
   player.verticalVelocity = 0;
@@ -1851,21 +1891,71 @@ function updatePlayer(delta: number) {
   player.grounded = movement.grounded;
   if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
 
-  const targetHeight = playerHeight;
   const bob =
     moving && player.grounded ? Math.sin(performance.now() * 0.009) * 0.018 : 0;
-  camera.position.set(
-    player.position.x,
-    player.position.y + targetHeight + bob,
-    player.position.z,
-  );
-  camera.rotation.set(player.pitch, -player.yaw, 0, "YXZ");
-  camera.fov += ((aimHeld ? 57 : 76) - camera.fov) * Math.min(1, delta * 11);
-  camera.updateProjectionMatrix();
+  if (playerView.mode === "first-person") updatePlayerCamera(delta, bob);
 
   recoil += (0 - recoil) * Math.min(1, delta * 13);
   weaponHolder.position.y = recoil * -0.025;
   weaponHolder.rotation.x = recoil * -0.04;
+}
+
+function localWeaponSlot(): RagdollWeaponSlot {
+  const slot = weaponSystem.getActiveIndex();
+  return isHoldingObject() || slot > 2 ? -1 : slot === 1 ? 1 : slot === 2 ? 2 : 0;
+}
+
+function playerEyePosition(): THREE.Vector3 {
+  if (playerView.mode === "first-person") return camera.position.clone();
+  return player.position.clone().add(new THREE.Vector3(0, player.isCrouching ? TUNING.player.crouchHeight : TUNING.player.standingHeight, 0));
+}
+
+function playerAimObjects(): THREE.Object3D[] {
+  const rigs = ragdollSystem;
+  const actors = rigs ? [...rigs.physics.ids()].filter(id => id !== LOCAL_RAGDOLL_ID).flatMap(id => [...rigs.meshes(id)]) : [];
+  return [...shotBlockers, ...cameraSurfaces, ...actors];
+}
+
+function playerAimDirection(): THREE.Vector3 {
+  return playerView.aimDirection(playerEyePosition(), playerView.mode === "third-person" ? playerAimObjects() : []);
+}
+
+function playerInteractionCamera(): THREE.PerspectiveCamera {
+  return playerView.interactionCamera(playerEyePosition(), playerView.mode === "third-person" ? playerAimObjects() : []);
+}
+
+function updatePlayerCamera(delta: number, bob = 0): void {
+  playerView.update(player.position, player.yaw, player.pitch,
+    player.isCrouching ? TUNING.player.crouchHeight : TUNING.player.standingHeight,
+    aimHeld, delta, [...shotBlockers, ...cameraSurfaces], bob);
+}
+
+function updateLocalPlayerRig(delta: number): void {
+  if (!ragdollSystem) return;
+  if (network?.status === "online" && network.localState.downed) {
+    beginLocalDownedPresentation();
+    return;
+  }
+  if (playerHealth.dead) return;
+  if (playerView.mode === "first-person") {
+    ragdollSystem.remove(LOCAL_RAGDOLL_ID);
+    localRigWeapon = undefined;
+    return;
+  }
+  const slot = localWeaponSlot();
+  if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
+    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot);
+    localRigWeapon = slot;
+  } else if (localRigWeapon !== slot) {
+    ragdollSystem.setHeldWeapon(LOCAL_RAGDOLL_ID, slot);
+    localRigWeapon = slot;
+  }
+  ragdollSystem.setRootPose(LOCAL_RAGDOLL_ID, player.position, player.yaw);
+  ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, {
+    velocity: pointerLocked ? localPlayerVelocity() : { x: 0, y: 0, z: 0 },
+    yaw: player.yaw, pitch: player.pitch, grounded: player.grounded,
+    crouching: player.isCrouching, aiming: aimHeld, armed: slot !== -1,
+  }, delta);
 }
 
 function removeServerProjectile(id: string) {
@@ -1976,12 +2066,14 @@ function reviveTarget(target: TargetState) {
 
 function targetAimPitch(target: TargetState): number {
   const chest = targetChest(target);
-  return Math.atan2(camera.position.y - chest.y, Math.hypot(camera.position.x - chest.x, camera.position.z - chest.z));
+  const eye = playerEyePosition();
+  return Math.atan2(eye.y - chest.y, Math.hypot(eye.x - chest.x, eye.z - chest.z));
 }
 
 function targetAimYaw(target: TargetState): number {
+  const eye = playerEyePosition();
   return target.def.fires
-    ? Math.atan2(camera.position.x - target.root.position.x, target.root.position.z - camera.position.z)
+    ? Math.atan2(eye.x - target.root.position.x, target.root.position.z - eye.z)
     : TARGET_YAW;
 }
 
@@ -2326,7 +2418,7 @@ browserInput = new BrowserInputAdapter(
       if (stickyId) {
         network.sendStickyGrab(stickyId);
       } else {
-        const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
+        const index = findPickupTarget(playerInteractionCamera(), shotBlockers, physicsMeshes, 2.8);
         if (index === undefined || !physicsSandbox) setToast("NO OBJECT IN REACH");
         else network.sendGrab(physicsSandbox.boxIds[index]);
       }
@@ -2346,7 +2438,7 @@ browserInput = new BrowserInputAdapter(
       if (sticky) {
         if (physicsCombat.grabStickyBomb(sticky.collider.handle)) { setToast("STICKY BOMB HELD — E DROP / LEFT CLICK THROW"); syncWeaponPresentation(); }
       } else {
-        const index = findPickupTarget(camera, shotBlockers, physicsMeshes, 2.8);
+        const index = findPickupTarget(playerInteractionCamera(), shotBlockers, physicsMeshes, 2.8);
         if (index === undefined) {
           setToast("NO OBJECT IN REACH");
         } else {
@@ -2363,11 +2455,11 @@ browserInput = new BrowserInputAdapter(
     if (network?.status === "online" || network?.status === "connecting") setToast("STRESS BOXES ARE OFFLINE ONLY");
     else clearStressBoxes();
   } else if (event.code === "KeyG" && physicsGrab && physicsCombat) {
-    const direction = camera.getWorldDirection(new THREE.Vector3());
+    const direction = playerAimDirection();
     if (grenadeCooldown > 0) {
       setToast("GRENADE RECHARGING");
     } else if (network?.status === "online") {
-      network.sendExplosive({ kind: "grenade", origin: camera.position, direction });
+      network.sendExplosive({ kind: "grenade", origin: playerEyePosition(), direction });
       grenadeCooldown = 1.2;
       setToast("GRENADE THROWN");
     } else if (launchPhysicsProjectile("grenade")) {
@@ -2455,8 +2547,7 @@ function animate(now: number) {
     grounded: player.grounded,
     verticalVelocity: player.verticalVelocity,
     aiming: aimHeld && !isHoldingObject(),
-    equippedWeapon: isHoldingObject() || weaponSystem.getActiveIndex() > 2
-      ? -1 : weaponSystem.getActiveIndex() === 1 ? 1 : weaponSystem.getActiveIndex() === 2 ? 2 : 0,
+    equippedWeapon: localWeaponSlot(),
   });
   if (pointerLocked || network?.status === "online") {
     if (physicsSandbox) {
@@ -2487,15 +2578,17 @@ function animate(now: number) {
           if (pointerLocked && !performanceMonitor.isBenchmarking && !playerHealth.dead) {
             updatePlayer(timestep);
           }
+          if (!performanceMonitor.isBenchmarking) updateLocalPlayerRig(timestep);
           ragdollSystem?.prepareStep(timestep);
           if (physicsGrab?.heldIndex !== undefined || physicsCombat?.heldStickyBomb) {
-            const direction = camera.getWorldDirection(new THREE.Vector3());
-            const anchor = camera.position
+            const direction = playerAimDirection();
+            const eye = playerEyePosition();
+            const anchor = eye
               .clone()
               .addScaledVector(direction, 2);
             if (physicsCombat?.heldStickyBomb) {
-              if (!physicsCombat.updateStickyBomb(anchor, camera.position)) setToast("STICKY BOMB OUT OF REACH");
-            } else if (physicsGrab?.heldIndex !== undefined && !physicsGrab.update(anchor, camera.position)) {
+              if (!physicsCombat.updateStickyBomb(anchor, eye)) setToast("STICKY BOMB OUT OF REACH");
+            } else if (physicsGrab?.heldIndex !== undefined && !physicsGrab.update(anchor, eye)) {
               setToast("BOX OUT OF REACH");
             }
           }
@@ -2544,7 +2637,11 @@ function animate(now: number) {
     pointerLocked || network?.status === "online" ? delta : 0,
     physicsSandbox?.interpolationAlpha ?? 1,
   );
-  weaponHolder.visible = !isHoldingObject();
+  if (playerView.mode === "third-person" && !performanceMonitor.isBenchmarking) updatePlayerCamera(delta);
+  weaponHolder.visible = playerView.mode === "first-person" && !isHoldingObject();
+  for (const mesh of ragdollSystem?.meshes(LOCAL_RAGDOLL_ID) ?? []) {
+    mesh.visible = playerHealth.dead || (!performanceMonitor.isBenchmarking && playerView.bodyVisible);
+  }
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
   if (worldInspector.isHeld) {
@@ -2603,14 +2700,14 @@ function heldServerStickyBomb(): string | undefined {
 function findLocalStickyBomb(): PhysicsProjectile | undefined {
   const candidates = [...projectileVisuals.entries()].filter(([projectile]) =>
     projectile.kind === "stickyBomb" && projectile !== physicsCombat?.heldStickyBomb);
-  const index = findPickupTarget(camera, shotBlockers, candidates.map(([, visual]) => visual.mesh), 2.8);
+  const index = findPickupTarget(playerInteractionCamera(), shotBlockers, candidates.map(([, visual]) => visual.mesh), 2.8);
   return index === undefined ? undefined : candidates[index][0];
 }
 
 function findServerStickyBomb(): string | undefined {
   const candidates = [...serverExplosives.entries()].filter(([, explosive]) =>
     explosive.kind === "stickyBomb" && explosive.holder === "");
-  const index = findPickupTarget(camera, shotBlockers, candidates.map(([, explosive]) => explosive.mesh), 2.8);
+  const index = findPickupTarget(playerInteractionCamera(), shotBlockers, candidates.map(([, explosive]) => explosive.mesh), 2.8);
   return index === undefined ? undefined : candidates[index][0];
 }
 

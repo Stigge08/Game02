@@ -8,14 +8,100 @@ import { RagdollAnimationController } from "./ragdollAnimation.js";
 import { length, subtract } from "./characterPose.js";
 import { RAGDOLL_JOINTS, ragdollJointAnchors } from "../../shared/ragdolls.js";
 import { add, rotate } from "./characterPose.js";
+import { PhysicsPlayer } from "./physicsPlayer.js";
+import { EYE_HEIGHT } from "../../shared/protocol.js";
+import { GROUND_HALF_EXTENT, PHYSICS_GRAVITY } from "../../shared/physicsBoxes.js";
 
 describe("authored foot planting and pose ownership", () => {
   beforeAll(async () => { await RAPIER.init(); });
+
+  it("plants a third-person standing body on the ground, not its gameplay collider", () => {
+    const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
+    const ground = world.createCollider(RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0));
+    const player = new PhysicsPlayer(world, { x: 0, y: 0, z: 11 }, 0.34, EYE_HEIGHT);
+    const rigs = new RagdollPhysics(world);
+    rigs.spawn("local", { position: { x: 0, y: 0, z: 11 }, powered: true });
+    world.step();
+    try {
+      let planted: ReturnType<typeof footSole> | undefined;
+      for (let i = 0; i < 180; i++) {
+        const movement = player.move({ x: 0, y: PHYSICS_GRAVITY / 60 ** 2, z: 0 }, EYE_HEIGHT);
+        rigs.setRootPose("local", movement.feet, 0);
+        rigs.setMovement("local", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: movement.grounded }, 1 / 60);
+        rigs.prepareStep(1 / 60);
+        world.step();
+        if (i < 60) continue;
+        const frame = rigs.animationFrame("local")!;
+        expect(frame.state).toBe("idle");
+        for (const side of ["left", "right"] as const) {
+          expect(frame.contacts[side].support?.id).toBe(ground.handle);
+          const sole = footSole(frame.transforms[`foot-${side}`]);
+          expect(Math.abs(sole.y), JSON.stringify({ feet: movement.feet, drop: frame.pelvisOffset,
+            knee: frame.pose[`lower-leg-${side}`], support: frame.contacts[side].support, sole }))
+            .toBeLessThanOrEqual(T.acceptance.soleHeightError);
+          expect(Math.abs(frame.pose[`lower-leg-${side}`]!.x)).toBeLessThan(0.5);
+        }
+        const sole = footSole(frame.transforms["foot-left"]);
+        if (planted) expect(length(subtract(sole, planted))).toBeLessThanOrEqual(T.acceptance.stationaryDrift);
+        else planted = sole;
+      }
+    } finally {
+      rigs.clear();
+      world.free();
+    }
+  });
+
+  it.each([[1, 0], [-1, 0], [1, 1]])(
+    "plants crouch steps on the floor with a moving gameplay collider (%s/%s)", (forward, right) => {
+    const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
+    const ground = world.createCollider(RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0));
+    const player = new PhysicsPlayer(world, { x: 0, y: 0, z: 11 }, 0.34, 1.08);
+    const rigs = new RagdollPhysics(world);
+    rigs.spawn("local", { position: { x: 0, y: 0, z: 11 }, powered: true });
+    world.step();
+    const speed = 2.8 / Math.hypot(forward, right);
+    const velocity = { x: right * speed, y: 0, z: -forward * speed };
+    const drifts: number[] = [];
+    const travel: number[] = [];
+    try {
+      for (let i = 0; i < 240; i++) {
+        const position = { x: (i + 1) * velocity.x / 60, y: 0, z: 11 + (i + 1) * velocity.z / 60 };
+        player.teleport(position);
+        rigs.setRootPose("local", position, 0);
+        rigs.setMovement("local", { velocity, yaw: 0, grounded: true, crouching: true }, 1 / 60);
+        rigs.prepareStep(1 / 60);
+        world.step();
+        if (i < 60) continue;
+        const frame = rigs.animationFrame("local")!;
+        const midpoint = (frame.transforms["foot-left"].position.z + frame.transforms["foot-right"].position.z) / 2;
+        travel.push(frame.transforms["foot-left"].position.z - position.z);
+        expect(Math.abs(frame.transforms.pelvis.position.z - midpoint), `frame ${i}, phase ${frame.phase}`)
+          .toBeLessThanOrEqual(T.acceptance.crouchHipCenterError);
+        for (const side of ["left", "right"] as const) {
+          const contact = frame.contacts[side];
+          if (!contact.support || contact.weight < T.acceptance.contactWeight) continue;
+          expect(contact.support.id).toBe(ground.handle);
+          const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward);
+          expect(Math.abs(sole.y)).toBeLessThanOrEqual(T.acceptance.soleHeightError);
+          drifts.push(Math.hypot(sole.x - contact.support.position.x, sole.z - contact.support.position.z));
+        }
+      }
+      expect(drifts.length).toBeGreaterThan(30);
+      drifts.sort((a, b) => a - b);
+      expect(drifts[Math.floor(drifts.length * 0.95)]).toBeLessThanOrEqual(T.acceptance.footDriftP95);
+      expect(Math.max(...drifts)).toBeLessThanOrEqual(T.acceptance.footDriftMax);
+      if (right === 0) expect(Math.max(...travel) - Math.min(...travel)).toBeGreaterThan(T.crouchStraightStride * 0.4);
+    } finally {
+      rigs.clear();
+      world.free();
+    }
+  });
 
   it.each([
     [3, 0, false], [-3, 0, false], [0, 3, false], [0, -3, false],
     [2.1, 2.1, false], [7, 0, false], [1.5, 0, true],
     [-2.1, 2.1, false], [2.1, -2.1, false], [-2.1, -2.1, false],
+    [-1.5, 0, true], [0, 1.5, true], [1, -1, true],
   ])("locks supported feet for movement %s/%s crouch=%s", (forward, right, crouching) => {
     const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
     world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.1, 100).setTranslation(0, -0.1, 0));
@@ -30,13 +116,17 @@ describe("authored foot planting and pose ownership", () => {
       rigs.prepareStep(1 / 60);
       world.step();
       const frame = rigs.animationFrame("actor")!;
+      if (crouching && i > 60) {
+        const feet = (frame.transforms["foot-left"].position.z + frame.transforms["foot-right"].position.z) / 2;
+        expect(Math.abs(frame.transforms.pelvis.position.z - feet)).toBeLessThanOrEqual(T.acceptance.crouchHipCenterError);
+      }
       for (const side of ["left", "right"] as const) {
         const contact = frame.contacts[side];
         if (!contact.support || contact.weight < T.acceptance.contactWeight) continue;
         acquired++;
-        const sole = footSole(frame.transforms[`foot-${side}`]);
+        const sole = footSole(frame.transforms[`foot-${side}`], contact.soleForward);
         drifts.push(Math.hypot(sole.x - contact.support.position.x, sole.z - contact.support.position.z));
-        expect(Math.abs(sole.y - contact.support.position.y)).toBeLessThanOrEqual(T.acceptance.soleHeightError);
+        expect(Math.abs(sole.y - contact.support.position.y), `frame ${i}, ${side}, pelvis ${frame.pelvisOffset}`).toBeLessThanOrEqual(T.acceptance.soleHeightError);
         for (const x of [-0.05, 0.05]) for (const z of [-0.1, 0.1]) {
           const foot = frame.transforms[`foot-${side}`];
           const corner = add(foot.position, rotate(foot.rotation, { x, y: -0.03, z }));
@@ -122,14 +212,16 @@ describe("authored foot planting and pose ownership", () => {
     expect(jump.contacts.left.weight + jump.contacts.right.weight).toBe(0);
   });
 
-  it("hands the same coherent pose and velocity to physics once, preserving joint anchors", () => {
+  it.each([[false, false], [true, false], [false, true]])(
+    "hands the same coherent pose to physics once, preserving joint anchors (crouch=%s, downed=%s)", (crouching, downed) => {
     const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
     world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.1, 100).setTranslation(0, -0.1, 0));
     const rigs = new RagdollPhysics(world);
     rigs.spawn("actor", { position: { x: 0, y: 0, z: 0 }, powered: true });
     for (let i = 0; i < 45; i++) {
-      rigs.setRootPose("actor", { x: 0, y: 0, z: -i * 3 / 60 }, 0);
-      rigs.setMovement("actor", { velocity: { x: 0, y: 0, z: -3 }, yaw: 0, grounded: true }, 1 / 60);
+      const speed = crouching || downed ? 0 : 3;
+      rigs.setRootPose("actor", { x: 0, y: 0, z: -i * speed / 60 }, 0);
+      rigs.setMovement("actor", { velocity: { x: 0, y: 0, z: -speed }, yaw: 0, grounded: true, crouching, downed }, 1 / 60);
       rigs.prepareStep(1 / 60);
       world.step();
     }
