@@ -22,7 +22,8 @@ Apply the `PLAN -> REVIEW -> IMPLEMENT -> TEST -> DOCUMENT` workflow and the blu
 - Keep `src/main.ts` extraction incremental; do not begin broad architecture rewrites.
 - Keep domain/shared code free of browser, Three.js, Rapier and Colyseus-specific types.
 - Preserve server authority for multiplayer gameplay outcomes.
-- Use existing tests and add focused tests for changed behavior.
+- Reuse canonical centralized tuning/configuration modules for tunable values; do not scatter or duplicate gameplay constants. If no owner exists, establish a domain-specific tuning module and migrate incrementally.
+- Use existing tests and add focused tests for changed behavior; tests should reference canonical tuning/configuration values rather than duplicate literals where practical.
 - Run the relevant test, type-check and build commands. Run browser/two-client smoke tests for affected input, rendering or multiplayer behavior.
 - Update canonical documentation only with evidence; do not mark tests or features passing unless they were executed and verified.
 - Report changed files, rationale, test results, unresolved decisions and risks.
