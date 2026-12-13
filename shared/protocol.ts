@@ -92,6 +92,8 @@ export type PoseMessage = {
   z: number;
   yaw: number;
   pitch: number;
+  /** Cosmetic stance replicated so remote powered rigs can crouch. */
+  crouching?: boolean;
 };
 
 const POSE_KEYS = ["x", "y", "z", "yaw", "pitch"] as const;
@@ -99,8 +101,9 @@ const POSE_KEYS = ["x", "y", "z", "yaw", "pitch"] as const;
 export function isPoseMessage(message: unknown): message is PoseMessage {
   if (typeof message !== "object" || message === null) return false;
   const pose = message as Record<string, unknown>;
-  return POSE_KEYS.every(
-    (key) => typeof pose[key] === "number" && Number.isFinite(pose[key]),
+  return (
+    POSE_KEYS.every((key) => typeof pose[key] === "number" && Number.isFinite(pose[key])) &&
+    (pose.crouching === undefined || typeof pose.crouching === "boolean")
   );
 }
 
