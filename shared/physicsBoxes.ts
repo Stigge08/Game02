@@ -1,4 +1,4 @@
-// Physics constants and box definitions shared by the client sandbox and the server simulation.
+// Physics constants and box definitions shared by the client sandbox and server simulation.
 import { BARRELS, type BarrelKind } from "./barrels.js";
 import { PHYSICS_ASSET_TUNING as ASSET } from "./physicsAssetTuning.js";
 
@@ -27,36 +27,60 @@ export type BoxDef = {
 };
 
 export const BOXES: readonly BoxDef[] = [
-  ...[-4.5].map((x) => ({
+  {
     id: "physics-stack-bottom",
-    position: { x, y: 1, z: 4.5 },
+    position: { x: -4.5, y: 1, z: 4.5 },
     mass: ASSET.stackedBox.mass,
     size: ASSET.stackedBox.size,
     friction: ASSET.stackedBox.friction,
     restitution: ASSET.stackedBox.restitution,
-  })),
-  ...[2.2, 3.4].map((y, index) => ({
-    id: index === 0 ? "physics-stack-middle" : "physics-stack-top",
-    position: { x: -4.5, y, z: 4.5 },
+  },
+  {
+    id: "physics-stack-middle",
+    position: { x: -4.5, y: 2.2, z: 4.5 },
     mass: ASSET.stackedBox.mass,
     size: ASSET.stackedBox.size,
     friction: ASSET.stackedBox.friction,
     restitution: ASSET.stackedBox.restitution,
-  })),
+  },
+  {
+    id: "physics-stack-top",
+    position: { x: -4.5, y: 3.4, z: 4.5 },
+    mass: ASSET.stackedBox.mass,
+    size: ASSET.stackedBox.size,
+    friction: ASSET.stackedBox.friction,
+    restitution: ASSET.stackedBox.restitution,
+  },
   {
     id: "physics-target-box",
     position: { x: 0, y: 2.1, z: 1.6 },
     mass: ASSET.targetBox.mass,
     size: ASSET.targetBox.size,
   },
-  ...[-13.2, -12, -10.8].map((x, index) => ({
-    id: ["physics-roof-left", "physics-roof-middle", "physics-roof-right"][index],
-    position: { x, y: 3.1, z: -9 },
+  {
+    id: "physics-roof-left",
+    position: { x: -13.2, y: 3.1, z: -9 },
     mass: ASSET.lightProp.mass,
     size: ASSET.lightProp.size,
     friction: ASSET.lightProp.friction,
     restitution: ASSET.lightProp.restitution,
-  })),
+  },
+  {
+    id: "physics-roof-middle",
+    position: { x: -12, y: 3.1, z: -9 },
+    mass: ASSET.lightProp.mass,
+    size: ASSET.lightProp.size,
+    friction: ASSET.lightProp.friction,
+    restitution: ASSET.lightProp.restitution,
+  },
+  {
+    id: "physics-roof-right",
+    position: { x: -10.8, y: 3.1, z: -9 },
+    mass: ASSET.lightProp.mass,
+    size: ASSET.lightProp.size,
+    friction: ASSET.lightProp.friction,
+    restitution: ASSET.lightProp.restitution,
+  },
   ...[-1.8, -0.6, 0.6, 1.8].map((x, index) => ({
     id: `physics-gate-box-${index + 1}`,
     position: { x, y: 2.05, z: 7.2 },
