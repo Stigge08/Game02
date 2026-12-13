@@ -22,7 +22,8 @@ import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, onlineSettings, type BoxSnapshot, type TargetSnapshot } from "./net/networkClient";
 import { ARENA_BOXES, BRICK_COLLIDERS } from "../shared/arena";
 import {
-  ARENA_BRICKS,\n  BRICK_BLAST_RADIUS,
+  ARENA_BRICKS,
+  BRICK_BLAST_RADIUS,
   BrickIntegrity,
   brickBlastHits,
   connectedGroups,
