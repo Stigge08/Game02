@@ -18,6 +18,7 @@ import { GameRoom } from "./GameRoom.js";
 import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "../../shared/protocol.js";
 import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
 import { TARGET_DEFS } from "../../shared/targets.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -637,7 +638,7 @@ describe("game room", () => {
     const shooter = await client.create(GAME_ROOM);
     const observer = await client.joinById(shooter.roomId);
     const hits: { id: string; health?: number }[] = [];
-    const seen: { x: number; z: number }[] = [];
+    const seen: { x: number; z: number; impulseMultiplier?: number }[] = [];
     shooter.onMessage(MESSAGES.boxHit, (hit) => hits.push(hit));
     observer.onMessage(MESSAGES.explosion, (explosion) => seen.push(explosion));
     try {
@@ -656,6 +657,7 @@ describe("game room", () => {
       expect(hits[1]).toMatchObject({ id: "barrel-explosive-1", health: 0 });
       // The neighbouring explosive barrels are set off in a chain.
       expect(seen).toHaveLength(3);
+      expect(seen.every((event) => event.impulseMultiplier === EXPLOSIVE_BARREL.blastImpulseMultiplier)).toBe(true);
       expect(seen[0].x).toBeCloseTo(7.5, 0);
       for (const id of ["barrel-explosive-1", "barrel-explosive-2", "barrel-explosive-3"]) {
         expect(observer.state.boxes.get(id)!.active).toBe(false);
