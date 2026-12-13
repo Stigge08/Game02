@@ -94,7 +94,11 @@ export class ExplosiveBarrels {
   damage(index: number, amount: number, fuseSeconds = 0, criticalBlast = false): number | undefined {
     const health = this.health.get(index);
     if (health === undefined) return undefined;
-    if (health <= 0 || this.critical.has(index) || !Number.isFinite(amount) || amount <= 0) return health;
+    if (health <= 0 || !Number.isFinite(amount) || amount <= 0) return health;
+    if (this.critical.has(index)) {
+      this.fuses.set(index, (this.fuses.get(index) ?? 0) - amount * EXPLOSIVE_BARREL.burnSecondsPerDamage);
+      return 1;
+    }
     const remaining = Math.max(0, Math.round(health - amount));
     const burn = this.burns.get(index);
     if (remaining === 0 && criticalBlast) {
