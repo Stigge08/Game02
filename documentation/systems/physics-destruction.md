@@ -31,7 +31,7 @@ Explosive barrels should behave like **Half-Life 2 barrels**: explosions impart 
 ### Explosion impulse ordering and strength
 
 - Apply the explosion's physical impulse to affected objects **before evaluating/applying blast damage**.
-- Explosive barrels receive a **2.5× blast-impulse multiplier** relative to normal physics objects.
+- Explosive barrels receive a **8× blast-impulse multiplier** relative to normal physics objects.
 - Impulses should produce clearly visible airborne movement of nearby barrels, enabling the chain reaction to spread spatially.
 - Preserve the normal blast falloff, cover/exposure rules and applicable physics limits; the multiplier is specifically for explosive barrels.
 
