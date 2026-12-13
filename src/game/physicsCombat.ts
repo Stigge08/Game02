@@ -362,7 +362,7 @@ export class PhysicsCombat {
     }
   }
 
-  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number): number {
+  blastStrength(origin: Vector, point: Vector, excludeBody?: RAPIER.RigidBody, excludeCollider?: number, sourceBody?: RAPIER.RigidBody): number {
     const x = point.x - origin.x;
     const y = point.y - origin.y;
     const z = point.z - origin.z;
@@ -372,7 +372,7 @@ export class PhysicsCombat {
       const ray = new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance });
       const hit = this.world.castRay(
         ray, distance - 0.001, true, undefined, undefined, undefined, excludeBody,
-        (collider) => collider.handle !== excludeCollider && (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
+        (collider) => collider.handle !== excludeCollider && collider.parent() !== sourceBody && (this.isColliderEnabled?.(collider.handle) ?? true) && !this.targetHandles.has(collider.handle) &&
           !this.projectiles.has(collider.handle) &&
           collider.collisionGroups() !== PLAYER_GROUP &&
           !isCosmeticGroup(collider.collisionGroups()),
@@ -383,16 +383,16 @@ export class PhysicsCombat {
   }
 
   /** Detonates a non-projectile explosive (an explosive barrel) with the sticky bomb's blast. */
-  explodeAt(position: Vector): void {
-    this.explode(position, "stickyBomb");
+  explodeAt(position: Vector, sourceIndex?: number): void {
+    this.explode(position, "stickyBomb", sourceIndex === undefined ? undefined : this.boxes[sourceIndex]);
   }
 
-  private explode(position: Vector, kind: ProjectileKind): void {
+  private explode(position: Vector, kind: ProjectileKind, sourceBody?: RAPIER.RigidBody): void {
     const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vector; length: number }[] = [];
     for (const [index, body] of this.boxes.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
-      const strength = this.blastStrength(position, point, body);
+      const strength = this.blastStrength(position, point, body, undefined, sourceBody);
       if (strength <= 0) continue;
       const direction = { x: point.x - position.x, y: point.y - position.y, z: point.z - position.z };
       affected.push({ index, body, strength, direction, length: Math.hypot(direction.x, direction.y, direction.z) });
