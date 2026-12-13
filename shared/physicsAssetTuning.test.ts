@@ -38,13 +38,13 @@ describe("central physics asset tuning", () => {
   it("applies the same barrel-family presets to wooden and explosive barrels", () => {
     expect(BARRELS).toHaveLength(5);
     for (const barrel of BARRELS) {
-      const preset = T.barrels[barrel.barrel!];
+      const preset = T.barrels;
       expect(barrel).toMatchObject({
         mass: preset.mass,
         size: T.barrels.height,
         friction: preset.friction,
         restitution: preset.restitution,
-        materialId: preset.materialId,
+        materialId: preset.materialId[barrel.barrel!],
       });
     }
   });
