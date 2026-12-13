@@ -8,7 +8,7 @@ import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { MAX_STRESS_BOXES, STRESS_BOX_SIZE } from "./game/physicsSandbox";
-import { BARREL_HEIGHT } from "../shared/barrels";
+
 import type { PhysicsPlayer } from "./game/physicsPlayer";
 import type { PhysicsGrab } from "./game/physicsGrab";
 import type { FractureDebris } from "./game/fractureDebris";
@@ -36,7 +36,7 @@ import {
 import { createSandboxBuilding } from "../shared/structures";
 import { BLAST_RADIUS } from "../shared/explosives";
 import { BOXES } from "../shared/physicsBoxes";
-import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../shared/barrels";
+import { BARREL_HEIGHT, EXPLOSIVE_BARREL, ExplosiveBarrels } from "../shared/barrels";
 import { createBarrelMesh } from "./adapters/rendering/three/barrelModels";
 import {
   RAGDOLL_LIFETIME_SECONDS,
