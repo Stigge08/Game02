@@ -150,6 +150,30 @@ describe("physics sandbox", () => {
     }
   });
 
+  it("creates an explosive box with the same cuboid physics as a standard box", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const base = sandbox.baseBoxCount;
+      expect(sandbox.addStressBox({ x: 4, y: 3, z: 0 }, "box", "explosive")).toBe(true);
+      const explosive = sandbox.bodies[base];
+      const standard = sandbox.bodies[0];
+      expect(sandbox.boxKinds[base]).toBe("box");
+      expect(sandbox.boxBarrels[base]).toBeUndefined();
+      expect(sandbox.boxExplosives[base]).toBe(true);
+      expect(sandbox.boxMaterials[base]).toBe("material-barrel-explosive");
+      expect(explosive.collider(0).shape.type).toBe(RAPIER.ShapeType.Cuboid);
+      expect(explosive.mass()).toBeCloseTo(standard.mass());
+      expect(explosive.collider(0).friction()).toBeCloseTo(standard.collider(0).friction());
+      expect(explosive.collider(0).restitution()).toBeCloseTo(standard.collider(0).restitution());
+      expect(explosive.linearDamping()).toBeCloseTo(standard.linearDamping());
+      expect(explosive.angularDamping()).toBeCloseTo(standard.angularDamping());
+      sandbox.removeStressBoxes();
+      expect(sandbox.boxExplosives).toHaveLength(base);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("spawns physics props and moves, disables, and removes static placement colliders", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
