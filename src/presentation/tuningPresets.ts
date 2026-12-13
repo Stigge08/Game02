@@ -1,10 +1,18 @@
 export type WeaponTuning = { damage: number; fireRate: number; reloadTime: number };
+export type ExplosiveTuning = { blastRadius: number; blastImpulse: number; blastDamage: number };
+export type ExplosiveTuningKind = "grenade" | "impactGrenade";
 export type TuningPreset = {
   version: 1;
   name: string;
   mouseSensitivity: number;
   botDifficulty: number;
   weapons: Record<"0" | "1", WeaponTuning>;
+  explosives: Record<ExplosiveTuningKind, ExplosiveTuning>;
+};
+
+export const DEFAULT_EXPLOSIVE_TUNING: Record<ExplosiveTuningKind, ExplosiveTuning> = {
+  grenade: { blastRadius: 4, blastImpulse: 1, blastDamage: 1 },
+  impactGrenade: { blastRadius: 4, blastImpulse: 1, blastDamage: 1 },
 };
 
 export const DEFAULT_TUNING_PRESET: TuningPreset = {
@@ -16,6 +24,7 @@ export const DEFAULT_TUNING_PRESET: TuningPreset = {
     "0": { damage: 75, fireRate: 8.5, reloadTime: 1.35 },
     "1": { damage: 34, fireRate: 5, reloadTime: 1.1 },
   },
+  explosives: structuredClone(DEFAULT_EXPLOSIVE_TUNING),
 };
 
 const ACTIVE_PRESET_KEY = "blockout.tuning.active.v1";
@@ -44,6 +53,18 @@ export function normalizeTuningPreset(value: unknown): TuningPreset {
       reloadTime: bounded(weapon?.reloadTime, fallback.reloadTime, 0, 20),
     };
   };
+  const explosives = source.explosives && typeof source.explosives === "object"
+    ? source.explosives as Partial<Record<ExplosiveTuningKind, Partial<ExplosiveTuning>>>
+    : {};
+  const normalizeExplosive = (kind: ExplosiveTuningKind): ExplosiveTuning => {
+    const value = explosives[kind];
+    const fallback = DEFAULT_EXPLOSIVE_TUNING[kind];
+    return {
+      blastRadius: bounded(value?.blastRadius, fallback.blastRadius, 0.5, 12),
+      blastImpulse: bounded(value?.blastImpulse, fallback.blastImpulse, 0, 5),
+      blastDamage: bounded(value?.blastDamage, fallback.blastDamage, 0, 5),
+    };
+  };
   return {
     version: 1,
     name: typeof source.name === "string" && source.name.trim()
@@ -52,6 +73,10 @@ export function normalizeTuningPreset(value: unknown): TuningPreset {
     mouseSensitivity: bounded(source.mouseSensitivity, DEFAULT_TUNING_PRESET.mouseSensitivity, 0.001, 0.006),
     botDifficulty: Math.round(bounded(source.botDifficulty, DEFAULT_TUNING_PRESET.botDifficulty, 0, 100)),
     weapons: { "0": normalizeWeapon("0"), "1": normalizeWeapon("1") },
+    explosives: {
+      grenade: normalizeExplosive("grenade"),
+      impactGrenade: normalizeExplosive("impactGrenade"),
+    },
   };
 }
 
