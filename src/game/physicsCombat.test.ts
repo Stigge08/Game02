@@ -29,6 +29,22 @@ describe("physics combat", () => {
   });
 
 
+  it("keeps independent, validated blast tuning for hand grenades and launcher rounds", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      expect(combat.getBlastTuning("grenade")).toEqual({ blastRadius: 4, blastImpulse: 1, blastDamage: 1 });
+      combat.setBlastTuning("grenade", { blastRadius: 6, blastImpulse: 1.5, blastDamage: 0.5 });
+      expect(combat.getBlastTuning("grenade")).toEqual({ blastRadius: 6, blastImpulse: 1.5, blastDamage: 0.5 });
+      expect(combat.getBlastTuning("impactGrenade")).toEqual({ blastRadius: 4, blastImpulse: 1, blastDamage: 1 });
+      expect(combat.blastStrength({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 5 }, undefined, undefined, 6)).toBeGreaterThan(0);
+      expect(combat.blastStrength({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 5 }, undefined, undefined, 4)).toBe(0);
+      expect(() => combat.setBlastTuning("grenade", { blastRadius: 20, blastImpulse: 1, blastDamage: 1 })).toThrow();
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("bounces a sticky bomb off a standing target ragdoll and sticks it to the ground behind", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
