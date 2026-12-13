@@ -48,7 +48,6 @@ export class PhysicsCombat {
   private elapsed = 0;
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
-  private readonly explosiveBarrelBoxes = new Set<number>(BOXES.flatMap((box, index) => box.barrel === "explosive" ? [index] : []));
   readonly hooks: RAPIER.PhysicsHooks = {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -84,13 +83,11 @@ export class PhysicsCombat {
     return this.projectiles.size < MAX_PROJECTILES;
   }
 
-  registerBox(index: number, explosiveBarrel = false): void {
+  registerBox(index: number): void {
     this.boxHandles.set(this.boxes[index].collider(0).handle, index);
-    if (explosiveBarrel) this.explosiveBarrelBoxes.add(index);
   }
 
   forgetBoxesFrom(index: number): void {
-    for (const boxIndex of this.explosiveBarrelBoxes) if (boxIndex >= index) this.explosiveBarrelBoxes.delete(boxIndex);
     for (const [handle, boxIndex] of this.boxHandles) {
       if (boxIndex >= index) {
         this.boxHandles.delete(handle);
