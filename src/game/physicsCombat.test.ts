@@ -10,6 +10,7 @@ import { TEST_STRUCTURE } from "../../shared/structures";
 import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBlastHits, firearmBrickDamage } from "../../shared/fracture";
 import { DEBRIS_GROUP, RAGDOLL_GROUP } from "./physicsGroups";
 import { RagdollPhysics } from "./ragdollPhysics";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels";
 
 describe("physics combat", () => {
   it("gives offline blast-affected boxes angular velocity", async () => {
@@ -28,6 +29,41 @@ describe("physics combat", () => {
     }
   });
 
+
+  it("applies a barrel-originated impulse multiplier to every nearby physics box", async () => {
+    const measureTargetSpeed = async (barrelSource: boolean) => {
+      const sandbox = await createPhysicsSandbox([]);
+      try {
+        const sourceIndex = sandbox.boxBarrels.findIndex((kind) => kind === "explosive");
+        const targetIndex = sandbox.boxKinds.findIndex((kind) => kind === "box");
+        const source = sandbox.bodies[sourceIndex];
+        const target = sandbox.bodies[targetIndex];
+        for (let i = 0; i < sandbox.bodies.length; i += 1) {
+          if (i !== targetIndex && (!barrelSource || i !== sourceIndex)) {
+            sandbox.setBoxEnabled(i, false);
+          }
+        }
+        source.setTranslation({ x: 0, y: 2, z: 0 }, true);
+        target.setTranslation({ x: 1, y: 2, z: 0 }, true);
+        const combat = new PhysicsCombat(
+          sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {},
+          undefined, undefined, sandbox.isColliderEnabled.bind(sandbox),
+        );
+        combat.explodeAt({ x: 0, y: 2, z: 0 }, barrelSource ? source : undefined);
+        return target.linvel().x;
+      } finally {
+        sandbox.world.free();
+      }
+    };
+
+    const normalBlastSpeed = await measureTargetSpeed(false);
+    const barrelBlastSpeed = await measureTargetSpeed(true);
+    expect(normalBlastSpeed).toBeGreaterThan(0);
+    expect(barrelBlastSpeed).toBeCloseTo(
+      normalBlastSpeed * EXPLOSIVE_BARREL.blastImpulseMultiplier,
+      4,
+    );
+  });
 
   it("bounces a sticky bomb off a standing target ragdoll and sticks it to the ground behind", async () => {
     const sandbox = await createPhysicsSandbox([]);
