@@ -70,7 +70,7 @@ export class PhysicsCombat {
     private readonly onTargetHit: (index: number, damage: number, direction: Vector, point: Vector) => void,
     private readonly onExplosion: (position: Vector, kind: ProjectileKind) => void,
     private readonly onRemove: (projectile: PhysicsProjectile, position: Vector) => void,
-    private readonly onBoxBlast: (index: number, strength: number) => void,
+    private readonly onBoxBlast: (index: number, strength: number, phase: "impulse" | "damage") => void,
     private readonly onEnemyImpact: (colliderHandle: number, damage: number) => void,
     private readonly onBoxHit?: (hit: BoxHit) => void,
     private readonly onBulletImpact?: (colliderHandle: number, damage: number, projectile: PhysicsProjectile) => void,
@@ -399,13 +399,14 @@ export class PhysicsCombat {
     }
     // Motion is applied first; damage/ignition is evaluated only after all objects receive the blast.
     for (const { index, body, strength, direction, length } of affected) {
+      this.onBoxBlast(index, strength, "impulse");
       const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
       body.applyImpulse(length < 0.001
         ? { x: 0, y: force, z: 0 }
         : { x: direction.x * force / length, y: direction.y * force / length, z: direction.z * force / length }, true);
     }
-    for (const { index, strength } of affected) this.onBoxBlast(index, strength);
+    for (const { index, strength } of affected) this.onBoxBlast(index, strength, "damage");
     this.onExplosion(position, kind);
   }
 
