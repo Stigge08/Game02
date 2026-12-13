@@ -19,6 +19,9 @@ export type SimTarget = {
   respawnTimer: number;
   fireCooldown: number;
   weaponSlot: 0 | 1 | 2;
+  yaw: number;
+  pitch: number;
+  aiming: boolean;
 };
 export type SimProjectile = {
   id: string;
@@ -64,6 +67,9 @@ export class TargetSim {
       respawnTimer: 0,
       weaponSlot: def.fires ? randomTargetWeapon(this.random) : 2,
       fireCooldown: TARGET_RULES.firstShotDelay,
+      yaw: Math.PI,
+      pitch: 0,
+      aiming: false,
     }));
   }
 
@@ -94,6 +100,7 @@ export class TargetSim {
     this.time += delta;
     const living = players.filter((player) => player.alive && !player.downed);
     for (const target of this.targets) {
+      target.aiming = false;
       Object.assign(target, targetPosition(target.def, this.time));
       if (!target.alive) {
         target.respawnTimer -= delta;
@@ -106,6 +113,12 @@ export class TargetSim {
         continue;
       }
       if (!this.firing || !target.def.fires || living.length === 0) continue;
+      const nearest = this.nearestPlayer(target, living);
+      if (nearest.distance <= TARGET_RULES.projectileRange) {
+        target.yaw = Math.atan2(nearest.player.x - target.x, target.z - nearest.player.z);
+        target.pitch = Math.atan2(nearest.player.y + 0.86 - TARGET_RULES.muzzleHeight, nearest.distance);
+        target.aiming = true;
+      }
       target.fireCooldown -= delta;
       if (target.fireCooldown <= 0) {
         this.fire(target, living);
@@ -119,15 +132,7 @@ export class TargetSim {
     const rule = targetWeaponRule(target.weaponSlot);
     if (!rule) return;
     const origin = { x: target.x, y: TARGET_RULES.muzzleHeight, z: target.z };
-    let nearest = players[0];
-    let best = Infinity;
-    for (const player of players) {
-      const distance = Math.hypot(player.x - origin.x, player.z - origin.z);
-      if (distance < best) {
-        best = distance;
-        nearest = player;
-      }
-    }
+    const { player: nearest, distance: best } = this.nearestPlayer(target, players);
     if (best > TARGET_RULES.projectileRange) return;
     const aim = { x: nearest.x, y: nearest.y + 0.86, z: nearest.z };
     // Aim is pushed sideways so shots can miss; the offset is perpendicular to the line of fire.
@@ -155,6 +160,19 @@ export class TargetSim {
       boxImpulse: rule.boxImpulse,
       remaining: TARGET_RULES.projectileRange,
     });
+  }
+
+  private nearestPlayer(target: SimTarget, players: readonly SimPlayer[]): { player: SimPlayer; distance: number } {
+    let nearest = players[0];
+    let best = Infinity;
+    for (const player of players) {
+      const distance = Math.hypot(player.x - target.x, player.z - target.z);
+      if (distance < best) {
+        best = distance;
+        nearest = player;
+      }
+    }
+    return { player: nearest, distance: best };
   }
 
   private moveProjectiles<T extends number | string>(

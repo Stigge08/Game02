@@ -1082,6 +1082,7 @@ button {
 
 .dev-subtabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 12px 0;
   border-bottom: 1px solid #e8eee82b;
@@ -1112,6 +1113,44 @@ button {
 }
 .dev-subpanel {
   min-width: 0;
+}
+
+.animation-gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.animation-gallery-actions button,
+.animation-gallery-actions select {
+  padding: 8px;
+  color: var(--lime);
+  background: #19251f;
+  border: 1px solid #829b85;
+}
+.animation-gallery-actions :focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.animation-gallery {
+  position: relative;
+  height: clamp(320px, 55vh, 620px);
+  overflow: hidden;
+  margin-top: 12px;
+}
+.animation-gallery canvas {
+  display: block;
+  touch-action: none;
+}
+.animation-gallery-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 3px 5px;
+  background: #19251fda;
+  color: #fff;
+  font: 10px var(--mono);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .map-editor {

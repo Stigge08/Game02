@@ -57,6 +57,10 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     return this.world.timestep;
   }
 
+  get interpolationAlpha(): number {
+    return this.accumulator / this.world.timestep;
+  }
+
   constructor(
     readonly world: RAPIER.World,
     colliders: readonly BoxCollider[],

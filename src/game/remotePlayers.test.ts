@@ -11,6 +11,7 @@ function create() {
     spawn: vi.fn((id: string) => { rigs.set(id, { powered: true }); return true; }),
     setRootPose: vi.fn(),
     setMovement: vi.fn(),
+    setHeldWeapon: vi.fn(),
     revive: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = true; }),
     kill: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = false; }),
     remove: vi.fn((id: string) => { rigs.delete(id); }),
@@ -77,5 +78,22 @@ describe("remote players", () => {
 
   it("gives each id a stable color", () => {
     expect(avatarColor("abc")).toBe(avatarColor("abc"));
+  });
+
+  it("keeps high-rate velocity correct and passes downed, aim and equipment presentation", () => {
+    const { controller, players } = create();
+    players.add("a", pose(0), 0);
+    players.update(0.2, 1 / 240);
+    players.pushPose("a", { ...pose(0.1), equippedWeapon: 1, aiming: true, pitch: 0.4 }, 0.25);
+    players.setDowned("a", true);
+    players.update(0.325, 1 / 240);
+    expect(controller.setMovement).toHaveBeenLastCalledWith("a", expect.objectContaining({
+      velocity: { x: 12, y: 0, z: 0 }, downed: true, armed: true,
+    }), 1 / 240);
+    players.update(0.4, 1 / 240);
+    expect(controller.setHeldWeapon).toHaveBeenLastCalledWith("a", 1);
+    expect(controller.setMovement).toHaveBeenLastCalledWith("a", expect.objectContaining({
+      aiming: true, pitch: 0.4,
+    }), 1 / 240);
   });
 });

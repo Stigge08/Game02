@@ -53,10 +53,10 @@ describe("game room", () => {
     await wait(200);
     expect(b.state.players.size).toBe(2);
 
-    a.send(MESSAGES.pose, { ...pose, x: 1, z: 2, yaw: 0.5, crouching: true, grounded: false, verticalVelocity: 5 });
+    a.send(MESSAGES.pose, { ...pose, x: 1, z: 2, yaw: 0.5, crouching: true, grounded: false, verticalVelocity: 5, aiming: true, equippedWeapon: 1 });
     await wait(200);
     const seen = b.state.players.get(a.sessionId);
-    expect(seen).toMatchObject({ id: a.sessionId, x: 1, z: 2, yaw: 0.5, crouching: true, grounded: false, verticalVelocity: 5 });
+    expect(seen).toMatchObject({ id: a.sessionId, x: 1, z: 2, yaw: 0.5, crouching: true, grounded: false, verticalVelocity: 5, aiming: true, equippedWeapon: 1 });
 
     a.send(MESSAGES.pose, { ...pose, x: 17, z: 2 });
     a.send(MESSAGES.pose, { ...pose, x: "bad" });

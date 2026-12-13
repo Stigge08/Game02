@@ -19,7 +19,7 @@ const clamp = (value: number, min: number, max: number) =>
  * The first pose (no previous) only gets the arena and angle limits.
  */
 export function validatePose(
-  previous: PoseMessage | undefined,
+  previous: Pick<PoseMessage, "x" | "y" | "z"> | undefined,
   reported: PoseMessage,
   elapsedSeconds: number,
 ): PoseMessage {

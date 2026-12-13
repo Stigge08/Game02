@@ -96,6 +96,8 @@ export type PoseMessage = {
   crouching?: boolean;
   grounded?: boolean;
   verticalVelocity?: number;
+  aiming?: boolean;
+  equippedWeapon?: -1 | 0 | 1 | 2;
 };
 
 const POSE_KEYS = ["x", "y", "z", "yaw", "pitch"] as const;
@@ -107,6 +109,9 @@ export function isPoseMessage(message: unknown): message is PoseMessage {
     POSE_KEYS.every((key) => typeof pose[key] === "number" && Number.isFinite(pose[key])) &&
     (pose.crouching === undefined || typeof pose.crouching === "boolean") &&
     (pose.grounded === undefined || typeof pose.grounded === "boolean") &&
+    (pose.aiming === undefined || typeof pose.aiming === "boolean") &&
+    (pose.equippedWeapon === undefined ||
+      (Number.isInteger(pose.equippedWeapon) && (pose.equippedWeapon as number) >= -1 && (pose.equippedWeapon as number) <= 2)) &&
     (pose.verticalVelocity === undefined ||
       (typeof pose.verticalVelocity === "number" && Number.isFinite(pose.verticalVelocity)))
   );

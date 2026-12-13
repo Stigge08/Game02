@@ -4,6 +4,7 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RagdollSystem } from "./ragdoll.js";
 import { RAGDOLL_BUDGET, RAGDOLL_PARTS } from "../../shared/ragdolls.js";
+import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 
 describe("client ragdoll presentation", () => {
   it("creates one mesh per rig part, follows the bodies and disposes evicted rigs", async () => {
@@ -63,6 +64,7 @@ describe("client ragdoll presentation", () => {
       weapon.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
       return weapon;
     });
+
     ragdolls.spawn("target", "target", { position: { x: 0, y: 0, z: 0 }, powered: true }, 0);
     const bodyCount = world.bodies.len();
 
@@ -73,5 +75,38 @@ describe("client ragdoll presentation", () => {
       mesh.children.some((child) => child.name === "player-weapon-2"))).toBe(true);
     expect(ragdolls.meshes("target").every((mesh) =>
       mesh.children.every((child) => child.name !== "player-weapon-0"))).toBe(true);
+  });
+
+  it("keeps the muzzle aligned while aiming and transfers the interpolated visible pose on death", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
+    world.createCollider(RAPIER.ColliderDesc.cuboid(30, 0.1, 30).setTranslation(0, -0.1, 0));
+    const scene = new THREE.Scene();
+    const rigs = new RagdollSystem(world, scene);
+    rigs.spawn("actor", "player", { position: { x: 0, y: 0, z: 0 }, powered: true }, 0);
+    const yaw = 0.4, pitch = 0.3;
+    for (let i = 0; i < 60; i++) {
+      rigs.setRootPose("actor", { x: i / 60, y: 0, z: 0 }, yaw);
+      rigs.setMovement("actor", { velocity: { x: 1, y: 0, z: 0 }, yaw, pitch, grounded: true, armed: true, aiming: true }, 1 / 60);
+      rigs.prepareStep(1 / 60);
+      world.step();
+      rigs.update(1 / 60, 0.4);
+    }
+    const meshes = rigs.meshes("actor");
+    const weapon = meshes.find(mesh => mesh.children.length > 0)!.children[0];
+    scene.updateMatrixWorld(true);
+    const muzzle = weapon.getWorldDirection(new THREE.Vector3()).negate();
+    const expected = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    expect(muzzle.angleTo(expected)).toBeLessThan(0.001);
+    const visible = meshes.map(mesh => ({ p: mesh.position.clone(), q: mesh.quaternion.clone() }));
+    rigs.kill("actor", { x: 0, y: 2, z: 3 });
+    rigs.physics.parts("actor")!.forEach((part, i) => {
+      const p = part.body.translation(), q = part.body.rotation();
+      expect(visible[i].p.distanceTo(new THREE.Vector3(p.x, p.y, p.z))).toBeLessThan(T.acceptance.handoffPosition);
+      expect(visible[i].q.angleTo(new THREE.Quaternion(q.x, q.y, q.z, q.w))).toBeLessThan(T.acceptance.handoffAngle);
+    });
+    rigs.remove("actor");
+    expect(scene.children).toHaveLength(0);
+    world.free();
   });
 });

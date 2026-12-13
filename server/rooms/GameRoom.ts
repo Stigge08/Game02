@@ -137,6 +137,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       const inferredVerticalVelocity = poseDelta > 0 ? (pose.y - previousY) / poseDelta : 0;
       player.verticalVelocity = message.verticalVelocity ?? inferredVerticalVelocity;
       player.grounded = message.grounded ?? (pose.y <= 0.08 && inferredVerticalVelocity <= 0.75);
+      player.aiming = message.aiming ?? false;
+      player.equippedWeapon = message.equippedWeapon ?? 0;
       this.boxes?.setPose(client.sessionId, pose);
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
@@ -392,7 +394,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private spawnTargetRagdoll(id: string, impulse: Vec3): void {
     const target = this.sim.targets.find((candidate) => candidate.def.id === id);
-    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, TARGET_YAW, impulse, target.weaponSlot);
+    if (target) this.spawnRagdoll(id, "target", { x: target.x, y: 0, z: target.z }, target.yaw, impulse, target.weaponSlot);
   }
 
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
@@ -572,6 +574,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       synced.x = target.x;
       synced.z = target.z;
       synced.weaponSlot = target.weaponSlot;
+      synced.yaw = target.yaw;
+      synced.pitch = target.pitch;
+      synced.aiming = target.aiming;
       synced.health = target.health;
       synced.alive = target.alive;
     }

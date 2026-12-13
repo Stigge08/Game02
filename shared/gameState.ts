@@ -12,6 +12,8 @@ export const PlayerState = schema({
   crouching: t.boolean().default(false),
   grounded: t.boolean().default(true),
   verticalVelocity: t.number().default(0),
+  aiming: t.boolean().default(false),
+  equippedWeapon: t.number().default(0),
   health: t.number().default(100),
   alive: t.boolean().default(true),
   downed: t.boolean().default(false),
@@ -25,6 +27,9 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 export const TargetNetState = schema({
   id: t.string(),
   weaponSlot: t.number().default(-1),
+  yaw: t.number().default(Math.PI),
+  pitch: t.number().default(0),
+  aiming: t.boolean().default(false),
   x: t.number().default(0),
   z: t.number().default(0),
   health: t.number().default(100),

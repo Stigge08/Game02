@@ -45,6 +45,7 @@ The client/server/shared split is already useful. Keep pure cross-runtime logic 
 - Colyseus room code is the online lifecycle/authority boundary. Server simulations validate gameplay and own online combat/physical state.
 - Offline gameplay remains local; online physics/gameplay is not deterministic lockstep. Server outcomes are authoritative and clients render/interpolate snapshots.
 - The four training targets are not a tactical AI subsystem.
+- Living character motion is shared by targets and remote players: `characterAnimationClips.ts`, `characterPose.ts`, `characterFootPlant.ts` and `ragdollAnimation.ts` contain engine-neutral keyframes, state/blending and constrained IK. `characterAnimationTuning.ts` owns animation/contact/reaction tuning. `ragdollPhysics.ts` adapts support queries and submits kinematic poses before the existing world step; `ragdoll.ts` interpolates presentation and transfers the visible pose to dynamic bodies on death. Network animation metadata is cosmetic, not a new authority boundary.
 
 ## Target dependency direction
 

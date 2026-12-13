@@ -1,0 +1,146 @@
+import type { JointPose, Vector } from "./characterPose.js";
+import { ZERO, quaternion, angles, slerp } from "./characterPose.js";
+
+export type FootSide = "left" | "right";
+export type ClipKey = {
+  phase: number;
+  left: Vector;
+  right: Vector;
+  pose: JointPose;
+};
+export type MovementClip = { keys: readonly ClipKey[]; contact: Record<FootSide, readonly [number, number]> };
+
+const foot = (x: number, y: number, z: number): Vector => ({ x, y, z });
+const arms = (left: number, right: number, elbow: number, lean: number, twist: number): JointPose => ({
+  chest: { x: lean, y: twist, z: 0 },
+  head: { x: -lean * 0.4, y: -twist * 0.5, z: 0 },
+  "upper-arm-left": { x: left, y: 0, z: -0.07 },
+  "upper-arm-right": { x: right, y: 0, z: 0.07 },
+  "lower-arm-left": { x: elbow, y: 0, z: 0 },
+  "lower-arm-right": { x: elbow, y: 0, z: 0 },
+});
+
+// Original in-place keys: heel contact, mid-stance/toe-off, opposite contact, swing clearance.
+export const WALK_CLIP: MovementClip = {
+  contact: { left: [0, 0.5], right: [0.5, 1] },
+  keys: [
+    { phase: 0, left: foot(-0.095, 0, -0.22), right: foot(0.095, 0, 0.14), pose: arms(-0.24, 0.24, 0.3, 0.04, -0.045) },
+    { phase: 0.25, left: foot(-0.095, 0, -0.04), right: foot(0.095, 0.095, -0.04), pose: arms(0, 0, 0.38, 0.03, 0) },
+    { phase: 0.5, left: foot(-0.095, 0, 0.14), right: foot(0.095, 0, -0.22), pose: arms(0.24, -0.24, 0.3, 0.04, 0.045) },
+    { phase: 0.75, left: foot(-0.095, 0.095, -0.04), right: foot(0.095, 0, -0.04), pose: arms(0, 0, 0.38, 0.03, 0) },
+    { phase: 1, left: foot(-0.095, 0, -0.22), right: foot(0.095, 0, 0.14), pose: arms(-0.24, 0.24, 0.3, 0.04, -0.045) },
+  ],
+};
+export const RUN_CLIP: MovementClip = {
+  contact: { left: [0, 0.4], right: [0.5, 0.9] },
+  keys: [
+    { phase: 0, left: foot(-0.095, 0, -0.28), right: foot(0.095, 0.025, 0.2), pose: arms(-0.42, 0.42, 1.05, 0.12, -0.07) },
+    { phase: 0.25, left: foot(-0.095, 0, -0.04), right: foot(0.095, 0.17, 0.025), pose: arms(0.04, -0.04, 1.2, 0.1, 0) },
+    { phase: 0.5, left: foot(-0.095, 0.025, 0.2), right: foot(0.095, 0, -0.28), pose: arms(0.42, -0.42, 1.05, 0.12, 0.07) },
+    { phase: 0.75, left: foot(-0.095, 0.17, 0.025), right: foot(0.095, 0, -0.04), pose: arms(-0.04, 0.04, 1.2, 0.1, 0) },
+    { phase: 1, left: foot(-0.095, 0, -0.28), right: foot(0.095, 0.025, 0.2), pose: arms(-0.42, 0.42, 1.05, 0.12, -0.07) },
+  ],
+};
+export const CROUCH_CLIP: MovementClip = {
+  contact: WALK_CLIP.contact,
+  keys: [
+    { phase: 0, left: foot(-0.11, 0, -0.16), right: foot(0.11, 0, 0.08), pose: arms(-0.14, 0.08, 0.6, 0.18, -0.035) },
+    { phase: 0.25, left: foot(-0.11, 0, -0.04), right: foot(0.11, 0.06, -0.04), pose: arms(-0.04, -0.04, 0.65, 0.16, 0) },
+    { phase: 0.5, left: foot(-0.11, 0, 0.08), right: foot(0.11, 0, -0.16), pose: arms(0.08, -0.14, 0.6, 0.18, 0.035) },
+    { phase: 0.75, left: foot(-0.11, 0.06, -0.04), right: foot(0.11, 0, -0.04), pose: arms(-0.04, -0.04, 0.65, 0.16, 0) },
+    { phase: 1, left: foot(-0.11, 0, -0.16), right: foot(0.11, 0, 0.08), pose: arms(-0.14, 0.08, 0.6, 0.18, -0.035) },
+  ],
+};
+
+export const STRAFE_RIGHT_CLIP: MovementClip = {
+  contact: WALK_CLIP.contact,
+  keys: [
+    { phase: 0, left: foot(0.015, 0, -0.04), right: foot(-0.015, 0, -0.04), pose: arms(-0.08, 0.08, 0.45, 0.03, -0.02) },
+    { phase: 0.25, left: foot(-0.095, 0, -0.04), right: foot(0.095, 0.08, -0.06), pose: arms(0, 0, 0.5, 0.03, 0) },
+    { phase: 0.5, left: foot(-0.205, 0, -0.04), right: foot(0.205, 0, -0.04), pose: arms(0.08, -0.08, 0.45, 0.03, 0.02) },
+    { phase: 0.75, left: foot(-0.095, 0.08, -0.02), right: foot(0.095, 0, -0.04), pose: arms(0, 0, 0.5, 0.03, 0) },
+    { phase: 1, left: foot(0.015, 0, -0.04), right: foot(-0.015, 0, -0.04), pose: arms(-0.08, 0.08, 0.45, 0.03, -0.02) },
+  ],
+};
+export const STRAFE_LEFT_CLIP: MovementClip = {
+  contact: WALK_CLIP.contact,
+  keys: [
+    { phase: 0, left: foot(-0.205, 0, -0.04), right: foot(0.205, 0, -0.04), pose: arms(-0.08, 0.08, 0.45, 0.03, 0.02) },
+    { phase: 0.25, left: foot(-0.095, 0, -0.04), right: foot(0.095, 0.08, -0.06), pose: arms(0, 0, 0.5, 0.03, 0) },
+    { phase: 0.5, left: foot(0.015, 0, -0.04), right: foot(-0.015, 0, -0.04), pose: arms(0.08, -0.08, 0.45, 0.03, -0.02) },
+    { phase: 0.75, left: foot(-0.095, 0.08, -0.02), right: foot(0.095, 0, -0.04), pose: arms(0, 0, 0.5, 0.03, 0) },
+    { phase: 1, left: foot(-0.205, 0, -0.04), right: foot(0.205, 0, -0.04), pose: arms(-0.08, 0.08, 0.45, 0.03, 0.02) },
+  ],
+};
+
+export const TURN_STEP_KEYS = [
+  { phase: 0, height: 0 },
+  { phase: 0.35, height: 0.065 },
+  { phase: 0.65, height: 0.065 },
+  { phase: 1, height: 0 },
+] as const;
+
+export function turnStepHeight(phase: number): number {
+  const index = TURN_STEP_KEYS.findIndex(key => key.phase >= phase);
+  if (index <= 0) return 0;
+  const a = TURN_STEP_KEYS[index - 1], b = TURN_STEP_KEYS[index];
+  const t = (phase - a.phase) / (b.phase - a.phase);
+  return a.height + (b.height - a.height) * t * t * (3 - 2 * t);
+}
+
+export const IDLE_POSE = arms(0.04, 0.04, 0.25, 0, 0);
+export const AIM_POSE: JointPose = {
+  "upper-arm-right": { x: 1.25, y: -0.12, z: 0.12 },
+  "lower-arm-right": { x: 0.35, y: 0, z: 0 },
+  "hand-right": { x: -0.03, y: 0.12, z: 0 },
+  "upper-arm-left": { x: 1.05, y: -0.55, z: 0.12 },
+  "lower-arm-left": { x: 0.6, y: 0, z: 0 },
+};
+export const JUMP_POSE: JointPose = {
+  ...arms(-0.5, -0.5, 0.8, -0.12, 0),
+  "upper-leg-left": { x: 0.55, y: 0, z: 0 },
+  "upper-leg-right": { x: 0.4, y: 0, z: 0 },
+  "lower-leg-left": { x: -1.1, y: 0, z: 0 },
+  "lower-leg-right": { x: -0.85, y: 0, z: 0 },
+};
+export const FALL_POSE: JointPose = {
+  ...arms(0.15, 0.15, 0.55, 0.08, 0),
+  "upper-arm-left": { x: 0.15, y: 0, z: -0.6 },
+  "upper-arm-right": { x: 0.15, y: 0, z: 0.6 },
+  "upper-leg-left": { x: 0.25, y: 0, z: 0 },
+  "upper-leg-right": { x: 0.2, y: 0, z: 0 },
+  "lower-leg-left": { x: -0.55, y: 0, z: 0 },
+  "lower-leg-right": { x: -0.45, y: 0, z: 0 },
+};
+export const DOWNED_POSE: JointPose = {
+  ...arms(0.6, 0.6, 1.1, 0.65, 0),
+  head: { x: -0.3, y: 0, z: 0 },
+  "upper-leg-left": { x: 1.3, y: 0, z: -0.15 },
+  "upper-leg-right": { x: 1.3, y: 0, z: 0.15 },
+  "lower-leg-left": { x: -2.1, y: 0, z: 0 },
+  "lower-leg-right": { x: -2.1, y: 0, z: 0 },
+};
+
+export function blendJointPoses(a: JointPose, b: JointPose, t: number): JointPose {
+  const result: JointPose = {};
+  for (const part of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const name = part as keyof JointPose;
+    result[name] = angles(slerp(quaternion(a[name] ?? ZERO), quaternion(b[name] ?? ZERO), t));
+  }
+  return result;
+}
+
+export function sampleClip(clip: MovementClip, phase: number): ClipKey {
+  const p = ((phase % 1) + 1) % 1;
+  const index = clip.keys.findIndex(key => key.phase > p);
+  const b = clip.keys[index], a = clip.keys[index - 1];
+  const t = (p - a.phase) / (b.phase - a.phase);
+  // Swing uses smooth interpolation; stance motion stays linear in traveled distance.
+  const sampleFoot = (side: FootSide) => {
+    const from = a[side], to = b[side];
+    const swing = from.y > 0 || to.y > 0;
+    const u = swing ? t * t * (3 - 2 * t) : t;
+    return foot(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, from.z + (to.z - from.z) * u);
+  };
+  return { phase: p, left: sampleFoot("left"), right: sampleFoot("right"), pose: blendJointPoses(a.pose, b.pose, t) };
+}

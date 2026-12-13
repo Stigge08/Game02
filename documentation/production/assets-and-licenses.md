@@ -11,3 +11,7 @@ External sources reviewed while building the prototype:
 | [cannon-es](https://github.com/pmndrs/cannon-es) and [repository license](https://github.com/pmndrs/cannon-es/blob/master/LICENSE) | MIT | Reviewed as a lightweight physics alternative. Not included for the same scope/performance reason. |
 
 The repository includes Kenney Blaster Kit GLB models and a colormap texture, but no external model or texture is currently loaded by the game. Procedural placeholder geometry is generated in `src/main.ts`. The imported GLB files and license should remain unmodified and should be tested for size, loading behavior and visual consistency before replacing any procedural placeholder.
+
+## Character animation provenance
+
+The movement keys and poses in [characterAnimationClips.ts](../../src/game/characterAnimationClips.ts) are original repository-authored numeric animation data for the existing 15-part blockout rig. Directional blending, foot planting and IK are implemented in code. No external animation pack, motion-capture data, replacement character model or purchased asset was added for this locomotion implementation.

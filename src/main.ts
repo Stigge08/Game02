@@ -237,6 +237,7 @@ network = online.enabled
       onRemoteDowned: (id, downed) => {
         if (downed) downedRemotePlayers.add(id);
         else downedRemotePlayers.delete(id);
+        remotePlayers?.setDowned(id, downed);
       },
       onWeaponEffect: (effect) => {
         remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
@@ -414,10 +415,12 @@ network = online.enabled
           setToast("DOWNED", 2, `BLEED-OUT ${message.bleedoutSeconds}s`);
         } else {
           downedRemotePlayers.add(message.victim);
+          remotePlayers?.setDowned(message.victim, true);
         }
       },
       onRevived: (message) => {
         downedRemotePlayers.delete(message.victim);
+        remotePlayers?.setDowned(message.victim, false);
         if (message.victim === network?.localId) setToast("REVIVED — 80 HP", 2);
       },
       onReviveStatus: (message) => {
@@ -636,7 +639,50 @@ const developerTabs = [
   { button: getElement<HTMLButtonElement>("#dev-overview-tab"), panel: getElement<HTMLElement>("#dev-overview-panel"), id: "overview" },
   { button: getElement<HTMLButtonElement>("#dev-weapons-tab"), panel: getElement<HTMLElement>("#dev-weapons-panel"), id: "weapons" },
   { button: getElement<HTMLButtonElement>("#dev-map-tab"), panel: getElement<HTMLElement>("#dev-map-panel"), id: "map" },
+  { button: getElement<HTMLButtonElement>("#dev-animation-tab"), panel: getElement<HTMLElement>("#dev-animation-panel"), id: "animations" },
 ] as const;
+const animationPanel = getElement<HTMLElement>("#dev-animation-panel");
+const animationHost = getElement<HTMLElement>("#animation-gallery");
+const animationStatus = getElement<HTMLElement>("#animation-status");
+let animationGallery: import("./presentation/animationGallery").AnimationGallery | undefined;
+let animationGalleryLoading = false;
+let animationGalleryFailed = false;
+
+function galleryVisible(): boolean {
+  return import.meta.env.DEV && developerModeEnabled() && !animationPanel.hidden &&
+    !getElement<HTMLElement>("#dev-diagnostics").hidden && game.classList.contains("menu-open");
+}
+
+function updateAnimationGallery(delta: number): void {
+  if (!galleryVisible()) {
+    animationGallery?.dispose();
+    animationGallery = undefined;
+    animationGalleryFailed = false;
+    return;
+  }
+  if (animationGallery) {
+    animationGallery.update(delta);
+    return;
+  }
+  if (animationGalleryLoading || animationGalleryFailed) return;
+  animationGalleryLoading = true;
+  animationStatus.textContent = "Loading animation gallery...";
+  void import("./presentation/animationGallery")
+    .then(({ AnimationGallery }) => AnimationGallery.create(animationHost))
+    .then(gallery => {
+      if (!galleryVisible()) gallery.dispose();
+      else {
+        animationGallery = gallery;
+        animationStatus.textContent = "16 rigs. Pause, slow down or focus a rig for close inspection.";
+      }
+    })
+    .catch((error: unknown) => {
+      console.error("Animation gallery failed to load", error);
+      animationGalleryFailed = true;
+      animationStatus.textContent = "Animation gallery failed to load. Reopen this tab to retry.";
+    })
+    .finally(() => { animationGalleryLoading = false; });
+}
 let devInvincible = import.meta.env.DEV;
 invincibleInput.checked = devInvincible;
 if (devInvincible) {
@@ -1846,15 +1892,19 @@ function updateServerTargets(delta: number) {
       else ragdollSystem?.kill(target.id);
     }
     if (snapshot.alive) {
-      const elapsed = Math.max(delta, 1 / 120);
+      const elapsed = delta;
+      ragdollSystem?.setRootPose(target.id, target.root.position, snapshot.yaw);
       ragdollSystem?.setMovement(target.id, {
         velocity: {
           x: (target.root.position.x - previousX) / elapsed,
           y: 0,
           z: (target.root.position.z - previousZ) / elapsed,
         },
-        yaw: TARGET_YAW,
+        yaw: snapshot.yaw,
         grounded: true,
+        armed: target.weaponSlot !== -1,
+        aiming: snapshot.aiming,
+        pitch: snapshot.pitch,
       }, delta);
     }
   }
@@ -1924,6 +1974,17 @@ function reviveTarget(target: TargetState) {
   ragdollSystem?.revive(target.id, { x: target.root.position.x, y: 0, z: target.root.position.z }, TARGET_YAW);
 }
 
+function targetAimPitch(target: TargetState): number {
+  const chest = targetChest(target);
+  return Math.atan2(camera.position.y - chest.y, Math.hypot(camera.position.x - chest.x, camera.position.z - chest.z));
+}
+
+function targetAimYaw(target: TargetState): number {
+  return target.def.fires
+    ? Math.atan2(camera.position.x - target.root.position.x, target.root.position.z - camera.position.z)
+    : TARGET_YAW;
+}
+
 function updateTargets(delta: number) {
   if (network?.status === "online") {
     updateServerTargets(delta);
@@ -1949,15 +2010,19 @@ function updateTargets(delta: number) {
     }
 
     if (target.root.visible) {
-      const elapsed = Math.max(delta, 1 / 120);
+      const elapsed = delta;
+      ragdollSystem?.setRootPose(target.id, target.root.position, targetAimYaw(target));
       ragdollSystem?.setMovement(target.id, {
         velocity: {
           x: (target.root.position.x - previousX) / elapsed,
           y: 0,
           z: (target.root.position.z - previousZ) / elapsed,
         },
-        yaw: TARGET_YAW,
+        yaw: targetAimYaw(target),
         grounded: true,
+        armed: target.weaponSlot !== -1,
+        aiming: target.def.fires,
+        pitch: targetAimPitch(target),
       }, delta);
     }
 
@@ -2350,6 +2415,7 @@ resize();
 updateHud();
 
 let previousTime = performance.now();
+let animationSampleTime = previousTime / 1000;
 function animate(now: number) {
   requestAnimationFrame(animate);
   performanceMonitor.sample(now);
@@ -2358,11 +2424,9 @@ function animate(now: number) {
     physicsReadout.textContent ??
       "PHYSICS LOADING",
   );
-  const delta = Math.min((now - previousTime) / 1000, 0.05);
+  const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
-  remotePlayers?.update(performance.now() / 1000, delta);
   updateRevivePrompt(now);
-  ragdollSystem?.update(delta);
   if (network) {
     const simulated = network.simulated
       ? ` · SIM ${netConditions.latencyMs}ms +${netConditions.jitterMs} ${Math.round(netConditions.loss * 100)}% LOSS`
@@ -2390,8 +2454,11 @@ function animate(now: number) {
     crouching: player.isCrouching,
     grounded: player.grounded,
     verticalVelocity: player.verticalVelocity,
+    aiming: aimHeld && !isHoldingObject(),
+    equippedWeapon: isHoldingObject() || weaponSystem.getActiveIndex() > 2
+      ? -1 : weaponSystem.getActiveIndex() === 1 ? 1 : weaponSystem.getActiveIndex() === 2 ? 2 : 0,
   });
-  if (pointerLocked) {
+  if (pointerLocked || network?.status === "online") {
     if (physicsSandbox) {
       const timestep = physicsSandbox.world.timestep;
       const networked = network?.status === "online";
@@ -2406,17 +2473,21 @@ function animate(now: number) {
       physicsSandbox.step(
         delta,
         () => {
+          animationSampleTime += timestep;
+          if (Math.abs(now / 1000 - animationSampleTime) > 0.25) animationSampleTime = now / 1000;
+          remotePlayers?.update(animationSampleTime, timestep);
+          if (!performanceMonitor.isBenchmarking) updateTargets(timestep);
           targets.forEach((target, index) => {
             physicsCombat?.updateTarget(
               index,
               target.root.position,
               target.root.visible,
             );
-            if (target.root.visible) ragdollSystem?.setRootPose(target.id, target.root.position, TARGET_YAW);
           });
-          if (!performanceMonitor.isBenchmarking && !playerHealth.dead) {
+          if (pointerLocked && !performanceMonitor.isBenchmarking && !playerHealth.dead) {
             updatePlayer(timestep);
           }
+          ragdollSystem?.prepareStep(timestep);
           if (physicsGrab?.heldIndex !== undefined || physicsCombat?.heldStickyBomb) {
             const direction = camera.getWorldDirection(new THREE.Vector3());
             const anchor = camera.position
@@ -2467,9 +2538,12 @@ function animate(now: number) {
         visual.previous.copy(visual.mesh.position);
       }
     }
-    if (!playerHealth.dead) updateWeapon(delta);
-    updateTargets(delta);
+    if (pointerLocked && !playerHealth.dead) updateWeapon(delta);
   }
+  ragdollSystem?.update(
+    pointerLocked || network?.status === "online" ? delta : 0,
+    physicsSandbox?.interpolationAlpha ?? 1,
+  );
   weaponHolder.visible = !isHoldingObject();
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
@@ -2488,6 +2562,7 @@ function animate(now: number) {
         : "NO WORLD OBJECT";
     }
   }
+  updateAnimationGallery(delta);
   renderer.render(scene, camera);
 }
 

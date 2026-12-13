@@ -414,6 +414,10 @@
               >
                 MAP EDITOR
               </button>
+              <button id="dev-animation-tab" type="button" role="tab"
+                aria-controls="dev-animation-panel" aria-selected="false">
+                ANIMATIONS
+              </button>
             </nav>
             <section
               id="dev-overview-panel"
@@ -576,6 +580,22 @@
                   </div>
                 </div>
               </div>
+            </section>
+            <section id="dev-animation-panel" class="dev-subpanel" role="tabpanel"
+              aria-labelledby="dev-animation-tab" hidden>
+              <p>Non-firing inspection rigs in an isolated world. Drag to orbit, scroll to zoom.
+                Moving rigs reset at the edge of their lane.</p>
+              <div class="animation-gallery-actions">
+                <label>Focus <select id="animation-focus"><option value="-1">All animations</option></select></label>
+                <label>Speed <select id="animation-speed">
+                  <option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option>
+                </select></label>
+                <button id="animation-pause" type="button">PAUSE</button>
+                <button id="animation-reset" type="button">RESTART</button>
+                <output id="animation-time" aria-label="Animation time">0.00 s</output>
+              </div>
+              <p id="animation-status" role="status">Open Animations to load the gallery.</p>
+              <div id="animation-gallery" class="animation-gallery"></div>
             </section>
           </section>
           <div class="start-footer">

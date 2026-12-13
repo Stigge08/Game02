@@ -37,7 +37,7 @@ export type NetworkStatus = "offline" | "connecting" | "online" | "error";
 export type LocalPlayerState = { health: number; alive: boolean; downed: boolean; bleedoutRemaining: number; kills: number; deaths: number };
 export type PlayerClassLoadoutSnapshot = { classId: SoldierClassId; toolOptionIds: string[] };
 
-export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: RagdollWeaponSlot };
+export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: RagdollWeaponSlot; yaw: number; pitch: number; aiming: boolean };
 
 export type BoxSnapshot = {
   x: number;
@@ -105,7 +105,7 @@ export function onlineSettings(
   };
 }
 
-function poseOf(source: PoseMessage): PoseMessage {
+function poseOf(source: Omit<PoseMessage, "equippedWeapon"> & { equippedWeapon?: number }): PoseMessage {
   return {
     x: source.x,
     y: source.y,
@@ -115,6 +115,9 @@ function poseOf(source: PoseMessage): PoseMessage {
     crouching: source.crouching ?? false,
     ...(source.grounded === undefined ? {} : { grounded: source.grounded }),
     ...(source.verticalVelocity === undefined ? {} : { verticalVelocity: source.verticalVelocity }),
+    aiming: source.aiming ?? false,
+    equippedWeapon: source.equippedWeapon === -1 || source.equippedWeapon === 1 || source.equippedWeapon === 2
+      ? source.equippedWeapon : 0,
   };
 }
 
@@ -127,7 +130,9 @@ function samePose(a: PoseMessage, b: PoseMessage): boolean {
     Math.abs(a.pitch - b.pitch) < POSE_EPSILON &&
     (a.crouching ?? false) === (b.crouching ?? false) &&
     (a.grounded ?? null) === (b.grounded ?? null) &&
-    Math.abs((a.verticalVelocity ?? 0) - (b.verticalVelocity ?? 0)) < POSE_EPSILON
+    Math.abs((a.verticalVelocity ?? 0) - (b.verticalVelocity ?? 0)) < POSE_EPSILON &&
+    (a.aiming ?? false) === (b.aiming ?? false) &&
+    (a.equippedWeapon ?? 0) === (b.equippedWeapon ?? 0)
   );
 }
 
@@ -297,8 +302,8 @@ export class NetworkClient implements NetworkPort {
       this.remoteIds.add(id);
       this.remoteAlive.set(id, player.alive);
       this.remoteDowned.set(id, player.downed);
-      this.events.onRemoteDowned?.(id, player.downed);
       this.events.onRemoteJoin?.(id, poseOf(player));
+      this.events.onRemoteDowned?.(id, player.downed);
       if (!player.alive) this.events.onRemoteAlive?.(id, false);
       callbacks.onChange(player, () => {
         emitClassLoadout();
@@ -321,13 +326,16 @@ export class NetworkClient implements NetworkPort {
       this.remoteDowned.delete(id);
       if (this.remoteIds.delete(id)) this.events.onRemoteLeave?.(id);
     });
-    const emitTarget = (id: string, target: { x: number; z: number; health: number; alive: boolean; weaponSlot: number }) =>
+    const emitTarget = (id: string, target: { x: number; z: number; health: number; alive: boolean; weaponSlot: number; yaw: number; pitch: number; aiming: boolean }) =>
       this.events.onTarget?.(id, {
         x: target.x,
         z: target.z,
         health: target.health,
         alive: target.alive,
         weaponSlot: target.weaponSlot === -1 ? -1 : target.weaponSlot === 1 ? 1 : target.weaponSlot === 2 ? 2 : 0,
+        yaw: target.yaw,
+        pitch: target.pitch,
+        aiming: target.aiming,
       });
     callbacks.onAdd("targets", (target, id) => {
       emitTarget(id, target);

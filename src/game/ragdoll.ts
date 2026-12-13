@@ -17,6 +17,7 @@ type Visual = {
   materials: THREE.Material[];
   tinted: { material: THREE.MeshToonMaterial; base: THREE.Color }[];
   flash: number;
+  previous: Map<RagdollPartName, { position: THREE.Vector3; rotation: THREE.Quaternion }>;
 };
 const FLASH_COLOR = new THREE.Color(0xf3e596);
 
@@ -30,6 +31,7 @@ function geometryFor(shape: RagdollShape): THREE.BufferGeometry {
 export class RagdollSystem {
   readonly physics: RagdollPhysics;
   private readonly visuals = new Map<string, Visual>();
+  private readonly weaponQuaternion = new THREE.Quaternion();
 
   constructor(
     world: RAPIER.World,
@@ -71,7 +73,12 @@ export class RagdollSystem {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
     });
     const tinted = [skin, head].map((material) => ({ material, base: material.color.clone() }));
-    this.visuals.set(id, { meshes, weapon, materials, tinted, flash: 0 });
+    const previous = new Map<RagdollPartName, { position: THREE.Vector3; rotation: THREE.Quaternion }>();
+    for (const part of this.physics.parts(id)!) {
+      const p = part.body.translation(), q = part.body.rotation();
+      previous.set(part.name, { position: new THREE.Vector3(p.x, p.y, p.z), rotation: new THREE.Quaternion(q.x, q.y, q.z, q.w) });
+    }
+    this.visuals.set(id, { meshes, weapon, materials, tinted, flash: 0, previous });
     this.sync(id);
     return true;
   }
@@ -84,14 +91,19 @@ export class RagdollSystem {
     const visual = this.visuals.get(id);
     if (!visual) return;
     if (visual.weapon) {
+      const disposed = new Set<THREE.Material>();
       visual.weapon.removeFromParent();
       visual.weapon.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.geometry.dispose();
           const materials = Array.isArray(child.material) ? child.material : [child.material];
-          for (const material of materials) material.dispose();
+          for (const material of materials) {
+            disposed.add(material);
+            material.dispose();
+          }
         }
       });
+      visual.materials = visual.materials.filter(material => !disposed.has(material));
     }
     visual.weapon = this.createHeldWeapon(slot);
     visual.weapon.traverse((child) => {
@@ -115,6 +127,25 @@ export class RagdollSystem {
     this.physics.setMovement(id, input, delta);
   }
 
+  prepareStep(delta: number): void {
+    for (const [id, visual] of this.visuals) {
+      for (const part of this.physics.parts(id) ?? []) {
+        const p = part.body.translation(), q = part.body.rotation(), previous = visual.previous.get(part.name)!;
+        previous.position.set(p.x, p.y, p.z);
+        previous.rotation.set(q.x, q.y, q.z, q.w);
+      }
+    }
+    this.physics.prepareStep(delta);
+    for (const [id, visual] of this.visuals) {
+      if (!this.physics.animationFrame(id)?.discontinuity) continue;
+      for (const part of this.physics.parts(id) ?? []) {
+        const p = part.body.translation(), q = part.body.rotation(), previous = visual.previous.get(part.name)!;
+        previous.position.set(p.x, p.y, p.z);
+        previous.rotation.set(q.x, q.y, q.z, q.w);
+      }
+    }
+  }
+
   movementState(id: string): RagdollAnimationState | undefined {
     return this.physics.movementState(id);
   }
@@ -133,23 +164,38 @@ export class RagdollSystem {
   }
 
   kill(id: string, impulse?: Vector): void {
+    const visual = this.visuals.get(id);
+    if (visual && this.physics.isPowered(id)) {
+      for (const part of this.physics.parts(id) ?? []) {
+        const mesh = visual.meshes.get(part.name)!;
+        part.body.setTranslation(mesh.position, true);
+        part.body.setRotation(mesh.quaternion, true);
+        visual.previous.get(part.name)!.position.copy(mesh.position);
+        visual.previous.get(part.name)!.rotation.copy(mesh.quaternion);
+      }
+    }
     this.physics.kill(id, impulse);
   }
 
   revive(id: string, position: Vector, yaw: number): void {
     this.physics.revive(id, position, yaw);
     this.sync(id);
+    const visual = this.visuals.get(id);
+    if (visual) for (const [name, mesh] of visual.meshes) {
+      visual.previous.get(name)!.position.copy(mesh.position);
+      visual.previous.get(name)!.rotation.copy(mesh.quaternion);
+    }
   }
 
   applyBlast(origin: Vector, radius: number, maxSpeedChange: number): void {
     this.physics.applyBlast(origin, radius, maxSpeedChange);
   }
 
-  update(delta: number): string[] {
+  update(delta: number, alpha = 1): string[] {
     const removed = this.physics.step(delta);
     for (const id of removed) this.removeVisual(id);
     for (const [id, visual] of this.visuals) {
-      this.sync(id);
+      this.sync(id, alpha);
       if (visual.flash <= 0) continue;
       visual.flash -= delta;
       if (visual.flash <= 0) for (const { material, base } of visual.tinted) material.color.copy(base);
@@ -162,7 +208,7 @@ export class RagdollSystem {
     this.removeVisual(id);
   }
 
-  private sync(id: string): void {
+  private sync(id: string, alpha = 1): void {
     const parts = this.physics.parts(id);
     const visual = this.visuals.get(id);
     if (!parts || !visual) return;
@@ -172,6 +218,17 @@ export class RagdollSystem {
       const rotation = part.body.rotation();
       mesh.position.set(position.x, position.y, position.z);
       mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      if (alpha < 1) {
+        const previous = visual.previous.get(part.name)!;
+        mesh.position.lerp(previous.position, 1 - alpha);
+        mesh.quaternion.slerp(previous.rotation, 1 - alpha);
+      }
+    }
+    const aim = this.physics.isPowered(id) ? this.physics.animationFrame(id)?.weaponRotation : undefined;
+    if (visual.weapon && aim) {
+      const hand = visual.meshes.get("hand-right")!;
+      this.weaponQuaternion.set(aim.x, aim.y, aim.z, aim.w);
+      visual.weapon.quaternion.copy(hand.quaternion).invert().multiply(this.weaponQuaternion);
     }
   }
 

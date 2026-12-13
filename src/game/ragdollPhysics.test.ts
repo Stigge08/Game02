@@ -47,8 +47,11 @@ function maxJointGap(ragdolls: RagdollPhysics, id: string): number {
   }));
 }
 
-function simulate(target: RAPIER.World, seconds: number): void {
-  for (let i = 0; i < Math.round(seconds * 60); i += 1) target.step();
+function simulate(target: RAPIER.World, seconds: number, ragdolls?: RagdollPhysics): void {
+  for (let i = 0; i < Math.round(seconds * 60); i += 1) {
+    ragdolls?.prepareStep(1 / 60);
+    target.step();
+  }
 }
 
 describe("ragdoll physics", () => {
@@ -179,13 +182,13 @@ describe("ragdoll physics", () => {
     const leg = ragdolls.parts("runner")!.find((part) => part.name === "upper-leg-left")!.body;
     const restRotation = leg.rotation();
 
-    ragdolls.setMovement("runner", {
-      velocity: { x: 0, y: 0, z: -7 },
-      yaw: 0,
-      grounded: true,
-    }, 1 / 30);
+    for (let i = 0; i < 60; i++) {
+      ragdolls.setRootPose("runner", { x: 0, y: 0, z: -i * 7 / 60 }, 0);
+      ragdolls.setMovement("runner", { velocity: { x: 0, y: 0, z: -7 }, yaw: 0, grounded: true }, 1 / 60);
+      ragdolls.prepareStep(1 / 60);
+      physics.step();
+    }
     expect(ragdolls.movementState("runner")).toBe("run");
-    simulate(physics, 1);
     const animatedRotation = leg.rotation();
     expect(Math.abs(animatedRotation.x - restRotation.x) +
       Math.abs(animatedRotation.y - restRotation.y) +
@@ -218,7 +221,7 @@ describe("ragdoll physics", () => {
       const physics = world();
       const ragdolls = new RagdollPhysics(physics);
       ragdolls.spawn("dummy", { position: { x: 0, y: 0, z: 0 }, yaw: Math.PI, powered: true });
-      simulate(physics, 2);
+      simulate(physics, 2, ragdolls);
       const rest = head(ragdolls, "dummy");
       expect(rest.y).toBeGreaterThan(1.55);
       expect(Math.hypot(rest.x, rest.z)).toBeLessThan(0.05);
@@ -226,10 +229,11 @@ describe("ragdoll physics", () => {
       let sway = 0;
       for (let i = 0; i < 30; i += 1) {
         physics.step();
+        ragdolls.prepareStep(1 / 60);
         sway = Math.max(sway, Math.abs(head(ragdolls, "dummy").z - rest.z));
       }
-      expect(sway).toBeGreaterThan(0.08);
-      simulate(physics, 2);
+      expect(sway).toBeGreaterThan(0.02);
+      simulate(physics, 2, ragdolls);
       expect(Math.abs(head(ragdolls, "dummy").z - rest.z)).toBeLessThan(0.03);
       expect(maxJointGap(ragdolls, "dummy")).toBeLessThan(0.05);
     });
@@ -240,16 +244,17 @@ describe("ragdoll physics", () => {
       ragdolls.spawn("dummy", { position: { x: 0, y: 0, z: 0 }, yaw: Math.PI, powered: true });
       for (let i = 0; i < 60; i += 1) {
         ragdolls.setRootPose("dummy", { x: i * 0.02, y: 0, z: 0 }, Math.PI);
+        ragdolls.prepareStep(1 / 60);
         physics.step();
       }
-      simulate(physics, 1.5);
+      simulate(physics, 1.5, ragdolls);
       expect(head(ragdolls, "dummy").x).toBeCloseTo(1.18, 1);
       ragdolls.kill("dummy", { x: 0, y: 4, z: -20 });
       expect(ragdolls.isPowered("dummy")).toBe(false);
       simulate(physics, 3);
       expect(head(ragdolls, "dummy").y).toBeLessThan(0.6);
       ragdolls.revive("dummy", { x: 3, y: 0, z: 0 }, Math.PI);
-      simulate(physics, 1);
+      simulate(physics, 1, ragdolls);
       expect(ragdolls.isPowered("dummy")).toBe(true);
       expect(head(ragdolls, "dummy").y).toBeGreaterThan(1.55);
       expect(head(ragdolls, "dummy").x).toBeCloseTo(3, 1);

@@ -58,6 +58,8 @@ export class PoseTrack {
       crouching: t < 0.5
         ? before.pose.crouching ?? false
         : after.pose.crouching ?? false,
+      aiming: t < 0.5 ? before.pose.aiming ?? false : after.pose.aiming ?? false,
+      equippedWeapon: t < 0.5 ? before.pose.equippedWeapon ?? 0 : after.pose.equippedWeapon ?? 0,
       ...(before.pose.grounded === undefined && after.pose.grounded === undefined
         ? {}
         : { grounded: t < 0.5 ? before.pose.grounded ?? false : after.pose.grounded ?? false }),

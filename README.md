@@ -64,9 +64,13 @@ Optional simulated client conditions: `&latency=120&jitter=30&loss=5` (milliseco
 
 To share outside your network, `npm run online:share` uses temporary Cloudflare quick tunnels. Keep its terminal open. Anyone holding the URL can join; there is no authentication. Use only for trusted testing, not production.
 
+## Animation inspection (development builds)
+
+Enable **Developer Mode**, open **Developer Settings → Animations**. Sixteen labelled, non-firing rigs demonstrate movement, aiming, turning, downed/revive and death/respawn in an isolated preview world. Drag to orbit, scroll to zoom, or select a rig under **Focus**. **Pause**, **Restart** and **1x / 0.5x / 0.25x** playback support close inspection without pointer lock. Moving rigs reset at their lane boundaries; these resets are not gameplay transitions. Closing the view releases its preview resources. Gallery code is disabled/excluded in production builds and never changes multiplayer state.
+
 ## Current limitations
 
-- Procedural blockout arena; living target and remote-player rigs use procedural joint-motor locomotion, but there is no authored animation set or full local third-person player presentation.
+- Procedural blockout arena and 15-part characters. Targets and remote players share original keyframed locomotion with foot planting/IK, aiming and animation-to-death-physics handoff; anatomy and visual polish remain blockout-level. No full local third-person player presentation. See [verification and remaining checks](IMPLEMENTATION.md).
 - No tactical soldier AI (moving/shooting training targets are not tactical bots).
 - No teams, objectives, capture points, vehicle gameplay, matchmaking or production deployment.
 - No automatic reconnect or lag compensation; server pose and ammunition/reload validation remain limited.
@@ -91,6 +95,7 @@ Start at [Documentation Index](documentation/INDEX.md).
 Future implementations must reuse or extend the appropriate canonical tuning owner rather than scattering gameplay constants across implementation files. Before adding a tunable value, search for an existing owner. If none exists, add it to a domain-specific tuning module and route relevant instances through it. Keep tuning data separate from object placement, identity and runtime logic. Avoid duplicating values between client and server; shared values must preserve server authority.
 
 - Physics asset properties (mass, dimensions, friction, restitution, collider dimensions and material IDs): `shared/physicsAssetTuning.ts`.
+- Character animation, contact/IK, hit reactions and death-handoff limits: [characterAnimationTuning.ts](src/game/characterAnimationTuning.ts); shared body dimensions/joint limits remain in [shared/ragdolls.ts](shared/ragdolls.ts).
 - Player movement and target-shot tuning: the existing `TUNING` configuration near the top of `src/main.ts`; migrate it only as part of a relevant, incremental system change.
 - Weapons (damage, cadence, reload, recoil, spread and projectile properties), explosives (blast radius, damage, impulse, falloff and fuse), and other domains: use their existing canonical source until a dedicated domain-specific tuning module is established. Do not create competing copies.
 - Planned modules such as `shared/weaponTuning.ts`, `shared/explosiveTuning.ts` and `shared/movementTuning.ts` are examples of possible future owners, not files that currently exist.

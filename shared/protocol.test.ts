@@ -10,6 +10,11 @@ describe("pose message", () => {
     expect(isPoseMessage({ ...pose, grounded: false, verticalVelocity: -4 })).toBe(true);
     expect(isPoseMessage({ ...pose, grounded: 1 })).toBe(false);
     expect(isPoseMessage({ ...pose, verticalVelocity: Infinity })).toBe(false);
+    expect(isPoseMessage({ ...pose, aiming: true, equippedWeapon: -1 })).toBe(true);
+    expect(isPoseMessage({ ...pose, equippedWeapon: 2 })).toBe(true);
+    expect(isPoseMessage({ ...pose, equippedWeapon: 3 })).toBe(false);
+    expect(isPoseMessage({ ...pose, equippedWeapon: 0.5 })).toBe(false);
+    expect(isPoseMessage({ ...pose, aiming: "yes" })).toBe(false);
     expect(isPoseMessage({ ...pose, x: Number.NaN })).toBe(false);
     expect(isPoseMessage({ ...pose, y: Infinity })).toBe(false);
     expect(isPoseMessage({ ...pose, yaw: "1" })).toBe(false);
