@@ -323,7 +323,7 @@ network = online.enabled
       },
       onExplosion: (position) => {
         showExplosion(position);
-        pushCosmeticsFromBlast(position);
+        pushCosmeticsFromBlast(position, position.impulseMultiplier ?? 1);
       },
       onExplosiveRejected: (reason) => setToast(reason),
       onBox: (id, snapshot) => {
@@ -1451,20 +1451,20 @@ function showExplosion(position: { x: number; y: number; z: number }) {
 }
 
 /** Local, presentation-only blast response shared by offline and server explosions. */
-function pushCosmeticsFromBlast(position: { x: number; y: number; z: number }) {
-  fractureDebris?.applyBlast(position, BLAST_RADIUS, 9);
-  ragdollSystem?.applyBlast(position, BLAST_RADIUS, 6);
+function pushCosmeticsFromBlast(position: { x: number; y: number; z: number }, impulseMultiplier = 1) {
+  fractureDebris?.applyBlast(position, BLAST_RADIUS, 9 * impulseMultiplier);
+  ragdollSystem?.applyBlast(position, BLAST_RADIUS, 6 * impulseMultiplier);
 }
 
-function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point: { x: number; y: number; z: number }, strength: number) {
+function blastRagdollImpulse(origin: { x: number; y: number; z: number }, point: { x: number; y: number; z: number }, strength: number, impulseMultiplier = 1) {
   const x = point.x - origin.x;
   const z = point.z - origin.z;
   const length = Math.hypot(x, z) || 1;
-  const force = BLAST_RAGDOLL_IMPULSE * strength;
+  const force = BLAST_RAGDOLL_IMPULSE * strength * impulseMultiplier;
   return { x: (x / length) * force, y: force * 0.6, z: (z / length) * force };
 }
 
-function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind, sourceCollider?: number) {
+function handleExplosion(position: { x: number; y: number; z: number }, kind: ProjectileKind, sourceCollider?: number, impulseMultiplier = 1) {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const combat = physicsCombat;
   showExplosion(position);
@@ -1482,7 +1482,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
     }
   }
-  pushCosmeticsFromBlast(position);
+  pushCosmeticsFromBlast(position, impulseMultiplier);
   for (const target of targets) {
     if (!target.root.visible) continue;
     const point = target.root.position
@@ -1490,7 +1490,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       .add(new THREE.Vector3(0, 1.2, 0));
     const strength = combat.blastStrength(position, point);
     if (strength > 0) {
-      damageTarget(target, Math.max(1, Math.round(100 * strength)), undefined, blastRagdollImpulse(position, point, strength));
+      damageTarget(target, Math.max(1, Math.round(100 * strength)), undefined, blastRagdollImpulse(position, point, strength, impulseMultiplier));
     }
   }
   if (!playerHealth.dead) {
@@ -1501,7 +1501,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
       z: body.z,
     });
     if (strength > 0) {
-      pendingDeathImpulse = blastRagdollImpulse(position, body, strength);
+      pendingDeathImpulse = blastRagdollImpulse(position, body, strength, impulseMultiplier);
       const rawDamage = Math.max(1, Math.round(100 * strength));
       const damage = kind === "enemyImpactGrenade"
         ? scaleBotDamage(rawDamage, botDifficultyPercent)
