@@ -97,6 +97,37 @@ describe("server box simulation", () => {
     }
   });
 
+  it("applies a barrel-originated impulse multiplier to every nearby server physics box", async () => {
+    const measureTargetSpeed = async (barrelSource: boolean) => {
+      const sim = await BoxSim.create();
+      try {
+        const sourceIndex = sim.indexOf("barrel-explosive-1");
+        const targetIndex = sim.indexOf("physics-target-box");
+        const source = sim.sandbox.bodies[sourceIndex];
+        const target = sim.sandbox.bodies[targetIndex];
+        for (let i = 0; i < sim.sandbox.bodies.length; i += 1) {
+          if (i !== targetIndex && (!barrelSource || i !== sourceIndex)) {
+            sim.sandbox.setBoxEnabled(i, false);
+          }
+        }
+        source.setTranslation({ x: 0, y: 2, z: 0 }, true);
+        target.setTranslation({ x: 1, y: 2, z: 0 }, true);
+        sim.applyBlastImpulse({ x: 0, y: 2, z: 0 }, "shooter", barrelSource ? source : undefined);
+        return target.linvel().x;
+      } finally {
+        sim.dispose();
+      }
+    };
+
+    const normalBlastSpeed = await measureTargetSpeed(false);
+    const barrelBlastSpeed = await measureTargetSpeed(true);
+    expect(normalBlastSpeed).toBeGreaterThan(0);
+    expect(barrelBlastSpeed).toBeCloseTo(
+      normalBlastSpeed * EXPLOSIVE_BARREL.blastImpulseMultiplier,
+      4,
+    );
+  });
+
   it("blocks blasts and launcher rounds at the intact test structure", async () => {
     const sim = await BoxSim.create();
     try {
