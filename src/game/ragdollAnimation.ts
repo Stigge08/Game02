@@ -120,10 +120,11 @@ function poseFor(
   const stride = moving ? Math.sin(phase) : 0;
   const crouched = state === "crouch";
   const run = state === "run";
-  const strideAmplitude = crouched ? 0.2 : run ? 0.78 : 0.48;
+  const strideAmplitude = crouched ? 0.2 : run ? 0.72 : 0.48;
   const kneeFlex = crouched ? 0.28 : run ? 0.82 : 0.52;
   const baseKnee = crouched ? -0.78 : 0;
-  const hipBase = crouched ? 0.34 : 0;
+  // Keep the rearward run swing inside the shared hip limit of -0.5 radians.
+  const hipBase = crouched ? 0.34 : run ? 0.28 : 0;
   const legSwing = stride * strideAmplitude * backward;
   const leftKnee = baseKnee - Math.max(0, -stride) * kneeFlex;
   const rightKnee = baseKnee - Math.max(0, stride) * kneeFlex;
