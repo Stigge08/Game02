@@ -1518,7 +1518,7 @@ function handleExplosion(position: { x: number; y: number; z: number }, kind: Pr
     for (const house of developerHouses.values()) {
       const hits = brickBlastHits(position, house.integrity, (index, point) =>
         combat.blastStrength(position, point, undefined, house.colliders[index].handle, tuning.blastRadius) > 0,
-      structuralRadius).map((hit) => ({ ...hit, damage: Math.max(1, Math.round(hit.damage * tuning.blastDamage)) }));
+      structuralRadius).map((hit) => ({ ...hit, damage: Math.max(0, Math.round(hit.damage * tuning.blastDamage)) }));
       applyDeveloperHouseDamage(house, hits, { origin: position, strength: BLAST_FRACTURE_STRENGTH });
     }
   }
