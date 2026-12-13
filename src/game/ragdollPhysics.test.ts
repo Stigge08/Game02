@@ -183,7 +183,7 @@ describe("ragdoll physics", () => {
       velocity: { x: 0, y: 0, z: -7 },
       yaw: 0,
       grounded: true,
-    }, 1 / 60);
+    }, 1 / 30);
     expect(ragdolls.movementState("runner")).toBe("run");
     simulate(physics, 1);
     const animatedRotation = leg.rotation();
