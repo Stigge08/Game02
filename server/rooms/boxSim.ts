@@ -41,7 +41,7 @@ export type BoxSnapshot = {
   burning: boolean;
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
-export type Explosion = { position: Vec3; owner: string; sourceCollider?: number };
+export type Explosion = { position: Vec3; owner: string; sourceCollider?: number; impulseMultiplier: number };
 export type ExplosiveSnapshot = {
   id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
   ownerId: string; lifecycle: string; placementMode: string;
@@ -515,7 +515,7 @@ export class BoxSim {
 
   private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void, sourceBody?: RAPIER.RigidBody): void {
     this.applyBlastImpulse(position, owner, sourceBody);
-    onExplosion({ position, owner, ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}) });
+    onExplosion({ position, owner, ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}), impulseMultiplier: sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1 });
   }
 
   /** Keeps a kinematic body per AI target so boxes collide with them. */
