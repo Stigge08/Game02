@@ -47,6 +47,7 @@ export class PhysicsCombat {
   private elapsed = 0;
   private boxSpeeds: number[] = [];
   private readonly boxImpactAt = new Map<number, number>();
+  private readonly explosiveBarrelBoxes = new Set<number>(BOXES.flatMap((box, index) => box.barrel === "explosive" ? [index] : []));
   readonly hooks: RAPIER.PhysicsHooks = {
     filterContactPair: (a, b) => {
       const projectile = this.projectiles.get(a) ?? this.projectiles.get(b);
@@ -82,11 +83,13 @@ export class PhysicsCombat {
     return this.projectiles.size < MAX_PROJECTILES;
   }
 
-  registerBox(index: number): void {
+  registerBox(index: number, explosiveBarrel = false): void {
     this.boxHandles.set(this.boxes[index].collider(0).handle, index);
+    if (explosiveBarrel) this.explosiveBarrelBoxes.add(index);
   }
 
   forgetBoxesFrom(index: number): void {
+    for (const boxIndex of this.explosiveBarrelBoxes) if (boxIndex >= index) this.explosiveBarrelBoxes.delete(boxIndex);
     for (const [handle, boxIndex] of this.boxHandles) {
       if (boxIndex >= index) {
         this.boxHandles.delete(handle);
@@ -396,7 +399,7 @@ export class PhysicsCombat {
     }
     // Motion is applied first; damage/ignition is evaluated only after all objects receive the blast.
     for (const { index, body, strength, direction, length } of affected) {
-      const multiplier = BOXES[index]?.barrel === "explosive" ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      const multiplier = this.explosiveBarrelBoxes.has(index) ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
       body.applyImpulse(length < 0.001
         ? { x: 0, y: force, z: 0 }
