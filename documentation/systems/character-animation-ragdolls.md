@@ -4,7 +4,7 @@
 
 The same shared rig definition drives offline and online character presentation. This is a presentation/physics system, not a client authority for online movement, damage or life state.
 
-## Ragdoll requirements and status
+## Current rig and ragdoll implementation
 
 Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/docs/user_guides/javascript/joints/). One rig definition in [shared/ragdolls.ts](../../shared/ragdolls.ts) drives both offline and online ragdolls:
 
