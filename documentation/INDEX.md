@@ -23,6 +23,7 @@ Use this page to find the one document that owns a topic. Read only the document
 | Milestone order and dependencies | [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) |
 | Playable modes and mode ownership | [modes/README.md](modes/README.md) |
 | Bot implementation and future AI direction | [systems/ai-system.md](systems/ai-system.md) |
+| Character locomotion, foot planting and ragdolls | [systems/character-animation-ragdolls.md](systems/character-animation-ragdolls.md) |
 | Class roles, loadouts, weapons and planned armor | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
 | Physics, explosives and destruction | [systems/physics-destruction.md](systems/physics-destruction.md) |
 | Multiplayer authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
