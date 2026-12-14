@@ -118,7 +118,6 @@ async function main(): Promise<void> {
   ]);
   if (stopping) return;
   const shareUrl = new URL(webUrl);
-  shareUrl.searchParams.set("online", "1");
   shareUrl.searchParams.set("server", gameUrl);
   console.log(`\nShare this link:\n${shareUrl.href}\n\nKeep this terminal open. Press Ctrl+C to stop.\n`);
 }

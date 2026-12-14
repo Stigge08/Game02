@@ -79,6 +79,16 @@ export class SoldierClassSelection {
     return getDefaultSoldierLoadout(this.selectedId);
   }
 
+  restoreSelection(loadout: { classId: SoldierClassId; toolOptionIds: readonly string[] }): void {
+    this.selectedId = loadout.classId;
+    const definition = getDefaultSoldierLoadout(loadout.classId);
+    for (const id of loadout.toolOptionIds) {
+      if (definition.builtInToolOptionIds.some((item) => item === id)) this.builtInChoices.set(loadout.classId, id);
+      else this.toolChoices.set(loadout.classId, id);
+    }
+    this.updateSelection();
+  }
+
   get selectedToolOptionIds(): readonly string[] {
     return this.toolOptionIdsFor(this.selectedId);
   }

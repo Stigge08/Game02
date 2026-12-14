@@ -4,12 +4,13 @@ This document owns priorities, dependencies and acceptance gates. Current delive
 
 ## Current focus
 
-**Consolidate and validate the playable prototype.** The project now has a physics-heavy Training Range, a one-human Sparring Range and a one-human Solo Checkpoint round. The immediate priority is to keep these experiences reliable while improving documentation, test confidence and the largest client orchestration boundary.
+**Validate the consolidated gameplay path.** Training Range, Sparring Range and Solo Checkpoint now use the same server-backed authority, with bounded session recovery and repeatable development fixtures. Use the [migration acceptance record](plans/unified-local-online-gameplay.md) for owner browser/two-client checks before expanding gameplay scope.
 
 ## Priorities
 
 ### 1. Prototype correctness and regression confidence
-- Keep offline and online behavior aligned where intended; document intentional differences.
+- Validate local/remote consistency, recovery safety and authored development scenarios through owner playtests; do not reintroduce client gameplay authority.
+- Extend future testing content through shared fixture descriptors and existing room simulations; keep isolated presentation tools nonauthoritative.
 - Maintain focused coverage for weapons, equipment, explosives, structural damage, ragdolls, room lifecycle and checkpoint scoring.
 - Run the full test suite, client/server type checks and production build on a checkout.
 - Record repeatable browser and two-client scenarios for the user to playtest.
@@ -36,7 +37,7 @@ This document owns priorities, dependencies and acceptance gates. Current delive
 Potential later work includes broader tactical AI, more maps, vehicles, production-quality assets, animation/audio and optional modes. These are not current implementation commitments. Promote an archived concept only after the user chooses to pursue it and dependencies are reviewed.
 
 ### 5. Production readiness
-Authentication, abuse prevention, reconnect/session recovery, monitoring, deployment and operational safeguards are separate work from the local prototype.
+Authentication, abuse prevention, durable server-restart/cross-device recovery, monitoring, deployment and operational safeguards remain separate work from bounded live-room recovery.
 
 ## Change policy
 

@@ -33,11 +33,8 @@ export class PlaySessionMenu {
     for (const [view, selector] of [[undefined, "#session-range"], [PRACTICE_ROOM, "#session-practice"], [CHECKPOINT_ROOM, "#session-checkpoint"]] as const) {
       const link = get<HTMLAnchorElement>(selector);
       const query = new URLSearchParams();
-      if (view) {
-        query.set("online", "1");
-        query.set("mode", view);
-        if (server) query.set("server", server);
-      }
+      if (view) query.set("mode", view);
+      if (server) query.set("server", server);
       link.href = url.pathname + (query.size > 0 ? `?${query}` : "");
       if (view === mode) link.setAttribute("aria-current", "page");
     }

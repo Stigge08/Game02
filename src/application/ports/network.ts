@@ -10,7 +10,8 @@ import type {
   ThrowMessage,
 } from "../../../shared/protocol.js";
 
-export type NetworkStatus = "offline" | "connecting" | "online" | "error";
+export type { NetworkStatus } from "../../net/networkClient.js";
+import type { NetworkStatus } from "../../net/networkClient.js";
 
 export type LocalPlayerSnapshot = {
   health: number;
@@ -28,6 +29,7 @@ export interface NetworkPort {
   readonly remotePlayerCount: number;
   readonly simulated: boolean;
   connect(): Promise<void>;
+  connectFresh(): Promise<void>;
   disconnect(): Promise<void>;
   update(delta: number, pose: PoseMessage): void;
   sendShot(shot: ShotMessage): void;
@@ -46,6 +48,7 @@ export interface NetworkPort {
   startCheckpoint(): void;
   restartCheckpoint(): void;
   requestEarlyRespawn(): void;
+  sendReviveIntent(victimId: string | null): void;
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): string | undefined;

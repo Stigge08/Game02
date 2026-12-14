@@ -566,7 +566,8 @@ export class BoxSim {
         if (player.grab.heldIndex === index) player.grab.drop();
       }
       // A barrel explosion boosts every affected body; ordinary explosive blasts stay at 1×.
-      const multiplier = sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+      const multiplier = sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive"
+        ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
       const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
@@ -596,7 +597,8 @@ export class BoxSim {
       position,
       owner,
       ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}),
-      impulseMultiplier: sourceBody ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1,
+      impulseMultiplier: sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive"
+        ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1,
     });
   }
 

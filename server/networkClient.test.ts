@@ -1,11 +1,17 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { listen } from "colyseus";
-import { NetworkClient, onlineSettings, type NetworkStatus, type PlayerClassLoadoutSnapshot } from "../src/net/networkClient.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { listen, matchMaker } from "colyseus";
+import { NetworkClient, resolveServerUrl, clearStoredSession, type SessionStorage, type NetworkStatus, type PlayerClassLoadoutSnapshot } from "../src/net/networkClient.js";
+import { Client, type Room } from "@colyseus/sdk";
+import {
+  type GameState, PlayerState, TargetNetState, BoxNetState, ProjectileNetState,
+  ExplosiveNetState, MedicalKitNetState, AmmoCrateNetState, SentryNetState, FieldToolNetState, RagdollNetState,
+} from "../shared/gameState.js";
+import type { SessionSnapshot } from "../shared/session.js";
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
-import { BRICK_DESTROYED } from "../shared/fracture.js";
-import { EYE_HEIGHT } from "../shared/protocol.js";
+import { BRICK_DESTROYED, BrickIntegrity } from "../shared/fracture.js";
+import { EYE_HEIGHT, GAME_ROOM } from "../shared/protocol.js";
 import { WEAPON_CATALOGUE } from "../shared/weapons.js";
 import * as THREE from "three";
 import { PlayerView } from "../src/presentation/playerView.js";
@@ -15,20 +21,32 @@ const PORT = 2598;
 const URL = `http://localhost:${PORT}`;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+const transport = (client: NetworkClient) => (client as unknown as { room: Room<GameState> }).room;
+function memoryStorage(initial?: Map<string, string>): SessionStorage & { values: Map<string, string> } {
+  const values = new Map(initial);
+  return {
+    values, getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+    removeItem: (key) => { values.delete(key); },
+  };
+}
 
-describe("online settings", () => {
-  it("is opt-in and builds the default or overridden server URL", () => {
+describe("server URL resolution", () => {
+  it("uses development hostname defaults and explicit or production configuration", () => {
     const base = { protocol: "http:", hostname: "127.0.0.1" };
-    expect(onlineSettings({ ...base, search: "" }).enabled).toBe(false);
-    expect(onlineSettings({ ...base, search: "?latency=120" }).enabled).toBe(false);
-    expect(onlineSettings({ ...base, search: "?online=1" })).toEqual({
-      enabled: true,
-      url: "http://127.0.0.1:2567",
-    });
-    expect(onlineSettings({ ...base, search: "?online=1&server=http://x:1" }).url).toBe("http://x:1");
-    expect(onlineSettings({ protocol: "https:", hostname: "g.example", search: "?online=1" }).url).toBe(
-      "https://g.example:2567",
-    );
+    expect(resolveServerUrl({ ...base, search: "" }, { development: true })).toBe("http://127.0.0.1:2567");
+    expect(resolveServerUrl({ ...base, search: "?server=http://x:1" }, { development: false })).toBe("http://x:1");
+    expect(resolveServerUrl({ ...base, search: "" }, { development: false, serverUrl: "wss://game.example/" })).toBe("wss://game.example");
+    expect(resolveServerUrl({ ...base, hostname: "::1", search: "" }, { development: true })).toBe("http://[::1]:2567");
+  });
+  it("rejects absent production configuration, invalid overrides and mixed content", () => {
+    const location = { protocol: "https:", hostname: "game.example", search: "" };
+    expect(() => resolveServerUrl(location, { development: false })).toThrow("required");
+    for (const server of ["", "ftp://example.com", "//example.com", "garbage", "https://user:pass@example.com", "http://example.com", "ws://example.com"]) {
+      expect(() => resolveServerUrl({ ...location, search: `?server=${encodeURIComponent(server)}` }, {
+        development: true, serverUrl: "https://valid.example",
+      })).toThrow();
+    }
   });
 });
 
@@ -39,6 +57,324 @@ describe("network client", () => {
   });
   afterAll(async () => {
     await server.gracefullyShutdown(false);
+  });
+
+  it("joins the standard scenario room created by an SDK client without explicit scenario options", async () => {
+    const raw = await new Client(URL).create<GameState>(GAME_ROOM);
+    raw.onMessage("*", () => {});
+    const client = new NetworkClient(URL);
+    try {
+      await client.connect();
+      expect(transport(client).roomId).toBe(raw.roomId);
+      expect(client.snapshot!.scenario).toBe("standard");
+      expect(client.remotePlayerCount).toBe(1);
+    } finally { await client.disconnect(); await raw.leave(); }
+  });
+
+  it("keeps a default NetworkClient out of an existing physics scenario room", async () => {
+    vi.stubEnv("GAME02_DEVELOPMENT_SCENARIOS", "1");
+    let fixture: Room<GameState> | undefined;
+    const standard = new NetworkClient(URL);
+    const physics = new NetworkClient(URL, {}, undefined, GAME_ROOM, { scenario: "physics" });
+    try {
+      fixture = await new Client(URL).create<GameState>(GAME_ROOM, { scenario: "physics" });
+      fixture.onMessage("*", () => {});
+      await standard.connect();
+      await physics.connect();
+      expect(standard.status).toBe("online");
+      expect(standard.snapshot!.scenario).toBe("standard");
+      expect(transport(standard).roomId).not.toBe(fixture.roomId);
+      expect(standard.remotePlayerCount).toBe(0);
+      expect(physics.snapshot!.scenario).toBe("physics");
+      expect(transport(physics).roomId).toBe(fixture.roomId);
+      expect(physics.remotePlayerCount).toBe(1);
+      expect(transport(standard).state.boxes.has("physics-explosive-cuboid")).toBe(false);
+      expect(transport(physics).state.boxes.has("physics-explosive-cuboid")).toBe(true);
+    } finally {
+      await standard.disconnect();
+      await physics.disconnect();
+      await fixture?.leave();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("applies full state and private session before enabling gameplay, then recovers the same room", async () => {
+    const order: string[] = [], snapshots: SessionSnapshot[] = [], inventories: number[] = [];
+    const storage = memoryStorage();
+    const client = new NetworkClient(URL, {
+      onStatus: (status) => order.push(status),
+      onWorldReset: () => order.push("reset"),
+      onBox: () => order.push("box"),
+      onSession: (snapshot, resumed) => {
+        expect(client.status).toBe("synchronizing");
+        order.push(resumed ? "resume" : "session");
+        snapshots.push(snapshot);
+      },
+      onInventory: (inventory) => inventories.push(inventory.weapons[0].ammo),
+    }, undefined, GAME_ROOM, { storage });
+    const observer = new NetworkClient(URL);
+    try {
+      await client.connect();
+      await observer.connect();
+      expect(order.indexOf("reset")).toBeLessThan(order.indexOf("box"));
+      expect(order.indexOf("box")).toBeLessThan(order.indexOf("session"));
+      expect(order.indexOf("session")).toBeLessThan(order.indexOf("online"));
+      const room = transport(client), id = client.localId;
+      const local = matchMaker.getLocalRoomById(room.roomId)! as GameRoom;
+      const token = [...storage.values.values()][0];
+      client.lockClassLoadout();
+      client.sendClassLoadout("recon", ["proximity-bomb-kit"]);
+      client.update(0.1, { ...pose, x: -10, z: 5 });
+      await expect.poll(() => room.state.players.get(id!)?.x).toBe(-10);
+      client.sendShot({ weapon: 0, origin: { x: -10, y: EYE_HEIGHT, z: 5 }, direction: { x: 0, y: 0, z: -1 } });
+      await expect.poll(() => inventories.at(-1)).toBe(snapshots[0].inventory.weapons[0].ammo - 1);
+      room.connection.close();
+      await expect.poll(() => client.status).toBe("reconnecting");
+      client.update(1, { ...pose, x: 20 });
+      client.sendWeaponReload(0);
+      local.state.players.get(id!)!.health = 37;
+      const brickState = (local as unknown as { bricks: BrickIntegrity }).bricks;
+      for (const change of brickState.applyDamages([{ index: 0, damage: 1e6 }])) {
+        local.state.bricks.set(String(change.index), change.value);
+      }
+      observer.update(0.1, { ...pose, x: 3, z: 4 });
+      await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
+      expect(transport(client)).toBe(room);
+      expect(client.localId).toBe(id);
+      expect(client.resumed).toBe(true);
+      expect(client.snapshot).toMatchObject({
+        health: 37, pose: { x: -10, z: 5 }, pendingLoadout: { classId: "recon" },
+      });
+      expect(client.snapshot!.inventory.weapons[0].ammo).toBe(snapshots[0].inventory.weapons[0].ammo - 1);
+      expect(client.snapshot!.bricks).toContainEqual({ index: 0, value: BRICK_DESTROYED });
+      expect(client.remotePlayerCount).toBe(1);
+      expect(order.at(-1)).toBe("online");
+      expect(order.indexOf("resume")).toBeGreaterThan(order.lastIndexOf("reset"));
+      expect([...storage.values.values()][0]).not.toBe(token);
+      expect(room.reconnection.maxEnqueuedMessages).toBe(0);
+      expect(room.reconnection.minUptime).toBe(0);
+      expect(room.reconnection.enqueuedMessages).toEqual([]);
+    } finally { await observer.disconnect(); await client.disconnect(); }
+  });
+
+  it("reloads a live-recovered rotated token and makes expired recovery require an explicit fresh join", async () => {
+    const storage = memoryStorage();
+    const first = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
+    let reloaded: NetworkClient | undefined;
+    try {
+      await first.connect();
+      const id = first.localId;
+      const oldRequest = first.sendClassToolAction("invalid");
+      const initialRecord = [...storage.values.values()][0];
+      transport(first).connection.close();
+      await expect.poll(() => first.status).toBe("reconnecting");
+      await expect.poll(() => first.status, { timeout: 5000 }).toBe("online");
+      expect([...storage.values.values()][0]).not.toBe(initialRecord);
+      const reloadStorage = memoryStorage(storage.values);
+      const room = transport(first);
+      room.reconnection.enabled = false;
+      room.connection.close();
+      await expect.poll(() => first.status).toBe("ended");
+      reloaded = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage: reloadStorage });
+      await reloaded.connect();
+      expect(reloaded.localId).toBe(id);
+      expect(reloaded.resumed).toBe(true);
+      expect(reloaded.sendClassToolAction("invalid")).not.toBe(oldRequest);
+      const expiredStorage = memoryStorage(reloadStorage.values);
+      const reloadedRoom = transport(reloaded);
+      const local = matchMaker.getLocalRoomById(reloadedRoom.roomId)! as GameRoom;
+      const allowReconnection = local.allowReconnection.bind(local);
+      const reservation = vi.spyOn(local, "allowReconnection").mockImplementation((client) => allowReconnection(client, 0.05));
+      try {
+        reloadedRoom.reconnection.enabled = false;
+        reloadedRoom.connection.close();
+        await expect.poll(() => local.state.players.has(id!)).toBe(false);
+      } finally { reservation.mockRestore(); }
+      const invalid = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage: expiredStorage });
+      try {
+        await invalid.connect();
+        expect(invalid.status).toBe("ended");
+        expect(invalid.localId).toBeUndefined();
+        expect(expiredStorage.values.size).toBe(0);
+        await invalid.connect();
+        expect(invalid.status).toBe("ended");
+        await invalid.connectFresh();
+        expect(invalid.status).toBe("online");
+        expect(invalid.localId).not.toBe(id);
+        clearStoredSession(expiredStorage);
+        expect(expiredStorage.values.size).toBe(0);
+      } finally { await invalid.disconnect(); }
+    } finally { await reloaded?.disconnect(); await first.disconnect(); }
+  });
+
+  it("clears every stale world mirror and replays each surviving entity once after a drop", async () => {
+    const kinds = ["players", "targets", "boxes", "projectiles", "explosives", "medicalKits", "ammoCrates", "sentries", "fieldTools", "ragdolls"] as const;
+    type Kind = typeof kinds[number];
+    const displayed = new Map<Kind, Set<string>>(kinds.map((kind) => [kind, new Set<string>()]));
+    const replayCounts = new Map<string, number>();
+    let rebuilding = false;
+    const add = (kind: Kind, id: string) => {
+      displayed.get(kind)!.add(id);
+      if (rebuilding) {
+        const key = `${kind}:${id}`;
+        replayCounts.set(key, (replayCounts.get(key) ?? 0) + 1);
+      }
+    };
+    const remove = (kind: Kind, id: string) => { displayed.get(kind)!.delete(id); };
+    const client = new NetworkClient(URL, {
+      onWorldReset: () => {
+        for (const values of displayed.values()) values.clear();
+        replayCounts.clear();
+        rebuilding = true;
+      },
+      onSession: () => { rebuilding = false; },
+      onRemoteJoin: (id) => add("players", id), onRemoteLeave: (id) => remove("players", id),
+      onTarget: (id) => add("targets", id), onBox: (id) => add("boxes", id),
+      onProjectile: (id) => add("projectiles", id), onProjectileRemove: (id) => remove("projectiles", id),
+      onExplosive: (id) => add("explosives", id), onExplosiveRemove: (id) => remove("explosives", id),
+      onMedicalKit: ({ id }) => add("medicalKits", id), onMedicalKitRemove: (id) => remove("medicalKits", id),
+      onAmmoCrate: ({ id }) => add("ammoCrates", id), onAmmoCrateRemove: (id) => remove("ammoCrates", id),
+      onSentry: ({ id }) => add("sentries", id), onSentryRemove: (id) => remove("sentries", id),
+      onRagdoll: ({ id }) => add("ragdolls", id), onRagdollRemove: (id) => remove("ragdolls", id),
+      onFieldTools: (devices) => {
+        displayed.get("fieldTools")!.clear();
+        for (const id of devices.keys()) add("fieldTools", id);
+      },
+    });
+    try {
+      await client.connect();
+      const room = transport(client);
+      const local = matchMaker.getLocalRoomById(room.roomId)! as GameRoom;
+      // Isolate replication fixtures from unrelated simulation expiry and motion.
+      local.setSimulationInterval(() => {}, 1000);
+      const seed = (id: string) => {
+        const transform = { x: 0, y: 1, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+        const pack = { id, ownerId: id, holder: "", ...transform, remaining: 100, capacity: 100 };
+        local.state.players.set(id, new PlayerState({ id }));
+        local.state.targets.set(id, new TargetNetState({ id }));
+        local.state.boxes.set(id, new BoxNetState({ id }));
+        local.state.projectiles.set(id, new ProjectileNetState({ id }));
+        local.state.explosives.set(id, new ExplosiveNetState({ id, kind: "grenade" }));
+        local.state.medicalKits.set(id, new MedicalKitNetState(pack));
+        local.state.ammoCrates.set(id, new AmmoCrateNetState(pack));
+        local.state.sentries.set(id, new SentryNetState({
+          id, variant: "light", ownerId: id, holder: "", ...transform, aimYaw: 0, aimPitch: 0,
+          health: 100, rounds: 10, age: 0, state: "active",
+        }));
+        local.state.fieldTools.set(id, new FieldToolNetState({
+          kind: "artillery", x: 0, y: 0, z: 0, rounds: 1, armed: true, warning: false,
+          strikeX: 0, strikeY: 0, strikeZ: 0, operator: "", baseYaw: 0, aimYaw: 0, aimPitch: 0, moving: false, health: 100,
+        }));
+        local.state.ragdolls.set(id, new RagdollNetState({ id, kind: "player", remaining: 5 }));
+      };
+      seed("gone");
+      seed("kept");
+      await expect.poll(() => kinds.every((kind) => displayed.get(kind)!.has("gone"))).toBe(true);
+      room.connection.close();
+      await expect.poll(() => client.status).toBe("reconnecting");
+      for (const kind of kinds) {
+        local.state[kind].delete("gone");
+        displayed.get(kind)!.add("stale-presentation");
+      }
+      seed("new");
+      await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
+      for (const kind of kinds) {
+        const expected = new Set([...local.state[kind].keys()].filter((id) => kind !== "players" || id !== client.localId));
+        expect(displayed.get(kind), kind).toEqual(expected);
+        expect(displayed.get(kind)!.has("gone"), kind).toBe(false);
+        expect(displayed.get(kind)!.has("kept"), kind).toBe(true);
+        expect(displayed.get(kind)!.has("new"), kind).toBe(true);
+      }
+      expect([...replayCounts.values()].every((count) => count === 1)).toBe(true);
+    } finally { await client.disconnect(); }
+  });
+
+  it("replays unchanged world mirrors and delivers an exact pristine brick reset after recovery", async () => {
+    const displayed = new Map<number, number>();
+    let resetCount = 0;
+    const targets = new Set<string>(), boxes = new Set<string>();
+    const client = new NetworkClient(URL, {
+      onWorldReset: () => { resetCount++; displayed.clear(); targets.clear(); boxes.clear(); },
+      onTarget: (id) => { targets.add(id); },
+      onBox: (id) => { boxes.add(id); },
+      onSession: (snapshot) => {
+        for (const brick of snapshot.bricks) displayed.set(brick.index, brick.value);
+      },
+    });
+    try {
+      await client.connect();
+      const room = transport(client);
+      const local = matchMaker.getLocalRoomById(room.roomId)! as GameRoom;
+      const bricks = (local as unknown as { bricks: BrickIntegrity }).bricks;
+      const change = bricks.applyDamages([{ index: 0, damage: 1 }]).find((value) => value.index === 0)!;
+      local.state.bricks.set("0", change.value);
+      transport(client).connection.close();
+      await expect.poll(() => client.status).toBe("reconnecting");
+      await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
+      expect(displayed.get(0)).toBe(change.value);
+      const previousTargets = new Set(targets), previousBoxes = new Set(boxes);
+      transport(client).connection.close();
+      await expect.poll(() => client.status).toBe("reconnecting");
+      const repaired = bricks.repair(0, 100000)!;
+      local.state.bricks.set("0", repaired.value);
+      await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
+      expect(resetCount).toBe(3);
+      expect(displayed.size).toBe(0);
+      expect(client.snapshot!.bricks).toEqual([]);
+      expect(targets).toEqual(previousTargets);
+      expect(boxes).toEqual(previousBoxes);
+      expect(targets.size).toBeGreaterThan(0);
+      expect(boxes.size).toBeGreaterThan(0);
+    } finally { await client.disconnect(); }
+  });
+
+  it("discards delayed sends and received poses across a transport drop without replaying actions", async () => {
+    const pending: (() => void)[] = [], received: number[] = [];
+    const client = new NetworkClient(URL, { onRemotePose: (_id, value) => received.push(value.x) },
+      new NetSimulator({ latencyMs: 100, jitterMs: 0, loss: 0 }, () => 0, () => 0, (work) => pending.push(work)));
+    const peer = new NetworkClient(URL);
+    try {
+      await client.connect();
+      await peer.connect();
+      const initialAmmo = client.snapshot!.inventory.weapons[0].ammo;
+      peer.update(0.1, { ...pose, x: 2 });
+      await expect.poll(() => pending.length).toBeGreaterThan(0);
+      client.update(0.1, { ...pose, x: -10, z: 5 });
+      client.sendShot({ weapon: 0, origin: { x: -10, y: EYE_HEIGHT, z: 5 }, direction: { x: 0, y: 0, z: -1 } });
+      const count = pending.length;
+      transport(client).connection.close();
+      await expect.poll(() => client.status).toBe("reconnecting");
+      peer.update(0.1, { ...pose, x: 4 });
+      await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
+      while (pending.length) pending.shift()!();
+      await wait(100);
+      expect(count).toBeGreaterThan(1);
+      expect(received).not.toContain(2);
+      expect(client.snapshot!.inventory.weapons[0].ammo).toBe(initialAmmo);
+      expect(transport(client).state.players.get(client.localId!)!.x).not.toBe(-10);
+    } finally { await peer.disconnect(); await client.disconnect(); }
+  });
+
+  it("cancels a pending join and scopes saved recovery to its endpoint and mode", async () => {
+    const statuses: NetworkStatus[] = [];
+    const cancelled = new NetworkClient(URL, { onStatus: (status) => statuses.push(status) });
+    const joining = cancelled.connect();
+    await cancelled.disconnect();
+    await joining;
+    expect(cancelled.status).toBe("disconnected");
+    expect(cancelled.localId).toBeUndefined();
+    expect(statuses).not.toContain("online");
+
+    const storage = memoryStorage();
+    const original = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
+    const other = new NetworkClient(`http://127.0.0.1:${PORT}`, {}, undefined, GAME_ROOM, { storage });
+    try {
+      await original.connect();
+      await other.connect();
+      expect(other.resumed).toBe(false);
+      expect(other.localId).not.toBe(original.localId);
+      expect(original.status).toBe("online");
+    } finally { await other.disconnect(); await original.disconnect(); }
   });
 
   it("keeps queued classes out of active loadout events and lets the current class cancel the queue", async () => {
@@ -120,7 +456,7 @@ describe("network client", () => {
     const second = new NetworkClient(URL);
     await first.connect();
     await second.connect();
-    expect(statuses).toEqual(["connecting", "online"]);
+    expect(statuses).toEqual(["connecting", "synchronizing", "online"]);
     await wait(200);
     expect(log).toEqual([`join:${second.localId}`]);
     expect(first.remotePlayerCount).toBe(1);
@@ -138,7 +474,7 @@ describe("network client", () => {
     expect(log.at(-1)).toMatch(/^leave:/);
     expect(first.remotePlayerCount).toBe(0);
     await first.disconnect();
-    expect(first.status).toBe("offline");
+    expect(first.status).toBe("disconnected");
   });
 
   it("shows a late joiner the players already in the room", async () => {

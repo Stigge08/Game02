@@ -30,9 +30,9 @@ Use this page to find the one document that owns a topic. Read only the document
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
 
-## Active architecture proposal
+## Gameplay migration
 
-- [Unified local and online gameplay migration plan](plans/unified-local-online-gameplay.md) — proposed move to one always-networked gameplay path, with local and remote server hosting. This is a plan only; current code still supports offline Training Range and `?online=1`.
+- [Unified local and online gameplay migration plan](plans/unified-local-online-gameplay.md) — implementation and acceptance record for one server-backed gameplay path, local/remote hosting, bounded session recovery and authored development scenarios. Current test evidence and remaining owner playtests are in the implementation ledger.
 
 ## Archive
 

@@ -11,6 +11,8 @@ export class PlayerView {
   private readonly ray = new THREE.Raycaster();
   private readonly interaction = new THREE.PerspectiveCamera();
   private boomLength?: number;
+  private readonly previousFeet = new THREE.Vector3();
+  private hasPreviousFeet = false;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -19,11 +21,18 @@ export class PlayerView {
     this.boomLength = undefined;
   }
 
+  capturePosition(feet: THREE.Vector3): void {
+    this.previousFeet.copy(feet);
+    this.hasPreviousFeet = true;
+  }
+
   update(
     feet: THREE.Vector3, yaw: number, pitch: number, height: number, aiming: boolean,
-    delta: number, blockers: readonly THREE.Object3D[], bob = 0, observationFov?: number,
+    delta: number, blockers: readonly THREE.Object3D[], bob = 0, observationFov?: number, alpha = 1,
   ): void {
-    this.eye.copy(feet).y += height + (this.mode === "first-person" ? bob : 0);
+    this.eye.copy(feet);
+    if (this.hasPreviousFeet) this.eye.lerpVectors(this.previousFeet, feet, THREE.MathUtils.clamp(alpha, 0, 1));
+    this.eye.y += height + (this.mode === "first-person" ? bob : 0);
     this.camera.rotation.set(pitch, -yaw, 0, "YXZ");
     this.camera.position.copy(this.eye);
     if (this.mode === "third-person" && observationFov === undefined) {

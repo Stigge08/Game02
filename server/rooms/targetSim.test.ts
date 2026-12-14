@@ -92,6 +92,21 @@ describe("target sim", () => {
     expect(sim.projectiles).toHaveLength(0);
   });
 
+  it("keeps in-flight shot ownership stable when another target is removed", () => {
+    const sim = new TargetSim();
+    const shooter = sim.targets[2];
+    sim.firing = false;
+    sim.projectiles.push({
+      id: "shot", shooter: shooter.def.id, kind: "bullet", damage: 15, speed: 100, radius: 0.045,
+      boxImpulse: 1.5, x: 12, y: 1.2, z: 12, dx: 1, dy: 0, dz: 0, remaining: 20,
+    });
+    sim.targets.splice(1, 1);
+    const hits: string[] = [];
+    sim.update(0.1, [player(14, 12)], (_id, _damage, owner) => hits.push(owner), undefined, []);
+    expect(hits).toEqual([shooter.def.id]);
+    expect(sim.projectiles).toHaveLength(0);
+  });
+
   it("stops a projectile at a nearer box but not one behind the player", () => {
     const sim = new TargetSim();
     sim.firing = false;

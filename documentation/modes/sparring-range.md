@@ -13,6 +13,7 @@ Sparring Range adds basic soldier opponents and teammates to a Training Range-li
 - Maximum of three active bots.
 - Teammate bots attempt to follow the human player; enemy bots patrol and engage using the current basic sparring behavior.
 - Bots use server-owned actor state, movement/combat decisions and normal damage/death lifecycle.
+- Downed bots share the human 15-second bleed-out window. Only a Medic can revive a teammate: hold E within 2.5 m for three uninterrupted seconds.
 - The development-only sparring diagnostic can show a bot's current intent and whether an opponent is visible.
 - Training targets are not part of this room's firing target set.
 
@@ -23,7 +24,7 @@ Advanced navigation, dynamic pathfinding through destruction, tactical cover sel
 Start the local server and open the client with:
 
 ```text
-?online=1&mode=practice
+?mode=practice
 ```
 
 This room requires the Node server but not a second PC or internet access.

@@ -70,29 +70,6 @@ function createElements(): MenuElements {
     devPhysics: {
       textContent: "",
     } as HTMLElement,
-    devEnemiesInput: { checked: true, addEventListener: vi.fn() } as unknown as HTMLInputElement,
-    invincibleInput: {
-      checked: false,
-      addEventListener: vi.fn(),
-    } as unknown as HTMLInputElement,
-    weaponSelect: {
-      value: "0",
-    } as unknown as HTMLSelectElement,
-    weaponDamageInput: {
-      value: "75",
-    } as unknown as HTMLInputElement,
-    weaponFireRateInput: {
-      value: "8.5",
-    } as unknown as HTMLInputElement,
-    weaponReloadInput: {
-      value: "1.35",
-    } as unknown as HTMLInputElement,
-    weaponApplyButton: {
-      addEventListener: vi.fn(),
-    } as unknown as HTMLButtonElement,
-    devModeStatus: {
-      textContent: "",
-    } as HTMLElement,
   } as unknown as MenuElements;
 }
 
@@ -112,7 +89,7 @@ describe("GameMenu", () => {
     const listeners = new Map<string, EventListener>();
     elements.playerViewSelect.addEventListener = vi.fn((type, listener) => listeners.set(type, listener as EventListener));
     const onView = vi.fn();
-    const menu = new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onView);
+    const menu = new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), onView);
     menu.openSettings();
     elements.playerViewSelect.value = "third-person";
     listeners.get("change")!({} as Event);
@@ -149,19 +126,6 @@ describe("GameMenu", () => {
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
   });
 
-  it("forwards the development enemy toggle", () => {
-    const elements = createElements();
-    const onEnemies = vi.fn();
-    const listeners = new Map<string, EventListener>();
-    elements.devEnemiesInput.addEventListener = vi.fn((type, listener) => {
-      listeners.set(type, listener as EventListener);
-    });
-    new GameMenu(elements, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onEnemies);
-    elements.devEnemiesInput.checked = false;
-    listeners.get("change")?.({} as Event);
-    expect(onEnemies).toHaveBeenCalledWith(false);
-  });
-
   it("opens the single menu on Deploy when gameplay pauses", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
@@ -189,8 +153,6 @@ describe("GameMenu", () => {
     });
     new GameMenu(
       elements,
-      vi.fn(),
-      vi.fn(),
       vi.fn(),
       vi.fn(),
       onDifficulty,

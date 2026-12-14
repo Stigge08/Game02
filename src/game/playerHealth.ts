@@ -27,6 +27,14 @@ export class PlayerHealth {
     return this.remainingRespawnTime;
   }
 
+  synchronize(health: number): void {
+    if (!Number.isFinite(health) || health < 0 || health > this.maxHealth) {
+      throw new RangeError("Server health must be between zero and maximum health");
+    }
+    this.currentHealth = health;
+    this.remainingRespawnTime = 0;
+  }
+
   damage(amount: number): boolean {
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new RangeError("Damage must be positive and finite");

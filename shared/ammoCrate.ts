@@ -8,6 +8,7 @@ export const AMMO_CRATE = {
 } as const;
 
 export const STICKY_BOMB_CAPACITY = 5;
+export const STICKY_RELOAD_SECONDS = 1.25;
 
 export type AmmoCrateResult =
   | "resupplied" | "full" | "unavailable"

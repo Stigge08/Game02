@@ -1,3 +1,5 @@
+import type { InventorySnapshot } from "../../shared/session.js";
+
 export type WeaponConfig = {
   name: string;
   type: string;
@@ -59,6 +61,17 @@ export class WeaponSystem {
    */
   getActiveIndex(): number {
     return this.activeIndex;
+  }
+
+  synchronize(snapshot: InventorySnapshot): void {
+    if (snapshot.weapons.length !== this.weapons.length - 2) {
+      throw new RangeError("Server firearm inventory does not match the client catalogue");
+    }
+    snapshot.weapons.forEach((state, index) => Object.assign(this.weapons[index], state));
+    const sticky = this.weapons[this.weapons.length - 1];
+    // Server refill readiness is not an active, player-requested reload.
+    sticky.ammo = snapshot.stickyAmmo;
+    if (snapshot.selectedWeapon >= 0) this.switchWeapon(snapshot.selectedWeapon);
   }
 
   configure(index: number, tune: WeaponTune): boolean {

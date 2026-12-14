@@ -12,8 +12,11 @@ describe("networkLabel", () => {
     );
   });
   it("reports failures and closed connections", () => {
-    expect(networkLabel("error", 0, "boom")).toBe("OFFLINE: server unreachable (boom)");
-    expect(networkLabel("offline", 0, "Connection closed")).toBe("OFFLINE: Connection closed");
-    expect(networkLabel("connecting", 0)).toBe("ONLINE: connecting...");
+    expect(networkLabel("error", 0, "boom")).toBe("CONNECTION ERROR: boom");
+    expect(networkLabel("disconnected", 0, "Connection closed")).toBe("DISCONNECTED: Connection closed");
+    expect(networkLabel("connecting", 0)).toBe("CONNECTING...");
+    expect(networkLabel("synchronizing", 0)).toBe("SYNCHRONIZING...");
+    expect(networkLabel("reconnecting", 0)).toBe("RECONNECTING: gameplay paused");
+    expect(networkLabel("ended", 0)).toBe("SESSION ENDED");
   });
 });

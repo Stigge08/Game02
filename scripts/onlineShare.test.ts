@@ -64,7 +64,7 @@ setInterval(() => {}, 1000);
       expect(webPort).not.toBe("");
       expect(gamePort).not.toBe("");
       expect(gamePort).not.toBe(webPort);
-      expect(share.searchParams.get("online")).toBe("1");
+      expect(share.searchParams.has("online")).toBe(false);
       pids = (await readFile(pidFile, "utf8")).trim().split("\n").map(Number);
       expect(pids).toHaveLength(2);
       const page = await fetch(`http://127.0.0.1:${webPort}/`);

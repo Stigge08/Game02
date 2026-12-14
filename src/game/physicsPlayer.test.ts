@@ -7,6 +7,28 @@ import { ARENA_BRICKS } from "../../shared/fracture";
 const STRUCTURED = [...ARENA_COLLIDERS, ...BRICK_COLLIDERS];
 
 describe("physics player", () => {
+  it.each([false, true])("moves continuously from a cold ground-level spawn (session teleport: %s)", async (teleport) => {
+    const sandbox = await createPhysicsSandbox(STRUCTURED);
+    sandbox.setNetworked(true);
+    try {
+      const spawn = { x: 0, y: 0, z: 0 };
+      const character = new PhysicsPlayer(sandbox.world, teleport ? { ...spawn, z: 11 } : spawn, 0.34, 1.72,
+        (handle) => sandbox.isColliderEnabled(handle));
+      if (teleport) character.teleport(spawn);
+      let previous = spawn;
+      let velocity = 0;
+      for (let step = 0; step < 60; step++) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          velocity -= 21 * PHYSICS_TIMESTEP;
+          const result = character.move({ x: 0, y: velocity * PHYSICS_TIMESTEP, z: -0.08 }, 1.72);
+          expect(previous.z - result.feet.z, `step ${step}`).toBeGreaterThan(0.06);
+          if (result.grounded || result.hitCeiling) velocity = 0;
+          previous = result.feet;
+        });
+      }
+    } finally { sandbox.world.free(); }
+  });
+
   it("allows passage through a player-sized brick breach while intact bricks block movement", async () => {
     const sandbox = await createPhysicsSandbox(STRUCTURED);
     try {

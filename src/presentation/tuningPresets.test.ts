@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TUNING_PRESET,
+  exportLegacyTuningPresets,
   hasTuningPreset,
   loadTuningPreset,
+  loadPersonalSettings,
   normalizeTuningPreset,
   promoteTuningPreset,
   resetTuningPreset,
   saveTuningPreset,
+  savePersonalSettings,
 } from "./tuningPresets";
 
 function storage() {
@@ -45,5 +48,24 @@ describe("tuning presets", () => {
     expect(hasTuningPreset(store, "missing")).toBe(false);
     expect(promoteTuningPreset(store, custom)).toBe(true);
     expect(resetTuningPreset(store).botDifficulty).toBe(35);
+  });
+
+  it("exports original legacy presets without normalizing away custom gameplay values", () => {
+    const store = storage();
+    const raw = '{"weapons":{"1":{"damage":34,"fireRate":5,"reloadTime":1.1}}}';
+    store.setItem("blockout.tuning.active.v1", raw);
+    expect(JSON.parse(exportLegacyTuningPresets(store))["blockout.tuning.active.v1"]).toBe(raw);
+    expect(store.getItem("blockout.tuning.active.v1")).toBe(raw);
+  });
+
+  it("migrates only personal preferences and never rewrites or applies legacy weapon tuning", () => {
+    const store = storage();
+    const legacy = JSON.stringify({ mouseSensitivity: 0.003, botDifficulty: 35,
+      weapons: { "1": { damage: 34, fireRate: 5, reloadTime: 1.1 } } });
+    store.setItem("blockout.tuning.active.v1", legacy);
+    expect(loadPersonalSettings(store)).toEqual({ mouseSensitivity: 0.003, botDifficulty: 35 });
+    expect(savePersonalSettings(store, { mouseSensitivity: 0.004, botDifficulty: 80 })).toBe(true);
+    expect(loadPersonalSettings(store)).toEqual({ mouseSensitivity: 0.004, botDifficulty: 80 });
+    expect(store.getItem("blockout.tuning.active.v1")).toBe(legacy);
   });
 });

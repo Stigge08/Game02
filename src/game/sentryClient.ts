@@ -47,6 +47,7 @@ export class SentryClient {
   private readonly network = new Map<string, SentrySnapshot>();
   private mode?: SentryVariant;
   private nextRequest = 0;
+  private readonly incarnation = crypto.getRandomValues(new Uint32Array(4)).join("-");
   private pending?: { id: string; action: SentryRequest["action"]; elapsed: number };
   private previousHeld?: string;
   private noticeRemaining = 0;
@@ -59,12 +60,12 @@ export class SentryClient {
   get previewActive(): boolean { return this.mode !== undefined; }
   held(): string | undefined { return this.physics?.heldBy(this.options.actorId()); }
   snapshots(): readonly SentrySnapshot[] {
-    return this.options.status() === "online" ? [...this.network.values()] : this.physics?.snapshots() ?? [];
+    return [...this.network.values()];
   }
   receive(snapshot: SentrySnapshot): void {
     this.network.set(snapshot.id, snapshot);
     this.physics?.syncNetwork([...this.network.values()]);
-    this.visuals.sync([...this.network.values()]);
+    this.visuals.sync([...this.network.values()], this.options.actorId());
   }
   remove(id: string): void {
     this.network.delete(id);
@@ -87,7 +88,7 @@ export class SentryClient {
     const variant = held?.variant ?? this.options.variant();
     if (!variant) { this.options.notice("SENTRY NOT EQUIPPED", "SELECT A SENTRY KIT IN YOUR CLASS LOADOUT"); return; }
     if (this.options.holdingOther()) { this.options.notice("HANDS OCCUPIED", "DROP HELD OBJECT FIRST"); return; }
-    if (this.options.status() === "connecting" || !this.physics) {
+    if (this.options.status() !== "online" || !this.physics) {
       this.options.notice("SENTRY UNAVAILABLE", "WAIT FOR WORLD AND CONNECTION"); return;
     }
     this.mode = variant;
@@ -137,8 +138,7 @@ export class SentryClient {
     const held = this.held();
     if (held && held !== this.previousHeld) this.mode = this.snapshots().find((item) => item.id === held)?.variant;
     this.previousHeld = held;
-    if (!interactive) { this.cancel(); return; }
-    if (this.options.status() !== "online") this.visuals.sync(this.snapshots());
+    if (!interactive || this.options.status() !== "online") { this.cancel(); return; }
     if (this.mode && this.physics) {
       const camera = this.interactionCamera();
       const placement = this.physics.findPlacement(camera.position, camera.getWorldDirection(camera.position.clone()),
@@ -154,39 +154,23 @@ export class SentryClient {
         `${Math.ceil(item.health)} HP / ${item.rounds} ROUNDS / ${item.ownerId === this.options.actorId() ? "E PICK UP & DISABLE" : "E MOVE WHEN INACTIVE"}`);
     }
   }
-  private requestId(): string { return `sentry-${++this.nextRequest}`; }
+  private requestId(): string { return `sentry-${this.incarnation}-${++this.nextRequest}`; }
   private request(request: SentryRequest): void {
     if (this.pending) { this.options.notice("SENTRY REQUEST PENDING", "WAIT FOR SERVER CONFIRMATION"); return; }
-    if (this.options.status() === "connecting" || !this.physics) {
+    if (this.options.status() !== "online" || !this.physics) {
       this.options.notice("SENTRY UNAVAILABLE", "WAIT FOR WORLD AND CONNECTION"); return;
     }
     if (request.action !== "toggle" && this.options.holdingOther()) {
       this.noticeRemaining = 2;
       this.options.notice("SENTRY ACTION REJECTED", reasonText("hands-occupied")); return;
     }
-    if (this.options.status() === "online") {
-      this.pending = { id: request.requestId, action: request.action, elapsed: 0 };
-      this.options.send(request);
-      return;
-    }
-    const actor = this.options.actorId();
-    const eye = this.interactionCamera().position;
-    let result: SentryResult;
-    if (request.action === "place") {
-      result = this.physics.place(actor, request.variant, eye, request.point, request.yaw, request.id);
-      if (result.ok) this.cancel();
-    } else if (request.action === "grab") {
-      result = this.physics.grab(request.id, actor, eye);
-    } else {
-      result = this.physics.toggle(request.id, actor, eye);
-    }
-    this.displayResult(result, request.action);
-    this.visuals.sync(this.snapshots());
+    this.pending = { id: request.requestId, action: request.action, elapsed: 0 };
+    this.options.send(request);
   }
   private displayResult(result: SentryResult, action: SentryRequest["action"]): void {
     this.noticeRemaining = 2;
     const title = action === "place" ? "SENTRY PLACED" : action === "grab" ? "SENTRY HELD" : "SENTRY STATE UPDATED";
-    const detail = action === "grab" ? "Q OR LEFT CLICK PREVIEW / ORIGINAL OWNER RETAINED"
+    const detail = action === "grab" ? "LEFT CLICK PLACE / ORIGINAL OWNER RETAINED"
       : "OWNER E PICK UP & DISABLE";
     this.options.notice(result.ok ? title : "SENTRY ACTION REJECTED", result.ok ? detail : reasonText(result.reason));
   }

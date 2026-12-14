@@ -2,6 +2,18 @@ import { describe, expect, it } from "vitest";
 import { PlayerHealth } from "./playerHealth";
 
 describe("player health", () => {
+  it("restores the current server life without granting health or an automatic local respawn", () => {
+    const player = new PlayerHealth(100, 2.5);
+    player.synchronize(0);
+    expect(player.dead).toBe(true);
+    expect(player.update(30, false)).toBe(false);
+    expect(player.health).toBe(0);
+    player.synchronize(63);
+    expect(player.health).toBe(63);
+    expect(player.respawnTimer).toBe(0);
+    expect(() => player.synchronize(101)).toThrow(RangeError);
+  });
+
   it("applies damage and clamps lethal damage to zero", () => {
     const player = new PlayerHealth(100, 2.5);
     expect(player.damage(35)).toBe(true);

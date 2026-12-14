@@ -51,7 +51,7 @@ describe("network simulator", () => {
   });
 
   it("reads and clamps URL settings", () => {
-    expect(conditionsFromSearch("?online=1&latency=120&jitter=30&loss=5")).toEqual({
+    expect(conditionsFromSearch("?latency=120&jitter=30&loss=5")).toEqual({
       latencyMs: 120,
       jitterMs: 30,
       loss: 0.05,

@@ -1,5 +1,5 @@
 import { Callbacks, Client, type Room } from "@colyseus/sdk";
-import type { GameState } from "../../shared/gameState.js";
+import type { GameState, RagdollNetState } from "../../shared/gameState.js";
 import {
   DEFAULT_SERVER_PORT,
   GAME_ROOM,
@@ -40,10 +40,18 @@ import type { RepairTarget, RepairStatus } from "../../shared/repairTool.js";
 import type { FieldToolView } from "../../shared/fieldTools.js";
 import type { ArtilleryRequest, ArtilleryFeedback } from "../../shared/artillery.js";
 import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySnapshot } from "../../shared/sentry.js";
+import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
 
 export type BrickUpdate = { index: number; value: number };
 
-export type NetworkStatus = "offline" | "connecting" | "online" | "error";
+export type NetworkStatus = "disconnected" | "connecting" | "synchronizing" | "online" | "reconnecting" | "error" | "ended";
+export type SessionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type NetworkOptions = { storage?: SessionStorage; scenario?: string };
+const SESSION_KEY = "blockout.session";
+
+export function clearStoredSession(storage: SessionStorage): void {
+  try { storage.removeItem(SESSION_KEY); } catch { /* Storage may be disabled by browser policy. */ }
+}
 
 export type LocalPlayerState = { health: number; alive: boolean; downed: boolean; bleedoutRemaining: number; kills: number; deaths: number };
 export type PlayerClassLoadoutSnapshot = { classId: SoldierClassId; toolOptionIds: string[] };
@@ -65,6 +73,11 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onSession?: (snapshot: SessionSnapshot, resumed: boolean) => void;
+  onInventory?: (inventory: InventorySnapshot) => void;
+  /** Clear all world presentation mirrors, including ragdolls. No removal events are emitted;
+   * current entities are replayed once, then onSession applies exact bricks/private state. */
+  onWorldReset?: () => void;
   onArtilleryFeedback?: (feedback: ArtilleryFeedback) => void;
   onDeployableDepleted?: (point: { x: number; y: number; z: number }) => void;
   onRepairStatus?: (status: RepairStatus | null) => void;
@@ -127,16 +140,26 @@ export type NetworkEvents = {
 
 const POSE_EPSILON = 1e-3;
 
-/** Online mode is opt-in with `?online=1`; `?server=` overrides the server URL. */
-export function onlineSettings(
+export function resolveServerUrl(
   location: { search: string; protocol: string; hostname: string },
-): { enabled: boolean; url: string } {
+  options: { development: boolean; serverUrl?: string },
+): string {
   const params = new URLSearchParams(location.search);
-  const scheme = location.protocol === "https:" ? "https" : "http";
-  return {
-    enabled: params.get("online") === "1",
-    url: params.get("server") ?? `${scheme}://${location.hostname}:${DEFAULT_SERVER_PORT}`,
-  };
+  const configured = params.has("server") ? params.get("server")! : options.serverUrl;
+  if (!configured && (params.has("server") || !options.development)) {
+    throw new Error("A game server URL is required (VITE_SERVER_URL or ?server=).");
+  }
+  const hostname = location.hostname.includes(":") && !location.hostname.startsWith("[")
+    ? `[${location.hostname}]` : location.hostname;
+  const value = configured ?? `${location.protocol === "https:" ? "https" : "http"}://${hostname}:${DEFAULT_SERVER_PORT}`;
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error("Invalid game server URL."); }
+  if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol) || !url.hostname ||
+      url.username || url.password || url.hash || url.search) throw new Error("Invalid game server URL.");
+  if (location.protocol === "https:" && (url.protocol === "http:" || url.protocol === "ws:")) {
+    throw new Error("HTTPS pages require a secure game server URL.");
+  }
+  return url.href.replace(/\/$/, "");
 }
 
 function poseOf(source: Omit<PoseMessage, "equippedWeapon"> & { equippedWeapon?: number }): PoseMessage {
@@ -172,7 +195,18 @@ function samePose(a: PoseMessage, b: PoseMessage): boolean {
 
 export class NetworkClient implements NetworkPort {
   private room?: Room<GameState>;
-  private statusValue: NetworkStatus = "offline";
+  private statusValue: NetworkStatus = "disconnected";
+  private generation = 0;
+  private epoch = 0;
+  private snapshotValue?: SessionSnapshot;
+  private resumedValue = false;
+  private ready?: () => void;
+  private rehydrate?: () => void;
+  private replaying = false;
+  private readonly events: NetworkEvents;
+  private recoveryDeadline?: ReturnType<typeof setTimeout>;
+  private readonly incarnation = globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
   private sinceSend = 0;
   private lastSent?: PoseMessage;
   private readonly remoteIds = new Set<string>();
@@ -183,10 +217,24 @@ export class NetworkClient implements NetworkPort {
 
   constructor(
     private readonly url: string,
-    private readonly events: NetworkEvents = {},
+    private readonly listeners: NetworkEvents = {},
     private readonly simulator = new NetSimulator({ latencyMs: 0, jitterMs: 0, loss: 0 }),
     private readonly roomName = GAME_ROOM,
-  ) {}
+    private readonly options: NetworkOptions = {},
+  ) {
+    this.events = new Proxy(listeners, {
+      get: (target, key: keyof NetworkEvents) => {
+        const callback = target[key];
+        if (!callback) return;
+        return (...args: unknown[]) => {
+          if (this.statusValue === "online" || this.replaying) (callback as (...values: unknown[]) => void)(...args);
+        };
+      },
+    });
+  }
+
+  get snapshot(): SessionSnapshot | undefined { return this.snapshotValue; }
+  get resumed(): boolean { return this.resumedValue; }
 
   get simulated(): boolean {
     return this.simulator.active;
@@ -214,9 +262,7 @@ export class NetworkClient implements NetworkPort {
 
   /** Reports a shot; the server decides the target and the damage. */
   sendShot(shot: ShotMessage): void {
-    if (this.statusValue !== "online") return;
-    const room = this.room;
-    this.simulator.run(() => room?.send(MESSAGES.shot, shot));
+    this.sendReliable(MESSAGES.shot, shot);
   }
 
   sendExplosive(message: ExplosiveMessage): void {
@@ -238,6 +284,7 @@ export class NetworkClient implements NetworkPort {
   sendArtilleryAction(request: ArtilleryRequest): void { this.sendReliable(MESSAGES.artilleryAction, request); }
 
   requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }
+  sendReviveIntent(victimId: string | null): void { this.sendReliable(MESSAGES.reviveIntent, { victimId }); }
 
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
     this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds] });
@@ -262,7 +309,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   private toolRequestId(): string | undefined {
-    if (this.statusValue === "online" && this.room) return `${this.room.sessionId}-tool-${++this.nextToolRequestId}`;
+    if (this.statusValue === "online" && this.room) return `${this.incarnation}-${++this.nextToolRequestId}`;
   }
 
   sendBotDifficulty(percent: number): void {
@@ -287,7 +334,9 @@ export class NetworkClient implements NetworkPort {
   private sendReliable(type: string, message: unknown): void {
     if (this.statusValue !== "online") return;
     const room = this.room;
-    this.simulator.run(() => room?.send(type, message));
+    this.delayed(() => {
+      if (this.statusValue === "online" && room?.connection.isOpen) room.send(type, message);
+    });
   }
 
   spawnSparringBot(choice: BotTeamChoice): void { this.sendReliable(MESSAGES.spawnSparringBot, choice); }
@@ -301,16 +350,94 @@ export class NetworkClient implements NetworkPort {
   }
 
   async connect(): Promise<void> {
-    if (this.room || this.statusValue === "connecting") return;
+    if (this.room || this.statusValue === "connecting" || this.statusValue === "ended") return;
+    const generation = ++this.generation;
+    this.snapshotValue = undefined;
     this.setStatus("connecting");
+    const stored = this.readSession();
+    const ready = new Promise<void>((resolve) => { this.ready = resolve; });
     try {
-      const room = await new Client(this.url).joinOrCreate<GameState>(this.roomName);
+      const client = new Client(this.url);
+      const room = stored
+        ? await client.reconnect<GameState>(stored.token)
+        : await client.joinOrCreate<GameState>(this.roomName, { scenario: this.options.scenario ?? "standard" });
+      if (generation !== this.generation) { await room.leave(); return; }
       this.room = room;
+      this.resumedValue = !!stored;
+      Object.assign(room.reconnection, {
+        maxEnqueuedMessages: 0, minUptime: 0, minDelay: 1000, maxDelay: 1000,
+        delay: 1000, maxRetries: RECONNECT_SECONDS, backoff: () => 1000,
+      });
+      this.setStatus("synchronizing");
+      this.armDeadline(room, generation);
       this.bind(room);
-      this.setStatus("online");
+      await ready;
     } catch (error) {
-      this.setStatus("error", error instanceof Error ? error.message : String(error));
+      if (generation !== this.generation) return;
+      this.ready?.();
+      this.ready = undefined;
+      if (stored) this.clearSession();
+      this.setStatus(stored ? "ended" : "error", error instanceof Error ? error.message : String(error));
     }
+  }
+
+  async connectFresh(): Promise<void> {
+    await this.disconnect();
+    await this.connect();
+  }
+
+  private sessionScope(): string {
+    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard"]);
+  }
+
+  private readSession(): { token: string } | undefined {
+    try {
+      const value = this.options.storage?.getItem(SESSION_KEY);
+      if (!value) return;
+      const stored = JSON.parse(value);
+      if (stored.scope === this.sessionScope() && typeof stored.token === "string" && stored.token) return stored;
+      this.clearSession();
+    } catch { this.clearSession(); }
+  }
+
+  private clearSession(): void {
+    if (this.options.storage) clearStoredSession(this.options.storage);
+  }
+
+  private persistSession(room: Room<GameState>): void {
+    try {
+      this.options.storage?.setItem(SESSION_KEY, JSON.stringify({ scope: this.sessionScope(), token: room.reconnectionToken }));
+    } catch { /* Recovery remains available in memory when storage is disabled. */ }
+  }
+
+  private armDeadline(room: Room<GameState>, generation: number): void {
+    clearTimeout(this.recoveryDeadline);
+    this.recoveryDeadline = setTimeout(() => {
+      if (this.room !== room || generation !== this.generation || this.statusValue === "online") return;
+      this.endSession("Session recovery timed out.");
+      void room.leave();
+    }, RECONNECT_SECONDS * 1000);
+  }
+
+  private endSession(detail: string): void {
+    clearTimeout(this.recoveryDeadline);
+    this.recoveryDeadline = undefined;
+    this.epoch++;
+    this.room = undefined;
+    this.remoteIds.clear();
+    this.remoteAlive.clear();
+    this.remoteDowned.clear();
+    this.clearSession();
+    this.ready?.();
+    this.ready = undefined;
+    this.setStatus("ended", detail);
+  }
+
+  private delayed(work: () => void, droppable = false): void {
+    const generation = this.generation, epoch = this.epoch;
+    this.simulator.run(() => {
+      if (generation === this.generation && epoch === this.epoch) work();
+    }, droppable);
   }
 
   /** Call every frame; sends the local pose at the network rate and only when it changed. */
@@ -323,21 +450,91 @@ export class NetworkClient implements NetworkPort {
     const sent = poseOf(pose);
     this.lastSent = sent;
     const room = this.room;
-    this.simulator.run(() => room.send(MESSAGES.pose, sent), true);
+    this.delayed(() => {
+      if (this.statusValue === "online" && room.connection.isOpen) room.send(MESSAGES.pose, sent);
+    }, true);
   }
 
   async disconnect(): Promise<void> {
+    this.generation++;
+    this.epoch++;
+    clearTimeout(this.recoveryDeadline);
+    this.recoveryDeadline = undefined;
     const room = this.room;
     this.room = undefined;
     this.remoteIds.clear();
     this.remoteAlive.clear();
     this.remoteDowned.clear();
     this.lastSent = undefined;
+    this.sinceSend = 0;
+    this.snapshotValue = undefined;
+    this.clearSession();
+    this.ready?.();
+    this.ready = undefined;
     if (room) await room.leave();
-    this.setStatus("offline");
+    this.setStatus("disconnected");
   }
 
   private bind(room: Room<GameState>): void {
+    const generation = this.generation;
+    let awaitingState = true;
+    let awaitingSnapshot = false;
+    room.onStateChange(() => {
+      if (this.room !== room || generation !== this.generation || !awaitingState) return;
+      awaitingState = false;
+      awaitingSnapshot = true;
+      room.send(SESSION_MESSAGES.synchronize, {});
+    });
+    room.onMessage<SessionSnapshot>(SESSION_MESSAGES.snapshot, (snapshot) => {
+      if (this.room !== room || generation !== this.generation || !awaitingSnapshot) return;
+      if (snapshot.version !== SESSION_VERSION) {
+        this.endSession("Incompatible session version.");
+        void room.leave();
+        return;
+      }
+      awaitingSnapshot = false;
+      this.epoch++;
+      this.snapshotValue = snapshot;
+      this.lastSent = undefined;
+      this.sinceSend = 0;
+      this.replaying = true;
+      try {
+        this.events.onWorldReset?.();
+        this.rehydrate?.();
+        this.local = { health: snapshot.health, alive: snapshot.alive, downed: snapshot.downed,
+          bleedoutRemaining: snapshot.bleedoutRemaining, kills: snapshot.kills, deaths: snapshot.deaths };
+        this.events.onLocalState?.(this.local);
+        this.events.onSession?.(snapshot, this.resumedValue);
+        this.events.onInventory?.(snapshot.inventory);
+      } finally { this.replaying = false; }
+      if (this.room !== room || generation !== this.generation) return;
+      this.persistSession(room);
+      clearTimeout(this.recoveryDeadline);
+      this.recoveryDeadline = undefined;
+      this.setStatus("online");
+      this.ready?.();
+      this.ready = undefined;
+    });
+    room.onMessage<InventorySnapshot>(SESSION_MESSAGES.inventory, (inventory) => {
+      if (this.room !== room || generation !== this.generation || this.statusValue !== "online") return;
+      if (this.snapshotValue) this.snapshotValue = { ...this.snapshotValue, inventory };
+      this.events.onInventory?.(inventory);
+    });
+    room.onDrop(() => {
+      if (this.room !== room || generation !== this.generation) return;
+      this.epoch++;
+      awaitingSnapshot = false;
+      awaitingState = true;
+      this.lastSent = undefined;
+      this.resumedValue = true;
+      this.setStatus("reconnecting");
+      if (!this.recoveryDeadline) this.armDeadline(room, generation);
+    });
+    room.onReconnect(() => {
+      if (this.room !== room || generation !== this.generation) return;
+      awaitingState = true;
+      this.setStatus("synchronizing");
+    });
     const callbacks = Callbacks.get(room);
     room.onMessage(MESSAGES.artilleryFeedback, (feedback: ArtilleryFeedback) => this.events.onArtilleryFeedback?.(feedback));
     room.onMessage(MESSAGES.deployableDepleted, (point: { x: number; y: number; z: number }) => this.events.onDeployableDepleted?.(point));
@@ -345,7 +542,7 @@ export class NetworkClient implements NetworkPort {
       if (typeof bearing === "number" && Number.isFinite(bearing)) this.events.onDamageBearing?.(bearing);
     });
     if (this.events.onRound) room.onStateChange((state) => this.events.onRound?.(state.round));
-    if (this.events.onFieldTools) room.onStateChange((state) => {
+    const emitFieldTools = (state: GameState) => {
       const devices = new Map<string, FieldToolView>();
       for (const [owner, device] of state.fieldTools) {
         if (device.kind !== "mine" && device.kind !== "artillery") continue;
@@ -354,7 +551,8 @@ export class NetworkClient implements NetworkPort {
           warning: warning ? { x: strikeX, y: strikeY, z: strikeZ } : undefined });
       }
       this.events.onFieldTools?.(devices);
-    });
+    };
+    if (this.events.onFieldTools) room.onStateChange(emitFieldTools);
     room.onMessage(MESSAGES.resetCheckpointWorld, () => {
       this.lastSent = undefined;
       this.events.onCheckpointReset?.();
@@ -405,7 +603,7 @@ export class NetworkClient implements NetworkPort {
           this.events.onRemoteDowned?.(id, player.downed);
         }
         const pose = poseOf(player);
-        this.simulator.run(() => {
+        this.delayed(() => {
           if (this.remoteIds.has(id)) this.events.onRemotePose?.(id, pose);
         }, true);
       });
@@ -439,19 +637,21 @@ export class NetworkClient implements NetworkPort {
       pendingBricks.set(index, value);
       if (bricksFlushScheduled) return;
       bricksFlushScheduled = true;
+      const epoch = this.epoch;
       queueMicrotask(() => {
         bricksFlushScheduled = false;
         const batch = [...pendingBricks].map(([brick, brickValue]) => ({ index: brick, value: brickValue }));
         pendingBricks.clear();
-        this.simulator.run(() => {
+        if (epoch !== this.epoch || generation !== this.generation) return;
+        this.delayed(() => {
           if (this.room === room) this.events.onBricks?.(batch);
         });
       });
     });
-    room.onMessage(MESSAGES.fracture, (impact: FractureMessage) => this.simulator.run(() => {
+    room.onMessage(MESSAGES.fracture, (impact: FractureMessage) => this.delayed(() => {
       if (this.room === room) this.events.onFracture?.(impact);
     }));
-    callbacks.onAdd("ragdolls", (ragdoll, id) => {
+    const emitRagdoll = (ragdoll: RagdollNetState, id: string) => {
       this.events.onRagdoll?.({
         id,
         kind: ragdoll.kind === "target" ? "target" : "player",
@@ -468,7 +668,8 @@ export class NetworkClient implements NetworkPort {
         iz: ragdoll.iz,
         remaining: ragdoll.remaining,
       });
-    });
+    };
+    callbacks.onAdd("ragdolls", emitRagdoll);
     callbacks.onRemove("ragdolls", (_ragdoll, id) => {
       this.events.onRagdollRemove?.(id);
     });
@@ -585,6 +786,37 @@ export class NetworkClient implements NetworkPort {
       emitBox(id, box);
       callbacks.onChange(box, () => emitBox(id, box));
     });
+    this.rehydrate = () => {
+      this.remoteIds.clear();
+      this.remoteAlive.clear();
+      this.remoteDowned.clear();
+      for (const [id, player] of room.state.players) {
+        const loadout = { classId: player.classId as SoldierClassId, toolOptionIds: [...player.toolOptionIds] };
+        if (id === room.sessionId) {
+          this.events.onLocalClassLoadout?.(loadout);
+          continue;
+        }
+        this.remoteIds.add(id);
+        this.remoteAlive.set(id, player.alive);
+        this.remoteDowned.set(id, player.downed);
+        this.events.onRemoteJoin?.(id, poseOf(player), { team: player.team, bot: player.bot });
+        this.events.onRemoteClassLoadout?.(id, loadout);
+        this.events.onRemoteAlive?.(id, player.alive);
+        this.events.onRemoteDowned?.(id, player.downed);
+      }
+      for (const [id, target] of room.state.targets) emitTarget(id, target);
+      for (const [id, box] of room.state.boxes) emitBox(id, box);
+      for (const [id, projectile] of room.state.projectiles) emitProjectile(id, projectile);
+      for (const [id, explosive] of room.state.explosives) emitExplosive(id, explosive);
+      for (const kit of room.state.medicalKits.values()) emitMedicalKit(kit);
+      for (const crate of room.state.ammoCrates.values()) emitAmmoCrate(crate);
+      for (const sentry of room.state.sentries.values()) emitSentry(sentry);
+      for (const [id, ragdoll] of room.state.ragdolls) emitRagdoll(ragdoll, id);
+      const bricks = [...room.state.bricks].map(([index, value]) => ({ index: Number(index), value }));
+      if (bricks.length) this.delayed(() => this.events.onBricks?.(bricks));
+      emitFieldTools(room.state);
+      this.events.onRound?.(room.state.round);
+    };
     room.onMessage(MESSAGES.boxHit, (message: BoxHitMessage) => this.events.onBoxHit?.(message));
     room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));
     room.onMessage(MESSAGES.died, (message: DiedMessage) => this.events.onDied?.(message));
@@ -596,18 +828,20 @@ export class NetworkClient implements NetworkPort {
     );
     room.onLeave(() => {
       if (this.room !== room) return;
-      for (const id of this.remoteIds) this.events.onRemoteLeave?.(id);
       this.remoteIds.clear();
       this.remoteAlive.clear();
       this.remoteDowned.clear();
-      this.room = undefined;
-      this.setStatus("offline", "Connection closed");
+      this.endSession("Session ended. Join a fresh session to continue.");
     });
-    room.onError((_code, message) => this.setStatus("error", message));
+    room.onError((_code, message) => {
+      if (this.room !== room || generation !== this.generation) return;
+      if (this.statusValue === "reconnecting" || this.statusValue === "synchronizing") return;
+      this.setStatus("error", message);
+    });
   }
 
   private setStatus(status: NetworkStatus, detail?: string): void {
     this.statusValue = status;
-    this.events.onStatus?.(status, detail);
+    this.listeners.onStatus?.(status, detail);
   }
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SENTRY, type SentrySnapshot, type SentryVariant, type SentryVector } from "../../shared/sentry.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
+import { isVisibleObject } from "../game/pickupTarget.js";
 
 type Model = {
   root: THREE.Group; traverse: THREE.Group; elevation: THREE.Group; recoil: THREE.Group;
@@ -140,10 +141,11 @@ export class SentryVisuals {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(), camera);
     ray.far = reach;
-    const hit = ray.intersectObjects([...this.models.values()].map(({ model }) => model.root), true)[0];
+    const hit = ray.intersectObjects([...this.models.values()].filter(({ model }) => model.root.visible)
+      .map(({ model }) => model.root), true)[0];
     if (!hit) return undefined;
     ray.far = Math.max(0, hit.distance - 1e-6);
-    if (ray.intersectObjects(this.blockers, true).length) return undefined;
+    if (ray.intersectObjects(this.blockers, true).some(({ object }) => isVisibleObject(object))) return undefined;
     for (const [id, { model }] of this.models) {
       let object: THREE.Object3D | null = hit.object;
       while (object) {
@@ -153,7 +155,7 @@ export class SentryVisuals {
     }
     return undefined;
   }
-  sync(snapshots: readonly SentrySnapshot[]): void {
+  sync(snapshots: readonly SentrySnapshot[], localHolder?: string): void {
     const live = new Set(snapshots.map((snapshot) => snapshot.id));
     for (const snapshot of snapshots) {
       let entry = this.models.get(snapshot.id);
@@ -173,6 +175,7 @@ export class SentryVisuals {
       }
       entry.snapshot = snapshot;
       const { model } = entry;
+      model.root.visible = !localHolder || snapshot.holder !== localHolder;
       model.root.position.set(snapshot.x, snapshot.y, snapshot.z);
       model.root.quaternion.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw);
       model.lamp.material.color.setHex(snapshot.rounds <= 0 || snapshot.state === "arming" ? 0xeea43b : snapshot.state === "active" ? 0x70ed9f : 0xe75d4a);

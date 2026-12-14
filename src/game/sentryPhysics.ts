@@ -679,7 +679,8 @@ export class SentryPhysics {
   }
 
   step(dt: number, targets: readonly SentryTarget[], fire: (shot: SentryShot) => boolean,
-    depleted: (point: SentryVector) => void = () => {}): void {
+    depleted: (point: SentryVector) => void = () => {},
+    canTarget: (ownerId: string, targetId: string) => boolean = () => true): void {
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError("Invalid sentry timestep");
     this.refreshSpatialIndex();
     for (const [id, sentry] of [...this.sentries]) {
@@ -696,8 +697,8 @@ export class SentryPhysics {
         sentry.runtimeVariant,
         dt,
         origin,
-        targets,
-        (point) => this.visibleCurrent(origin, point, id),
+        targets.filter((target) => canTarget(sentry.portable.ownerId, target.id)),
+        (target) => this.visibleCurrent(origin, target, id, target.id),
         (direction) => fire({
           id,
           ownerId: sentry.portable.ownerId,

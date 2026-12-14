@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "start": "node scripts/online.mjs",
     "dev": "vite --host 127.0.0.1",
     "dev:remote": "npm run dev -- --host 0.0.0.0 --port 5174 --strictPort",
     "build": "npm run check && vite build",
@@ -22,11 +23,13 @@
     "@colyseus/ws-transport": "^0.18.1",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "colyseus": "^0.18.1",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/three": "^0.170.0",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^6.0.0",

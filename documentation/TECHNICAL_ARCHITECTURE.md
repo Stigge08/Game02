@@ -9,7 +9,7 @@ The current source tree is authoritative. This document describes the architectu
 | TypeScript | Browser client, Node server and shared rules/contracts |
 | Vite | Browser development and production build |
 | Three.js | Client rendering and presentation |
-| Rapier | Offline/client physics and server-owned online simulations |
+| Rapier | Server gameplay physics; client movement, collision mirrors and nonblocking cosmetics |
 | Colyseus | Room lifecycle and realtime state/messages |
 | Vitest | Unit and integration tests |
 
@@ -30,6 +30,8 @@ server/
 shared/
   protocol.ts             wire messages and shared protocol definitions
   gameState.ts            replicated room/player state
+  session.ts              private synchronization and inventory recovery contract
+  developmentScenarios.ts repeatable server-owned range fixtures
   playSession.ts          mode IDs, team types/helpers and sparring patrol
   checkpoint.ts           checkpoint map, spawn/routes and round rules
   other domain modules    weapons, classes/loadouts, explosives, structures, fracture, physics and ragdolls
@@ -49,8 +51,9 @@ See [modes/README.md](modes/README.md) for the mode registry. Do not create a se
 
 ## Authority and dependencies
 
-- Offline play is locally simulated.
-- Online clients collect input, send requests and interpolate presentation. The server validates accepted poses/actions and owns online combat, health, explosives, structural state, bots and round outcomes.
+- Every playable session connects to an existing Colyseus room, whether hosted locally or remotely. No offline gameplay simulation or connection-failure fallback exists.
+- Clients collect input, simulate current human movement, send requests and interpolate presentation. The server validates accepted poses/actions and owns combat, health, explosives, structural state, bots and round outcomes. This is not fully server-simulated human movement.
+- Connection readiness requires synchronized authoritative state and initialized client physics. Reconnection reserves the same player identity for 30 seconds; private snapshots restore current pose, inventory, life state and active/queued loadouts before fresh input.
 - `shared/` contains cross-runtime contracts and engine-neutral rules. It must not import DOM, Three.js, Rapier or server-framework types.
 - Three.js and Rapier implementation details remain in client/server adapters and simulation modules.
 - Colyseus rooms coordinate connections, state and messages; focused modules hold reusable validation and simulation behavior.

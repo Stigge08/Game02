@@ -59,7 +59,7 @@ function approach(current: number, goal: number, travel: number): number {
 /** Call once per simulation step. A stalled step can emit at most one round. */
 export function advanceSentry(
   state: SentryRuntime, variant: SentryVariant, delta: number, origin: SentryVector,
-  targets: readonly SentryTarget[], visible: (point: SentryVector) => boolean,
+  targets: readonly SentryTarget[], visible: (target: SentryTarget) => boolean,
   fire: (direction: SentryVector) => boolean,
 ): void {
   if (!Number.isFinite(delta) || delta < 0) throw new RangeError("Invalid sentry timestep");

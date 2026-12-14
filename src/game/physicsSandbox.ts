@@ -71,7 +71,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxMaterials = boxes.map((box) => box.materialId ?? DEFAULT_BOX_MATERIAL);
     this.boxKinds = boxes.map((box) => box.barrel ? "barrel" : "box");
     this.boxBarrels = boxes.map((box) => box.barrel);
-    this.boxExplosives = boxes.map((box) => box.barrel === "explosive");
+    this.boxExplosives = boxes.map((box) => box.barrel === "explosive" || box.explosive === true);
     this.baseBoxCount = boxes.length;
     world.timestep = PHYSICS_TIMESTEP;
     world.createCollider(

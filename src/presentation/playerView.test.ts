@@ -15,6 +15,25 @@ function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
 }
 
 describe("player camera perspectives", () => {
+  it("renders between physics positions and updates look direction without another simulation step", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    const feet = new THREE.Vector3();
+    view.capturePosition(feet);
+    feet.x = 0.1;
+    view.update(feet, 0, 0, EYE_HEIGHT, false, 1 / 120, [], 0, undefined, 0.25);
+    expect(camera.position.x).toBeCloseTo(0.025);
+    view.update(feet, 0.4, 0.2, EYE_HEIGHT, false, 1 / 120, [], 0, undefined, 0.75);
+    expect(camera.position.x).toBeCloseTo(0.075);
+    expect(camera.rotation.y).toBeCloseTo(-0.4);
+    expect(camera.rotation.x).toBeCloseTo(0.2);
+    expect(feet.x).toBe(0.1);
+    feet.set(10, 0, 15);
+    view.capturePosition(feet);
+    view.update(feet, 0, 0, EYE_HEIGHT, false, 1 / 120, [], 0, undefined, 0);
+    expect(camera.position.toArray()).toEqual([10, EYE_HEIGHT, 15]);
+  });
+
   it("animates the repair tool only during visible repair and resets between uses", () => {
     const camera = new THREE.PerspectiveCamera(T.normalFov);
     const tool = new RepairToolView(camera);

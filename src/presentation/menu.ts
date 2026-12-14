@@ -19,21 +19,6 @@ export type MenuElements = {
   devDiagnostics: HTMLElement & { hidden: boolean };
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
-  invincibleInput: HTMLInputElement;
-  devEnemiesInput: HTMLInputElement;
-  weaponSelect: HTMLSelectElement;
-  weaponDamageInput: HTMLInputElement;
-  weaponFireRateInput: HTMLInputElement;
-  weaponReloadInput: HTMLInputElement;
-  weaponApplyButton: HTMLButtonElement;
-  devModeStatus: HTMLElement;
-};
-
-export type WeaponTune = {
-  weaponIndex: number;
-  damage: number;
-  fireRate: number;
-  reloadTime: number;
 };
 
 export class GameMenu {
@@ -44,10 +29,7 @@ export class GameMenu {
     private readonly elements: MenuElements,
     private readonly onSensitivityChange: (value: number) => void,
     private readonly onResetScene: () => void = () => {},
-    private readonly onInvincibleChange: (enabled: boolean) => void = () => {},
-    private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
     private readonly onBotDifficultyChange: (percent: number) => void = () => {},
-    private readonly onDevEnemiesChange: (enabled: boolean) => void = () => {},
     private readonly onPlayerViewChange: (mode: PlayerViewMode) => void = () => {},
   ) {
     this.bind();
@@ -145,21 +127,6 @@ export class GameMenu {
     });
     this.elements.devModeButton.addEventListener("click", () => {
       this.setDevDiagnosticsVisible(!this.devMode);
-    });
-    this.elements.devEnemiesInput.addEventListener("change", () => {
-      this.onDevEnemiesChange(this.elements.devEnemiesInput.checked);
-    });
-    this.elements.invincibleInput.addEventListener("change", () => {
-      this.onInvincibleChange(this.elements.invincibleInput.checked);
-    });
-    this.elements.weaponApplyButton.addEventListener("click", () => {
-      const tune: WeaponTune = {
-        weaponIndex: Number(this.elements.weaponSelect.value),
-        damage: Number(this.elements.weaponDamageInput.value),
-        fireRate: Number(this.elements.weaponFireRateInput.value),
-        reloadTime: Number(this.elements.weaponReloadInput.value),
-      };
-      this.onWeaponTune(tune);
     });
   }
 

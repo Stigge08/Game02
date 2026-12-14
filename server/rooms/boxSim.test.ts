@@ -5,7 +5,7 @@ import { PlayerState } from "../../shared/gameState.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TargetSim } from "./targetSim.js";
-import { PROXIMITY_BOMB } from "../../shared/explosives.js";
+import { BOMB_BODY, PROXIMITY_BOMB } from "../../shared/explosives.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { rotate } from "../../src/game/characterPose.js";
 
@@ -16,7 +16,8 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
-  it.each(["breach", "unarmed proximity", "armed proximity"] as const)("tracks attachment rotation and removed support for %s bombs", async (state) => {
+  it.each((["breach", "unarmed proximity", "armed proximity"] as const).flatMap((state) =>
+    (["removed", "disabled"] as const).map((method) => ({ state, method }))))("tracks attachment rotation and $method support for $state bombs", async ({ state, method }) => {
     const sim = await BoxSim.create([], [], [], []);
     try {
       const support = sim.sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1).setTranslation(0, 2, 0));
@@ -30,7 +31,8 @@ describe("server box simulation", () => {
       const front = rotate({ x: stuck.qx, y: stuck.qy, z: stuck.qz, w: stuck.qw }, { x: 0, y: 0, z: 1 });
       expect(front.x).toBeCloseTo(-1);
       if (state === "armed proximity") for (let i = 0; i <= PROXIMITY_BOMB.armSeconds / STEP; i++) step();
-      sim.sandbox.world.removeCollider(support, true);
+      if (method === "removed") sim.sandbox.world.removeCollider(support, true);
+      else support.setEnabled(false);
       step();
       if (state === "armed proximity") {
         expect(sim.explosiveSnapshots()).toHaveLength(0);
@@ -49,6 +51,87 @@ describe("server box simulation", () => {
           expect(sim.explosiveSnapshots()[0].armed).toBe(true);
         }
       }
+    } finally { sim.dispose(); }
+  });
+
+  it.each([
+    ["floor", { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }],
+    ["ceiling", { x: 0, y: -1, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }],
+    ["east wall", { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }],
+    ["west wall", { x: -1, y: 0, z: 0 }, { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }],
+    ["north wall", { x: 0, y: 0, z: 1 }, { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }],
+    ["south wall", { x: 0, y: 0, z: -1 }, { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }],
+    ["slope", { x: 0, y: Math.SQRT1_2, z: Math.SQRT1_2 }, { x: Math.sin(Math.PI / 8), y: 0, z: 0, w: Math.cos(Math.PI / 8) }],
+  ] as const)("attaches the bomb backing flush against a %s", async (_name, normal, rotation) => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      sim.sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(2, 0.05, 2).setTranslation(0, 2, 0).setRotation(rotation));
+      sim.launchExplosive("owner", "stickyBomb", { x: normal.x, y: 2 + normal.y, z: normal.z },
+        { x: -normal.x, y: -normal.y, z: -normal.z });
+      for (let i = 0; i < 60 && sim.explosiveSnapshots()[0]?.lifecycle !== "placed"; i++) sim.step(STEP, () => {});
+      const bomb = sim.explosiveSnapshots()[0];
+      expect(bomb.lifecycle).toBe("placed");
+      const front = rotate({ x: bomb.qx, y: bomb.qy, z: bomb.qz, w: bomb.qw }, { x: 0, y: 0, z: 1 });
+      expect(Math.hypot(front.x - normal.x, front.y - normal.y, front.z - normal.z)).toBeLessThan(1e-4);
+      const distance = bomb.x * normal.x + (bomb.y - 2) * normal.y + bomb.z * normal.z;
+      expect(distance - BOMB_BODY.backOffset).toBeCloseTo(0.05 + BOMB_BODY.surfaceGap, 3);
+    } finally { sim.dispose(); }
+  });
+
+  it("follows translated and rotated support, then releases when the support body is disabled", async () => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      const support = sim.sandbox.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 2, 0));
+      sim.sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1), support);
+      sim.launchExplosive("owner", "stickyBomb", { x: -1.5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 });
+      for (let i = 0; i < 30 && sim.explosiveSnapshots()[0]?.lifecycle !== "placed"; i++) sim.step(STEP, () => {});
+      const old = sim.explosiveSnapshots()[0];
+      expect(old.lifecycle).toBe("placed");
+      const rotation = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
+      const offset = rotate(rotation, { x: old.x, y: old.y - 2, z: old.z });
+      support.setNextKinematicTranslation({ x: 2, y: 3, z: 1 });
+      support.setNextKinematicRotation(rotation);
+      sim.step(STEP, () => {});
+      const moved = sim.explosiveSnapshots()[0];
+      expect(Math.hypot(moved.x - 2 - offset.x, moved.y - 3 - offset.y, moved.z - 1 - offset.z)).toBeLessThan(1e-4);
+      expect(rotate({ x: moved.qx, y: moved.qy, z: moved.qz, w: moved.qw }, { x: 0, y: 0, z: 1 }).z).toBeCloseTo(1);
+      support.setEnabled(false);
+      sim.step(STEP, () => {});
+      expect(sim.explosiveSnapshots()[0].lifecycle).toBe("in-flight");
+    } finally { sim.dispose(); }
+  });
+
+  it("detaches a carried armed bomb from its former support before that support is removed", async () => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      const support = sim.sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1).setTranslation(0, 2, 0));
+      sim.launchExplosive("owner", "proximityBomb", { x: -1.5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 });
+      run(sim, 0.5 + PROXIMITY_BOMB.armSeconds);
+      const bomb = sim.explosiveSnapshots()[0];
+      expect(bomb.armed).toBe(true);
+      sim.addPlayer("carrier", { x: bomb.x - 0.5, y: 0, z: bomb.z });
+      expect(sim.grabStickyBomb("carrier", bomb.id)).toBe(true);
+      sim.sandbox.world.removeCollider(support, true);
+      const explosions: unknown[] = [];
+      sim.step(STEP, () => {}, (explosion) => explosions.push(explosion));
+      expect(sim.explosiveSnapshots()).toEqual([expect.objectContaining({ id: bomb.id, holder: "carrier", armed: false, lifecycle: "held" })]);
+      expect(explosions).toEqual([]);
+    } finally { sim.dispose(); }
+  });
+
+  it("expires a held proximity bomb harmlessly and frees the carrier's hands", async () => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      sim.addPlayer("owner", { x: 1, y: 0, z: 0 });
+      sim.launchExplosive("owner", "proximityBomb", { x: 0, y: 1.4, z: 0 }, { x: 0, y: -1, z: 0 });
+      run(sim, 0.5);
+      const bomb = sim.explosiveSnapshots()[0];
+      expect(sim.grabStickyBomb("owner", bomb.id)).toBe(true);
+      const explosions: unknown[] = [];
+      for (let i = 0; i <= PROXIMITY_BOMB.lifetime / STEP; i++) sim.step(STEP, () => {}, (explosion) => explosions.push(explosion));
+      expect(sim.explosiveSnapshots()).toEqual([]);
+      expect(sim.hasHeldObject("owner")).toBe(false);
+      expect(explosions).toEqual([]);
     } finally { sim.dispose(); }
   });
 
@@ -430,6 +513,76 @@ describe("server box simulation", () => {
     }
   });
 
+      it("transfers repeated AI shot momentum to the barricade box rather than the player behind it", async () => {
+        const sim = await BoxSim.create();
+        try {
+          run(sim, 1);
+          const body = sim.sandbox.bodies[sim.indexOf("physics-target-box")];
+          const targets = new TargetSim();
+          targets.firing = false;
+          const before = body.translation().z;
+          const impacts: number[] = [];
+          const hits: string[] = [];
+          for (let shot = 0; shot < 3; shot++) {
+            const center = body.translation();
+            targets.projectiles.push({
+              id: `shot-${shot}`, shooter: "target-center", kind: "bullet", damage: 10,
+              speed: 100, radius: 0.045, boxImpulse: 1.5,
+              x: center.x, y: center.y, z: center.z - 1.5, dx: 0, dy: 0, dz: 1, remaining: 20,
+            });
+            for (let i = 0; i < 20; i++) {
+              targets.update(STEP, [{ id: "player", x: center.x, y: center.y - 0.86, z: center.z + 4, alive: true }],
+                (id) => hits.push(id), {
+                  cast: (origin, direction, distance, radius) => sim.castProjectileBox(origin, direction, distance, radius),
+                  impact: (index, direction, impulse) => {
+                    impacts.push(index);
+                    sim.applyShotImpulse(index, direction, impulse, "target-center");
+                  },
+                }, []);
+              sim.step(STEP, () => {});
+            }
+          }
+          expect(impacts).toEqual(Array(3).fill(sim.indexOf("physics-target-box")));
+          expect(hits).toEqual([]);
+          expect(body.translation().z).toBeGreaterThan(before + 0.1);
+        } finally { sim.dispose(); }
+      });
+
+      it("keeps target proxies and swept AI shots nonblocking while hitting a moving soldier", async () => {
+        const sim = await BoxSim.create([], [], [], []);
+        const control = await BoxSim.create([], [], [], []);
+        try {
+          for (const world of [sim, control]) {
+            world.addPlayer("player", { x: 0, y: 0.01, z: 0 });
+            world.setTarget("target", 1.5, 0, true);
+          }
+          const targets = new TargetSim();
+          targets.firing = false;
+          targets.projectiles.push({
+            id: "shot", shooter: "target", kind: "bullet", damage: 15,
+            speed: 100, radius: 0.045, boxImpulse: 1.5,
+            x: 3, y: 1.2, z: 0, dx: -1, dy: 0, dz: 0, remaining: 20,
+          });
+          const hits: number[] = [];
+          let feet = { x: 0, y: 0.01, z: 0 };
+          let baseline = { ...feet };
+          for (let i = 0; i < 60; i++) {
+            feet = sim.moveSoldier("player", { x: 0.05, y: -0.01, z: 0 })!;
+            baseline = control.moveSoldier("player", { x: 0.05, y: -0.01, z: 0 })!;
+            sim.setPose("player", { ...feet, yaw: 0, pitch: 0 });
+            control.setPose("player", { ...baseline, yaw: 0, pitch: 0 });
+            targets.update(STEP, [{ id: "player", ...feet, alive: true }], (_id, damage) => hits.push(damage), undefined, []);
+            sim.step(STEP, () => {});
+            control.step(STEP, () => {});
+          }
+          expect(hits).toEqual([15]);
+          expect(feet.x).toBeGreaterThan(2);
+          expect(feet.x).toBeCloseTo(baseline.x, 3);
+        } finally {
+          sim.dispose();
+          control.dispose();
+        }
+      });
   it("simulates a timed grenade and detonates an impact round on cover", async () => {
     const sim = await BoxSim.create();
     try {
@@ -567,5 +720,39 @@ describe("server box simulation", () => {
     } finally {
       sim.dispose();
     }
+  });
+
+  it("ignores slow box contacts but damages the target after a fast impact", async () => {
+    const sim = await BoxSim.create([], [], [], [{
+      id: "impact-box", position: { x: 0, y: 1.2, z: 0 }, mass: 1, size: 1,
+    }]);
+    try {
+      sim.setTarget("target", 0, -3, true);
+      const body = sim.sandbox.bodies[0];
+      body.setGravityScale(0, true);
+      body.setLinvel({ x: 0, y: 0, z: -2 }, true);
+      const impacts: TargetImpact[] = [];
+      run(sim, 2, (impact) => impacts.push(impact));
+      expect(impacts).toEqual([]);
+      body.setTranslation({ x: 0, y: 1.2, z: 0 }, true);
+      body.setLinvel({ x: 0, y: 0, z: -12 }, true);
+      run(sim, 1, (impact) => impacts.push(impact));
+      expect(impacts).toHaveLength(1);
+      expect(impacts[0]).toMatchObject({ targetId: "target", boxId: "impact-box" });
+      expect(impacts[0].damage).toBeGreaterThan(1);
+    } finally { sim.dispose(); }
+  });
+
+  it("lets a heavy box dropped from roof height deal lethal target damage", async () => {
+    const sim = await BoxSim.create([], [], []);
+    try {
+      sim.setTarget("target", 0, -3, true);
+      const index = sim.indexOf("physics-heavy-box");
+      expect(sim.sandbox.boxMaterials[index]).toBe("material-physics-heavy");
+      sim.sandbox.bodies[index].setTranslation({ x: 0, y: 3.2, z: -3 }, true);
+      const impacts: TargetImpact[] = [];
+      run(sim, 1.5, (impact) => impacts.push(impact));
+      expect(impacts[0]).toMatchObject({ targetId: "target", damage: 100, boxId: "physics-heavy-box" });
+    } finally { sim.dispose(); }
   });
 });

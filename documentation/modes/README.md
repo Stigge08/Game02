@@ -6,11 +6,11 @@ This folder is the documentation home for every selectable play experience. It d
 
 | Mode | Entry | Experience |
 |---|---|---|
-| [Training Range](training-range.md) | Default / `?online=1` | Physics, weapons, targets and destruction sandbox |
-| [Sparring Range](sparring-range.md) | `?online=1&mode=practice` | One human with manually spawned teammate/enemy bots |
-| [Solo Checkpoint](solo-checkpoint.md) | `?online=1&mode=checkpoint` | One human and three bots in a 2v2 capture round |
+| [Training Range](training-range.md) | Default | Physics, weapons, targets and destruction sandbox |
+| [Sparring Range](sparring-range.md) | `?mode=practice` | One human with manually spawned teammate/enemy bots |
+| [Solo Checkpoint](solo-checkpoint.md) | `?mode=checkpoint` | One human and three bots in a 2v2 capture round |
 
-The two bot rooms require the local game server and each allow one human player. Training Range's shared online room supports up to eight human players in the current prototype.
+Every mode uses the same server-backed gameplay path with a local or remote endpoint. The two bot rooms each allow one human player; Training Range supports up to eight.
 
 ## Where modes are defined in code
 

@@ -3,6 +3,8 @@ import { PLAYER_GROUP, PLAYER_QUERY_GROUP } from "./physicsGroups";
 import type { PhysicsPlayerPort } from "../application/ports/physics.js";
 
 type Position = { x: number; y: number; z: number };
+// Flush floor spawns can stall cylinder sweeps; preserve the controller's contact gap.
+const CHARACTER_OFFSET = 0.01;
 
 export class PhysicsPlayer implements PhysicsPlayerPort {
   private readonly body: RAPIER.RigidBody;
@@ -23,7 +25,7 @@ export class PhysicsPlayer implements PhysicsPlayerPort {
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
         feet.x,
-        feet.y + height / 2,
+        feet.y + height / 2 + CHARACTER_OFFSET,
         feet.z,
       ),
     );
@@ -31,7 +33,7 @@ export class PhysicsPlayer implements PhysicsPlayerPort {
       RAPIER.ColliderDesc.cylinder(height / 2, radius).setCollisionGroups(PLAYER_GROUP),
       this.body,
     );
-    this.controller = world.createCharacterController(0.01);
+    this.controller = world.createCharacterController(CHARACTER_OFFSET);
     this.controller.setApplyImpulsesToDynamicBodies(true);
     this.controller.setCharacterMass(2);
   }
@@ -126,7 +128,7 @@ export class PhysicsPlayer implements PhysicsPlayerPort {
   }
 
   teleport(feet: Position): void {
-    const center = { x: feet.x, y: feet.y + this.height / 2, z: feet.z };
+    const center = { x: feet.x, y: feet.y + this.height / 2 + CHARACTER_OFFSET, z: feet.z };
     this.body.setTranslation(center, true);
     this.body.setNextKinematicTranslation(center);
     this.world.propagateModifiedBodyPositionsToColliders();

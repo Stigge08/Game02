@@ -23,6 +23,26 @@ const testWeapons: WeaponConfig[] = [
 ];
 
 describe("WeaponSystem", () => {
+  it("reconciles a resumed inventory without resetting ammunition, reloads or canonical tuning", () => {
+    const system = new WeaponSystem([...testWeapons, testWeapons[0], testWeapons[1]]);
+    system.fire();
+    system.synchronize({
+      weapons: [
+        { ammo: 3, reserveAmmo: 19, reloadTimer: 0.75, fireCooldown: 0.1 },
+        { ammo: 2, reserveAmmo: 6, reloadTimer: 0, fireCooldown: 0.2 },
+      ],
+      stickyAmmo: 1, stickyReloadRemaining: 0.4, selectedWeapon: 1,
+    });
+    expect(system.getActiveIndex()).toBe(1);
+    expect(system.getAll()[0]).toMatchObject({ ammo: 3, reserveAmmo: 19, reloadTimer: 0.75, fireCooldown: 0.1, damage: 25 });
+    expect(system.getActive()).toMatchObject({ ammo: 2, reserveAmmo: 6, fireCooldown: 0.2, damage: 15 });
+    expect(system.getAll()[3]).toMatchObject({ ammo: 1, reloadTimer: 0 });
+    system.switchWeapon(3);
+    system.update(5);
+    expect(system.getActive().ammo).toBe(1);
+    expect(() => system.synchronize({ weapons: [], stickyAmmo: 0, stickyReloadRemaining: 0, selectedWeapon: 0 })).toThrow(RangeError);
+  });
+
   it("applies validated development tuning", () => {
     const system = new WeaponSystem(testWeapons);
     expect(system.configure(0, {

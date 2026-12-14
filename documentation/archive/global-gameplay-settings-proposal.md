@@ -11,6 +11,7 @@
 - Do not use cooldowns as a substitute for consuming ammunition.
 - Validate ammunition and resupply limits authoritatively on the server in multiplayer.
 - Reuse canonical weapon/item configuration rather than duplicating capacity values across client and server.
+- Add a static resupply station on each map.
 
 ### Grenade launcher
 
@@ -47,6 +48,7 @@ Add a basic unarmed punch:
 
 - Automatically transition the player camera to third-person when downed or killed.
 - Allow the player to observe their character and surroundings in that state.
+- Menu is accesible and can be open/closed
 
 ### Revive
 
@@ -58,6 +60,14 @@ Add a basic unarmed punch:
 - Spawn directly into gameplay at the valid mode-specific spawn location and restore control.
 - Do not require the Deploy menu between death and respawn.
 - Apply current mode's respawn eligibility and restrictions. For example, Base Destruction locks respawns for a team whose base has been destroyed.
+
+Player UI
+
+Clear marker on what class you are using while playing
+
+Target spotting
+
+multible markers lasts for 30 seconds
 
 ## Acceptance criteria
 

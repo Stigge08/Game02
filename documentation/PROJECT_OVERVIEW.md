@@ -22,4 +22,4 @@ The game should grow through small, independently testable slices. Keep optional
 
 ## Out of scope for the current prototype
 
-Production matchmaking/authentication, reconnect/session recovery, large-world streaming, vehicles and a complete human-versus-human match experience are not implemented. See [IMPLEMENTATION.md](../IMPLEMENTATION.md) for the current status and [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) for sequencing.
+Production matchmaking/authentication, durable server-restart/cross-device recovery, large-world streaming, vehicles and a complete human-versus-human match experience are not implemented. Bounded live-room and same-tab reload recovery are supported. See [IMPLEMENTATION.md](../IMPLEMENTATION.md) for current evidence and [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) for sequencing.

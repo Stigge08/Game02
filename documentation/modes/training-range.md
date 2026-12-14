@@ -4,7 +4,7 @@
 
 ## Purpose
 
-The Training Range is the main systems test environment for movement, weapons, targets, physical objects, explosives, class equipment and structural destruction. It can be used offline or as the shared online room.
+The Training Range is the main systems test environment for movement, weapons, targets, physical objects, explosives, class equipment and structural destruction. It always uses the existing server-backed room.
 
 ## Current experience
 
@@ -13,13 +13,13 @@ The Training Range is the main systems test environment for movement, weapons, t
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
 - Moving/firing training targets plus a stationary non-firing practice dummy.
 - Brick-grid structures that take firearm/explosive damage and lose support; detached fracture pieces are local, nonblocking presentation.
-- Developer-only asset placement, physics stress tools, tuning presets and animation inspection.
+- Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
 
 Training targets are test actors, not tactical soldier bots. Use Sparring Range or Solo Checkpoint to test bot combat.
 
 ## Entry
 
-The default game URL opens Training Range. Add `?online=1` to join the shared `game` room. The online room supports up to eight players in the current prototype.
+Run `npm start` and open the default game URL to join the `game` room. It supports up to eight players. Development fixtures use `?scenario=<id>` with server authorization; gameplay never falls back to an offline simulation.
 
 ## Code ownership
 

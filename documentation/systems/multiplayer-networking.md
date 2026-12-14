@@ -9,16 +9,17 @@
 - `server/rooms/GameRoom.ts` orchestrates room lifecycle, state and messages.
 - Server modules separate pose validation, hitscan, target simulation and box simulation.
 - Client pose updates are sent at up to 20 Hz and only when changed; remote players are smoothed/interpolated.
-- Server validates pose/movement and online weapon requests; owns online damage, target state, physical boxes/explosives, structural brick state and ragdoll triggers.
-- Client can continue offline if the server is unavailable or connection drops; automatic reconnect/session recovery is not implemented.
+- Local camera look updates every render frame; camera position interpolates between fixed movement steps without changing the gameplay pose. Health patches synchronize health directly. Incapacitation gates movement without discarding held movement keys; menu/focus/connection loss still clears input. Human spawn/teleport cylinders retain the controller's 1 cm contact gap to avoid intermittent ground-sweep stalls.
+- Server validates pose/movement and weapon requests; owns damage, target state, physical boxes/explosives, structural brick state and ragdoll triggers in every mode.
+- Local testing and remote play use the same rooms and authority. Missing or dropped connections block gameplay; no offline fallback exists.
 - Remote blockout avatars use the same animated ragdoll rig as training targets. Clients derive/blend locomotion locally from accepted root poses and validated cosmetic movement/aim/equipment metadata; bone transforms are not streamed.
 - There is no authentication/production security model. Temporary tunnel links are trusted testing only.
 
 ## Authority contract
 
-**Client responsibilities:** input collection, local presentation, interpolation, requests, offline simulation and cosmetic effects.
+**Client responsibilities:** input collection, current human movement simulation, collision mirrors, local presentation, interpolation, requests and nonblocking cosmetic effects.
 
-**Server-authoritative online decisions:** accepted pose bounds/rates, shot validation and hits, health/death/respawn, target behavior/state, box/explosive outcomes, blast effects, structural brick integrity/support and ragdoll triggers (death, impulse, lifetime).
+**Server-authoritative decisions:** accepted pose bounds/rates, shot validation and hits, health/death/respawn, target behavior/state, box/explosive outcomes, blast effects, structural brick integrity/support and ragdoll triggers (death, impulse, lifetime). Human movement remains client-simulated with server validation, not fully server-simulated.
 
 Never trust client-declared damage, victim IDs or final physical state. Validate origin/reach, rate, ownership, line of sight and action preconditions server-side.
 
@@ -28,6 +29,7 @@ Never trust client-declared damage, victim IDs or final physical state. Validate
 - `server/rooms/GameRoom.ts` owns shared room orchestration; `PracticeRoom` and `CheckpointRoom` specialize capacity and mode.
 - `shared/playSession.ts` and `shared/checkpoint.ts` define mode identifiers and checkpoint rules/map data.
 - `shared/protocol.ts` owns message names, request/response types and validation helpers; `shared/gameState.ts` owns the Colyseus schema.
+- `shared/session.ts` owns private current-session/inventory synchronization and the 30-second reservation; `shared/developmentScenarios.ts` owns repeatable fixture descriptors.
 - `src/net/networkClient.ts` connects, sends client intent and translates state patches/messages into presentation callbacks.
 - `server/rooms/poseValidation.ts`, `hitscan.ts`, `targetSim.ts` and `boxSim.ts` implement server-side validation and simulation boundaries. `GameRoom.ts` applies authoritative brick damage and broadcasts resulting changes.
 
@@ -36,7 +38,7 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 ## Replication principles
 
 - Replicate authoritative state/events; clients smooth presentation only.
-- Online local boxes are kinematic/presentation obstacles following server snapshots; server simulation is canonical.
+- Client boxes are always kinematic/presentation obstacles following server snapshots, including across failures; server simulation is canonical.
 - Structural brick state must support late-join reconstruction: only changed bricks are replicated (`state.bricks`), and a `fracture` impact message lets clients launch local pieces. See [physics-destruction.md](physics-destruction.md).
 - Falling fracture pieces and ragdoll bodies are simulated on each client from server-decided triggers; they never block gameplay.
 - Cosmetic effects may be client-local when nonblocking and nonauthoritative.
@@ -51,13 +53,14 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Medical/ammunition packs and Recon binoculars are built-in class equipment, not Q-slot alternatives. Loadouts may select one pack variant alongside their deployable; absent pack selection defaults to standard. The server authorizes the class-owned built-in variant independently of selected deployables and rejects mismatched variants/cross-class requests. Holding E only changes client presentation; E + left-click sends the existing deployment/spotting request. Pack limits, charges, physics and spotting visibility remain server-owned.
 - The server still validates pickup eligibility, reach and visibility. Online carried and airborne pack models blend toward authoritative transforms over one patch interval, while holder/release state updates immediately. That blend does not predict or change pack ownership, physics, healing, or resupply.
 - Medical stock is a shared 100/300 HP pool; ammunition stock is one/three full-loadout equivalents, spent proportionally to actual finite rounds restored. Repeat healing/resupply is allowed. Remaining stock and capacity are resource units rather than unique-player charges; clients render the authoritative fraction. Last refills cannot exceed remaining stock.
-- The server starts and interrupts proximity revive and ammo resupply using authoritative positions and player state. Clients display progress and results; neither action needs an input request.
+- A Medic holds E to send `reviveIntent` for a nearby downed teammate, or null on release, menu/blur or local incapacitation. The server validates Medic class, life, team and 2.5 m reach, owns the three-second progress, and interrupts on release, damage, range/lifecycle/class changes or disconnection. Bots and humans share the 15-second bleed-out window; bots no longer die after three seconds. No proximity-only auto-revive exists. Ammo resupply still starts automatically using authoritative proximity/state.
 
 ## Active and queued class loadouts
 
-- Before initial deployment, validated class/tool selections update authoritative state immediately. After `lockClassLoadout`, a valid different selection replaces that player's pending loadout, applied during the next respawn without changing current-life equipment. Selecting the active loadout cancels the pending selection; invalid requests cannot replace it. Disconnect removes pending state.
+- Before initial deployment, validated class/tool selections update authoritative state immediately. After `lockClassLoadout`, a valid different selection replaces that player's pending loadout, applied during the next respawn without changing current-life equipment. Selecting the active loadout cancels the pending selection; invalid requests cannot replace it. Temporary drops preserve pending state; final leave/expiry removes it.
 - `classLoadoutConfirmed` with `pendingRespawn: true` acknowledges a queued selection only. The client handles it separately from applied confirmations and keeps gameplay bound to the authoritative active class/tools. Applying the pending selection on respawn sends a normal confirmation and updates replicated player state. The Deploy menu labels pending choices for the next respawn.
 - Respawn returns directly to gameplay and never opens Deploy automatically. Class changes remain pending until the next spawn; there is no intervening post-spawn class-selection step. Mouse capture remains through downing/death unless explicitly released.
+- `respawned` includes the accepted loadout. The local client applies it before restoring spawn presentation, using applied confirmations/session snapshots rather than ordinary pose patches to drive active equipment.
 
 ## Assault breach-charge authority
 
@@ -69,17 +72,18 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 
 - Recon's `proximity-bomb-kit` sends `explosive` intent with kind `proximityBomb`; the server validates the accepted kit, origin/direction, free hands, cooldown, stock and projectile cap. The removed Recon ground-mine kit is not a valid loadout. Ground mines remain deferred.
 - Reuse adhesive charge surface attachment, pickup/drop/rethrow and original-owner cleanup. Picking up disarms the sensor; after another surface contact it rearms for 1.5 seconds. The 60-second lifetime is not reset by carrying.
-- The server checks its accepted living/non-downed actor centers, original-owner/team filtering, 1.5 m range and physics cover before triggering. Living training targets also trigger the sensor, using the same center-height convention as offline detection; dead or occluded targets do not. There is no client victim/impact/detonation request for proximity bombs. Remote charge detonation explicitly excludes them. The normal authoritative blast still applies collateral and structural damage.
+- The server checks its accepted living/non-downed actor centers, original-owner/team filtering, 1.5 m range and physics cover before triggering. Living training targets also trigger the sensor; dead or occluded targets do not. There is no client victim/impact/detonation request for proximity bombs. Remote charge detonation explicitly excludes them. The normal authoritative blast still applies collateral and structural damage.
 - Explosive snapshots replicate `qx/qy/qz/qw` and `armed` along with position, kind, holder, original owner and lifecycle, so late joiners receive current orientation and sensor state. Clients interpolate authoritative rotations and render the distinct sensor asset and flashing status. Restart server and clients together after this schema change.
 
 ## Engineer sentry authority
 
 - `sentryAction` carries a bounded request ID and either placement point/yaw/variant (plus held-device ID when repositioning), or a grab/toggle ID. No client damage, victim or final transform is accepted.
 - The server validates the accepted player pose, stored Engineer variant for new deployment, hand exclusivity, owner cap, footprint/support/clearance and interaction visibility/reach. The owner's pickup disables the sentry before it moves; other players can pick up only disabled sentries. Re-placement restarts arming without refreshing resources or lifetime. The legacy owner-only toggle message has no gameplay key binding.
-- A bounded per-client result cache makes repeated request IDs idempotent; `sentryFeedback` reports accepted/rejected outcomes. `state.sentries` replicates variant, original owner/holder, body transform, base-relative yaw/pitch joint angles, HP, rounds, age and lifecycle presentation state. Clients smooth these joint angles for display only.
-- The server acquires living visible training targets within the placement arc at 10 Hz. It slews the joints, confirms sustained alignment and emits finite, bounded travelling shots along the authoritative bore direction. Each swept segment reuses the authoritative firearm first-impact resolver, including player blockers without direct damage, structures, boxes/barrels and sentry health. Existing barrel explosions may still damage players.
+- Pickup immediately opens the carrier's ground-placement preview and hides their carried model. Other clients still see the held device. Preview cancellation does not drop it or restore its resources.
+- A bounded per-client result cache makes repeated request IDs idempotent; `sentryFeedback` reports accepted/rejected outcomes. Client-incarnation prefixes avoid request collisions after reload. `state.sentries` replicates variant, original owner/holder, body transform, base-relative yaw/pitch joint angles, HP, rounds, age and lifecycle presentation state. Clients smooth these joint angles for display only.
+- The server acquires living visible training targets and hostile non-downed soldiers (bots or humans) within the placement arc at 10 Hz. It excludes the original owner and their teammates, respects friendly/physical blockers, slews the joints, confirms sustained alignment and emits finite, bounded travelling shots along the authoritative bore direction. Each swept segment reuses the authoritative firearm first-impact resolver, damaging hostile soldiers, structures, boxes/barrels and sentries. Friendly soldier impacts block bullets without friendly damage.
 - Heavy shells use a server-owned swept launcher-radius collider and normal explosion resolution at the first impact, with no separate direct damage. They replicate as `impactGrenade` projectiles, use a `sentry-shell` firing effect rather than a bullet tracer, and broadcast the existing explosion event.
-- Sentry shot positions share projectile replication; firing effects identify the sentry, not the owner's first-person weapon. Late joiners receive current devices/projectiles, never old firing events. Removal covers expiry, destruction, owner disconnect/respawn and room disposal; carrier downing/disconnect releases the device.
+- Sentry shot positions share projectile replication; firing effects identify the sentry, not the owner's first-person weapon. Late joiners receive current devices/projectiles, never old firing events. Removal covers expiry, destruction, final owner leave/respawn and room disposal; carrier downing/drop releases the device.
 
 ## Artillery authority
 
@@ -88,7 +92,18 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Target confirmation releases the operator immediately. The server owns the short warning, automatic salvo, cooldown, stock and shell collision/damage; exiting does not stop firing. Pickup clears the target and pending salvo without restoring resources. Aiming pose requests cannot move the player and force crouching. Carried guns follow accepted player poses with disabled colliders; carrying permits movement but, like aiming, rejects personal shots/explosives and other occupied-hand actions.
 - Supported re-placement retains ownership, HP, rounds and age and automatically returns the carrier to aiming. Preview cancellation/menu changes are client presentation only and retain the carried gun. Lifecycle release restores its last grounded anchor without restarting a salvo; moving guns are excluded from support-loss checks.
 - Replicated devices include chassis heading, barrel aim, HP, rounds, operator, moving state and locked warning point. Artillery shells join existing projectile replication; first impact reuses the ordinary authoritative explosion/structural paths. Late joiners receive current state, not old shot/removal effects.
-- `deployable-depleted` is cosmetic-only for sentries/artillery. Depletion removes the body/device/operator but not in-flight rounds; artillery's one-active-device allowance becomes available again. Expiry, damage, support loss, owner respawn/disconnect and room disposal clean up the appropriate state.
+- `deployable-depleted` is cosmetic-only for sentries/artillery. Depletion removes the body/device/operator but not in-flight rounds; artillery's one-active-device allowance becomes available again. Expiry, damage, support loss, owner respawn/final leave and room disposal clean up the appropriate state.
+
+## Connection and session recovery
+
+- Resolve `?server=` first, then `VITE_GAME_SERVER_URL`, then the development hostname/port default. Validate supported protocols and reject insecure endpoints from HTTPS pages. A production build without a configured/explicit endpoint reports an error, never a localhost fallback.
+- One lifecycle distinguishes disconnected, connecting, synchronizing, online, reconnecting, error and ended. Physics initialization plus full authoritative synchronization gate gameplay; joining the transport alone is insufficient.
+- Installed Colyseus automatic recovery reserves the same player for 30 seconds. The room continues ticking; disconnected players remain vulnerable. Drop stops repair/revive participation, releases held objects/packs/devices and exits artillery operation, but preserves identity, owned bots, team, deployed devices, resources and round.
+- Full state plus a private snapshot restores accepted pose, current life/health, firearm stock/cooldowns/reload, gadget stock/reload readiness, active/pending loadouts and exact brick integrity. Clear old mirrors before replay; reset bricks to pristine before applying the changed-brick snapshot. Apply accepted pose before fresh pose sends.
+- Same-tab reload recovery stores the token only in session storage, scoped by protocol version/endpoint/mode/scenario. Rotated tokens are persisted after synchronization, not the SDK's early reconnect callback. Blocked storage disables reload recovery with a warning; live in-memory recovery remains available.
+- Gameplay intents are not buffered for replay. Transport/simulation generations invalidate delayed work from obsolete connections. Recovered sessions require fresh input; initial class/difficulty defaults are not resent over recovered state.
+- Deliberate leave/mode/scenario navigation clears recovery. Invalid/expired reservations or server restart lead to explicit ended state and a deliberate new-session action, not silent `joinOrCreate`.
+- Recovery is limited to the running original room. No durable server-restart, cross-device or account recovery is provided.
 
 ## Automated test boundaries
 
@@ -103,7 +118,7 @@ Run the relevant focused suite, then the full checks when appropriate. A test fi
 
 ## Known gaps
 
-- Automatic reconnect and session recovery.
+- Owner browser/two-client verification of automatic recovery, same-tab reload and visual resynchronization.
 - Lag compensation/rewind for hitscan.
 - Complete native-input visual verification of player animation, including impaired transport and extreme support/aim cases.
 - Production authentication, abuse prevention, monitoring and deployment hardening.

@@ -1,6 +1,6 @@
 import type { NetworkStatus } from "./networkClient";
 
-/** One-line HUD text for the online connection; the game stays playable in every state. */
+/** Gameplay is available only after authoritative synchronization. */
 export function networkLabel(
   status: NetworkStatus,
   remotePlayers: number,
@@ -9,15 +9,21 @@ export function networkLabel(
 ): string {
   switch (status) {
     case "connecting":
-      return "ONLINE: connecting...";
+      return "CONNECTING...";
+    case "synchronizing":
+      return "SYNCHRONIZING...";
+    case "reconnecting":
+      return "RECONNECTING: gameplay paused";
+    case "ended":
+      return `SESSION ENDED${detail ? `: ${detail}` : ""}`;
     case "online": {
       const total = remotePlayers + 1;
       const players = `ONLINE: ${total} player${total === 1 ? "" : "s"}`;
       return score ? `${players} · K ${score.kills} / D ${score.deaths}` : players;
     }
     case "error":
-      return `OFFLINE: server unreachable${detail ? ` (${detail})` : ""}`;
-    default:
-      return `OFFLINE${detail ? `: ${detail}` : ""}`;
+      return `CONNECTION ERROR${detail ? `: ${detail}` : ""}`;
+    case "disconnected":
+      return `DISCONNECTED${detail ? `: ${detail}` : ""}`;
   }
 }

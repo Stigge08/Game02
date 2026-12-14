@@ -63,22 +63,3 @@ export interface FractureDebrisPort {
   step(delta: number): readonly number[];
   clear(): void;
 }
-
-export interface PhysicsCombatPort {
-  readonly canLaunch: boolean;
-  launch(
-    kind: "bullet" | "impactGrenade" | "grenade" | "enemyBullet" | "enemyImpactGrenade",
-    origin: PhysicsVector,
-    direction: PhysicsVector,
-    damage?: number,
-    shooterIndex?: number,
-  ): unknown;
-  clearEnemyProjectiles(): void;
-  registerBox(index: number): void;
-  forgetBoxesFrom(index: number): void;
-  setPaused(paused: boolean): void;
-  updateTarget(index: number, position: PhysicsVector, visible: boolean): void;
-  afterStep(delta: number): void;
-  addTarget(position: PhysicsVector): void;
-  blastStrength(origin: PhysicsVector, point: PhysicsVector, body?: PhysicsBodyPort): number;
-}

@@ -1,6 +1,6 @@
 # Blockout — Browser FPS Prototype
 
-A desktop-browser FPS sandbox built with TypeScript, Vite, Three.js and Rapier. Colyseus provides a local multiplayer prototype; it is not a production service.
+A desktop-browser FPS sandbox built with TypeScript, Vite, Three.js and Rapier. Colyseus runs the same prototype gameplay on a local or remote server; it is not a production service.
 
 ## Run locally
 
@@ -8,17 +8,18 @@ Requires Node.js 20+.
 
 ```sh
 npm ci
-npm run dev
+npm start
 ```
 
-Open the Vite URL and choose **Enter Range**. Click the game to capture the mouse; `Esc` opens Deploy and releases it.
+This starts the game server and Vite together. Open the Vite URL and choose **Enter Range** once the server session is ready. Click the game to capture the mouse; `Esc` opens Deploy and releases it. The room keeps running while the menu is open.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Start the browser client |
-| `npm run online` | Start client and local game server |
+| `npm start` | Start client and local game server, including development scenarios |
+| `npm run dev` | Start only the browser client; requires a running game server |
+| `npm run online` | Alias for the combined local launcher |
 | `npm run server` | Start only the Colyseus server |
 | `npm run online:share` | Share a temporary test session through Cloudflare Quick Tunnels |
 | `npm test` | Run Vitest |
@@ -30,11 +31,15 @@ Open the Vite URL and choose **Enter Range**. Click the game to capture the mous
 
 The Deploy menu links to the three current experiences:
 
-- **Training Range** — the default physics/combat sandbox. Run offline or join the shared `game` room with `?online=1`.
-- **Sparring Range** — one-human local-server room with manually spawned teammate/enemy bots. Open with `?online=1&mode=practice`.
-- **Solo Checkpoint** — one-human local-server 2v2 round against three server-owned bots. Capture the central point; first team to 60 wins. Open with `?online=1&mode=checkpoint`.
+- **Training Range** — the default server-backed physics/combat sandbox in the shared `game` room.
+- **Sparring Range** — one-human room with manually spawned teammate/enemy bots. Open with `?mode=practice`.
+- **Solo Checkpoint** — one-human 2v2 round against three server-owned bots. Capture the central point; first team to 60 wins. Open with `?mode=checkpoint`.
 
-The practice and checkpoint rooms require the local Node server. They do not require a second PC or internet access. Mode rules and implementation ownership are documented in [documentation/modes/](documentation/modes/README.md).
+Every mode requires the Node game server. Local sessions do not require a second PC or internet access. Local and remote hosts run the same gameplay implementation. Mode rules and implementation ownership are documented in [documentation/modes/](documentation/modes/README.md).
+
+Development defaults to the current hostname on port 2567. For production, set `VITE_GAME_SERVER_URL` when building, or use an explicit `?server=https://your-game-server` override. HTTPS pages require a secure server endpoint; production never silently falls back to localhost.
+
+Connection failure blocks gameplay and offers Retry. Temporary loss automatically reserves the same session for 30 seconds; same-tab reload recovery uses session storage. The world continues and the player remains vulnerable while disconnected. Expired sessions require an explicit new session. There is no offline fallback or server-restart persistence.
 
 ## Controls
 
@@ -47,7 +52,7 @@ The practice and checkpoint rooms require the local Node server. They do not req
 | Right mouse | Aim; class-tool-specific secondary action |
 | R | Reload or refill adhesive bombs |
 | 1 / 2 / 3 or mouse wheel | Select regular weapons |
-| E | Interact, pick up/move objects, use built-in class equipment; hold for repair |
+| E | Interact, pick up/move objects, use built-in class equipment; hold for repair or Medic teammate revive |
 | Q | Equip or preview the current class deployable |
 | G | Throw a hand grenade |
 | I (hold) | Inspect the object under the crosshair |
@@ -62,9 +67,9 @@ Interaction priority and class-tool details are described in the relevant [mode 
 - Structural damage changes cover and routes; detached fracture pieces are client-local, nonblocking presentation.
 - Targets and sparring soldiers use the shared animated character/ragdoll foundation.
 - Five class roles and class-configured loadouts, including medical/ammunition packs, breach/proximity bombs, sentries, artillery, binoculars and repair interactions.
-- First-/third-person camera selection and a development-only asset editor, tuning tools and animation inspection.
+- First-/third-person camera selection, server-owned development scenarios, legacy-preset export and isolated animation inspection.
 
-The game is still a prototype. It has no production authentication, matchmaking, reconnect/session recovery, human-versus-human match mode, vehicle gameplay or production deployment. Advanced tactical AI, final art/audio and broader map content remain unfinished.
+The game is still a prototype. It has no production authentication, matchmaking, durable server-restart recovery, human-versus-human match mode, vehicle gameplay or production deployment. Advanced tactical AI, final art/audio and broader map content remain unfinished.
 
 ## Documentation
 

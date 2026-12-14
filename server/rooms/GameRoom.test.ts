@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { Client } from "@colyseus/sdk";
-import { listen, matchMaker } from "colyseus";
+import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   EYE_HEIGHT,
@@ -32,11 +32,12 @@ import type { BinocularSpot } from "../../shared/binoculars.js";
 import { FIELD_TOOLS } from "../../shared/fieldTools.js";
 import { ARTILLERY, type ArtilleryFeedback } from "../../shared/artillery.js";
 import { SENTRY, type SentryFeedback } from "../../shared/sentry.js";
-import { canEarlyRespawnPlayer } from "../application/playerLifecycle.js";
+import { canEarlyRespawnPlayer, downPlayerState, REVIVE_DURATION_SECONDS, REVIVE_HEALTH } from "../application/playerLifecycle.js";
+import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { ClassLoadoutConfirmedMessage } from "../../shared/protocol.js";
 
-const PORT = 2599;
+let PORT = 0;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 
@@ -56,7 +57,10 @@ function brickValue(room: { state: { bricks: { get(key: string): number | undefi
 describe("game room", () => {
   beforeAll(async () => {
     GameRoom.targetsFire = false;
-    await listen(server, PORT);
+    await server.listen(0);
+    const address = server.transport.server?.address();
+    if (!address || typeof address === "string") throw new Error("Missing test server address");
+    PORT = address.port;
   });
   afterAll(async () => {
     await server.gracefullyShutdown(false);
@@ -263,6 +267,45 @@ describe("game room", () => {
     }
   }, 10000);
 
+  it("acquires enemy soldiers, respects friendly blockers and damages enemies in Sparring Range", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    room.onMessage("*", () => {});
+    const decisions = vi.spyOn(SparringBrain.prototype, "step").mockReturnValue({
+      move: undefined, aim: undefined, fire: false, state: "idle",
+    });
+    try {
+      room.send(MESSAGES.spawnSparringBot, "teammate");
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      await expect.poll(() => local.state.players.size).toBe(3);
+      local.setSimulationInterval();
+      const owner = local.state.players.get(room.sessionId)!;
+      const ally = [...local.state.players.values()].find((actor) => actor.bot && actor.team === 1)!;
+      const enemy = [...local.state.players.values()].find((actor) => actor.team === 2)!;
+      Object.assign(owner, { x: 12, y: 0, z: 13 });
+      Object.assign(ally, { x: 12, y: 0, z: 9 });
+      Object.assign(enemy, { x: 12, y: 0, z: 6 });
+      for (const actor of [owner, ally, enemy]) local.boxes.setAlive(actor.id, true, actor);
+      local.boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
+      const sentries = local["sentries"]!;
+      const placed = sentries.place(owner.id, "light", { x: 12, y: EYE_HEIGHT, z: 13 }, { x: 12, y: 0, z: 10.8 }, 0);
+      expect(placed).toMatchObject({ ok: true });
+      for (let step = 0; step < (SENTRY.activationDelay + 0.3) * 60; step++) local["tick"](1000 / 60);
+      expect(enemy.health).toBe(PLAYER_MAX_HEALTH);
+      expect(ally.health).toBe(PLAYER_MAX_HEALTH);
+      ally.x = 14;
+      local.boxes.setAlive(ally.id, true, ally);
+      local.boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
+      for (let step = 0; step < 60 && enemy.health === PLAYER_MAX_HEALTH; step++) local["tick"](1000 / 60);
+      expect(enemy.health).toBeLessThan(PLAYER_MAX_HEALTH);
+      await expect.poll(() => room.state.players.get(enemy.id)?.health).toBeLessThan(PLAYER_MAX_HEALTH);
+      expect(ally.health).toBe(PLAYER_MAX_HEALTH);
+      expect(owner.health).toBe(PLAYER_MAX_HEALTH);
+      expect(sentries.snapshots()[0].rounds).toBeLessThan(SENTRY.variants.light.rounds);
+    } finally { decisions.mockRestore(); await room.leave(); }
+  }, 7000);
+
   it("Heavy sentry shells explode on an intercepting barrel and damage nearby players", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const owner = await client.create(GAME_ROOM);
@@ -308,6 +351,69 @@ describe("game room", () => {
       await owner.leave();
     }
   }, 10000);
+
+  it("ignores a sentry's own collider but stops its bullets at allies without damaging them", async () => {
+    const owner = await new Client(`http://localhost:${PORT}`).create(GAME_ROOM);
+    const victim = await new Client(`http://localhost:${PORT}`).joinById(owner.roomId);
+    owner.onMessage("*", () => {});
+    victim.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      const ownerState = local.state.players.get(owner.sessionId)!;
+      const victimState = local.state.players.get(victim.sessionId)!;
+      Object.assign(ownerState, { x: 12, y: 0, z: 12, team: 1 });
+      Object.assign(victimState, { x: 14, y: 0, z: 10.8, team: 1 });
+      const eye = { x: 12, y: EYE_HEIGHT, z: 12 };
+      const placed = local["sentries"]!.place(owner.sessionId, "light", eye, { x: 12, y: 0, z: 10.8 }, 0);
+      expect(placed.ok).toBe(true);
+      const origin = { x: 12, y: 0.5, z: 10.8 }, direction = { x: 1, y: 0, z: 0 };
+      expect(local["sentries"]!.cast(origin, direction, 10)?.id).toBe(placed.id);
+      const target = local.sim.targets[0];
+      for (const entry of local.sim.targets) entry.alive = entry === target;
+      Object.assign(target, { x: 16, z: 10.8 });
+      const rule = { damage: SENTRY.variants.light.damage, boxImpulse: SENTRY.variants.light.impulse };
+      const hit = local["resolveFirearmRay"](origin, direction, 10, rule, owner.sessionId, undefined, placed.id);
+      expect(hit).toMatchObject({ hit: true });
+      expect(hit.distance).toBeGreaterThan(1);
+      expect(hit.distance).toBeLessThan(3);
+      expect(victimState.health).toBe(PLAYER_MAX_HEALTH);
+      expect(target.health).toBe(TARGET_RULES.health);
+      victimState.team = 2;
+      local["resolveFirearmRay"](origin, direction, 10, rule, owner.sessionId, undefined, placed.id);
+      expect(victimState.health).toBe(PLAYER_MAX_HEALTH - rule.damage);
+      expect(target.health).toBe(TARGET_RULES.health);
+      victimState.alive = false;
+      local["resolveFirearmRay"](origin, direction, 10, rule, owner.sessionId, undefined, placed.id);
+      expect(target.health).toBe(TARGET_RULES.health - rule.damage);
+    } finally {
+      await victim.leave();
+      await owner.leave();
+    }
+  });
+
+  it("keeps fracture debris and death ragdolls out of authoritative collision and blast cover", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create(GAME_ROOM);
+    room.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      const world = local.boxes.sandbox.world;
+      const bodyCount = world.bodies.len(), colliderCount = world.colliders.len();
+      const target = local.sim.targets[0];
+      for (const entry of local.sim.targets) entry.alive = entry === target;
+      Object.assign(target, { x: 12, z: 12 });
+      local["resolveFirearmRay"]({ x: 10, y: 1, z: 12 }, { x: 1, y: 0, z: 0 }, 5,
+        { damage: TARGET_RULES.health, boxImpulse: 1 }, room.sessionId);
+      expect(target.alive).toBe(false);
+      expect(local.ragdolls.size).toBe(1);
+      local.damageBricks([{ index: 0, damage: ARENA_BRICKS[0].maxIntegrity }], { x: 0, y: 0, z: 0 }, 3);
+      expect(local.bricks.isIntact(0)).toBe(false);
+      expect(world.bodies.len()).toBe(bodyCount);
+      expect(world.colliders.len()).toBe(colliderCount);
+      expect(local.boxes.blastStrength({ x: 11, y: 1, z: 12 }, { x: 13, y: 1, z: 12 })).toBeGreaterThan(0);
+    } finally { await room.leave(); }
+  });
 
   it("syncs players joining and leaving and limits teleporting", async () => {
     const client = new Client(`http://localhost:${PORT}`);
@@ -721,6 +827,7 @@ describe("game room", () => {
     reviver.onMessage(MESSAGES.revived, (message) => revived.push(message));
     reviver.onMessage(MESSAGES.reviveStatus, (message) => reviveStatuses.push(message));
     try {
+      reviver.send(MESSAGES.setClassLoadout, { classId: "medic", toolOptionIds: [] });
       reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
       victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
       attacker.send(MESSAGES.pose, { ...pose, x: -10, z: 5 });
@@ -738,6 +845,9 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
+      await wait(300);
+      expect(reviveStatuses).toHaveLength(0);
+      reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
       await wait(1000);
       expect(reviveStatuses.some((status) => status.active && status.progressSeconds > 0)).toBe(true);
       attacker.send(MESSAGES.shot, shot(0, -10));
@@ -749,7 +859,8 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
-      // Staying nearby starts a new full charge after damage.
+      expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "damaged" });
+      reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
       await expect.poll(() => revived.length, { timeout: 3500 }).toBe(1);
       await expect.poll(() => victim.state.players.get(victim.sessionId)?.downed).toBe(false);
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
@@ -773,6 +884,7 @@ describe("game room", () => {
     const reviveStatuses: { active: boolean; reason?: string }[] = [];
     reviver.onMessage(MESSAGES.reviveStatus, (message) => reviveStatuses.push(message));
     try {
+      reviver.send(MESSAGES.setClassLoadout, { classId: "medic", toolOptionIds: [] });
       reviver.send(MESSAGES.pose, { ...pose, x: -7.4, z: 5 });
       victim.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
       await wait(250);
@@ -789,6 +901,7 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
+      reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
       await wait(1000);
       reviver.send(MESSAGES.pose, { ...pose, x: -9.5, z: 5 });
       await wait(2200);
@@ -801,6 +914,91 @@ describe("game room", () => {
       await victim.leave();
     }
   }, 8_000);
+
+  it("revives a checkpoint bot only while E intent is held and validates teammates", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);
+    room.onMessage("*", () => {});
+    const statuses: { active: boolean; progressSeconds: number; reason?: string }[] = [];
+    room.onMessage(MESSAGES.reviveStatus, (status) => statuses.push(status));
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      const host = local.state.players.get(room.sessionId)!;
+      const ally = [...local.state.players.values()].find((actor) => actor.bot && actor.team === host.team)!;
+      const enemy = [...local.state.players.values()].find((actor) => actor.team !== host.team)!;
+      Object.assign(host, { x: 0, y: 0, z: 0 });
+      Object.assign(ally, { x: 1, y: 0, z: 0 });
+      Object.assign(enemy, { x: -1, y: 0, z: 0 });
+      downPlayerState(ally);
+      downPlayerState(enemy);
+      local.state.round.active = true;
+      local["tickPlayerLifecycle"](4);
+      expect(ally).toMatchObject({ alive: true, downed: true, deaths: 0 });
+      expect(statuses).toHaveLength(0);
+      for (const classId of ["assault", "support", "engineer", "recon"] as const) {
+        room.send(MESSAGES.setClassLoadout, {
+          classId, toolOptionIds: [...getDefaultSoldierLoadout(classId).defaultToolOptionIds],
+        });
+        await expect.poll(() => host.classId).toBe(classId);
+        const count = statuses.length;
+        room.send(MESSAGES.reviveIntent, { victimId: ally.id });
+        await expect.poll(() => statuses.length).toBe(count + 1);
+        expect(statuses.at(-1)?.reason).toBe("medic-required");
+        expect(local["reviveTargets"].size).toBe(0);
+      }
+      room.send(MESSAGES.setClassLoadout, { classId: "medic", toolOptionIds: [] });
+      await expect.poll(() => host.classId).toBe("medic");
+      room.send(MESSAGES.reviveIntent, { victimId: enemy.id });
+      await expect.poll(() => statuses.at(-1)?.reason).toBe("invalid-target");
+      room.send(MESSAGES.reviveIntent, { victimId: ally.id });
+      await expect.poll(() => statuses.at(-1)?.active).toBe(true);
+      local["tickPlayerLifecycle"](1);
+      room.send(MESSAGES.reviveIntent, { victimId: null });
+      await expect.poll(() => statuses.at(-1)?.reason).toBe("released");
+      local["tickPlayerLifecycle"](REVIVE_DURATION_SECONDS);
+      expect(ally.downed).toBe(true);
+      room.send(MESSAGES.reviveIntent, { victimId: ally.id });
+      await expect.poll(() => statuses.at(-1)?.active).toBe(true);
+      local["tickPlayerLifecycle"](REVIVE_DURATION_SECONDS - 0.2);
+      expect(ally.downed).toBe(true);
+      room.send(MESSAGES.reviveIntent, { victimId: ally.id });
+      await wait(50);
+      local["tickPlayerLifecycle"](0.3);
+      expect(ally).toMatchObject({ alive: true, downed: false, health: REVIVE_HEALTH, deaths: 0 });
+    } finally { await room.leave(); }
+  });
+
+  it.each(["medic", "support", "engineer", "recon", "assault"] as const)(
+    "includes the selected %s loadout atomically in the next spawn after death", async (classId) => {
+      const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+      room.onMessage("*", () => {});
+      const spawns: import("../../shared/protocol.js").RespawnedMessage[] = [];
+      const confirmations: ClassLoadoutConfirmedMessage[] = [];
+      room.onMessage(MESSAGES.respawned, (message) => spawns.push(message));
+      room.onMessage(MESSAGES.classLoadoutConfirmed, (message) => confirmations.push(message));
+      try {
+        const local = matchMaker.getLocalRoomById(room.roomId);
+        if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+        const player = local.state.players.get(room.sessionId)!;
+        const initial = classId === "assault" ? "engineer" : "assault";
+        room.send(MESSAGES.setClassLoadout, {
+          classId: initial, toolOptionIds: [...getDefaultSoldierLoadout(initial).defaultToolOptionIds],
+        });
+        room.send(MESSAGES.lockClassLoadout, {});
+        await expect.poll(() => local["classLoadoutLocked"].has(player.id)).toBe(true);
+        downPlayerState(player);
+        local["finishPlayerDeath"](player, "");
+        await expect.poll(() => room.state.players.get(player.id)?.alive).toBe(false);
+        const loadout = { classId, toolOptionIds: [...getDefaultSoldierLoadout(classId).defaultToolOptionIds] };
+        room.send(MESSAGES.setClassLoadout, loadout);
+        await expect.poll(() => confirmations.at(-1)).toEqual({ ...loadout, pendingRespawn: true });
+        local["respawn"](player.id);
+        await expect.poll(() => spawns.length).toBe(1);
+        expect(spawns[0]).toMatchObject({ id: player.id, loadout });
+        await expect.poll(() => room.state.players.get(player.id)?.classId).toBe(classId);
+      } finally { await room.leave(); }
+    },
+  );
 
   it("blocks online shots through the intact test structure and chips the brick it hits", async () => {
     const client = new Client(`http://localhost:${PORT}`);

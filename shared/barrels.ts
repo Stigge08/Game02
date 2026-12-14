@@ -61,9 +61,9 @@ export class ExplosiveBarrels {
   private readonly burns = new Map<number, number>();
   private readonly critical = new Set<number>();
 
-  constructor(boxes: readonly Pick<BoxDef, "barrel">[]) {
+  constructor(boxes: readonly Pick<BoxDef, "barrel" | "explosive">[]) {
     boxes.forEach((box, index) => {
-      if (box.barrel === "explosive") this.register(index);
+      if (box.barrel === "explosive" || box.explosive) this.register(index);
     });
   }
 

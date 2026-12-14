@@ -3,6 +3,7 @@ import { WEAPON_CATALOGUE } from "./weapons.js";
 import { isSentryVariant, type SentryRequest } from "./sentry.js";
 import type { PackPickupResult } from "./portablePacks.js";
 import { validArtilleryAim, type ArtilleryRequest } from "./artillery.js";
+import type { SoldierClassId } from "./soldierClasses.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
@@ -32,6 +33,7 @@ export const MESSAGES = {
   downed: "downed",
   revived: "revived",
   reviveStatus: "reviveStatus",
+  reviveIntent: "reviveIntent",
   grab: "grab",
   release: "release",
   throw: "throw",
@@ -192,8 +194,10 @@ export type DiedMessage = { victim: string; killer: string };
 export type DownedMessage = { victim: string; killer: string; bleedoutSeconds: number };
 /** Sent to everyone when a player is revived. */
 export type RevivedMessage = { victim: string; reviver: string; health: number };
+export const REVIVE_RANGE_METRES = 2.5;
 export type ReviveStatusReason =
   | "released"
+  | "medic-required"
   | "out-of-range"
   | "damaged"
   | "player-unavailable"
@@ -209,7 +213,10 @@ export type ReviveStatusMessage = {
   reason?: ReviveStatusReason;
 };
 /** Sent to everyone when a player respawns. */
-export type RespawnedMessage = { id: string; x: number; y: number; z: number };
+export type RespawnedMessage = {
+  id: string; x: number; y: number; z: number;
+  loadout: { classId: SoldierClassId; toolOptionIds: string[] };
+};
 
 /** Farthest a box centre may be from the player's eye when grabbing it. */
 export const GRAB_REACH = 3.5;

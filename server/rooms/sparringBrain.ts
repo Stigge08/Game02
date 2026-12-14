@@ -9,7 +9,6 @@ export const SPARRING_BRAIN_TUNING = {
   followDistance: 1.8,
   walkSpeedScale: 0.58,
   walkTurnRadiansPerSecond: 8,
-  downedRecoverySeconds: 3,
   reactionSeconds: 1,
   reactionStaggerSeconds: 0.32,
   shotIntervalSeconds: 0.9,

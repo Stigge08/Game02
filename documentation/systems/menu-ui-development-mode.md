@@ -10,7 +10,9 @@ The Nebulizer menu is shared by initial deployment and pausing. It has:
 - **Settings:** player-facing settings, including first-/third-person camera selection and target-damage difficulty.
 - **Developer Settings:** available only in development builds after enabling Developer Mode.
 
-Online class changes after initial deployment are queued for the next respawn. Respawn itself returns directly to gameplay.
+Class changes after initial deployment are queued for the next respawn. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
+
+**Start New Session** deliberately leaves the current session; browser reload instead attempts recovery. Neither action promises to reset a shared room occupied by others. Opening the menu pauses input, not the authoritative world.
 
 ## HUD and feedback
 
@@ -18,16 +20,14 @@ The HUD presents health, ammunition, crosshair/hit feedback, incoming-damage dir
 
 ## Developer tools
 
-Developer tools are development-build-only and are disabled for online gameplay actions.
+Developer controls are development-build-only. Gameplay testing uses repeatable server-owned scenarios rather than a second client simulation.
 
-- **Options:** local player/debug settings.
-- **Weapons:** local weapon tuning and named browser-stored presets.
-- **Map Editor:** search and place registered test assets, select/move placements, and reset developer placements.
+- **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
 - **Animations:** isolated inspection of the shared character/ragdoll animation rigs.
 
-The asset catalogue is registration-based. A new spawnable asset needs catalogue metadata and a spawn/move handler. Developer placements do not change authoritative game state.
+The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Specialized bot modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 
-Tuning presets are stored in browser local storage. **Promote & Export Defaults** downloads validated JSON for review; it does not edit repository source or change server defaults.
+Mouse sensitivity and difficulty preferences remain browser-persisted. Saved browser weapon tuning is never applied to gameplay. **Export Legacy Presets** preserves the original stored preset strings for review, including named presets and promoted defaults, without changing server balance. Superseded live editor ideas are retained in [the archive](../archive/legacy-local-developer-tools.md).
 
 The animation gallery creates an isolated preview world and is excluded from production builds. Its actors and physics do not enter gameplay or multiplayer state.
 
@@ -37,7 +37,7 @@ The animation gallery creates an isolated preview world and is excluded from pro
 - Camera behavior/tuning: `src/presentation/playerView.ts`, `src/presentation/playerViewTuning.ts`.
 - Class/loadout panel: `src/presentation/classSelection.ts`.
 - HUD and equipment feedback: modules under `src/presentation/`.
-- Asset catalogue and editor orchestration: `src/presentation/assetCatalog.ts` and the relevant developer tooling in `src/main.ts`.
+- Authored development fixtures: `shared/developmentScenarios.ts`, loaded by `GameRoom` and client scene composition.
 - Animation inspection: `src/presentation/animationGallery.ts`.
 
 Read only the affected presentation module and its tests for a focused UI task.

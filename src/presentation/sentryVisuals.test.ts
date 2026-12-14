@@ -11,6 +11,31 @@ const snapshot = (variant: SentryVariant): SentrySnapshot => ({
 });
 
 describe("sentry presentation", () => {
+  it("shows only the placement preview to the carrier and restores the placed model", () => {
+    const scene = new THREE.Scene(), blockers: THREE.Object3D[] = [];
+    const visuals = new SentryVisuals(scene, blockers);
+    const held = { ...snapshot("standard"), holder: "carrier", state: "held" };
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0.9, 3);
+    camera.lookAt(0, 0.9, 0);
+    camera.updateMatrixWorld(true);
+    try {
+      visuals.sync([held], "carrier");
+      visuals.showPreview("standard", { x: 0, y: 0, z: 0 }, 0, true);
+      scene.updateMatrixWorld(true);
+      expect(scene.children.filter((child) => child.visible)).toHaveLength(1);
+      expect(blockers[0].visible).toBe(false);
+      expect(visuals.pick(camera, 3.5)).toBeUndefined();
+      visuals.sync([held], "observer");
+      expect(blockers[0].visible).toBe(true);
+      visuals.hidePreview();
+      visuals.sync([snapshot("standard")], "carrier");
+      expect(scene.children).toHaveLength(1);
+      expect(blockers[0].visible).toBe(true);
+      expect(visuals.pick(camera, 3.5)).toBe("sentry");
+    } finally { visuals.clear(); }
+  });
+
   it("provides distinct silhouettes without leaking models or preview blockers", () => {
     const sizes: number[] = [];
     for (const variant of ["light", "standard", "heavy"] as const) {

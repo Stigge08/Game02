@@ -32,12 +32,14 @@ Built-in equipment is separate from the Q deployable selection. Standard/upgrade
 
 Current class behavior includes:
 - **Assault:** five-stock adhesive breach charges, charge/detonator mode and owner-only remote detonation.
-- **Medic:** throwable shared-stock healing pack; online revive is a separate proximity interaction.
+- **Medic:** throwable shared-stock healing pack; hold E within 2.5 m of a downed teammate for three uninterrupted seconds to revive them with 80 HP. Revive is Medic-only, server-validated, and works for human and bot teammates in every mode. Releasing E, taking damage or leaving range interrupts progress; standing nearby alone does not revive.
 - **Support:** throwable shared-stock ammunition crate and deployable Compact Artillery; Heavy Sentry is selectable instead of artillery.
 - **Engineer:** Standard/Light sentry placement and repair of eligible damaged cover/friendly sentries.
 - **Recon:** throwable adhesive proximity bombs and binocular observation/online spotting.
 
 Loadout changes after the first online deployment are queued for the next respawn. The current life keeps its accepted equipment. Respawn applies the queued loadout and returns directly to gameplay.
+
+The respawn event includes its accepted class/tools so presentation applies the correct equipment with the spawn, rather than waiting for a later state patch. Active local equipment follows applied confirmations and session/spawn snapshots; ordinary pose patches cannot temporarily roll it back.
 
 ## Planned feature: class-assigned helmets and armor
 

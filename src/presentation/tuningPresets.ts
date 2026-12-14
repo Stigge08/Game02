@@ -1,3 +1,5 @@
+import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
+
 export type WeaponTuning = { damage: number; fireRate: number; reloadTime: number };
 export type TuningPreset = {
   version: 1;
@@ -6,23 +8,58 @@ export type TuningPreset = {
   botDifficulty: number;
   weapons: Record<"0" | "1", WeaponTuning>;
 };
+export type PersonalSettings = Pick<TuningPreset, "mouseSensitivity" | "botDifficulty">;
+export const DEFAULT_PERSONAL_SETTINGS: PersonalSettings = {
+  mouseSensitivity: 0.0021,
+  botDifficulty: 10,
+};
 
 export const DEFAULT_TUNING_PRESET: TuningPreset = {
   version: 1,
   name: "My tuning",
-  mouseSensitivity: 0.0021,
-  botDifficulty: 10,
+  ...DEFAULT_PERSONAL_SETTINGS,
   weapons: {
-    "0": { damage: 75, fireRate: 8.5, reloadTime: 1.35 },
-    "1": { damage: 34, fireRate: 5, reloadTime: 1.1 },
+    "0": { damage: WEAPON_CATALOGUE[0].damage, fireRate: WEAPON_CATALOGUE[0].fireRate, reloadTime: WEAPON_CATALOGUE[0].reloadTime },
+    "1": { damage: WEAPON_CATALOGUE[1].damage, fireRate: WEAPON_CATALOGUE[1].fireRate, reloadTime: WEAPON_CATALOGUE[1].reloadTime },
   },
 };
 
 const ACTIVE_PRESET_KEY = "blockout.tuning.active.v1";
 const PRESETS_KEY = "blockout.tuning.presets.v1";
 const DEFAULTS_KEY = "blockout.tuning.defaults.v1";
+const PERSONAL_SETTINGS_KEY = "blockout.personal-settings.v1";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function exportLegacyTuningPresets(storage: StorageLike): string {
+  return JSON.stringify(Object.fromEntries(
+    [ACTIVE_PRESET_KEY, PRESETS_KEY, DEFAULTS_KEY].map((key) => [key, storage.getItem(key)]),
+  ), null, 2);
+}
+
+export function loadPersonalSettings(storage: StorageLike): PersonalSettings {
+  try {
+    const saved = storage.getItem(PERSONAL_SETTINGS_KEY);
+    const { mouseSensitivity, botDifficulty } = saved
+      ? normalizeTuningPreset(JSON.parse(saved))
+      : loadTuningPreset(storage);
+    return { mouseSensitivity, botDifficulty };
+  } catch (error: unknown) {
+    console.warn("Could not load personal settings", error);
+    return { ...DEFAULT_PERSONAL_SETTINGS };
+  }
+}
+
+export function savePersonalSettings(storage: StorageLike, settings: PersonalSettings): boolean {
+  try {
+    const { mouseSensitivity, botDifficulty } = normalizeTuningPreset(settings);
+    storage.setItem(PERSONAL_SETTINGS_KEY, JSON.stringify({ mouseSensitivity, botDifficulty }));
+    return true;
+  } catch (error: unknown) {
+    console.warn("Could not save personal settings", error);
+    return false;
+  }
+}
 
 function bounded(value: unknown, fallback: number, min: number, max: number): number {
   const parsed = Number(value);
