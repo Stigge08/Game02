@@ -19,6 +19,7 @@ export const PHYSICS_ASSET_TUNING = {
   },
   stressBox: { size: 0.5, mass: 0.5 },
   portablePack: { halfExtents: [0.24, 0.14, 0.16], mass: 0.5, friction: 0.7, restitution: 0.05 },
+  sentry: { halfExtents: [0.42, 0.5, 0.42], mass: 22, friction: 0.8, restitution: 0, muzzleHeight: 0.9 },
   barrels: {
     radius: 0.4, height: 1,
     mass: 0.5, friction: 0.7, restitution: 0.05,

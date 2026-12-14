@@ -9,6 +9,7 @@ import {
   type ClassLoadoutConfirmedMessage,
   type ClassLoadoutRejectedMessage,
   type ClassToolActionValidatedMessage,
+  type PackPickupFeedback,
   type ClassToolActionRejectedMessage,
   type BotDifficultyMessage,
   type DiedMessage,
@@ -34,6 +35,7 @@ import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
 import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 import type { BotTeamChoice } from "../../shared/playSession.js";
+import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySnapshot } from "../../shared/sentry.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -64,6 +66,9 @@ export type NetworkEvents = {
   onCheckpointReset?: () => void;
   onSparringNotice?: (message: string) => void;
   onSparringDebug?: (message: { id: string; state: string; visible: boolean; goal?: { x: number; z: number } }) => void;
+  onSentry?: (snapshot: SentrySnapshot) => void;
+  onSentryRemove?: (id: string) => void;
+  onSentryFeedback?: (feedback: SentryFeedback) => void;
   onAmmoCrate?: (snapshot: PortablePackSnapshot) => void;
   onAmmoCrateRemove?: (id: string) => void;
   onAmmoCrateDepleted?: (position: { x: number; y: number; z: number }) => void;
@@ -80,6 +85,7 @@ export type NetworkEvents = {
   onClassLoadoutConfirmed?: (loadout: PlayerClassLoadoutSnapshot) => void;
   onClassLoadoutRejected?: (reason: ClassLoadoutRejectedMessage["reason"]) => void;
   onClassToolValidated?: (result: ClassToolActionValidatedMessage) => void;
+  onPackPickupFeedback?: (feedback: PackPickupFeedback) => void;
   onClassToolRejected?: (result: ClassToolActionRejectedMessage) => void;
   onLocalClassLoadout?: (loadout: PlayerClassLoadoutSnapshot) => void;
   onRemoteClassLoadout?: (id: string, loadout: PlayerClassLoadoutSnapshot) => void;
@@ -205,12 +211,13 @@ export class NetworkClient implements NetworkPort {
 
   sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
-  sendMedicalKitGrab(id: string): void { this.sendReliable(MESSAGES.grabMedicalKit, { id }); }
-  sendAmmoCrateGrab(id: string): void { this.sendReliable(MESSAGES.grabAmmoCrate, { id }); }
+  sendMedicalKitGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabMedicalKit, id); }
+  sendAmmoCrateGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabAmmoCrate, id); }
   sendAmmoCrateUse(id: string): void { this.sendReliable(MESSAGES.useAmmoCrate, { id }); }
   sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
   sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
+  sendSentryAction(request: SentryRequest): void { this.sendReliable(MESSAGES.sentryAction, request); }
 
   startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
   cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }
@@ -224,10 +231,22 @@ export class NetworkClient implements NetworkPort {
     this.sendReliable(MESSAGES.lockClassLoadout, {});
   }
 
-  sendClassToolAction(toolOptionId: string): void {
-    if (this.statusValue !== "online" || !this.room) return;
-    const requestId = `${this.room.sessionId}-tool-${++this.nextToolRequestId}`;
+  sendClassToolAction(toolOptionId: string): string | undefined {
+    const requestId = this.toolRequestId();
+    if (!requestId) return;
     this.sendReliable(MESSAGES.useClassTool, { requestId, toolOptionId });
+    return requestId;
+  }
+
+  private sendPackGrab(type: typeof MESSAGES.grabMedicalKit | typeof MESSAGES.grabAmmoCrate, id: string): string | undefined {
+    const requestId = this.toolRequestId();
+    if (!requestId) return;
+    this.sendReliable(type, { id, requestId });
+    return requestId;
+  }
+
+  private toolRequestId(): string | undefined {
+    if (this.statusValue === "online" && this.room) return `${this.room.sessionId}-tool-${++this.nextToolRequestId}`;
   }
 
   sendBotDifficulty(percent: number): void {
@@ -472,6 +491,21 @@ export class NetworkClient implements NetworkPort {
       callbacks.onChange(crate, () => emitAmmoCrate(crate));
     });
     callbacks.onRemove("ammoCrates", (_crate, id) => this.events.onAmmoCrateRemove?.(id));
+    const emitSentry = (sentry: { id: string; variant: string; ownerId: string; holder: string;
+      x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number;
+      aimYaw: number; aimPitch: number; health: number; rounds: number; age: number; state: string }) => {
+      if (!isSentryVariant(sentry.variant)) {
+        console.error(`[online] Invalid sentry variant: ${sentry.variant}`);
+        return;
+      }
+      this.events.onSentry?.({ ...sentry, variant: sentry.variant });
+    };
+    callbacks.onAdd("sentries", (sentry) => {
+      emitSentry(sentry);
+      callbacks.onChange(sentry, () => emitSentry(sentry));
+    });
+    callbacks.onRemove("sentries", (_sentry, id) => this.events.onSentryRemove?.(id));
+    room.onMessage(MESSAGES.sentryFeedback, (feedback: SentryFeedback) => this.events.onSentryFeedback?.(feedback));
     room.onMessage(MESSAGES.ammoCrateDepleted, (position: { x: number; y: number; z: number }) =>
       this.events.onAmmoCrateDepleted?.(position));
     room.onMessage(MESSAGES.ammoSupply, (message: AmmoSupplyMessage) => this.events.onAmmoSupply?.(message));
@@ -496,6 +530,7 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.classToolValidated, (message: ClassToolActionValidatedMessage) =>
       this.events.onClassToolValidated?.(message),
     );
+    room.onMessage(MESSAGES.packPickupFeedback, (message: PackPickupFeedback) => this.events.onPackPickupFeedback?.(message));
     room.onMessage(MESSAGES.classToolRejected, (message: ClassToolActionRejectedMessage) =>
       this.events.onClassToolRejected?.(message),
     );

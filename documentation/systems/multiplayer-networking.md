@@ -44,6 +44,20 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Remote intent and target presentation update before the existing fixed physics step; rendering interpolates the resulting rig poses. Online presentation continues while the deploy menu is open without enabling local movement/fire input. Server-owned downed/revive and death/respawn events change presentation ownership; death bodies remain client-local.
 - Introduce sequence/reconciliation/compatibility mechanisms only with concrete needs and documented semantics.
 
+## Supply pack interaction
+
+- Medical Kit and Ammo Supply Kit deployment reuse the class-tool request and result messages. Pickup requests may carry a request ID; `packPickupFeedback` echoes that ID privately to the requester with the outcome. Legacy ID-only pickups still work. Holder replication, not the reply or the pending indicator, enables local carry controls.
+- The server still validates pickup eligibility, reach and visibility. Online carried-pack models blend toward authoritative transforms over one patch interval. That blend does not predict or change pack ownership, physics, healing, or resupply.
+
+## Engineer sentry authority
+
+- `sentryAction` carries a bounded request ID and either placement point/yaw/variant (plus held-device ID when repositioning), or a grab/toggle ID. No client damage, victim or final transform is accepted.
+- The server validates the accepted player pose, stored Engineer variant for new deployment, hand exclusivity, owner cap, footprint/support/clearance and interaction visibility/reach. Anyone can reposition a held inactive sentry, but only its original owner can toggle it. Moving never refreshes resources or lifetime.
+- A bounded per-client result cache makes repeated request IDs idempotent; `sentryFeedback` reports accepted/rejected outcomes. `state.sentries` replicates variant, original owner/holder, body transform, base-relative yaw/pitch joint angles, HP, rounds, age and lifecycle presentation state. Clients smooth these joint angles for display only.
+- The server acquires living visible training targets within the placement arc at 10 Hz. It slews the joints, confirms sustained alignment and emits finite, bounded travelling shots along the authoritative bore direction. Each swept segment reuses the authoritative firearm first-impact resolver, including player blockers without direct damage, structures, boxes/barrels and sentry health. Existing barrel explosions may still damage players.
+- Heavy shells use a server-owned swept launcher-radius collider and normal explosion resolution at the first impact, with no separate direct damage. They replicate as `impactGrenade` projectiles, use a `sentry-shell` firing effect rather than a bullet tracer, and broadcast the existing explosion event.
+- Sentry shot positions share projectile replication; firing effects identify the sentry, not the owner's first-person weapon. Late joiners receive current devices/projectiles, never old firing events. Removal covers expiry, destruction, owner disconnect/respawn and room disposal; carrier downing/disconnect releases the device.
+
 ## Known gaps
 
 - Automatic reconnect and session recovery.

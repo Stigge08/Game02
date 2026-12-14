@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage, isStickyGrabMessage } from "./protocol.js";
+import { isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage, isStickyGrabMessage, isSentryRequest } from "./protocol.js";
+
+describe("sentry requests", () => {
+  it("accepts bounded placement/interaction intents, not malformed positions or variants", () => {
+    const place = { requestId: "1", action: "place", variant: "light", point: { x: 1, y: 0, z: 2 }, yaw: 0 };
+    expect(isSentryRequest(place)).toBe(true);
+    expect(isSentryRequest({ ...place, variant: "explosive" })).toBe(false);
+    expect(isSentryRequest({ ...place, point: { x: NaN, y: 0, z: 0 } })).toBe(false);
+    expect(isSentryRequest({ ...place, yaw: Infinity })).toBe(false);
+    expect(isSentryRequest({ ...place, id: "" })).toBe(false);
+    expect(isSentryRequest({ requestId: "2", action: "toggle", id: "sentry-1" })).toBe(true);
+    expect(isSentryRequest({ requestId: "2", action: "grab", id: "sentry-1" })).toBe(true);
+    expect(isSentryRequest({ requestId: "2", action: "fire", id: "sentry-1" })).toBe(false);
+    expect(isSentryRequest({ ...place, requestId: "x".repeat(65) })).toBe(false);
+  });
+});
 
 describe("pose message", () => {
   it("accepts finite numeric poses and rejects anything else", () => {

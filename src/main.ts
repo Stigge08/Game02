@@ -11,6 +11,8 @@ import { medicalKitFeedbackText } from "./presentation/medicalKitFeedback";
 import type { AmmoCratePhysics } from "./game/ammoCratePhysics";
 import { AMMO_CRATE, refillAmmunition, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../shared/ammoCrate";
 import { ammoCrateFeedbackText } from "./presentation/ammoCrateFeedback";
+import { SentryClient } from "./game/sentryClient";
+import { SENTRY, sentryVariantForTool, type SentryShot } from "../shared/sentry";
 import { targetShotDirection } from "./game/targetShot";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
@@ -219,6 +221,7 @@ network = online.enabled || playMode
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status === "online") {
+          sentryClient.clear();
           medicalKits?.clear();
           ammoCrates?.clear();
           ammoCrateVisuals.clear();
@@ -232,6 +235,11 @@ network = online.enabled || playMode
           applyBrickChanges(bricks.restore([]));
         }
         if (status === "offline" || status === "error") {
+          if (pendingPackRequest) {
+            pendingPackRequest = undefined;
+            medicalKitNotice("PACK REQUEST INTERRUPTED", "SERVER CONNECTION LOST");
+          }
+          sentryClient.clear();
           activeMedicalKitFeedback = undefined;
           // The mirrored server brick state simply becomes the local offline state.
           serverTargets.clear();
@@ -283,12 +291,15 @@ network = online.enabled || playMode
       },
       onWeaponEffect: (effect) => {
         remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
-        if (effect.kind === "firearm") {
-          recordShotRay(effect.origin, {
+        if (effect.kind === "firearm" || effect.kind === "sentry-shell") {
+          const direction = {
             x: effect.end.x - effect.origin.x,
             y: effect.end.y - effect.origin.y,
             z: effect.end.z - effect.origin.z,
-          });
+          };
+          sentryClient.visuals.fire(effect.shooterId, direction);
+          if (effect.kind === "sentry-shell") return;
+          recordShotRay(effect.origin, direction);
           createTracer(
             new THREE.Vector3(effect.origin.x, effect.origin.y, effect.origin.z),
             new THREE.Vector3(effect.end.x, effect.end.y, effect.end.z),
@@ -329,11 +340,18 @@ network = online.enabled || playMode
       onMedicalKitRemove: (id) => removeMedicalKitVisual(id),
       onMedicalKitDepleted: (position) => showExplosion(position, true),
       onMedicalKitFeedback: (feedback) => renderMedicalKitFeedback(feedback),
-      onAmmoCrate: (snapshot) => ammoCrateVisuals.update(snapshot),
+      onAmmoCrate: (snapshot) => {
+        ammoCrateVisuals.update(snapshot, true);
+        confirmPackPickup(snapshot);
+      },
       onAmmoCrateRemove: (id) => ammoCrateVisuals.remove(id),
       onAmmoCrateDepleted: (position) => showExplosion(position, true),
       onAmmoSupply: (message) => receiveAmmoSupply(message),
+      onSentry: (snapshot) => { sentryClient.receive(snapshot); syncWeaponPresentation(); },
+      onSentryRemove: (id) => { sentryClient.remove(id); syncWeaponPresentation(); },
+      onSentryFeedback: (feedback) => { sentryClient.feedback(feedback); syncWeaponPresentation(); },
       onClassToolValidated: (result) => {
+        if (!finishPackRequest(result.requestId)) return;
         if (result.toolOptionId === "medical-kit" || result.toolOptionId === "medical-kit-upgraded") {
           medicalKitNotice("MEDICAL KIT DEPLOYED", `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL`);
         } else if (result.toolOptionId === "ammo-supply-kit" || result.toolOptionId === "ammo-supply-kit-upgraded") {
@@ -342,6 +360,7 @@ network = online.enabled || playMode
       },
       onClassLoadoutRejected: (reason) => setToast(`LOADOUT: ${reason.replaceAll("_", " ")}`),
       onClassToolRejected: (result) => {
+        if (!finishPackRequest(result.requestId)) return;
         const detail = result.reason === "KIT_ALREADY_DEPLOYED"
           ? "ONE ACTIVE KIT / WAIT FOR IT TO FINISH OR EXPIRE"
           : result.reason === "HANDS_OCCUPIED" ? "DROP HELD OBJECT BEFORE DEPLOYING"
@@ -350,6 +369,17 @@ network = online.enabled || playMode
           : result.reason === "PLAYER_NOT_ALIVE" ? "A REVIVE OR RESPAWN IS REQUIRED"
           : "THE SERVER REJECTED THE REQUEST";
         medicalKitNotice("KIT NOT DEPLOYED", detail);
+      },
+      onPackPickupFeedback: ({ requestId, result }) => {
+        if (result === "picked-up" || !finishPackRequest(requestId)) return;
+        medicalKitNotice("PACK NOT PICKED UP", {
+          "invalid-request": "THE SERVER REJECTED THE REQUEST",
+          "player-not-alive": "A REVIVE OR RESPAWN IS REQUIRED",
+          "hands-occupied": "DROP HELD OBJECT BEFORE PICKING UP",
+          "out-of-range": "MOVE CLOSER TO THE PACK",
+          blocked: "THE PACK IS BLOCKED",
+          unavailable: "PACK IS EMPTY, HELD OR NO LONGER AVAILABLE",
+        }[result]);
       },
       onExplosive: (id, position) => {
         let projectile = serverExplosives.get(id);
@@ -612,12 +642,14 @@ let medicalKitFeedbackUntil = 0;
 let medicalKitNoticeUntil = 0;
 let activeMedicalKitFeedback: MedicalKitFeedback | undefined;
 let nextAmmoCratePromptAt = 0;
+const PACK_REQUEST_TIMEOUT_MS = 5000;
+let pendingPackRequest: { id: string; deadline: number; pickupId?: string } | undefined;
 
-function setMedicalKitReadout(title: string, detail: string) {
+function setMedicalKitReadout(title: string, detail: string, duration = 2000) {
   if (medicalKitReadoutTitle.textContent !== title) medicalKitReadoutTitle.textContent = title;
   if (medicalKitReadoutDetail.textContent !== detail) medicalKitReadoutDetail.textContent = detail;
   medicalKitReadout.hidden = false;
-  medicalKitFeedbackUntil = performance.now() + 2000;
+  medicalKitFeedbackUntil = performance.now() + duration;
 }
 
 function medicalKitNotice(title: string, detail: string) {
@@ -625,14 +657,32 @@ function medicalKitNotice(title: string, detail: string) {
   medicalKitNoticeUntil = medicalKitFeedbackUntil;
 }
 
-function renderMedicalKitFeedback(feedback: MedicalKitFeedback | undefined) {
-  const stateChanged = feedback?.state !== activeMedicalKitFeedback?.state;
-  activeMedicalKitFeedback = feedback;
-  if (!feedback) return;
-  if (stateChanged && (feedback.state === "full" || feedback.state === "depleted" || feedback.state === "expired")) {
-    medicalKitNoticeUntil = 0;
+function requestPackAction(title: string, send: () => string | undefined, pickupId?: string): void {
+  if (pendingPackRequest) return;
+  const id = send();
+  if (!id) {
+    medicalKitNotice("PACK REQUEST NOT SENT", "NOT CONNECTED TO THE SERVER");
+    return;
   }
-  if (performance.now() < medicalKitNoticeUntil) return;
+  setMedicalKitReadout(title, "WAITING FOR SERVER CONFIRMATION", PACK_REQUEST_TIMEOUT_MS);
+  pendingPackRequest = { id, deadline: medicalKitFeedbackUntil, pickupId };
+}
+
+function finishPackRequest(id: string): boolean {
+  if (pendingPackRequest?.id !== id) return false;
+  pendingPackRequest = undefined;
+  return true;
+}
+
+function confirmPackPickup(snapshot: { id: string; holder: string }): void {
+  if (!snapshot.holder || snapshot.holder !== network?.localId || pendingPackRequest?.pickupId !== snapshot.id) return;
+  pendingPackRequest = undefined;
+  medicalKitNotice("PACK PICKED UP", "E DROP / LEFT CLICK THROW");
+}
+
+function renderMedicalKitFeedback(feedback: MedicalKitFeedback | undefined) {
+  activeMedicalKitFeedback = feedback;
+  if (!feedback || pendingPackRequest || performance.now() < medicalKitNoticeUntil) return;
   const { title, detail } = medicalKitFeedbackText(feedback);
   setMedicalKitReadout(title, detail);
 }
@@ -959,6 +1009,16 @@ const shotBlockers: THREE.Object3D[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
 const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", packActorId, () => syncWeaponPresentation());
 const ammoCrateVisuals = new SupplyPackVisuals(scene, shotBlockers, "ammo", packActorId, () => syncWeaponPresentation());
+const sentryClient = new SentryClient(playerInteractionCamera, scene, {
+  actorId: () => packActorId() ?? LOCAL_RAGDOLL_ID,
+  status: () => network?.status ?? "offline",
+  variant: () => soldierClassSelection.selectedClassId === "engineer"
+    ? sentryVariantForTool(soldierClassSelection.selectedToolOptionIds[0]) : undefined,
+  holdingOther: () => isHoldingObject() && !sentryClient.held() && !sentryClient.previewActive,
+  yaw: () => player.yaw,
+  notice: medicalKitNotice,
+  send: (request) => network?.sendSentryAction(request),
+}, shotBlockers);
 const targets: TargetState[] = [];
 const targetProjectileGeometry = new THREE.SphereGeometry(
   TUNING.targetShots.radius,
@@ -1598,6 +1658,7 @@ function launchPhysicsProjectile(
   origin = playerEyePosition(),
   direction = playerAimDirection(),
   shooterIndex?: number,
+  sentryShot?: SentryShot,
 ): boolean {
   if (!physicsCombat) throw new Error("Physics combat is not initialized");
   const projectile = physicsCombat.launch(
@@ -1606,6 +1667,8 @@ function launchPhysicsProjectile(
     direction,
     damage,
     shooterIndex,
+    sentryShot && { id: sentryShot.id, ownerId: sentryShot.ownerId,
+      sourceCollider: sentryClient.physics?.colliderHandle(sentryShot.id), range: sentryShot.range },
   );
   if (!projectile) {
     setToast("PROJECTILE LIMIT REACHED");
@@ -1639,7 +1702,8 @@ function showExplosion(position: { x: number; y: number; z: number }, small = fa
 }
 
 function updateMedicalKitVisual(snapshot: MedicalKitSnapshot) {
-  medicalKitVisuals.update(snapshot);
+  medicalKitVisuals.update(snapshot, true);
+  confirmPackPickup(snapshot);
 }
 
 function removeMedicalKitVisual(id: string) {
@@ -1740,7 +1804,7 @@ function handleExplosion(
     const point = target.root.position
       .clone()
       .add(new THREE.Vector3(0, 1.2, 0));
-    const strength = combat.blastStrength(position, point);
+    const strength = combat.blastStrength(position, point, undefined, sourceCollider);
     if (strength > 0) {
       damageTarget(
         target,
@@ -1756,7 +1820,7 @@ function handleExplosion(
       x: body.x,
       y: body.y + body.height / 2,
       z: body.z,
-    });
+    }, undefined, sourceCollider);
     if (strength > 0) {
       pendingDeathImpulse = blastRagdollImpulse(position, body, strength, impulseMultiplier);
       const rawDamage = Math.max(1, Math.round(100 * strength));
@@ -1767,6 +1831,12 @@ function handleExplosion(
       pendingDeathImpulse = undefined;
     }
   }
+  if (network?.status !== "online") {
+    for (const sentry of sentryClient.snapshots()) {
+      const strength = combat.blastStrength(position, sentry, undefined, sentryClient.physics?.colliderHandle(sentry.id), sourceCollider);
+      if (strength > 0) sentryClient.physics?.damage(sentry.id, Math.max(1, Math.round(100 * strength)));
+    }
+  }
   damageBricksLocally(brickHits, { origin: position, strength: BLAST_FRACTURE_STRENGTH * impulseMultiplier });
 }
 
@@ -1774,7 +1844,8 @@ function isHoldingObject(): boolean {
   return physicsGrab?.heldIndex !== undefined ||
     heldServerBox() !== undefined ||
     physicsCombat?.heldStickyBomb !== undefined ||
-    heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined || ammoCrateVisuals.held() !== undefined;
+    heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined || ammoCrateVisuals.held() !== undefined ||
+    sentryClient.held() !== undefined || sentryClient.previewActive;
 }
 
 function throwHeldObject(): boolean {
@@ -1886,6 +1957,7 @@ function damageTarget(
   hitDirection: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
   ragdollImpulse?: { x: number; y: number; z: number },
   hitPoint: { x: number; y: number; z: number } = targetChest(target),
+  silent = false,
 ) {
   // Online, target health belongs to the server.
   if (network?.status === "online") return;
@@ -1897,13 +1969,15 @@ function damageTarget(
     z: (hitDirection.z / directionLength) * SHOT_RAGDOLL_IMPULSE,
   } : undefined);
 
-  hitMarker.classList.add("is-visible");
-  hitMarkerTimer = 0.16;
-  setToast(
-    target.health <= 0 ? "TARGET DOWN" : "CONFIRMED HIT",
-    1.3,
-    `DAMAGE ${damage} — ${Math.max(0, target.health)} HP LEFT`,
-  );
+  if (!silent) {
+    hitMarker.classList.add("is-visible");
+    hitMarkerTimer = 0.16;
+    setToast(
+      target.health <= 0 ? "TARGET DOWN" : "CONFIRMED HIT",
+      1.3,
+      `DAMAGE ${damage} — ${Math.max(0, target.health)} HP LEFT`,
+    );
+  }
 
   if (target.health <= 0) {
     ragdollSystem?.flash(target.id);
@@ -1966,6 +2040,8 @@ function damagePlayer(damage: number, fromServer = false, bearing?: number) {
 }
 
 function killPlayer() {
+  sentryClient.cancel();
+  sentryClient.physics?.release(LOCAL_RAGDOLL_ID);
   browserInput.keys.clear();
   fireHeld = false;
   aimHeld = false;
@@ -2009,6 +2085,7 @@ function respawnPlayer(
   if (network?.status !== "online") physicsCombat?.clearStickyBombs();
   if (network?.status !== "online") medicalKits?.removeOwned(LOCAL_RAGDOLL_ID);
   if (network?.status !== "online") ammoCrates?.removeOwned(LOCAL_RAGDOLL_ID);
+  if (network?.status !== "online") sentryClient.physics?.removeOwned(LOCAL_RAGDOLL_ID);
   const sticky = weaponSystem.getAll()[STICKY_BOMB_INDEX];
   if (sticky) { sticky.ammo = STICKY_BOMB_CAPACITY; sticky.reserveAmmo = 0; sticky.reloadTimer = 0; }
   ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
@@ -2490,6 +2567,7 @@ browserInput = new BrowserInputAdapter(
       game.classList.toggle("is-playing", pointerLocked || downed);
       game.classList.toggle("is-paused", !pointerLocked && !downed);
       if (!pointerLocked) {
+        sentryClient.cancel();
         fireHeld = false;
         aimHeld = false;
         browserInput.keys.clear();
@@ -2517,6 +2595,17 @@ browserInput = new BrowserInputAdapter(
     onMouseDown: (button) => {
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
+      if (button === 2 && sentryClient.previewActive) {
+        sentryClient.cancel();
+        syncWeaponPresentation();
+        return;
+      }
+      if (button === 0 && sentryClient.primary()) {
+        fireHeld = false;
+        aimHeld = false;
+        syncWeaponPresentation();
+        return;
+      }
       if (button === 0) {
         if (primaryClickAction(isHoldingObject()) === "throw-held-object") {
           fireHeld = false;
@@ -2558,6 +2647,7 @@ browserInput = new BrowserInputAdapter(
     },
     onKeyDown: (event) => {
   if (event.code === "Escape") {
+    sentryClient.cancel();
     gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
     gameMenu.openDeployMenu();
     if (pointerLocked) document.exitPointerLock();
@@ -2590,16 +2680,27 @@ browserInput = new BrowserInputAdapter(
 
   if (event.repeat) return;
   if (locallyDowned) return;
+  if (event.code === "KeyG" && (sentryClient.previewActive || sentryClient.held())) {
+    medicalKitNotice("HANDS OCCUPIED", sentryClient.held() ? "PLACE THE HELD SENTRY FIRST" : "CANCEL PLACEMENT PREVIEW FIRST");
+    return;
+  }
   if (event.code === "KeyF") {
     const nearestId = network?.status === "online" ? nearestDownedPlayerWithinReviveRange() : undefined;
     if (nearestId) {
       reviveRequestPending = true;
       renderReviveFeedback("REQUESTING REVIVE", "WAITING FOR SERVER CONFIRMATION", 0);
       network?.startRevive(nearestId);
-    } else useAmmoCrate();
+    } else if (!sentryClient.interact("toggle")) useAmmoCrate();
     return;
   }
   if (event.code === "KeyQ") {
+    if (sentryClient.previewActive || sentryClient.held() || soldierClassSelection.selectedClassId === "engineer") {
+      fireHeld = false;
+      aimHeld = false;
+      sentryClient.togglePreview();
+      syncWeaponPresentation();
+      return;
+    }
     const option = soldierClassSelection.selectedToolOptionIds[0];
     const medical = soldierClassSelection.selectedClassId === "medic" && (option === "medical-kit" || option === "medical-kit-upgraded");
     const ammunition = soldierClassSelection.selectedClassId === "support" && (option === "ammo-supply-kit" || option === "ammo-supply-kit-upgraded");
@@ -2610,13 +2711,18 @@ browserInput = new BrowserInputAdapter(
     } else if (network?.status === "connecting") {
       medicalKitNotice("WAITING FOR SERVER", "DEPLOY AFTER CONNECTING");
     } else if (network?.status === "online") {
-      network.sendClassToolAction(option);
+      requestPackAction(medical ? "DEPLOYING MEDICAL KIT" : "DEPLOYING AMMO CRATE", () => network?.sendClassToolAction(option));
     } else if (!(medical ? medicalKits : ammoCrates)?.deploy(LOCAL_RAGDOLL_ID, option.endsWith("-upgraded") ? "upgraded" : "standard", playerEyePosition(), playerAimDirection())) {
       medicalKitNotice("KIT ALREADY DEPLOYED", "WAIT FOR IT TO FINISH OR EXPIRE");
     } else {
       medicalKitNotice(medical ? "MEDICAL KIT DEPLOYED" : "AMMO CRATE DEPLOYED",
         medical ? `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL` : "LOOK AT CRATE / F RESUPPLY / E MOVE");
     }
+  } else if (event.code === "KeyE" && (sentryClient.held() || (!isHoldingObject() && sentryClient.interact("grab")))) {
+    fireHeld = false;
+    aimHeld = false;
+    if (sentryClient.held()) sentryClient.togglePreview();
+    syncWeaponPresentation();
   } else if (event.code === "KeyI") {
     worldInspector.setHeld(true);
   } else if (event.code === "Space" && player.grounded) {
@@ -2632,9 +2738,9 @@ browserInput = new BrowserInputAdapter(
       const ammoId = ammoCrateVisuals.pick(playerInteractionCamera())?.id;
       const stickyId = findServerStickyBomb();
       if (ammoId) {
-        network.sendAmmoCrateGrab(ammoId);
+        requestPackAction("PICKING UP AMMO CRATE", () => network?.sendAmmoCrateGrab(ammoId), ammoId);
       } else if (medicalId) {
-        network.sendMedicalKitGrab(medicalId);
+        requestPackAction("PICKING UP MEDICAL KIT", () => network?.sendMedicalKitGrab(medicalId), medicalId);
       } else if (stickyId) {
         network.sendStickyGrab(stickyId);
       } else {
@@ -2753,8 +2859,12 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  if (pendingPackRequest && now >= pendingPackRequest.deadline) {
+    pendingPackRequest = undefined;
+    medicalKitNotice("NO PACK CONFIRMATION", "CHECK THE PACK BEFORE TRYING AGAIN");
+  }
   if (activeMedicalKitFeedback) renderMedicalKitFeedback(activeMedicalKitFeedback);
-  if (pointerLocked && !playerHealth.dead && now >= medicalKitNoticeUntil && now >= nextAmmoCratePromptAt) {
+  if (!pendingPackRequest && pointerLocked && !playerHealth.dead && now >= medicalKitNoticeUntil && now >= nextAmmoCratePromptAt) {
     nextAmmoCratePromptAt = now + 100;
     const crate = ammoCrateVisuals.pick(playerInteractionCamera(), 3.5);
     if (crate) {
@@ -2811,6 +2921,7 @@ function animate(now: number) {
       physicsSandbox.step(
         delta,
         () => {
+          physicsCombat?.prepareSentryStep(timestep);
           animationSampleTime += timestep;
           if (Math.abs(now / 1000 - animationSampleTime) > 0.25) animationSampleTime = now / 1000;
           remotePlayers?.update(animationSampleTime, timestep);
@@ -2831,6 +2942,9 @@ function animate(now: number) {
           }
           if (!networked && ammoCrates?.heldBy(LOCAL_RAGDOLL_ID)) {
             ammoCrates.moveHeld(LOCAL_RAGDOLL_ID, playerEyePosition(), playerAimDirection());
+          }
+          if (!networked && sentryClient.held()) {
+            sentryClient.physics?.moveHeld(LOCAL_RAGDOLL_ID, playerEyePosition(), playerAimDirection());
           }
           ragdollSystem?.prepareStep(timestep);
           if (physicsGrab?.heldIndex !== undefined || physicsCombat?.heldStickyBomb) {
@@ -2853,6 +2967,16 @@ function animate(now: number) {
             medicalKits?.step(timestep, [local], (position) => showExplosion(position, true),
               (_playerId, feedback) => renderMedicalKitFeedback(feedback));
             ammoCrates?.step(timestep, () => receiveAmmoSupply({ result: "expired", remaining: 0, capacity: 0 }));
+            sentryClient.physics?.step(timestep, targets.map((target) => ({
+              id: target.id, x: target.root.position.x, y: targetChest(target).y,
+              z: target.root.position.z, alive: target.root.visible,
+            })), (shot) => {
+              const launched = launchPhysicsProjectile(SENTRY.variants[shot.variant].projectile, shot.damage,
+                new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z),
+                new THREE.Vector3(shot.direction.x, shot.direction.y, shot.direction.z), undefined, shot);
+              if (launched) sentryClient.visuals.fire(shot.id, shot.direction);
+              return launched;
+            });
             if (local.health > playerHealth.health) {
               playerHealth.revive(local.health);
               updateHud();
@@ -2882,6 +3006,7 @@ function animate(now: number) {
         medicalKitVisuals.sync(medicalKits.snapshots());
       }
       if (!networked && ammoCrates) ammoCrateVisuals.sync(ammoCrates.snapshots());
+      sentryClient.update(delta, pointerLocked && !playerHealth.dead && !performanceMonitor.isBenchmarking);
       updateBarrelFlames(networked);
       if (fractureDebris) pieceRenderer?.update(fractureDebris.values());
       for (const [projectile, visual] of projectileVisuals) {
@@ -2903,6 +3028,10 @@ function animate(now: number) {
     physicsSandbox?.interpolationAlpha ?? 1,
   );
   if (playerView.mode === "third-person" && !performanceMonitor.isBenchmarking) updatePlayerCamera(delta);
+  if (network?.status === "online") {
+    medicalKitVisuals.interpolate(delta);
+    ammoCrateVisuals.interpolate(delta);
+  }
   weaponHolder.visible = playerView.mode === "first-person" && !isHoldingObject();
   for (const mesh of ragdollSystem?.meshes(LOCAL_RAGDOLL_ID) ?? []) {
     mesh.visible = playerHealth.dead || (!performanceMonitor.isBenchmarking && playerView.bodyVisible);
@@ -3736,11 +3865,16 @@ async function start() {
     const { PhysicsCombat } = await import("./game/physicsCombat");
     const { MedicalKitPhysics } = await import("./game/medicalKitPhysics");
     const { AmmoCratePhysics } = await import("./game/ammoCratePhysics");
+    const { SentryPhysics } = await import("./game/sentryPhysics");
     const { FractureDebris } = await import("./game/fractureDebris");
     const { RagdollSystem } = await import("./game/ragdoll");
     physicsSandbox = await createPhysicsSandbox(allColliders, sessionBoxes);
     medicalKits = new MedicalKitPhysics(physicsSandbox.world);
     ammoCrates = new AmmoCratePhysics(physicsSandbox.world);
+    sentryClient.physics = new SentryPhysics(physicsSandbox.world,
+      (handle) => physicsSandbox!.isColliderEnabled(handle),
+      (actorId, handle) => actorId === (network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID) &&
+        (physicsPlayer?.isCollider(handle) ?? false));
     fractureDebris = new FractureDebris(physicsSandbox.world);
     ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createTargetHeldWeapon);
     spawnTargetRigs();
@@ -3762,9 +3896,9 @@ async function start() {
     physicsCombat = new PhysicsCombat(
       physicsSandbox.world,
       physicsSandbox.bodies,
-      (index, damage, direction, point) => {
+      (index, damage, direction, point, projectile) => {
         const target = targets[index];
-        if (target.root.visible) damageTarget(target, damage, direction, undefined, point);
+        if (target.root.visible) damageTarget(target, damage, direction, undefined, point, !!projectile?.sentryId);
       },
       handleExplosion,
       (projectile, position) => {
@@ -3794,9 +3928,10 @@ async function start() {
         if (!playerHealth.dead && physicsPlayer?.isCollider(colliderHandle))
           damagePlayer(scaleBotDamage(damage, botDifficultyPercent), false, damageBearing(-incoming.x, -incoming.z));
       },
-      ({ index, impulse, speedChange, damage }) => {
+      ({ index, impulse, speedChange, damage, projectile }) => {
         if (network?.status === "online") return;
         const health = explosiveBarrels.damage(index, damage);
+        if (projectile?.sentryId) return;
         if (health !== undefined) {
           showBarrelHealth(health);
           return;
@@ -3808,6 +3943,7 @@ async function start() {
         );
       },
       (colliderHandle, damage, projectile) => {
+        if (network?.status !== "online" && sentryClient.physics?.hitCollider(colliderHandle, damage)) return;
         const index = brickByCollider.get(colliderHandle);
         const velocity = projectile.previousVelocity;
         const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 1;
@@ -3822,7 +3958,7 @@ async function start() {
             z: brick.position[2] - (velocity.z / speed) * 0.5,
           };
           damageBricksLocally([{ index, damage: structural }], impact);
-          setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
+          if (!projectile.sentryId) setToast("STRUCTURE DAMAGED", 1, `${brick.componentId} — ${structural} DAMAGE`);
           return;
         }
         const developerBrick = developerHouseByCollider.get(colliderHandle);
@@ -3835,7 +3971,7 @@ async function start() {
           z: brick.position[2] - (velocity.z / speed) * 0.5,
         };
         applyDeveloperHouseDamage(house, [{ index: brickIndex, damage: structural }], impact);
-        setToast("STRUCTURE DAMAGED", 1, `${house.id} — ${structural} DAMAGE`);
+        if (!projectile.sentryId) setToast("STRUCTURE DAMAGED", 1, `${house.id} — ${structural} DAMAGE`);
       },
       (handle) => physicsSandbox!.isColliderEnabled(handle),
     );
@@ -3850,7 +3986,7 @@ async function start() {
     getElement<HTMLElement>("#physics-launcher-hint").hidden = false;
     getElement<HTMLElement>("#physics-stress-hint").hidden = false;
     physicsStatus.textContent =
-      "PHYSICS SANDBOX: E PICK UP / DROP, LEFT CLICK THROW HELD OBJECT, G GRENADE, Q SUPPLY KIT, F RESUPPLY.";
+      "PHYSICS SANDBOX: E PICK UP / DROP, LEFT CLICK THROW / PLACE SENTRY, G GRENADE, Q CLASS KIT / PREVIEW, F RESUPPLY / SENTRY TOGGLE.";
     physicsReady = true;
     playButton.disabled = false;
     syncDeveloperAssetAvailability();

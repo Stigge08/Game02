@@ -1,5 +1,7 @@
 import type { ExplosiveKind } from "./explosives.js";
 import { WEAPON_CATALOGUE } from "./weapons.js";
+import { isSentryVariant, type SentryRequest } from "./sentry.js";
+import type { PackPickupResult } from "./portablePacks.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
@@ -14,6 +16,8 @@ export const MESSAGES = {
   startCheckpoint: "start-checkpoint",
   resetCheckpointWorld: "reset-checkpoint-world",
   sparringDebug: "sparring-debug",
+  sentryAction: "sentryAction",
+  sentryFeedback: "sentryFeedback",
   pose: "pose",
   shot: "shot",
   weaponEffect: "weaponEffect",
@@ -42,6 +46,7 @@ export const MESSAGES = {
   medicalKitDepleted: "medicalKitDepleted",
   medicalKitFeedback: "medicalKitFeedback",
   grabAmmoCrate: "grabAmmoCrate",
+  packPickupFeedback: "packPickupFeedback",
   useAmmoCrate: "useAmmoCrate",
   ammoSupply: "ammoSupply",
   ammoCrateDepleted: "ammoCrateDepleted",
@@ -141,7 +146,7 @@ export type ShotMessage = {
 };
 
 export type WeaponEffectMessage =
-  | { kind: "firearm"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
+  | { kind: "firearm" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
   | { kind: "launcher"; shooterId: string };
 
 const isFiniteNumber = (value: unknown): value is number =>
@@ -151,6 +156,16 @@ function isVector(value: unknown): value is { x: number; y: number; z: number } 
   if (typeof value !== "object" || value === null) return false;
   const vector = value as Record<string, unknown>;
   return isFiniteNumber(vector.x) && isFiniteNumber(vector.y) && isFiniteNumber(vector.z);
+}
+
+export function isSentryRequest(value: unknown): value is SentryRequest {
+  if (typeof value !== "object" || value === null) return false;
+  const request = value as Record<string, unknown>;
+  const id = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64;
+  if (!id(request.requestId)) return false;
+  if (request.action === "grab" || request.action === "toggle") return id(request.id);
+  return request.action === "place" && isSentryVariant(request.variant) && isVector(request.point) &&
+    isFiniteNumber(request.yaw) && (request.id === undefined || id(request.id));
 }
 
 export function isShotMessage(message: unknown): message is ShotMessage {
@@ -220,6 +235,11 @@ export type ClassLoadoutMessage = { classId: string; toolOptionIds: string[] };
 export type ClassLoadoutConfirmedMessage = { classId: string; toolOptionIds: string[] };
 export type ClassLoadoutRejectedMessage = { reason: "INVALID_REQUEST" | "INVALID_LOADOUT" | "LOADOUT_LOCKED" };
 export type ClassToolActionMessage = { requestId: string; toolOptionId: string };
+export type PackPickupMessage = { id: string; requestId?: string };
+export type PackPickupFeedback = {
+  requestId: string;
+  result: PackPickupResult | "invalid-request" | "player-not-alive";
+};
 export type ClassToolActionValidatedMessage = { requestId: string; toolOptionId: string };
 export type ClassToolActionRejectedMessage = {
   requestId: string;

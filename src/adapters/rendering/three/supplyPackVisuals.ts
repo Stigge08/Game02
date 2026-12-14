@@ -1,30 +1,60 @@
-import { type Camera, type Object3D, type Scene } from "three";
+import { Quaternion, Vector3, type Camera, type Object3D, type Scene } from "three";
+import { POSE_SEND_RATE } from "../../../../shared/protocol.js";
 import type { PortablePackSnapshot } from "../../../game/portablePackPhysics.js";
 import { findPickupTarget } from "../../../game/pickupTarget.js";
 import { createSupplyPackModel } from "./supplyPackModel.js";
 
 export class SupplyPackVisuals {
-  private readonly visuals = new Map<string, { model: ReturnType<typeof createSupplyPackModel>; snapshot: PortablePackSnapshot }>();
+  private readonly visuals = new Map<string, {
+    model: ReturnType<typeof createSupplyPackModel>;
+    snapshot: PortablePackSnapshot;
+    fromPosition: Vector3;
+    fromRotation: Quaternion;
+    progress: number;
+  }>();
+  private readonly goalPosition = new Vector3();
+  private readonly goalRotation = new Quaternion();
 
   constructor(private readonly scene: Scene, private readonly blockers: Object3D[],
     private readonly kind: "medical" | "ammo", private readonly actorId: () => string | undefined,
     private readonly onHeldChanged: () => void) {}
 
-  update(snapshot: PortablePackSnapshot): void {
+  update(snapshot: PortablePackSnapshot, smoothHeld = false): void {
     let visual = this.visuals.get(snapshot.id);
     const wasHeld = visual?.snapshot.holder === this.actorId();
+    const blend = smoothHeld && visual !== undefined && !!snapshot.holder;
     if (!visual) {
       const model = createSupplyPackModel(snapshot.capacity, this.kind);
       this.scene.add(model.root);
       this.blockers.push(model.body);
-      visual = { model, snapshot };
+      visual = { model, snapshot, fromPosition: new Vector3(), fromRotation: new Quaternion(), progress: 1 };
       this.visuals.set(snapshot.id, visual);
     }
+    const previous = visual.snapshot;
+    const { root } = visual.model;
     visual.snapshot = snapshot;
-    visual.model.root.position.set(snapshot.x, snapshot.y, snapshot.z);
-    visual.model.root.quaternion.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw);
+    if (!blend) {
+      root.position.set(snapshot.x, snapshot.y, snapshot.z);
+      root.quaternion.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw);
+      visual.progress = 1;
+    } else if (snapshot.x !== previous.x || snapshot.y !== previous.y || snapshot.z !== previous.z ||
+        snapshot.qx !== previous.qx || snapshot.qy !== previous.qy || snapshot.qz !== previous.qz || snapshot.qw !== previous.qw) {
+      visual.fromPosition.copy(root.position);
+      visual.fromRotation.copy(root.quaternion);
+      visual.progress = 0;
+    }
     visual.model.setRemaining(snapshot.remaining, snapshot.supplyFraction);
     if (wasHeld !== (snapshot.holder === this.actorId())) this.onHeldChanged();
+  }
+
+  interpolate(delta: number): void {
+    for (const visual of this.visuals.values()) {
+      if (visual.progress === 1) continue;
+      const { model: { root }, snapshot, fromPosition, fromRotation } = visual;
+      visual.progress = Math.min(1, visual.progress + delta * POSE_SEND_RATE);
+      root.position.lerpVectors(fromPosition, this.goalPosition.set(snapshot.x, snapshot.y, snapshot.z), visual.progress);
+      root.quaternion.slerpQuaternions(fromRotation, this.goalRotation.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw), visual.progress);
+    }
   }
 
   remove(id: string): void {

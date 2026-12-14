@@ -29,7 +29,7 @@ describe("soldier default loadouts", () => {
     expect(getDefaultSoldierLoadout("support").toolOptions.map((option) => option.id))
       .toEqual(["ammo-supply-kit", "ammo-supply-kit-upgraded", "compact-artillery"]);
     expect(getDefaultSoldierLoadout("engineer").toolOptions.map((option) => option.id))
-      .toEqual(["sentry-gun-kit", "repair-tool"]);
+      .toEqual(["sentry-gun-kit", "sentry-gun-kit-light", "sentry-gun-kit-heavy", "repair-tool"]);
     expect(getDefaultSoldierLoadout("recon").toolOptions.map((option) => option.id))
       .toEqual(["proximity-mine-kit", "binoculars"]);
 
@@ -42,6 +42,9 @@ describe("soldier default loadouts", () => {
   });
 
   it("accepts only available, unique options within the selected class equipment limit", () => {
+    expect(isValidSoldierToolSelection("engineer", ["sentry-gun-kit-heavy"])).toBe(true);
+    expect(isValidSoldierToolSelection("engineer", ["sentry-gun-kit-light", "sentry-gun-kit"])).toBe(false);
+    expect(isValidSoldierToolSelection("medic", ["sentry-gun-kit-light"])).toBe(false);
     expect(isValidSoldierToolSelection("medic", ["medical-kit-upgraded"])).toBe(true);
     expect(isValidSoldierToolSelection("medic", ["medical-kit", "medical-kit-upgraded"])).toBe(false);
     expect(isValidSoldierToolSelection("support", ["medical-kit-upgraded"])).toBe(false);

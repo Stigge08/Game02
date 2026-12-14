@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Client } from "@colyseus/sdk";
 import { listen, matchMaker } from "colyseus";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   EYE_HEIGHT,
   GAME_ROOM,
@@ -17,7 +17,7 @@ import { NetSimulator } from "../../src/net/netConditions.js";
 import { GameRoom } from "./GameRoom.js";
 import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "../../shared/protocol.js";
 import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
-import { TARGET_DEFS } from "../../shared/targets.js";
+import { TARGET_DEFS, TARGET_RULES } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AMMO_CRATE, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
@@ -26,6 +26,7 @@ import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
 import { SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
+import { SENTRY, type SentryFeedback } from "../../shared/sentry.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -174,6 +175,122 @@ describe("game room", () => {
       expect(local.boxes.isBrickIntact(brick.index)).toBe(true);
     } finally {
       await room.leave();
+    }
+  }, 10000);
+
+  it("validates sentry variants, owner controls, carrying, replay, late join and incoming firearms", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create(GAME_ROOM);
+    const mover = await client.joinById(owner.roomId);
+    let late: typeof owner | undefined;
+    const feedback: SentryFeedback[] = [];
+    for (const room of [owner, mover]) {
+      room.onMessage("*", () => {});
+      room.onMessage(MESSAGES.sentryFeedback, (message) => feedback.push(message));
+    }
+    try {
+      owner.send(MESSAGES.pose, { ...pose, x: 5, z: 12 });
+      mover.send(MESSAGES.pose, { ...pose, x: 7, z: 12 });
+      owner.send(MESSAGES.setClassLoadout, { classId: "engineer", toolOptionIds: ["sentry-gun-kit-heavy"] });
+      await wait(150);
+      const deploy = { requestId: "deploy-sentry", action: "place", variant: "heavy", point: { x: 5, y: 0, z: 10.8 }, yaw: 0 };
+      mover.send(MESSAGES.sentryAction, { ...deploy, requestId: "spoof-sentry" });
+      owner.send(MESSAGES.sentryAction, { ...deploy, requestId: "wrong-variant", variant: "light" });
+      owner.send(MESSAGES.sentryAction, deploy);
+      owner.send(MESSAGES.sentryAction, deploy);
+      await vi.waitFor(() => expect(owner.state.sentries.size).toBe(1), { timeout: 3000 });
+      const sentry = [...owner.state.sentries.values()][0];
+      expect(sentry).toBeDefined();
+      expect(owner.state.sentries.size).toBe(1);
+      expect(mover.state.sentries.get(sentry.id)).toMatchObject({ variant: "heavy", ownerId: owner.sessionId, health: SENTRY.health });
+      expect(feedback.filter((item) => item.requestId === deploy.requestId)).toHaveLength(2);
+      expect(feedback.find((item) => item.requestId === "spoof-sentry")?.ok).toBe(false);
+      expect(feedback.find((item) => item.requestId === "wrong-variant")?.ok).toBe(false);
+      mover.send(MESSAGES.sentryAction, { requestId: "owner-only", action: "toggle", id: sentry.id });
+      mover.send(MESSAGES.sentryAction, { requestId: "active-grab", action: "grab", id: sentry.id });
+      await vi.waitFor(() => {
+        expect(feedback.find((item) => item.requestId === "owner-only")?.ok).toBe(false);
+        expect(feedback.find((item) => item.requestId === "active-grab")?.ok).toBe(false);
+      }, { timeout: 3000 });
+      owner.send(MESSAGES.sentryAction, { requestId: "deactivate", action: "toggle", id: sentry.id });
+      await vi.waitFor(() => expect(owner.state.sentries.get(sentry.id)?.state).toBe("inactive"), { timeout: 3000 });
+      mover.send(MESSAGES.sentryAction, { requestId: "carry", action: "grab", id: sentry.id });
+      await vi.waitFor(() => expect(mover.state.sentries.get(sentry.id)?.holder).toBe(mover.sessionId), { timeout: 3000 });
+      expect(mover.state.sentries.get(sentry.id)?.holder).toBe(mover.sessionId);
+      const age = sentry.age;
+      mover.send(MESSAGES.sentryAction, { requestId: "reposition", action: "place", id: sentry.id,
+        variant: "heavy", point: { x: 7, y: 0, z: 10 }, yaw: 0 });
+      await vi.waitFor(() => {
+        expect(feedback.find((item) => item.requestId === "reposition")?.ok).toBe(true);
+        expect(owner.state.sentries.get(sentry.id)).toMatchObject({
+          ownerId: owner.sessionId, holder: "", variant: "heavy", health: SENTRY.health, rounds: SENTRY.variants.heavy.rounds,
+        });
+      }, { timeout: 3000 });
+      expect(sentry.age).toBeGreaterThan(age);
+      late = await client.joinById(owner.roomId);
+      late.onMessage("*", () => {});
+      await vi.waitFor(() => expect(late!.state.sentries.get(sentry.id))
+        .toMatchObject({ ownerId: owner.sessionId, variant: "heavy" }), { timeout: 3000 });
+      const origin = { x: 5, y: EYE_HEIGHT, z: 12 };
+      const direction = { x: 2, y: sentry.y - EYE_HEIGHT, z: -2 };
+      owner.send(MESSAGES.shot, { weapon: 0, origin, direction });
+      await vi.waitFor(() => expect(owner.state.sentries.get(sentry.id)?.health).toBe(SENTRY.health - WEAPON_RULES[0].damage), { timeout: 3000 });
+      expect(owner.state.sentries.get(sentry.id)?.health).toBe(SENTRY.health - WEAPON_RULES[0].damage);
+      owner.send(MESSAGES.shot, { weapon: 0, origin, direction });
+      await vi.waitFor(() => {
+        expect(mover.state.sentries.has(sentry.id)).toBe(false);
+        expect(late!.state.sentries.has(sentry.id)).toBe(false);
+      }, { timeout: 3000 });
+    } finally {
+      await late?.leave();
+      await owner.leave();
+      await mover.leave();
+    }
+  }, 10000);
+
+  it("Heavy sentry shells explode on an intercepting barrel and damage nearby players", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create(GAME_ROOM);
+    owner.onMessage("*", () => {});
+    const explosions: { x: number; y: number; z: number; impulseMultiplier?: number }[] = [];
+    owner.onMessage(MESSAGES.explosion, (event) => explosions.push(event));
+    let intercept: ReturnType<typeof vi.spyOn> | undefined;
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local room");
+      owner.send(MESSAGES.pose, { ...pose, x: 5, z: 12 });
+      owner.send(MESSAGES.setClassLoadout, { classId: "engineer", toolOptionIds: ["sentry-gun-kit-heavy"] });
+      await wait(100);
+      const barrelIndex = local.boxes.sandbox.boxBarrels.findIndex((kind) => kind === "explosive");
+      const barrel = local.boxes.sandbox.bodies[barrelIndex];
+      let moved = false;
+      const broadcast = local.broadcast.bind(local);
+      intercept = vi.spyOn(local, "broadcast").mockImplementation((type, message, options) => {
+        const effect: WeaponEffectMessage = message;
+        if (!moved && type === MESSAGES.weaponEffect && effect.kind === "sentry-shell" && effect.shooterId.startsWith("sentry")) {
+          barrel.setTranslation({ x: 5, y: 0.9, z: 9.1 }, true);
+          barrel.setGravityScale(0, true);
+          barrel.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          barrel.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          Object.assign(local.state.players.get(owner.sessionId)!, { x: 6.5, z: 10.1 });
+          moved = true;
+        }
+        return broadcast(type, message, options);
+      });
+      owner.send(MESSAGES.sentryAction, { requestId: "destruction-sentry", action: "place",
+        variant: "heavy", point: { x: 5, y: 0, z: 10.5 }, yaw: 0 });
+      await vi.waitFor(() => expect(moved).toBe(true), { timeout: 5000 });
+      await vi.waitFor(() => {
+        expect(explosions[0]).toMatchObject({ impulseMultiplier: 1 });
+        expect(explosions[0].z).toBeGreaterThan(9.1);
+        expect([...owner.state.sentries.values()][0]?.rounds).toBe(SENTRY.variants.heavy.rounds - 1);
+        expect(owner.state.players.get(owner.sessionId)!.health).toBeLessThan(PLAYER_MAX_HEALTH);
+      }, { timeout: 3000 });
+      expect(local.boxes.snapshot(barrelIndex)).toMatchObject({ active: true, burning: true });
+      expect(explosions).toHaveLength(1);
+    } finally {
+      intercept?.mockRestore();
+      await owner.leave();
     }
   }, 10000);
 
@@ -950,11 +1067,15 @@ describe("game room", () => {
     const effectsB: unknown[] = [];
     const rejected: { reason: string }[] = [];
     const feedback: (MedicalKitFeedback | null)[] = [];
+    const pickups: unknown[] = [];
+    const ownerPickups: unknown[] = [];
     owner.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsA.push(effect));
     mover.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsB.push(effect));
     mover.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
     owner.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
     mover.onMessage(MESSAGES.medicalKitFeedback, (status) => feedback.push(status));
+    mover.onMessage(MESSAGES.packPickupFeedback, (result) => pickups.push(result));
+    owner.onMessage(MESSAGES.packPickupFeedback, (result) => ownerPickups.push(result));
     try {
       owner.send(MESSAGES.setClassLoadout, { classId: "medic", toolOptionIds: ["medical-kit"] });
       owner.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
@@ -973,9 +1094,16 @@ describe("game room", () => {
       expect(rejected).toContainEqual(expect.objectContaining({ reason: "KIT_ALREADY_DEPLOYED" }));
       expect(localRoom.state.medicalKits.size).toBe(1);
       const moverState = localRoom.state.players.get(mover.sessionId)!;
+      Object.assign(moverState, { x: kit.x + 10, y: 0, z: kit.z });
+      mover.send(MESSAGES.grabMedicalKit, { id: kit.id, requestId: "too-far" });
+      await wait(100);
+      expect(pickups).toEqual([{ requestId: "too-far", result: "out-of-range" }]);
+      expect(owner.state.medicalKits.get(kit.id)?.holder).toBe("");
       Object.assign(moverState, { x: kit.x, y: Math.max(0, kit.y - EYE_HEIGHT), z: kit.z });
-      mover.send(MESSAGES.grabMedicalKit, { id: kit.id });
+      mover.send(MESSAGES.grabMedicalKit, { id: kit.id, requestId: "grab-medic" });
       await wait(200);
+      expect(pickups.at(-1)).toEqual({ requestId: "grab-medic", result: "picked-up" });
+      expect(ownerPickups).toEqual([]);
       expect(owner.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
       mover.send(MESSAGES.release, {});
       await wait(100);
@@ -991,10 +1119,13 @@ describe("game room", () => {
       const secondKit = [...localRoom.state.medicalKits.values()][0];
       if (!secondKit) throw new Error("Second medical kit was not deployed");
       expect(secondKit.id).not.toBe(kit.id);
-      Object.assign(moverState, { x: secondKit.x, y: secondKit.y, z: secondKit.z, health: PLAYER_MAX_HEALTH - 2 });
-      await wait(500);
-      expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
-      expect(owner.state.medicalKits.has(secondKit.id)).toBe(false);
+      moverState.health = PLAYER_MAX_HEALTH - 2;
+      // Follow the thrown kit so this checks fresh-kit accounting, not projectile drift.
+      await vi.waitFor(() => {
+        Object.assign(moverState, { x: secondKit.x, y: secondKit.y, z: secondKit.z });
+        expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
+        expect(owner.state.medicalKits.has(secondKit.id)).toBe(false);
+      }, { timeout: 3000, interval: 25 });
       expect(feedback).toContainEqual(expect.objectContaining({ state: "healing" }));
       expect(feedback).toContainEqual(expect.objectContaining({ state: "full" }));
     } finally {
@@ -1010,10 +1141,12 @@ describe("game room", () => {
     const third = await client.joinById(owner.roomId);
     const suppliesA: AmmoSupplyMessage[] = [], suppliesB: AmmoSupplyMessage[] = [], suppliesC: AmmoSupplyMessage[] = [];
     const burstsA: unknown[] = [], burstsB: unknown[] = [];
+    const pickups: unknown[] = [];
     const rejections: { reason: string }[] = [];
     for (const room of [owner, mover, third]) room.onMessage("*", () => {});
     owner.onMessage(MESSAGES.ammoSupply, (message) => suppliesA.push(message));
     mover.onMessage(MESSAGES.ammoSupply, (message) => suppliesB.push(message));
+    mover.onMessage(MESSAGES.packPickupFeedback, (message) => pickups.push(message));
     third.onMessage(MESSAGES.ammoSupply, (message) => suppliesC.push(message));
     owner.onMessage(MESSAGES.ammoCrateDepleted, (effect) => burstsA.push(effect));
     mover.onMessage(MESSAGES.ammoCrateDepleted, (effect) => burstsB.push(effect));
@@ -1058,8 +1191,10 @@ describe("game room", () => {
       expect(suppliesC.at(-1)?.result).toBe("full");
       expect(suppliesB.at(-1)?.result).toBe("invalid-request");
       expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.charges[variant]);
-      mover.send(MESSAGES.grabAmmoCrate, { id: crate.id });
+      mover.send(MESSAGES.grabAmmoCrate, { id: "missing", requestId: "missing-crate" });
+      mover.send(MESSAGES.grabAmmoCrate, { id: crate.id, requestId: "grab-ammo" });
       await wait(100);
+      expect(pickups).toEqual([{ requestId: "missing-crate", result: "unavailable" }, { requestId: "grab-ammo", result: "picked-up" }]);
       expect(owner.state.ammoCrates.get(crate.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
       mover.send(MESSAGES.useAmmoCrate, { id: crate.id });
       await wait(60);

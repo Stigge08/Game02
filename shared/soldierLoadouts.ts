@@ -9,6 +9,8 @@ export type SoldierToolOptionId =
   | "ammo-supply-kit-upgraded"
   | "compact-artillery"
   | "sentry-gun-kit"
+  | "sentry-gun-kit-light"
+  | "sentry-gun-kit-heavy"
   | "repair-tool"
   | "proximity-mine-kit"
   | "binoculars";
@@ -89,9 +91,21 @@ const TOOL_CONFIGURATIONS = {
     toolOptions: [
       {
         id: "sentry-gun-kit",
-        name: "Sentry Gun Kit",
-        summary: "Deploy a stationary automated defensive turret.",
-        capabilities: ["Deploy a sentry that detects and engages valid hostile targets"],
+        name: "Sentry Gun Kit (Standard)",
+        summary: "A balanced automated training-target turret.",
+        capabilities: ["Ground placement", "Owner activation", "Portable while inactive"],
+      },
+      {
+        id: "sentry-gun-kit-light",
+        name: "Sentry Gun Kit (Light)",
+        summary: "Rapid small-caliber fire with a larger ammunition supply.",
+        capabilities: ["Ground placement", "Owner activation", "Portable while inactive"],
+      },
+      {
+        id: "sentry-gun-kit-heavy",
+        name: "Sentry Gun Kit (Heavy)",
+        summary: "Slow impact shells with a longer detection range. Blasts can hurt nearby players.",
+        capabilities: ["Explosive impact shells", "Ground placement", "Owner activation", "Portable while inactive"],
       },
       {
         id: "repair-tool",
@@ -100,7 +114,7 @@ const TOOL_CONFIGURATIONS = {
         capabilities: ["Repair friendly structures, equipment and deployables"],
       },
     ],
-    availableToolOptionIds: ["sentry-gun-kit", "repair-tool"],
+    availableToolOptionIds: ["sentry-gun-kit", "sentry-gun-kit-light", "sentry-gun-kit-heavy", "repair-tool"],
     defaultToolOptionIds: ["sentry-gun-kit"],
     maxEquippedToolOptions: 1,
   },

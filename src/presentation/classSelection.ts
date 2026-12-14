@@ -1,6 +1,7 @@
 import { getWeaponDefinition } from "../../shared/weapons.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
+import { sentryVariantForTool } from "../../shared/sentry.js";
 
 const STORAGE_KEY = "blockout.soldier-class";
 const categoryNames: Record<string, string> = {
@@ -37,6 +38,7 @@ export class SoldierClassSelection {
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
   private medicKit: "medical-kit" | "medical-kit-upgraded" = "medical-kit";
   private ammoKit: "ammo-supply-kit" | "ammo-supply-kit-upgraded" = "ammo-supply-kit";
+  private sentryKit: "sentry-gun-kit" | "sentry-gun-kit-light" | "sentry-gun-kit-heavy" = "sentry-gun-kit";
 
   constructor(
     private readonly optionsElement: HTMLElement,
@@ -57,7 +59,8 @@ export class SoldierClassSelection {
 
   get selectedToolOptionIds(): readonly string[] {
     return this.selectedId === "medic" ? [this.medicKit]
-      : this.selectedId === "support" ? [this.ammoKit] : this.selectedLoadout.defaultToolOptionIds;
+      : this.selectedId === "support" ? [this.ammoKit]
+      : this.selectedId === "engineer" ? [this.sentryKit] : this.selectedLoadout.defaultToolOptionIds;
   }
 
   private render(): void {
@@ -121,7 +124,8 @@ export class SoldierClassSelection {
         choices.append(chip);
       }
       for (const option of loadout.toolOptions) {
-        if (definition.id === "medic" || (definition.id === "support" && option.id !== "compact-artillery")) {
+        if (definition.id === "medic" || (definition.id === "support" && option.id !== "compact-artillery") ||
+            (definition.id === "engineer" && sentryVariantForTool(option.id))) {
           const choice = document.createElement("button");
           choice.type = "button";
           choice.className = "class-tool-choice";
@@ -134,6 +138,9 @@ export class SoldierClassSelection {
             } else if (option.id === "ammo-supply-kit" || option.id === "ammo-supply-kit-upgraded") {
               this.ammoKit = option.id;
               this.select("support");
+            } else if (option.id === "sentry-gun-kit" || option.id === "sentry-gun-kit-light" || option.id === "sentry-gun-kit-heavy") {
+              this.sentryKit = option.id;
+              this.select("engineer");
             }
           });
           choices.append(choice);
@@ -184,8 +191,8 @@ export class SoldierClassSelection {
       button.setAttribute("aria-pressed", String(selected));
       button.setAttribute("aria-expanded", String(selected));
       const summary = button.querySelector<HTMLElement>("[data-tool-summary]");
-      const selectedTool = id === "support" ? this.ammoKit : this.medicKit;
-      if (summary && (id === "medic" || id === "support")) {
+      const selectedTool = id === "support" ? this.ammoKit : id === "engineer" ? this.sentryKit : this.medicKit;
+      if (summary && (id === "medic" || id === "support" || id === "engineer")) {
         summary.textContent = getDefaultSoldierLoadout(id).toolOptions.find((option) => option.id === selectedTool)?.name ?? selectedTool;
       }
       const card = button.closest<HTMLElement>(".class-option");

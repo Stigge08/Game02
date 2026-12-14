@@ -1,6 +1,7 @@
 import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
 import type { BotTeamChoice } from "../../../shared/playSession.js";
+import type { SentryRequest } from "../../../shared/sentry.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -31,8 +32,8 @@ export interface NetworkPort {
   sendExplosive(message: ExplosiveMessage): void;
   sendStickyDetonate(): void;
   sendStickyGrab(stickyId: string): void;
-  sendMedicalKitGrab(id: string): void;
-  sendAmmoCrateGrab(id: string): void;
+  sendMedicalKitGrab(id: string): string | undefined;
+  sendAmmoCrateGrab(id: string): string | undefined;
   sendAmmoCrateUse(id: string): void;
   sendWeaponReload(weapon: number): void;
   sendWeaponSelection(weapon: number): void;
@@ -48,7 +49,8 @@ export interface NetworkPort {
   requestEarlyRespawn(): void;
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
   lockClassLoadout(): void;
-  sendClassToolAction(toolOptionId: string): void;
+  sendClassToolAction(toolOptionId: string): string | undefined;
+  sendSentryAction(request: SentryRequest): void;
   sendGrab(boxId: string): void;
   sendRelease(): void;
   sendThrow(direction: ThrowMessage["direction"]): void;

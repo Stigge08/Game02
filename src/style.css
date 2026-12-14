@@ -357,6 +357,10 @@ button {
   display: none;
 }
 
+#game:has(.medical-kit-feedback:not([hidden])) .objective {
+  visibility: hidden;
+}
+
 .medical-kit-feedback strong,
 .medical-kit-feedback span {
   display: block;
