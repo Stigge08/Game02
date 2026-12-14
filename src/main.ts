@@ -74,6 +74,8 @@ import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
 import { GameMenu, handleRespawnShortcut } from "./presentation/menu";
+import { RoundTransitions } from "./presentation/roundTransitions";
+import { DownedPresentation } from "./presentation/downedPresentation";
 import { muzzleTracerStart, PlayerView } from "./presentation/playerView";
 import { LifecycleCamera } from "./presentation/lifecycleCamera";
 import { VictoryCamera } from "./presentation/victoryCamera";
@@ -190,7 +192,7 @@ try {
 const playMode = getPlayMode(window.location.search);
 const checkpoint = playMode === CHECKPOINT_ROOM;
 const baseDestruction = playMode === BASE_DESTRUCTION_ROOM;
-const objective = baseDestruction ? "base destruction" : checkpoint ? "checkpoint" : undefined;
+const objective = baseDestruction || checkpoint;
 const scenarioId = new URLSearchParams(window.location.search).get("scenario") ?? "standard";
 const selectedScenario = getDevelopmentScenario(scenarioId);
 if (!selectedScenario) {
@@ -231,8 +233,6 @@ let reviveIntent: string | undefined;
 let reviveNoticeUntil = 0;
 let reviveNoticeTitle = "";
 let reviveNoticeDetail = "";
-let earlyRespawnRequested = false;
-let localDownedScreenActive = false;
 let initialPreferencesPending = false;
 network = serverUrl
   ? new NetworkClient(serverUrl, {
@@ -249,7 +249,7 @@ network = serverUrl
           fieldToolPreview = undefined;
           artilleryView.exit();
           physicsPlayer?.setEnabled(false);
-          downedScreen.hidden = true;
+          downedPresentation.hidePrompt();
           gameMenu.openDeployMenu();
           if (document.pointerLockElement === canvas) document.exitPointerLock();
           if (pendingPackRequest) {
@@ -280,8 +280,7 @@ network = serverUrl
         playerHealth.synchronize(snapshot.health);
         lifecycleCamera.end();
         if (!snapshot.alive || snapshot.downed) beginLifecycleCamera(snapshot.attacker);
-        localDownedScreenActive = snapshot.downed;
-        earlyRespawnRequested = false;
+        downedPresentation.restore(snapshot.downed);
         if (snapshot.alive && !snapshot.downed) ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
         receiveActiveClassLoadout(snapshot.loadout);
         if (resumed) {
@@ -399,9 +398,7 @@ network = serverUrl
         artilleryView.exit();
         artilleryPhysics?.clear();
         fieldToolPreview = undefined;
-        hasEnteredRange = false;
-        gameMenu.setPlayButtonMode(false, objective);
-        gameMenu.openDeployMenu();
+        roundTransitions.onRoundReset();
         recentFractureImpacts.length = 0;
         fractureDebris?.clear();
         applyBrickChanges(bricks.restore([]), undefined, false);
@@ -675,19 +672,13 @@ network = serverUrl
         if (state.downed) beginLocalDownedPresentation();
         else if (!state.alive) ragdollSystem?.kill(LOCAL_RAGDOLL_ID);
         if (!state.downed && (state.health > 0 || !state.alive)) {
-          earlyRespawnRequested = false;
-          downedScreen.hidden = true;
-          if (document.activeElement === respawnButton) respawnButton.blur();
-          if (localDownedScreenActive) {
-            localDownedScreenActive = false;
-            if (state.alive) gameMenu.resumeGameplay(pointerLocked);
-          }
+          if (downedPresentation.clearDowned() && state.alive) gameMenu.resumeGameplay(pointerLocked);
         }
         if (wasDead && state.alive && !state.downed && state.health > 0) {
           lifecycleCamera.end();
           if (playerView.mode === "first-person") ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
           physicsPlayer?.setEnabled(true);
-          respawnStatus.hidden = true;
+          downedPresentation.hideStatus();
         }
         updateHud();
       },
@@ -695,13 +686,11 @@ network = serverUrl
         if (respawned.id === network?.localId) {
           lifecycleCamera.end();
           receiveActiveClassLoadout(respawned.loadout);
-          earlyRespawnRequested = false;
-          downedScreen.hidden = true;
-          localDownedScreenActive = false;
+          downedPresentation.clearDowned();
           playerHealth.respawn();
-          respawnStatus.hidden = true;
+          downedPresentation.hideStatus();
           respawnPlayer(respawned);
-          if (!objective || hasEnteredRange) resumeAfterRespawn();
+          roundTransitions.onLocalRespawn();
         } else {
           remotePlayers?.snap(
             respawned.id,
@@ -714,8 +703,7 @@ network = serverUrl
         if (message.victim === network?.localId) {
           beginLifecycleCamera(message.killer);
           beginLocalDownedPresentation();
-          earlyRespawnRequested = false;
-          localDownedScreenActive = true;
+          downedPresentation.restore(true);
           setToast("DOWNED", 2, `BLEED-OUT ${message.bleedoutSeconds}s`);
         } else {
           downedRemotePlayers.add(message.victim);
@@ -813,7 +801,8 @@ network = serverUrl
       },
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
-sessionMenu = new PlaySessionMenu(getElement, network, playMode, developerModeEnabled, () => gameMenu.openDeployMenu());
+sessionMenu = new PlaySessionMenu(getElement, network, playMode, developerModeEnabled,
+  () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart());
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
@@ -888,11 +877,14 @@ function renderMedicalKitFeedback(feedback: MedicalKitFeedback | undefined) {
   const { title, detail } = medicalKitFeedbackText(feedback);
   setMedicalKitReadout(title, detail);
 }
-const respawnStatus = getElement<HTMLElement>("#respawn-status");
-const downedScreen = getElement<HTMLElement>("#downed-screen");
-const downedBleedout = getElement<HTMLElement>("#downed-bleedout");
 const respawnButton = getElement<HTMLButtonElement>("#respawn-button");
-const respawnHint = getElement<HTMLElement>("#respawn-hint");
+const downedPresentation = new DownedPresentation({
+  status: getElement<HTMLElement>("#respawn-status"),
+  screen: getElement<HTMLElement>("#downed-screen"),
+  bleedout: getElement<HTMLElement>("#downed-bleedout"),
+  button: respawnButton,
+  hint: getElement<HTMLElement>("#respawn-hint"),
+}, () => network?.requestEarlyRespawn());
 const reviveFeedback = getElement<HTMLElement>("#revive-feedback");
 const reviveFeedbackTitle = getElement<HTMLElement>("#revive-feedback-title");
 const reviveFeedbackDetail = getElement<HTMLElement>("#revive-feedback-detail");
@@ -902,16 +894,7 @@ const toast = getElement<HTMLElement>("#toast");
 
 function requestEarlyRespawn() {
   const localState = network?.status === "online" ? network.localState : undefined;
-  if (
-    earlyRespawnRequested || localBaseRespawnLocked() ||
-    !localState?.downed ||
-    (localState.bleedoutRemaining ?? 15) > 12
-  ) return;
-  earlyRespawnRequested = true;
-  respawnButton.disabled = true;
-  respawnButton.textContent = "RESPAWNING...";
-  respawnHint.textContent = "REQUEST SENT — WAITING FOR SERVER";
-  network?.requestEarlyRespawn();
+  downedPresentation.requestEarlyRespawn(localState, localBaseRespawnLocked());
 }
 
 function localBaseRespawnLocked(): boolean {
@@ -1113,6 +1096,7 @@ const gameMenu = new GameMenu(
   },
   applyPlayerViewMode,
 );
+const roundTransitions = new RoundTransitions(playMode, network, gameMenu, resumeAfterRespawn);
 
 function applyPlayerViewMode(mode: "first-person" | "third-person"): void {
   playerView.setMode(mode);
@@ -1253,7 +1237,6 @@ const playerHealth = new PlayerHealth(100, 2.5);
 const weaponSystem = new WeaponSystem([...TUNING.weapons, GRENADE_LAUNCHER, STICKY_BOMB]);
 
 let pointerLocked = false;
-let hasEnteredRange = false;
 let aimHeld = false;
 let fireHeld = false;
 let stickyBombMode: "bomb" | "detonator" = "bomb";
@@ -2420,55 +2403,13 @@ function updateTransientEffects(delta: number) {
     }
   }
 
-  const serverDowned = localDownedScreenActive ||
-    (network?.status === "online" && network.localState.downed);
-  if (
-    gameplayReady() &&
-    (pointerLocked || serverDowned) &&
-    !performanceMonitor.isBenchmarking &&
-    playerHealth.dead
-  ) {
-    const localState = network?.localState;
-    const downedOnline = localDownedScreenActive || (localState?.downed ?? false);
-    const bleedoutRemaining = Math.max(0, localState?.bleedoutRemaining ?? 15);
-    const locked = localBaseRespawnLocked();
-    const earlyRespawnReady = downedOnline && bleedoutRemaining <= 12 && !locked;
-    const countdownSeconds = downedOnline
-      ? Math.ceil(bleedoutRemaining)
-      : Math.ceil(playerHealth.respawnTimer);
-    downedScreen.hidden = !downedOnline || game.classList.contains("menu-open");
-    if (downedOnline) {
-      downedBleedout.textContent = `BLEED-OUT: ${countdownSeconds}S`;
-      if (locked) {
-        earlyRespawnRequested = false;
-        respawnButton.disabled = true;
-        respawnButton.textContent = "RESPAWN LOCKED";
-        respawnHint.textContent = "YOUR BASE IS LOST";
-      } else if (earlyRespawnRequested) {
-        respawnButton.disabled = true;
-        respawnButton.textContent = "RESPAWNING...";
-        respawnHint.textContent = "REQUEST SENT — WAITING FOR SERVER";
-      } else if (earlyRespawnReady) {
-        const shouldFocus = respawnButton.disabled;
-        respawnButton.disabled = false;
-        respawnButton.textContent = "RESPAWN";
-        respawnHint.textContent = "PRESS ENTER OR SPACE";
-        if (shouldFocus && !downedScreen.hidden) respawnButton.focus({ preventScroll: true });
-      } else {
-        respawnButton.disabled = true;
-        respawnButton.textContent = `RESPAWN IN ${Math.max(1, Math.ceil(bleedoutRemaining - 12))}`;
-        respawnHint.textContent = "AVAILABLE AFTER 3 SECONDS";
-      }
-    } else {
-      earlyRespawnRequested = false;
-    }
-    respawnStatus.textContent = downedOnline
-      ? `DOWNED — BLEED-OUT ${countdownSeconds}S`
-      : locked ? "BASE LOST — RESPAWNS LOCKED" : "WAITING FOR SERVER RESPAWN";
-    respawnStatus.hidden = false;
-  } else if (!gameplayReady()) {
-    downedScreen.hidden = true;
-    respawnStatus.hidden = true;
+  if (!gameplayReady()) {
+    downedPresentation.update(undefined);
+  } else if (playerHealth.dead && !performanceMonitor.isBenchmarking) {
+    downedPresentation.update({
+      local: network?.localState, pointerLocked, menuOpen: game.classList.contains("menu-open"),
+      respawnTimer: playerHealth.respawnTimer, respawnLocked: localBaseRespawnLocked(),
+    });
   }
 
   for (let i = tracers.length - 1; i >= 0; i -= 1) {
@@ -2548,15 +2489,10 @@ browserInput = new BrowserInputAdapter(
       if (!locked) fieldToolPreview = undefined;
       if (network?.status === "online") network.sendWeaponSelection(locked ? weaponSystem.getActiveIndex() : -1);
       if (locked) {
-        if (baseDestruction) network?.startBaseDestruction();
-        else if (checkpoint) network?.startCheckpoint();
-        hasEnteredRange = true;
-        network?.lockClassLoadout();
+        roundTransitions.onDeploy();
         game.classList.remove("menu-open");
-        gameMenu.setPlayButtonMode(false, objective);
       }
-      const downed = localDownedScreenActive ||
-        (network?.status === "online" && network.localState.downed);
+      const downed = downedPresentation.isDowned(network?.status === "online" ? network.localState : undefined);
       game.classList.toggle("is-playing", pointerLocked || downed);
       game.classList.toggle("is-paused", !pointerLocked && !downed);
       if (!pointerLocked) {
@@ -2566,10 +2502,7 @@ browserInput = new BrowserInputAdapter(
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
-        if (!downed && !sessionMenu.resultsOpen) {
-          gameMenu.setPlayButtonMode(hasEnteredRange, objective);
-          gameMenu.openDeployMenu();
-        }
+        roundTransitions.onPointerUnlock(downed, sessionMenu.resultsOpen);
       }
       updateHud();
     },
@@ -2689,13 +2622,12 @@ browserInput = new BrowserInputAdapter(
       return;
     }
     sentryClient.cancel();
-    gameMenu.setPlayButtonMode(hasEnteredRange, objective);
-    gameMenu.openDeployMenu();
+    roundTransitions.openDeploy();
     if (pointerLocked) document.exitPointerLock();
     return;
   }
   const locallyDowned = network?.status === "online" && network.localState.downed;
-  if (handleRespawnShortcut(event, locallyDowned && !downedScreen.hidden && !game.classList.contains("menu-open"),
+  if (handleRespawnShortcut(event, locallyDowned && downedPresentation.promptVisible && !game.classList.contains("menu-open"),
     requestEarlyRespawn)) return;
   if (!pointerLocked || !gameplayReady()) return;
   if (playerHealth.dead && !locallyDowned) return;
@@ -2877,7 +2809,6 @@ browserInput = new BrowserInputAdapter(
 );
 
 remotePlayers = new RemotePlayers(() => ragdollSystem);
-gameMenu.setPlayButtonMode(false, objective);
 buildArena();
 resize();
 updateHud();

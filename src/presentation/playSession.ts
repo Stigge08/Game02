@@ -40,7 +40,7 @@ export class PlaySessionMenu {
   }
 
   constructor(get: ElementOf, network: NetworkPort | undefined,
-    mode: string | undefined, canDebug: () => boolean, returnToDeploy: () => void) {
+    mode: string | undefined, canDebug: () => boolean, returnToDeploy: () => void, restartRound: () => void) {
     this.score = get<HTMLElement>("#checkpoint-score");
     this.notice = get<HTMLElement>("#session-notice");
     this.list = get<HTMLSelectElement>("#sparring-bots");
@@ -54,7 +54,6 @@ export class PlaySessionMenu {
     this.resultPlayers = get<HTMLElement>("#checkpoint-results-players");
     this.resultNext = get<HTMLElement>("#checkpoint-results-next");
     this.resultRestart = get<HTMLButtonElement>("#restart-results");
-    const restartRound = () => mode === BASE_DESTRUCTION_ROOM ? network?.restartBaseDestruction() : network?.restartCheckpoint();
     this.resultRestart.onclick = restartRound;
     this.baseBoard = get<HTMLElement>("#base-balance");
     this.baseBoard.hidden = mode !== BASE_DESTRUCTION_ROOM;

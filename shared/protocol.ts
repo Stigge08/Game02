@@ -75,6 +75,8 @@ export const MESSAGES = {
 
 export const PLAYER_MAX_HEALTH = 100;
 export const RESPAWN_DELAY_SECONDS = 2.5;
+export const BLEEDOUT_DURATION_SECONDS = 15;
+export const EARLY_RESPAWN_DELAY_SECONDS = 3;
 
 // Server-side weapon rules, indexed by the weapon slot the client reports. The
 // client never sends damage; the server looks it up here.

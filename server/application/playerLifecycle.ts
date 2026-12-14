@@ -1,3 +1,5 @@
+import { BLEEDOUT_DURATION_SECONDS, EARLY_RESPAWN_DELAY_SECONDS } from "../../shared/protocol.js";
+
 export type PlayerLifecycleState = {
   health: number;
   alive: boolean;
@@ -17,10 +19,8 @@ export type PlayerSpawn = {
   z: number;
 };
 
-export const BLEEDOUT_DURATION_SECONDS = 15;
-export const EARLY_RESPAWN_DELAY_SECONDS = 3;
 export const REVIVE_DURATION_SECONDS = 3;
-export { REVIVE_RANGE_METRES } from "../../shared/protocol.js";
+export { BLEEDOUT_DURATION_SECONDS, REVIVE_RANGE_METRES } from "../../shared/protocol.js";
 export const REVIVE_HEALTH = 80;
 
 /** Applies damage; returns true only when this hit newly downs the player. */
