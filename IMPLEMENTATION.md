@@ -20,7 +20,7 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 | Movement/combat | FPS movement, weapons, reload, health, death/respawn, HUD and hit feedback | Small weapon catalogue; balance is not final |
 | Physics | Rapier fixed-step simulation, push/grab/throw objects, projectiles and explosive barrels | Performance must be measured as scale increases |
 | Destruction | Brick-grid structure damage, support loss/collapse and client-local nonblocking fracture pieces | Not an engineering-grade structural solver |
-| Characters | Shared animated character rigs, foot planting/IK, hit reactions and ragdoll death handoff | No first-person full body or final character animation/art |
+| Characters | Shared animated character rigs, foot planting/IK, hit reactions and ragdoll death handoff ([system details](documentation/systems/character-animation-ragdolls.md)) | No first-person full body or final character animation/art |
 | Multiplayer | Colyseus rooms, pose validation/interpolation, server-owned combat, targets, boxes, explosives, structural state and round logic | No authentication, matchmaking, reconnect or production operations |
 | Class/loadouts | Five class roles, server-validated loadouts, queued next-respawn changes | Current catalogue is prototype-scale; see class system |
 | Class equipment | Medical/ammo packs, breach/proximity bombs, binoculars, sentries, artillery and Engineer repair interactions | Medic's separate Q deployable and additional class options are not all defined |
