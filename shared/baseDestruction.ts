@@ -1,9 +1,8 @@
 import { supplyStationBox, type ArenaBox } from "./arena.js";
 import { fractureStructure } from "./fracture.js";
-import type { Team } from "./playSession.js";
+import { TEAMS, type Team } from "./playSession.js";
 import type { StructuralComponent } from "./structures.js";
 
-export const BASE_TEAMS = [1, 2] as const;
 export const BASE_LOSS_PERCENT = 75;
 export const BASE_DRAW = 3;
 const sides = [-1, 1] as const;
@@ -20,7 +19,7 @@ export function baseBotRoute(team: Team, x: number) {
   return [point(lane, side * 13), point(lane, side * 4), point(lane, -side * 4), point(lane, -side * 8)];
 }
 
-export const BASE_STATIONS = BASE_TEAMS.map((team) => ({ id: `base-ammo-${team}`, x: 0, y: 0.6, z: direction(team) * 15 }));
+export const BASE_STATIONS = TEAMS.map((team) => ({ id: `base-ammo-${team}`, x: 0, y: 0.6, z: direction(team) * 15 }));
 export const BASE_BOXES: readonly ArenaBox[] = [
   ...sides.flatMap((side): ArenaBox[] => [
     { id: `base-boundary-x-${side}`, position: [side * 16.5, 1.5, 0], size: [1, 3, 34], materialId: "material-boundary" },

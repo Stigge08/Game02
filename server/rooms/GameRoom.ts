@@ -54,10 +54,10 @@ import {
 } from "../../shared/fracture.js";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import {
-  BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_SPAWNS, BASE_STATIONS, BASE_TEAMS, BASE_TEAM_BY_BRICK,
+  BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
   baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw,
 } from "../../shared/baseDestruction.js";
-import { SPARRING_PATROL, areAllies, type Team } from "../../shared/playSession.js";
+import { SPARRING_PATROL, TEAMS, areAllies, type Team } from "../../shared/playSession.js";
 import { damageBearing } from "../../shared/damageBearing.js";
 import { REPAIR_TOOL, isRepairTarget, repairStructuralArea, structuralRepairStatus, type RepairTarget, type RepairStatus } from "../../shared/repairTool.js";
 import { BINOCULARS, visibleSpot, type SpotRecord } from "../../shared/binoculars.js";
@@ -211,7 +211,6 @@ export class GameRoom extends Room<{ state: GameState }> {
         return;
       }
       this.resetObjectiveWorld();
-      this.fillBaseBotSlots();
     },
     [MESSAGES.spawnSparringBot]: (client: Client, choice: unknown) => {
       if (this.mode !== "practice" || (choice !== "teammate" && choice !== "enemy")) {
@@ -1026,7 +1025,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const change of changes) {
       if (change.previous > 0 && change.value <= 0) lost[BASE_TEAM_BY_BRICK[change.index]]++;
     }
-    for (const team of BASE_TEAMS) {
+    for (const team of TEAMS) {
       if (!lost[team]) continue;
       const key = team === 1 ? "blueBase" : "redBase";
       const remaining = round[key] - lost[team];
@@ -1240,39 +1239,48 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, owner, debug: false });
   }
 
-  private baseSlotOccupant(spawn: Vec3): PlayerState | undefined {
+  private get objectiveSpawns() {
+    if (this.mode === "base-destruction") return BASE_SPAWNS;
+    if (this.mode === "checkpoint") return CHECKPOINT_SPAWNS;
+  }
+
+  private objectiveSlotOccupant(spawn: Vec3): PlayerState | undefined {
     for (const [id, point] of this.actorSpawns) {
       if (point === spawn) return this.state.players.get(id);
     }
   }
 
-  private fillBaseBotSlots(): void {
-    if (this.state.round.winner) return;
-    for (const team of BASE_TEAMS) {
-      if (this.baseRemaining(team) === 0) continue;
-      for (const spawn of BASE_SPAWNS[team]) {
-        if (!this.baseSlotOccupant(spawn)) this.addBot(team, spawn, "");
+  private canSpawnInObjectiveSlot(team: Team): boolean {
+    return !this.state.round.winner && (this.mode !== "base-destruction" || this.baseRemaining(team) > 0);
+  }
+
+  private fillObjectiveBotSlots(spawns: Record<Team, readonly Vec3[]>): void {
+    for (const team of TEAMS) {
+      if (!this.canSpawnInObjectiveSlot(team)) continue;
+      for (const spawn of spawns[team]) {
+        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn, "");
       }
     }
   }
 
-  private assignBaseSlot(player: PlayerState): void {
+  private assignObjectiveSlot(player: PlayerState, spawns: Record<Team, readonly Vec3[]>): void {
     const humans = { 1: 0, 2: 0 };
     for (const actor of this.state.players.values()) {
       if (!actor.bot && (actor.team === 1 || actor.team === 2)) humans[actor.team]++;
     }
     const team = !this.host || humans[1] < humans[2] ? 1 : 2;
-    const replaceable = BASE_SPAWNS[team].map((spawn) => ({ spawn, occupant: this.baseSlotOccupant(spawn) }));
+    const replaceable = spawns[team].map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
     const slot = replaceable.find(({ occupant }) => !occupant) ??
       replaceable.find(({ occupant }) => occupant?.bot && (!occupant.alive || occupant.downed)) ??
       replaceable.find(({ occupant }) => occupant?.bot);
-    if (!slot) throw new Error("Missing replaceable Base Destruction slot");
+    if (!slot) throw new Error(`Missing replaceable ${this.mode} slot`);
     if (slot.occupant) {
       this.bots.delete(slot.occupant.id);
       this.removeActor(slot.occupant.id);
     }
-    const alive = this.baseRemaining(team) > 0 && !this.state.round.winner;
-    Object.assign(player, slot.spawn, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw: baseSpawnYaw(team) });
+    const alive = this.canSpawnInObjectiveSlot(team);
+    const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
+    Object.assign(player, slot.spawn, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
     this.actorSpawns.set(player.id, slot.spawn);
     if (!this.host) this.state.round.host = this.host = player.id;
   }
@@ -1927,6 +1935,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.firearmAmmo.get(player.id)?.reset();
       this.finishRespawn(player, spawn);
     }
+    const spawns = this.objectiveSpawns;
+    if (spawns) this.fillObjectiveBotSlots(spawns);
   }
 
   onJoin(client: Client, options: { scenario?: unknown } = {}) {
@@ -1940,25 +1950,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.id = client.sessionId;
     player.classId = defaultLoadout.classId;
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
-    if (this.mode === "base-destruction") this.assignBaseSlot(player);
+    const spawns = this.objectiveSpawns;
+    if (spawns) this.assignObjectiveSlot(player, spawns);
     else if (this.mode !== "range") {
       this.host = client.sessionId;
       player.team = 1;
-      if (this.mode === "checkpoint") {
-        const spawn = CHECKPOINT_SPAWNS[1][0];
-        Object.assign(player, spawn);
-        this.actorSpawns.set(player.id, spawn);
-      }
     }
     this.addActor(player);
-    if (this.mode === "base-destruction") {
+    if (spawns) {
       if (!player.alive) this.boxes?.setAlive(player.id, false);
-      this.fillBaseBotSlots();
-    }
-    if (this.mode === "checkpoint") {
-      this.addBot(1, CHECKPOINT_SPAWNS[1][1], player.id);
-      this.addBot(2, CHECKPOINT_SPAWNS[2][0], player.id);
-      this.addBot(2, CHECKPOINT_SPAWNS[2][1], player.id);
+      this.fillObjectiveBotSlots(spawns);
     }
     this.botDifficulty.set(client.sessionId, 10);
     this.stickyAmmo.set(client.sessionId, STICKY_BOMB_CAPACITY);
@@ -2057,14 +2058,21 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onLeave(client: Client, _code: CloseCode) {
-    if (this.mode === "base-destruction") {
+    const spawns = this.objectiveSpawns;
+    if (spawns) {
       this.removeActor(client.sessionId);
       if (this.host === client.sessionId) {
         const humans = [...this.state.players.values()].filter((actor) => !actor.bot);
         this.host = humans.find((actor) => !this.dropped.has(actor.id))?.id ?? humans[0]?.id ?? "";
         this.state.round.host = this.host;
       }
-      if (this.host) this.fillBaseBotSlots();
+      if (this.host) this.fillObjectiveBotSlots(spawns);
+      else {
+        for (const id of this.bots.keys()) {
+          this.bots.delete(id);
+          this.removeActor(id);
+        }
+      }
       return;
     }
     for (const [id, bot] of this.bots) {
@@ -2123,7 +2131,7 @@ export class PracticeRoom extends GameRoom {
 }
 
 export class CheckpointRoom extends GameRoom {
-  maxClients = 1;
+  maxClients = 4;
   protected readonly mode = "checkpoint";
 }
 

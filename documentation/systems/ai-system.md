@@ -7,7 +7,7 @@ The current bot system is a small server-owned sparring prototype, not a full ta
 - `server/rooms/sparringBrain.ts` contains the shared decision logic used by Sparring Range and Solo Checkpoint.
 - `server/rooms/GameRoom.ts` owns bot creation, team assignment, actor lifecycle, simulation and authoritative firing.
 - Sparring Range allows the human player to spawn up to three teammate/enemy bots. Teammates attempt to follow the player; enemies use authored patrol behavior and engage visible opponents.
-- Solo Checkpoint creates three bots to complete a 2v2 session. Bots follow authored approach routes and contest the objective.
+- Checkpoint uses bots to fill vacant slots in a 2v2 session. Bots follow authored approach routes and contest the objective.
 - The current behavior includes field-of-view and line-of-sight checks, delayed target acquisition, short last-seen memory and the existing soldier weapon/damage lifecycle.
 - Developer-only Sparring diagnostics can display a bot's current intent and whether an opponent is visible.
 - Training targets are separate test actors, not soldier bots.

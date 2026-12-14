@@ -352,7 +352,7 @@ network = serverUrl
         applyBrickChanges(bricks.restore([]), undefined, false);
       },
       onRound: baseDestruction ? (round) => sessionMenu.updateBaseRound(round, network?.localId)
-        : checkpoint ? (round) => sessionMenu.updateRound(round) : undefined,
+        : checkpoint ? (round) => sessionMenu.updateRound(round, network?.localId) : undefined,
       onSparringNotice: (message) => sessionMenu.showNotice(message),
       onRepairStatus: (status) => {
         if (!status) {

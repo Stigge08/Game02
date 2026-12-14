@@ -8,7 +8,7 @@ This page records current implementation and executed verification evidence. His
 |---|---|---|
 | Training Range | Server-backed shared room for local or remote hosting | `src/main.ts`, `server/rooms/GameRoom.ts`, `shared/developmentScenarios.ts` |
 | Sparring Range | Playable one-human bot room; manual teammate/enemy spawning, max three bots | `server/rooms/GameRoom.ts`, `server/rooms/sparringBrain.ts`, `shared/playSession.ts` |
-| Solo Checkpoint | Playable one-human 2v2 round with three server-owned bots, capture point and first-to-60 scoring | `shared/checkpoint.ts`, `server/rooms/GameRoom.ts` |
+| Checkpoint | Playable 2v2 round with bot replacement, capture point and first-to-60 scoring | `shared/checkpoint.ts`, `server/rooms/GameRoom.ts` |
 | Base Destruction | Playable 2v2 graybox with bot replacement, structural collapse, respawn lockout and elimination results | `shared/baseDestruction.ts`, `server/rooms/GameRoom.ts`, `src/presentation/playSession.ts` |
 
 See [mode documentation](documentation/modes/README.md) for entry URLs, rules and source ownership.
@@ -32,7 +32,7 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 
 - Class-assigned helmets and three fixed armor profiles — see [class system](documentation/systems/soldier-classes-weapons.md).
 - Advanced tactical AI and dynamic navigation.
-- Full scoreboard, matchmaking, and human replacement of bots outside Base Destruction.
+- Full scoreboard, matchmaking, and human replacement of bots outside Checkpoint and Base Destruction.
 - Vehicles and larger streamed environments.
 - Production authentication, abuse prevention, durable server-restart/cross-device recovery, monitoring and deployment.
 - Final art, full audio and polished character/weapon assets.
@@ -210,3 +210,8 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Centralized the downed prompt, countdown, and early-respawn requests in [`downedPresentation.ts`](src/presentation/downedPresentation.ts), with shared timing constants and unchanged server validation. The filtered lifecycle and room run passed 28 tests, the complete selected unit suites passed 27 tests, and the production build passed. No browser playtest was run.
 - Owner smoke test: the Checkpoint and Base Destruction flows worked as intended. Checkpoint was tested as a solo room, not as a shared two-client match.
 - Merge verification: `npm test -- --maxWorkers=1` passed all 641 tests after a bot-separation assertion failed in the parallel run and passed in isolation. The production build passed.
+
+### Checkpoint bot replacement
+
+- Checkpoint uses the same authoritative slot assignment, bot replacement, and host transfer as Base Destruction. Checkpoint's capture and scoring rules are unchanged. Ten targeted objective, room, and recovery tests passed, including joining through normal matchmaking, bot removal without kill credit, host transfer, and a late join that cannot restart the finished round but deploys after reset. The production build passed. Owner browser check: open Checkpoint twice against the same server, confirm the second human appears on Red, and test restart and redeploy together.
+- Merge verification: the owner reported that the two-tab Checkpoint playtest worked. `npm test -- --maxWorkers=1` passed all 642 tests across 83 files, and `npm run build` passed both type checks and production bundling with the existing Vite chunk-size warning.

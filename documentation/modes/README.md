@@ -8,10 +8,10 @@ This folder is the documentation home for every selectable play experience. It d
 |---|---|---|
 | [Training Range](training-range.md) | Default | Physics, weapons, targets and destruction sandbox |
 | [Sparring Range](sparring-range.md) | `?mode=practice` | One human with manually spawned teammate/enemy bots |
-| [Solo Checkpoint](solo-checkpoint.md) | `?mode=checkpoint` | One human and three bots in a 2v2 capture round |
+| [Checkpoint](solo-checkpoint.md) | `?mode=checkpoint` | 2v2 capture round with human replacement of bots |
 | [Base Destruction](base-destruction.md) | `?mode=base-destruction` | Mirrored 2v2 destruction round with human replacement of bots |
 
-Every mode uses the same server-backed gameplay path with a local or remote endpoint. Sparring Range and Solo Checkpoint each allow one human; Base Destruction allows up to four humans and Training Range up to eight.
+Every mode uses the same server-backed gameplay path with a local or remote endpoint. Sparring Range allows one human; Checkpoint and Base Destruction allow up to four humans, and Training Range up to eight.
 
 ## Where modes are defined in code
 

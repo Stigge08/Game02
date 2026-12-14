@@ -71,28 +71,35 @@ describe("game room", () => {
     await server.gracefullyShutdown(false);
   });
 
-  it("fills Base Destruction with bots, replaces their slots with humans, and transfers the host on final leave", async () => {
+  it.each([
+    [BASE_DESTRUCTION_ROOM, MESSAGES.startBaseDestruction],
+    [CHECKPOINT_ROOM, MESSAGES.startCheckpoint],
+  ] as const)("fills %s with bots, replaces one on join, and transfers the host on final leave", async (mode, start) => {
     const client = new Client(`http://localhost:${PORT}`);
-    const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
+    const host = await client.create<GameState>(mode);
     host.onMessage("*", () => {});
     try {
       await expect.poll(() => host.state.players.size).toBe(4);
       const current = () => [...host.state.players.values()];
       expect(current().filter((actor) => actor.bot).map((actor) => actor.team)).toEqual([1, 2, 2]);
-      const guest = await client.joinById<GameState>(host.roomId);
+      const redBots = current().filter((actor) => actor.bot && actor.team === 2).map((actor) => actor.id);
+      const guest = await client.joinOrCreate<GameState>(mode);
       guest.onMessage("*", () => {});
       try {
+        expect(guest.roomId).toBe(host.roomId);
         await expect.poll(() => host.state.players.get(guest.sessionId)?.team).toBe(2);
         expect(current()).toHaveLength(4);
         expect(current().filter((actor) => actor.bot && actor.team === 2)).toHaveLength(1);
+        expect(redBots.filter((id) => !host.state.players.has(id))).toHaveLength(1);
+        expect(host.state.players.get(guest.sessionId)).toMatchObject({ bot: false, alive: true, deaths: 0 });
         expect(current().every((actor) => actor.kills === 0)).toBe(true);
-        guest.send(MESSAGES.startBaseDestruction, {});
+        guest.send(start, {});
         await wait(100);
         expect(host.state.round.active).toBe(false);
         await host.leave();
         await expect.poll(() => guest.state.round.host).toBe(guest.sessionId);
         await expect.poll(() => [...guest.state.players.values()].filter((actor) => actor.bot).length).toBe(3);
-        guest.send(MESSAGES.startBaseDestruction, {});
+        guest.send(start, {});
         await expect.poll(() => guest.state.round.active).toBe(true);
       } finally { await guest.leave(); }
     } finally { if (host.connection.isOpen) await host.leave(); }
@@ -299,6 +306,7 @@ describe("game room", () => {
 
   it("starts a separate 2v2 checkpoint room and restores breached bricks and scores on restart", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);
+    let guest: typeof room | undefined;
     const results: CheckpointResult[] = [];
     room.onMessage(MESSAGES.checkpointResult, (value) => results.push(value));
     room.onMessage("*", () => {});
@@ -344,15 +352,26 @@ describe("game room", () => {
       host.kills += 1;
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots[0]?.result).toEqual(results[0]);
+      guest = await new Client(`http://localhost:${PORT}`).joinById<GameState>(room.roomId);
+      const notices: string[] = [];
+      guest.onMessage(MESSAGES.sparringNotice, (value) => notices.push(value));
+      guest.onMessage("*", () => {});
+      const guestId = guest.sessionId;
+      await expect.poll(() => local.state.players.get(guestId)?.alive).toBe(false);
+      guest.send(MESSAGES.restartCheckpoint, {});
+      await expect.poll(() => notices).toContain("The host can restart after the round ends.");
+      expect(local.state.round.number).toBe(1);
       room.send(MESSAGES.restartCheckpoint, {});
       await expect.poll(() => room.state.round.number).toBe(2);
       expect(room.state.round).toMatchObject({ active: false, winner: 0, blue: 0, red: 0 });
       expect(room.state.bricks.size).toBe(0);
       expect(local.boxes.isBrickIntact(brick.index)).toBe(true);
+      expect(local.state.players.get(guestId)?.alive).toBe(true);
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots.length).toBe(2);
       expect(snapshots[1].result).toBeUndefined();
     } finally {
+      await guest?.leave();
       await room.leave();
     }
   }, 10000);

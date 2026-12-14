@@ -2,7 +2,8 @@ export const PRACTICE_ROOM = "practice";
 export const CHECKPOINT_ROOM = "checkpoint";
 export const BASE_DESTRUCTION_ROOM = "base-destruction";
 
-export type Team = 1 | 2;
+export const TEAMS = [1, 2] as const;
+export type Team = typeof TEAMS[number];
 export type BotTeamChoice = "teammate" | "enemy";
 
 export function areAllies(a: number, b: number): boolean {

@@ -30,6 +30,7 @@ export class PlaySessionMenu {
   private readonly baseValues;
   private readonly baseStatus;
   private baseRound?: GameState["round"];
+  private checkpointHost = false;
   private shownResult?: number;
 
   get ended(): boolean { return this.shownResult !== undefined; }
@@ -132,7 +133,7 @@ export class PlaySessionMenu {
       row.textContent = `${player.team === 1 ? "Blue" : "Red"} · ${name} · ${player.kills} K / ${player.deaths} D`;
       return row;
     }));
-    this.setResultRestart(result.players.some((player) => !player.bot && player.id === localId));
+    this.setResultRestart(this.checkpointHost);
     if (document.pointerLockElement) document.exitPointerLock();
     if (!this.results.open) this.results.showModal();
   }
@@ -177,16 +178,18 @@ export class PlaySessionMenu {
     if (!this.results.open) this.results.showModal();
   }
 
-  updateRound(round: GameState["round"]): void {
+  updateRound(round: GameState["round"], localId?: string): void {
+    this.checkpointHost = !!localId && round.host === localId;
     const team = (id: number) => id === 1 ? "Blue" : "Red";
-    const status = round.winner ? `${team(round.winner)} wins — Esc to restart`
-      : !round.active ? "Deploy to start"
+    const status = round.winner ? `${team(round.winner)} wins — ${this.checkpointHost ? "Esc to restart" : "Waiting for host"}`
+      : !round.active ? (this.checkpointHost ? "Deploy to start" : "Waiting for host")
       : round.contested ? "Contested"
       : round.capturingTeam ? `${team(round.capturingTeam)} capturing · ${Math.floor(round.captureProgress * 100)}%`
       : round.owner ? `${team(round.owner)} controls` : "Neutral";
     const text = `Checkpoint ${round.number} · Blue ${round.blue}–${round.red} Red / ${CHECKPOINT_RULES.scoreLimit} · ${status}`;
     if (this.score.textContent !== text) this.score.textContent = text;
-    this.restart.hidden = !round.winner;
+    this.restart.hidden = !round.winner || !this.checkpointHost;
+    if (round.winner) this.setResultRestart(this.checkpointHost);
     if (round.winner) this.showNotice(`${team(round.winner)} wins round ${round.number}.`);
   }
 
