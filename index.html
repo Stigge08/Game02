@@ -16,6 +16,13 @@
 
       <section id="hud" aria-live="polite">
         <div id="checkpoint-score" class="checkpoint-score" role="status" hidden></div>
+        <div id="base-balance" class="checkpoint-score base-balance" role="status" hidden>
+          <div class="base-balance-teams">
+            <label id="base-blue-label">Blue <progress id="base-blue-bar" max="100" value="100" aria-label="Blue base standing"></progress><span id="base-blue-value">100%</span></label>
+            <label id="base-red-label">Red <progress id="base-red-bar" max="100" value="100" aria-label="Red base standing"></progress><span id="base-red-value">100%</span></label>
+          </div>
+          <div id="base-round-status"></div>
+        </div>
         <div id="active-class" class="active-class">Assault</div>
         <div class="topbar">
           <div class="brand">
@@ -100,13 +107,6 @@
               >AVAILABLE AFTER 3 SECONDS</span
             >
           </section>
-          <dialog id="checkpoint-results" aria-labelledby="checkpoint-results-title">
-            <h2 id="checkpoint-results-title">Checkpoint results</h2>
-            <p id="checkpoint-results-score"></p>
-            <ul id="checkpoint-results-players"></ul>
-            <button id="restart-results" type="button">Restart round</button>
-            <button id="dismiss-results" type="button">Return to Deploy</button>
-          </dialog>
         </div>
 
         <div
@@ -214,6 +214,18 @@
         <div class="toast-detail" id="toast-detail" aria-hidden="true"></div>
       </section>
 
+      <dialog id="checkpoint-results" aria-labelledby="checkpoint-results-score" aria-describedby="checkpoint-results-next">
+        <p id="checkpoint-results-title" class="eyebrow">Checkpoint results</p>
+        <h2 id="checkpoint-results-score"></h2>
+        <p id="checkpoint-results-bases" class="round-results-bases" hidden></p>
+        <ul id="checkpoint-results-players"></ul>
+        <p id="checkpoint-results-next" class="round-results-next"></p>
+        <div class="round-results-actions">
+          <button id="restart-results" type="button">Restart round</button>
+          <button id="dismiss-results" type="button" autofocus>Return to Deploy</button>
+        </div>
+      </dialog>
+
       <section class="start-screen" id="start-screen">
         <div class="start-panel">
           <nav class="menu-tabs" role="tablist" aria-label="Nebulizer menu">
@@ -262,6 +274,7 @@
             <a id="session-range" href="/">Training Range</a>
             <a id="session-practice" href="/?mode=practice">Sparring Range</a>
             <a id="session-checkpoint" href="/?mode=checkpoint">Solo Checkpoint</a>
+            <a id="session-base-destruction" href="/?mode=base-destruction">Base Destruction</a>
             <output id="connection-status" role="status">Connecting to game server...</output>
             <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
             <button id="new-session" type="button" hidden>START NEW SESSION</button>

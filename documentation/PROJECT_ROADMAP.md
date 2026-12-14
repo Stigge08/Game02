@@ -29,7 +29,7 @@ This document owns priorities, dependencies and acceptance gates. Current delive
 - Refine the Solo Checkpoint round, bot behavior, teams and match feedback through playtesting.
 - Improve class equipment and loadout completeness without duplicating existing systems.
 - Continue physics/destruction and character presentation work within measured budgets.
-- Add human-versus-human match flow only as an explicit, separately scoped feature.
+- Validate the Base Destruction 2v2 graybox with the owner before expanding to the full map or adding team supply buildings and advanced bot tactics. Roll human replacement of bots into other modes separately.
 
 **Gate:** a repeatable, user-validated round flow with server-owned outcomes and clear limitations.
 

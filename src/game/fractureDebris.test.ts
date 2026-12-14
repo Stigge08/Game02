@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { FractureDebris, MAX_FRACTURE_PIECES, chipParts } from "./fractureDebris.js";
 import { DEBRIS_GROUP, PLAYER_GROUP } from "./physicsGroups.js";
+import { BASE_BRICKS, BASE_CENTERS } from "../../shared/baseDestruction.js";
 import { fractureComponent, type Brick } from "../../shared/fracture.js";
 
 const column: Brick[] = fractureComponent({
@@ -73,6 +74,32 @@ describe("fracture debris", () => {
       debris.afterStep(events, physics.timestep);
     }
     expect(debris.size).toBe(4);
+  });
+
+  it("creates chips at the Base Destruction shelter and shatters its detached roof on landing", () => {
+    const physics = world();
+    const events = new RAPIER.EventQueue(true);
+    try {
+      const debris = new FractureDebris(physics, BASE_BRICKS);
+      const wall = BASE_BRICKS.find((brick) => brick.componentId === "base-2-rear")!;
+      const roof = BASE_BRICKS.filter((brick) => brick.componentId === "base-2-roof");
+      expect(debris.spawnDestroyed([wall.index])).toBe(4);
+      for (const piece of debris.values()) {
+        expect(Math.abs(piece.body.translation().z - wall.position[2])).toBeLessThan(wall.size[2] / 2);
+        expect(piece.parts[0].materialId).toBe(wall.materialId);
+      }
+      debris.clear();
+      debris.spawnIsland(roof.map((brick) => brick.index));
+      expect([...debris.values()][0].body.translation().z).toBeCloseTo(BASE_CENTERS[2].z);
+      for (let i = 0; i < 120 && debris.size === 1; i += 1) {
+        physics.step(events);
+        debris.afterStep(events, physics.timestep);
+      }
+      expect(debris.size).toBe(roof.length);
+    } finally {
+      events.free();
+      physics.free();
+    }
   });
 
   it("does not collide with player bodies", () => {

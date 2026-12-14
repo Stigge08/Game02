@@ -29,11 +29,12 @@ This starts the game server and Vite together. Open the Vite URL and choose **En
 
 ## Play modes
 
-The Deploy menu links to the three current experiences:
+The Deploy menu links to four playable modes:
 
 - **Training Range** — the default server-backed physics/combat sandbox in the shared `game` room.
 - **Sparring Range** — one-human room with manually spawned teammate/enemy bots. Open with `?mode=practice`.
 - **Solo Checkpoint** — one-human 2v2 round against three server-owned bots. Capture the central point; first team to 60 wins. Open with `?mode=checkpoint`.
+- **Base Destruction** — a 2v2 test map with bots that humans can replace. Destroy 75% of the opposing base to collapse it and lock that team's respawns, then eliminate its standing players. Open with `?mode=base-destruction`.
 
 Every mode requires the Node game server. Local sessions do not require a second PC or internet access. Local and remote hosts run the same gameplay implementation. Mode rules and implementation ownership are documented in [documentation/modes/](documentation/modes/README.md).
 
@@ -73,7 +74,7 @@ Stand within view and reach of a supply station or a deployed Support ammo crate
 - Five class roles and class-configured loadouts, including medical/ammunition packs, breach/proximity bombs, sentries, artillery, binoculars and repair interactions.
 - First-/third-person camera selection, server-owned development scenarios, legacy-preset export and isolated animation inspection.
 
-The game is still a prototype. It has no production authentication, matchmaking, durable server-restart recovery, human-versus-human match mode, vehicle gameplay or production deployment. Advanced tactical AI, final art/audio and broader map content remain unfinished.
+The game is still a prototype. It has no production authentication, matchmaking, durable server-restart recovery, vehicle gameplay or production deployment. Advanced tactical AI, final art/audio and broader map content remain unfinished.
 
 ## Documentation
 

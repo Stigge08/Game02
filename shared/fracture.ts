@@ -153,6 +153,10 @@ export class BrickIntegrity {
     return this.value(index) > 0;
   }
 
+  detach(indexes: readonly number[]): BrickChange[] {
+    return this.write(indexes.filter((index) => this.isIntact(index)).map((index) => ({ index, value: BRICK_DETACHED })));
+  }
+
   get intactCount(): number {
     return this.values.reduce((count, value) => count + (value > 0 ? 1 : 0), 0);
   }

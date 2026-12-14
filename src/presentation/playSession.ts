@@ -1,4 +1,5 @@
-import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession";
+import { BASE_BRICK_IDS, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction";
 import { CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint";
 import type { GameState } from "../../shared/gameState";
 import type { NetworkPort } from "../application/ports/network";
@@ -7,7 +8,7 @@ type ElementOf = <T extends Element>(selector: string) => T;
 
 export function getPlayMode(search: string): string | undefined {
   const mode = new URLSearchParams(search).get("mode");
-  return mode === PRACTICE_ROOM || mode === CHECKPOINT_ROOM ? mode : undefined;
+  return mode === PRACTICE_ROOM || mode === CHECKPOINT_ROOM || mode === BASE_DESTRUCTION_ROOM ? mode : undefined;
 }
 
 export class PlaySessionMenu {
@@ -20,11 +21,23 @@ export class PlaySessionMenu {
   private readonly debug;
   private readonly results;
   private readonly resultScore;
+  private readonly resultBases;
   private readonly resultPlayers;
+  private readonly resultNext;
   private readonly resultRestart;
+  private readonly baseBoard;
+  private readonly baseBars;
+  private readonly baseValues;
+  private readonly baseStatus;
+  private baseRound?: GameState["round"];
   private shownResult?: number;
 
   get ended(): boolean { return this.shownResult !== undefined; }
+  get resultsOpen(): boolean { return this.results.open; }
+  get baseVictory(): GameState["round"] | undefined {
+    const round = this.baseRound;
+    if (this.resultsOpen && (round?.winner === 1 || round?.winner === 2)) return round;
+  }
 
   constructor(get: ElementOf, network: NetworkPort | undefined,
     mode: string | undefined, canDebug: () => boolean, returnToDeploy: () => void) {
@@ -37,9 +50,18 @@ export class PlaySessionMenu {
     this.debug = get<HTMLButtonElement>("#sparring-debug");
     this.results = get<HTMLDialogElement>("#checkpoint-results");
     this.resultScore = get<HTMLElement>("#checkpoint-results-score");
+    this.resultBases = get<HTMLElement>("#checkpoint-results-bases");
     this.resultPlayers = get<HTMLElement>("#checkpoint-results-players");
+    this.resultNext = get<HTMLElement>("#checkpoint-results-next");
     this.resultRestart = get<HTMLButtonElement>("#restart-results");
-    this.resultRestart.onclick = () => network?.restartCheckpoint();
+    const restartRound = () => mode === BASE_DESTRUCTION_ROOM ? network?.restartBaseDestruction() : network?.restartCheckpoint();
+    this.resultRestart.onclick = restartRound;
+    this.baseBoard = get<HTMLElement>("#base-balance");
+    this.baseBoard.hidden = mode !== BASE_DESTRUCTION_ROOM;
+    this.baseBars = { 1: get<HTMLProgressElement>("#base-blue-bar"), 2: get<HTMLProgressElement>("#base-red-bar") };
+    this.baseValues = { 1: get<HTMLElement>("#base-blue-value"), 2: get<HTMLElement>("#base-red-value") };
+    this.baseStatus = get<HTMLElement>("#base-round-status");
+    if (mode === BASE_DESTRUCTION_ROOM) get<HTMLElement>("#checkpoint-results-title").textContent = "Base Destruction results";
     get<HTMLButtonElement>("#dismiss-results").onclick = () => {
       this.results.close();
       returnToDeploy();
@@ -47,7 +69,8 @@ export class PlaySessionMenu {
     this.results.addEventListener("cancel", () => returnToDeploy());
     const url = new URL(window.location.href);
     const server = url.searchParams.get("server");
-    for (const [view, selector] of [[undefined, "#session-range"], [PRACTICE_ROOM, "#session-practice"], [CHECKPOINT_ROOM, "#session-checkpoint"]] as const) {
+    for (const [view, selector] of [[undefined, "#session-range"], [PRACTICE_ROOM, "#session-practice"],
+      [CHECKPOINT_ROOM, "#session-checkpoint"], [BASE_DESTRUCTION_ROOM, "#session-base-destruction"]] as const) {
       const link = get<HTMLAnchorElement>(selector);
       const query = new URLSearchParams();
       if (view) query.set("mode", view);
@@ -66,7 +89,7 @@ export class PlaySessionMenu {
     ally.onclick = () => spawn("teammate");
     enemy.onclick = () => spawn("enemy");
     this.remove.onclick = () => network?.removeSparringBot(this.list.value);
-    this.restart.onclick = () => network?.restartCheckpoint();
+    this.restart.onclick = restartRound;
     this.debug.hidden = !import.meta.env.DEV;
     this.debug.onclick = () => {
       if (!canDebug()) {
@@ -94,6 +117,12 @@ export class PlaySessionMenu {
 
   showNotice(message: string): void { this.notice.textContent = message; }
 
+  private setResultRestart(canRestart: boolean): void {
+    this.resultRestart.hidden = !canRestart;
+    const next = canRestart ? "Restart the round, then deploy to start the next match." : "Waiting for the host to restart the round.";
+    if (this.resultNext.textContent !== next) this.resultNext.textContent = next;
+  }
+
   showResults(result: CheckpointResult, localId?: string): void {
     if (this.shownResult === result.round) return;
     this.shownResult = result.round;
@@ -104,7 +133,7 @@ export class PlaySessionMenu {
       row.textContent = `${player.team === 1 ? "Blue" : "Red"} · ${name} · ${player.kills} K / ${player.deaths} D`;
       return row;
     }));
-    this.resultRestart.hidden = !result.players.some((player) => !player.bot && player.id === localId);
+    this.setResultRestart(result.players.some((player) => !player.bot && player.id === localId));
     if (document.pointerLockElement) document.exitPointerLock();
     if (!this.results.open) this.results.showModal();
   }
@@ -112,6 +141,41 @@ export class PlaySessionMenu {
   resetResults(): void {
     this.results.close();
     this.shownResult = undefined;
+  }
+
+  baseRespawnLocked(team: number): boolean {
+    return !!this.baseRound && (team === 1 ? this.baseRound.blueBase === 0 : team === 2 && this.baseRound.redBase === 0);
+  }
+
+  updateBaseRound(round: GameState["round"], localId?: string): void {
+    this.baseRound = round;
+    const blue = baseStandingPercent(round.blueBase, BASE_BRICK_IDS[1].length);
+    const red = baseStandingPercent(round.redBase, BASE_BRICK_IDS[2].length);
+    for (const team of [1, 2] as const) {
+      const value = team === 1 ? blue : red;
+      if (this.baseBars[team].value !== value) this.baseBars[team].value = value;
+      const text = value ? `${value}%` : "0% — Base lost";
+      if (this.baseValues[team].textContent !== text) this.baseValues[team].textContent = text;
+    }
+    const host = !!localId && round.host === localId;
+    const status = round.winner === BASE_DRAW ? "Draw — both teams eliminated"
+      : round.winner ? `${round.winner === 1 ? "Blue" : "Red"} wins`
+      : !round.active ? (host ? "Deploy to start" : "Waiting for host")
+      : !round.blueBase && !round.redBase ? "Both teams locked — last team standing wins"
+      : !round.blueBase ? "Blue respawns locked"
+      : !round.redBase ? "Red respawns locked" : "Destroy the enemy base";
+    if (status !== this.baseStatus.textContent) this.baseStatus.textContent = status;
+    this.restart.hidden = !round.winner || !host;
+    if (!round.winner) return;
+    this.setResultRestart(host);
+    if (this.shownResult === round.number) return;
+    this.shownResult = round.number;
+    this.resultScore.textContent = status;
+    this.resultBases.textContent = `Bases standing: Blue ${blue}% / Red ${red}%`;
+    this.resultBases.hidden = false;
+    this.showNotice(status);
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (!this.results.open) this.results.showModal();
   }
 
   updateRound(round: GameState["round"]): void {

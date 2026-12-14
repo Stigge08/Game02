@@ -66,8 +66,8 @@ export class GameMenu {
     this.elements.game.classList.add(pointerLocked ? "is-playing" : "is-paused");
   }
 
-  setPlayButtonMode(resume: boolean, checkpoint = false): void {
-    const label = checkpoint ? (resume ? "Resume checkpoint" : "Deploy to checkpoint") : (resume ? "Resume range" : "Enter range");
+  setPlayButtonMode(resume: boolean, objective?: "checkpoint" | "base destruction"): void {
+    const label = objective ? `${resume ? "Resume" : "Deploy to"} ${objective}` : (resume ? "Resume range" : "Enter range");
     this.elements.playButtonLabel.textContent = label.toUpperCase();
     this.elements.playButton.setAttribute("aria-label", label);
   }

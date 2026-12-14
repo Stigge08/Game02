@@ -48,6 +48,8 @@ export interface NetworkPort {
   setSparringDebug(enabled: boolean): void;
   startCheckpoint(): void;
   restartCheckpoint(): void;
+  startBaseDestruction(): void;
+  restartBaseDestruction(): void;
   requestEarlyRespawn(): void;
   sendReviveIntent(victimId: string | null): void;
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;

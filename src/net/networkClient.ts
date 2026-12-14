@@ -356,6 +356,8 @@ export class NetworkClient implements NetworkPort {
   setSparringDebug(enabled: boolean): void { this.sendReliable(MESSAGES.sparringDebug, enabled); }
   startCheckpoint(): void { this.sendReliable(MESSAGES.startCheckpoint, {}); }
   restartCheckpoint(): void { this.sendReliable(MESSAGES.restartCheckpoint, {}); }
+  startBaseDestruction(): void { this.sendReliable(MESSAGES.startBaseDestruction, {}); }
+  restartBaseDestruction(): void { this.sendReliable(MESSAGES.restartBaseDestruction, {}); }
 
   get remotePlayerCount(): number {
     return this.remoteIds.size;

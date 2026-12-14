@@ -20,7 +20,7 @@ const SAMPLE_STEPS = 600;
 
 const sandbox = await createPhysicsSandbox([...ARENA_COLLIDERS, ...BRICK_COLLIDERS]);
 const events = new RAPIER.EventQueue(true);
-const debris = new FractureDebris(sandbox.world);
+const debris = new FractureDebris(sandbox.world, ARENA_BRICKS);
 const ragdolls = new RagdollPhysics(sandbox.world);
 const bricks = new BrickIntegrity();
 const base = ARENA_COLLIDERS.length;

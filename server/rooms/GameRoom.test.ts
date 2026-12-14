@@ -27,7 +27,8 @@ import { GRENADE_LAUNCHER, GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, WEAPON_CATA
 import { RANGE_RESUPPLY_STATIONS } from "../../shared/arena.js";
 import { SESSION_MESSAGES, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
 import { PUNCH } from "../../shared/melee.js";
-import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
+import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_DRAW } from "../../shared/baseDestruction.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
 import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
@@ -68,6 +69,102 @@ describe("game room", () => {
   });
   afterAll(async () => {
     await server.gracefullyShutdown(false);
+  });
+
+  it("fills Base Destruction with bots, replaces their slots with humans, and transfers the host on final leave", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    try {
+      await expect.poll(() => host.state.players.size).toBe(4);
+      const current = () => [...host.state.players.values()];
+      expect(current().filter((actor) => actor.bot).map((actor) => actor.team)).toEqual([1, 2, 2]);
+      const guest = await client.joinById<GameState>(host.roomId);
+      guest.onMessage("*", () => {});
+      try {
+        await expect.poll(() => host.state.players.get(guest.sessionId)?.team).toBe(2);
+        expect(current()).toHaveLength(4);
+        expect(current().filter((actor) => actor.bot && actor.team === 2)).toHaveLength(1);
+        expect(current().every((actor) => actor.kills === 0)).toBe(true);
+        guest.send(MESSAGES.startBaseDestruction, {});
+        await wait(100);
+        expect(host.state.round.active).toBe(false);
+        await host.leave();
+        await expect.poll(() => guest.state.round.host).toBe(guest.sessionId);
+        await expect.poll(() => [...guest.state.players.values()].filter((actor) => actor.bot).length).toBe(3);
+        guest.send(MESSAGES.startBaseDestruction, {});
+        await expect.poll(() => guest.state.round.active).toBe(true);
+      } finally { await guest.leave(); }
+    } finally { if (host.connection.isOpen) await host.leave(); }
+  });
+
+  it("collapses a base at 75% loss, locks replacements and respawns, and restarts the arena", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative base room");
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => host.state.round.active).toBe(true);
+      local.setSimulationInterval();
+      const blue = [...BASE_BRICK_IDS[1]].sort((a, b) => BASE_BRICKS[b].position[1] - BASE_BRICKS[a].position[1]);
+      const aboveThreshold = blue.length - Math.floor(blue.length / 4) - 1;
+      const damage = (index: number) => ({ index, damage: BASE_BRICKS[index].maxIntegrity });
+      local.damageBricks(blue.slice(0, aboveThreshold).map(damage), BASE_CENTERS[1], 3);
+      expect(local.state.round.blueBase).toBe(blue.length - aboveThreshold);
+      local.damageBricks([damage(blue[aboveThreshold])], BASE_CENTERS[1], 3);
+      await expect.poll(() => host.state.round.blueBase).toBe(0);
+      expect(local.state.round.redBase).toBe(BASE_BRICK_IDS[2].length);
+      expect(blue.every((index) => !local.boxes!.isBrickIntact(index))).toBe(true);
+      expect(BASE_BRICK_IDS[2].every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
+      expect(local.bricks.value(blue.at(-1)!)).toBe(BRICK_DETACHED);
+      local["evaluateBaseRound"]();
+      expect(local.state.round.winner).toBe(0);
+
+      const roster = await Promise.all([0, 1, 2].map(() => client.joinById<GameState>(host.roomId)));
+      for (const room of roster) room.onMessage("*", () => {});
+      try {
+        const blueGuest = roster.map((room) => local.state.players.get(room.sessionId)!).find((actor) => actor.team === 1)!;
+        expect(blueGuest).toMatchObject({ alive: false, health: 0 });
+        local["respawn"](blueGuest.id);
+        expect(blueGuest.alive).toBe(false);
+        const survivor = local.state.players.get(host.sessionId)!;
+        Object.assign(survivor, { downed: true, health: 0, bleedoutRemaining: 10 });
+        host.send(MESSAGES.earlyRespawn, {});
+        await wait(75);
+        expect(survivor.downed).toBe(true);
+        local["evaluateBaseRound"]();
+        await expect.poll(() => host.state.round.winner).toBe(2);
+        host.send(MESSAGES.restartBaseDestruction, {});
+        await expect.poll(() => host.state.round.number).toBe(2);
+        expect(local.state.round).toMatchObject({ active: false, blueBase: blue.length, winner: 0 });
+        expect(local.state.bricks.size).toBe(0);
+        expect(blueGuest.alive).toBe(true);
+        host.send(MESSAGES.startBaseDestruction, {});
+        await expect.poll(() => host.state.round.active).toBe(true);
+        expect(host.state.round).toMatchObject({ number: 2, winner: 0 });
+      } finally { for (const room of roster) await room.leave(); }
+    } finally { await host.leave(); }
+  });
+
+  it("keeps the round going after both bases collapse and draws when neither has a standing actor", async () => {
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative base room");
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => host.state.round.active).toBe(true);
+      local.setSimulationInterval();
+      local.damageBricks(BASE_BRICKS.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })),
+        { x: 0, y: 1, z: 0 }, 3);
+      local["evaluateBaseRound"]();
+      expect(local.state.round).toMatchObject({ blueBase: 0, redBase: 0, winner: 0 });
+      for (const actor of local.state.players.values()) actor.downed = true;
+      local["evaluateBaseRound"]();
+      await expect.poll(() => host.state.round.winner).toBe(BASE_DRAW);
+    } finally { await host.leave(); }
   });
 
   it("spawns bounded teammate and enemy soldiers and removes an owned bot", async () => {

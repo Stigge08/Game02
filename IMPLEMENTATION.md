@@ -9,6 +9,7 @@ This page records current implementation and executed verification evidence. His
 | Training Range | Server-backed shared room for local or remote hosting | `src/main.ts`, `server/rooms/GameRoom.ts`, `shared/developmentScenarios.ts` |
 | Sparring Range | Playable one-human bot room; manual teammate/enemy spawning, max three bots | `server/rooms/GameRoom.ts`, `server/rooms/sparringBrain.ts`, `shared/playSession.ts` |
 | Solo Checkpoint | Playable one-human 2v2 round with three server-owned bots, capture point and first-to-60 scoring | `shared/checkpoint.ts`, `server/rooms/GameRoom.ts` |
+| Base Destruction | Playable 2v2 graybox with bot replacement, structural collapse, respawn lockout and elimination results | `shared/baseDestruction.ts`, `server/rooms/GameRoom.ts`, `src/presentation/playSession.ts` |
 
 See [mode documentation](documentation/modes/README.md) for entry URLs, rules and source ownership.
 
@@ -24,14 +25,14 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 | Multiplayer | Always-connected rooms, pose validation/interpolation, server-owned outcomes, bounded reconnect and same-tab reload recovery | No authentication, matchmaking, server-restart/cross-device persistence or production operations |
 | Class/loadouts | Five class roles, server-validated loadouts, queued next-respawn changes | Current catalogue is prototype-scale; see class system |
 | Class equipment | Medical/ammo packs, breach/proximity bombs, binoculars, sentries, artillery and Engineer repair interactions | Medic's separate Q deployable and additional class options are not all defined |
-| Bots | Basic server-owned Sparring Range and Checkpoint bots | No advanced tactical navigation, dynamic cover or squad AI |
+| Bots | Basic server-owned Sparring Range, Checkpoint and Base Destruction bots | No advanced tactical navigation, dynamic cover or squad AI |
 | Developer tools | Authorized server-owned fixture scenarios, legacy-preset export and isolated animation inspection | Arbitrary live map editing/tuning retired; concepts preserved in archive |
 
 ## Planned or not implemented
 
 - Class-assigned helmets and three fixed armor profiles — see [class system](documentation/systems/soldier-classes-weapons.md).
 - Advanced tactical AI and dynamic navigation.
-- Human-versus-human match flow, full scoreboard and matchmaking.
+- Full scoreboard, matchmaking, and human replacement of bots outside Base Destruction.
 - Vehicles and larger streamed environments.
 - Production authentication, abuse prevention, durable server-restart/cross-device recovery, monitoring and deployment.
 - Final art, full audio and polished character/weapon assets.
@@ -187,3 +188,17 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Downed ragdolls reuse the limb highlight and recoil on punches and along accepted firearm tracer segments. This is client-only: no new damage, hit confirmation, bleedout, or projectile blocking.
 - Seven focused ragdoll and room tests passed, including hits bounded by the impact point and a firearm ray passing through a downed actor without changing their health or bleedout. No browser playtest was run.
 - Merge verification: `npm test -- --maxWorkers=1` passed all 625 tests in 79 files, and `npm run build` passed both type checks and production bundling with the existing Vite chunk-size warning.
+
+### Base Destruction graybox
+
+- The [new mode](documentation/modes/base-destruction.md) uses the existing server-backed damage, fracture and lifecycle paths. Both sides start with two roster slots and can fill empty ones with basic bots; humans replace bots without bypassing respawn eligibility.
+- The server uses attached structural brick counts for the balance board and triggers final collapse at 75% loss. Collapse clears remaining cover and locks respawns without damaging survivors. The winner/draw follows standing actors on locked teams.
+- Fixed client debris using Training Range brick IDs to look up geometry in Base Destruction. The focused fracture and base tests passed (9 tests), including chip placement and a detached base roof shattering on landing.
+- Fixed the shared objective results dialog being hidden by the downed overlay, and kept Deploy open after the round reset respawns players. All 70 room integration tests passed, including Base Destruction restart and starting the next round; the production build passed. Owner browser check: restart from the results and deploy again.
+- Moved the results dialog outside the click-through HUD and stopped gameplay key handlers from intercepting its controls. Verified the markup, 16 menu/input tests, and the production build. Owner browser check: click **Return to Deploy** while downed and while standing.
+- Polished the objective results dialog with a clearer outcome, final Base Destruction standings, and role-specific restart guidance. Markup checks, 18 focused menu/input/base-rule tests, and the production build passed. Rendered review remains with the owner.
+- Added a presentation-only Base Destruction victory camera. It prioritizes the standing winning base, falls back to a standing winner, respects reduced motion, and keeps Deploy and the HUD out of the shot. All 29 focused camera/view/menu/base tests and the production build passed. In-browser framing and fallback are still for owner review.
+- `npm test -- --maxWorkers=1` passed all 631 tests across 80 files, including the threshold, collapse, host transfer, replacement, reconnect, draw and restart checks. `npm run build` passed both type checks and production bundling with the existing Vite chunk-size warning.
+- Controlled two-client browser check: a second human replaced a Red bot. Both clients showed Red at 26% with 27 of 104 bricks left, then 0% and respawn lockout on the next brick. Both showed the Blue win and the winning-base shot with Deploy hidden. The downed guest returned to Deploy, and the host restarted from results, restoring both bases and all actors in round 2. A local fixture drove damage and elimination; the integrated browser rejected pointer lock on redeploy.
+- Owner playtest: both clients restarted and returned to combat without refreshing or rejoining. The owner reported that the collapsed-winner camera fallback appeared to work. The full map, dedicated team supplies, and structural bot tactics remain deferred.
+- Merge verification: `npm test -- --maxWorkers=2` passed all 634 tests across 81 files on the isolated Base Destruction branch. `npm run build` passed both type checks and production bundling with the existing Vite chunk-size warning.

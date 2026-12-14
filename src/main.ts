@@ -43,7 +43,8 @@ import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
 import { DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
-import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../shared/playSession";
+import { BASE_BOXES, BASE_BRICKS, BASE_SPAWNS } from "../shared/baseDestruction";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../shared/playSession";
 import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
 import { DamageIndicator } from "./presentation/damageIndicator";
 import {
@@ -75,6 +76,7 @@ import { GameHud } from "./presentation/hud";
 import { GameMenu, handleRespawnShortcut } from "./presentation/menu";
 import { muzzleTracerStart, PlayerView } from "./presentation/playerView";
 import { LifecycleCamera } from "./presentation/lifecycleCamera";
+import { VictoryCamera } from "./presentation/victoryCamera";
 import {
   DEFAULT_PERSONAL_SETTINGS,
   exportLegacyTuningPresets,
@@ -187,6 +189,8 @@ try {
 }
 const playMode = getPlayMode(window.location.search);
 const checkpoint = playMode === CHECKPOINT_ROOM;
+const baseDestruction = playMode === BASE_DESTRUCTION_ROOM;
+const objective = baseDestruction ? "base destruction" : checkpoint ? "checkpoint" : undefined;
 const scenarioId = new URLSearchParams(window.location.search).get("scenario") ?? "standard";
 const selectedScenario = getDevelopmentScenario(scenarioId);
 if (!selectedScenario) {
@@ -201,10 +205,10 @@ try {
 } catch (error: unknown) {
   console.warn("Same-tab reload recovery is unavailable because session storage is disabled", error);
 }
-const ARENA_BRICKS = checkpoint ? CHECKPOINT_BRICKS : developmentScenario.bricks;
+const ARENA_BRICKS = baseDestruction ? BASE_BRICKS : checkpoint ? CHECKPOINT_BRICKS : developmentScenario.bricks;
 const BRICK_COLLIDERS = ARENA_BRICKS.map(brickBounds);
-const sessionBoxes = checkpoint ? [] : developmentScenario.boxes;
-const sessionSpawn = checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
+const sessionBoxes = objective ? [] : developmentScenario.boxes;
+const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;
 const netConditions = conditionsFromSearch(window.location.search);
@@ -348,7 +352,8 @@ network = serverUrl
         fractureDebris?.clear();
         applyBrickChanges(bricks.restore([]), undefined, false);
       },
-      onRound: checkpoint ? (round) => sessionMenu.updateRound(round) : undefined,
+      onRound: baseDestruction ? (round) => sessionMenu.updateBaseRound(round, network?.localId)
+        : checkpoint ? (round) => sessionMenu.updateRound(round) : undefined,
       onSparringNotice: (message) => sessionMenu.showNotice(message),
       onRepairStatus: (status) => {
         if (!status) {
@@ -395,6 +400,8 @@ network = serverUrl
         artilleryPhysics?.clear();
         fieldToolPreview = undefined;
         hasEnteredRange = false;
+        gameMenu.setPlayButtonMode(false, objective);
+        gameMenu.openDeployMenu();
         recentFractureImpacts.length = 0;
         fractureDebris?.clear();
         applyBrickChanges(bricks.restore([]), undefined, false);
@@ -694,7 +701,7 @@ network = serverUrl
           playerHealth.respawn();
           respawnStatus.hidden = true;
           respawnPlayer(respawned);
-          resumeAfterRespawn();
+          if (!objective || hasEnteredRange) resumeAfterRespawn();
         } else {
           remotePlayers?.snap(
             respawned.id,
@@ -896,7 +903,7 @@ const toast = getElement<HTMLElement>("#toast");
 function requestEarlyRespawn() {
   const localState = network?.status === "online" ? network.localState : undefined;
   if (
-    earlyRespawnRequested ||
+    earlyRespawnRequested || localBaseRespawnLocked() ||
     !localState?.downed ||
     (localState.bleedoutRemaining ?? 15) > 12
   ) return;
@@ -905,6 +912,11 @@ function requestEarlyRespawn() {
   respawnButton.textContent = "RESPAWNING...";
   respawnHint.textContent = "REQUEST SENT — WAITING FOR SERVER";
   network?.requestEarlyRespawn();
+}
+
+function localBaseRespawnLocked(): boolean {
+  const id = network?.localId;
+  return baseDestruction && !!id && !!network && sessionMenu.baseRespawnLocked(network.teamOf(id));
 }
 
 respawnButton.addEventListener("click", requestEarlyRespawn);
@@ -1019,7 +1031,7 @@ async function navigateSession(href: string): Promise<void> {
 }
 retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
 newSession.addEventListener("click", () => void startFreshSession());
-for (const id of ["session-range", "session-practice", "session-checkpoint"]) {
+for (const id of ["session-range", "session-practice", "session-checkpoint", "session-base-destruction"]) {
   getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
@@ -1107,7 +1119,7 @@ function applyPlayerViewMode(mode: "first-person" | "third-person"): void {
   playerViewSelect.value = mode;
   canvas.setAttribute("aria-label", mode === "third-person" ? "Third-person shooter game" : "First-person shooter game");
   updatePlayerCamera(0);
-  updateLocalPlayerRig(0);
+  updateLocalPlayerRig(0, false);
   weaponHolder.visible = mode === "first-person" && !isHoldingObject();
 }
 if (import.meta.env.DEV) devModeButton.hidden = false;
@@ -1124,6 +1136,8 @@ const {
 } = createThreeWorld(canvas, window.devicePixelRatio);
 const playerView = new PlayerView(camera);
 const lifecycleCamera = new LifecycleCamera(camera);
+const victoryCamera = new VictoryCamera();
+const reduceVictoryMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const repairFeedback = new RepairFeedback(scene, getElement<HTMLElement>);
 const fieldToolVisuals = new FieldToolVisuals(scene);
 const artilleryView = new ArtilleryView();
@@ -1154,6 +1168,8 @@ type VectorTuple = [number, number, number];
 
 const materials = new Map<string, THREE.MeshToonMaterial>();
 const WORLD_MATERIALS = {
+  "material-base-1": 0x4c83a8,
+  "material-base-2": 0xb66056,
   "material-ground": 0x80977f,
   "material-grid": 0x4c6157,
   "material-boundary": 0x62766a,
@@ -1225,7 +1241,7 @@ const player = {
   position: new THREE.Vector3(sessionSpawn.x, sessionSpawn.y, sessionSpawn.z),
   velocity: new THREE.Vector3(),
   verticalVelocity: 0,
-  yaw: checkpoint ? Math.PI : 0,
+  yaw: objective ? Math.PI : 0,
   pitch: -0.025,
   grounded: true,
   isCrouching: false,
@@ -1409,7 +1425,7 @@ function buildArena() {
     });
   }
 
-  for (const box of checkpoint ? CHECKPOINT_BOXES : developmentScenario.arenaBoxes) {
+  for (const box of baseDestruction ? BASE_BOXES : checkpoint ? CHECKPOINT_BOXES : developmentScenario.arenaBoxes) {
     const mesh = createBox(
       box.id,
       box.position,
@@ -1444,11 +1460,11 @@ function buildArena() {
   );
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
 
-  if (!checkpoint) {
+  if (!objective) {
     if (playMode !== PRACTICE_ROOM) {
       for (const definition of developmentScenario.targets) createTarget(definition);
     }
-  } else {
+  } else if (checkpoint) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(CHECKPOINT_POINT.radius - 0.1, CHECKPOINT_POINT.radius, 36),
       new THREE.MeshBasicMaterial({ color: 0xe6bb61, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
@@ -2300,14 +2316,14 @@ function updatePlayerCamera(delta: number, bob = 0, alpha = 1): void {
     classEquipment.aiming ? BINOCULARS.fieldOfView : undefined, alpha);
 }
 
-function updateLocalPlayerRig(delta: number): void {
+function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   if (!ragdollSystem) return;
   if (network?.status === "online" && network.localState.downed) {
     beginLocalDownedPresentation();
     return;
   }
   if (playerHealth.dead) return;
-  if (playerView.mode === "first-person" && !artilleryView.aiming) {
+  if (playerView.mode === "first-person" && !artilleryView.aiming && !victoryShot) {
     ragdollSystem.remove(LOCAL_RAGDOLL_ID);
     localRigWeapon = undefined;
     return;
@@ -2415,14 +2431,20 @@ function updateTransientEffects(delta: number) {
     const localState = network?.localState;
     const downedOnline = localDownedScreenActive || (localState?.downed ?? false);
     const bleedoutRemaining = Math.max(0, localState?.bleedoutRemaining ?? 15);
-    const earlyRespawnReady = downedOnline && bleedoutRemaining <= 12;
+    const locked = localBaseRespawnLocked();
+    const earlyRespawnReady = downedOnline && bleedoutRemaining <= 12 && !locked;
     const countdownSeconds = downedOnline
       ? Math.ceil(bleedoutRemaining)
       : Math.ceil(playerHealth.respawnTimer);
     downedScreen.hidden = !downedOnline || game.classList.contains("menu-open");
     if (downedOnline) {
       downedBleedout.textContent = `BLEED-OUT: ${countdownSeconds}S`;
-      if (earlyRespawnRequested) {
+      if (locked) {
+        earlyRespawnRequested = false;
+        respawnButton.disabled = true;
+        respawnButton.textContent = "RESPAWN LOCKED";
+        respawnHint.textContent = "YOUR BASE IS LOST";
+      } else if (earlyRespawnRequested) {
         respawnButton.disabled = true;
         respawnButton.textContent = "RESPAWNING...";
         respawnHint.textContent = "REQUEST SENT — WAITING FOR SERVER";
@@ -2442,7 +2464,7 @@ function updateTransientEffects(delta: number) {
     }
     respawnStatus.textContent = downedOnline
       ? `DOWNED — BLEED-OUT ${countdownSeconds}S`
-      : "WAITING FOR SERVER RESPAWN";
+      : locked ? "BASE LOST — RESPAWNS LOCKED" : "WAITING FOR SERVER RESPAWN";
     respawnStatus.hidden = false;
   } else if (!gameplayReady()) {
     downedScreen.hidden = true;
@@ -2526,11 +2548,12 @@ browserInput = new BrowserInputAdapter(
       if (!locked) fieldToolPreview = undefined;
       if (network?.status === "online") network.sendWeaponSelection(locked ? weaponSystem.getActiveIndex() : -1);
       if (locked) {
-        if (checkpoint) network?.startCheckpoint();
+        if (baseDestruction) network?.startBaseDestruction();
+        else if (checkpoint) network?.startCheckpoint();
         hasEnteredRange = true;
         network?.lockClassLoadout();
         game.classList.remove("menu-open");
-        gameMenu.setPlayButtonMode(false, checkpoint);
+        gameMenu.setPlayButtonMode(false, objective);
       }
       const downed = localDownedScreenActive ||
         (network?.status === "online" && network.localState.downed);
@@ -2543,8 +2566,8 @@ browserInput = new BrowserInputAdapter(
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
-        if (!downed) {
-          gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
+        if (!downed && !sessionMenu.resultsOpen) {
+          gameMenu.setPlayButtonMode(hasEnteredRange, objective);
           gameMenu.openDeployMenu();
         }
       }
@@ -2659,13 +2682,14 @@ browserInput = new BrowserInputAdapter(
       cycleWeapon(deltaY);
     },
     onKeyDown: (event) => {
+  if (sessionMenu.resultsOpen) return;
   if (event.code === "Escape") {
     if (lifecycleCamera.active && game.classList.contains("menu-open") && !pointerLocked) {
       gameMenu.resumeGameplay(false);
       return;
     }
     sentryClient.cancel();
-    gameMenu.setPlayButtonMode(hasEnteredRange, checkpoint);
+    gameMenu.setPlayButtonMode(hasEnteredRange, objective);
     gameMenu.openDeployMenu();
     if (pointerLocked) document.exitPointerLock();
     return;
@@ -2853,7 +2877,7 @@ browserInput = new BrowserInputAdapter(
 );
 
 remotePlayers = new RemotePlayers(() => ragdollSystem);
-gameMenu.setPlayButtonMode(false, checkpoint);
+gameMenu.setPlayButtonMode(false, objective);
 buildArena();
 resize();
 updateHud();
@@ -2871,6 +2895,11 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  const victory = sessionMenu.baseVictory;
+  if (!victory) victoryCamera.end();
+  else if (!victoryCamera.active && network) victoryCamera.begin(victory, network.movementNeighbors());
+  const victoryShot = victoryCamera.active;
+  game.classList.toggle("victory-shot", victoryShot);
   if (classEquipment.tool && (!pointerLocked || playerHealth.dead || network?.localState.downed ||
     performanceMonitor.isBenchmarking || !browserInput.keys.has("KeyE") || isHoldingObject() ||
     !classEquipmentAvailable(classEquipment.tool))) stopClassEquipment();
@@ -2932,7 +2961,7 @@ function animate(now: number) {
       updateServerTargets(timestep);
       playerView.capturePosition(player.position);
       if (pointerLocked && !lifecycleCamera.active && !performanceMonitor.isBenchmarking && !playerHealth.dead) updatePlayer(timestep);
-      if (!performanceMonitor.isBenchmarking) updateLocalPlayerRig(timestep);
+      if (!performanceMonitor.isBenchmarking) updateLocalPlayerRig(timestep, victoryShot);
       ragdollSystem?.prepareStep(timestep);
     }, () => {
       if (cosmeticEvents) fractureDebris?.afterStep(cosmeticEvents, timestep);
@@ -2963,9 +2992,9 @@ function animate(now: number) {
     supplyTransfers.update(delta, supplyRecipient);
   }
   const punchElapsed = localPunchElapsed(now / 1000);
-  weaponHolder.visible = !lifecycleCamera.active && punchElapsed === undefined &&
+  weaponHolder.visible = !victoryShot && !lifecycleCamera.active && punchElapsed === undefined &&
     !artilleryView.owner && playerView.mode === "first-person" && !isHoldingObject();
-  punchFist.visible = punchElapsed !== undefined && pointerLocked && !playerHealth.dead && playerView.mode === "first-person";
+  punchFist.visible = !victoryShot && punchElapsed !== undefined && pointerLocked && !playerHealth.dead && playerView.mode === "first-person";
   if (punchElapsed !== undefined) {
     const { guard, coil, drive } = samplePunch(punchElapsed);
     punchFist.position.set(0.35 + 0.13 * coil - 0.28 * drive, -0.58 + 0.32 * guard + 0.17 * drive,
@@ -2978,7 +3007,7 @@ function animate(now: number) {
     playerView.mode === "first-person" && pointerLocked && !playerHealth.dead);
   repairFeedback.animate(now / 1000);
   for (const mesh of ragdollSystem?.meshes(LOCAL_RAGDOLL_ID) ?? []) {
-    mesh.visible = playerHealth.dead || (!performanceMonitor.isBenchmarking && (artilleryView.aiming || playerView.bodyVisible));
+    mesh.visible = victoryShot || playerHealth.dead || (!performanceMonitor.isBenchmarking && (artilleryView.aiming || playerView.bodyVisible));
   }
   updateTransientEffects(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
@@ -3030,7 +3059,10 @@ function animate(now: number) {
   fieldToolVisuals.showPreview(fieldToolPreview && preview ? { kind: fieldToolPreview, point: preview.point, yaw: player.yaw,
     valid: !preview.reason, heldOwner: artilleryView.moving ? artilleryView.owner : undefined } : undefined);
   spotMarkers.update(now);
-  renderer.render(scene, camera);
+  if (victoryShot) {
+    victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect, [...shotBlockers, ...cameraSurfaces]);
+  }
+  renderer.render(scene, victoryShot ? victoryCamera.camera : camera);
 }
 let physicsReadoutTimer = 0;
 
@@ -3185,7 +3217,7 @@ async function start() {
   sentryClient.physics = new SentryPhysics(physicsSandbox.world,
     (handle) => physicsSandbox!.isColliderEnabled(handle),
     (actorId, handle) => actorId === network?.localId && (physicsPlayer?.isCollider(handle) ?? false));
-  fractureDebris = new FractureDebris(physicsSandbox.world);
+  fractureDebris = new FractureDebris(physicsSandbox.world, ARENA_BRICKS);
   ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createTargetHeldWeapon);
   spawnTargetRigs();
   for (const brick of ARENA_BRICKS) {

@@ -6,7 +6,8 @@ import { server } from "../app.config.js";
 import { GameRoom } from "./GameRoom.js";
 import type { GameState } from "../../shared/gameState.js";
 import { EYE_HEIGHT, GAME_ROOM, MESSAGES } from "../../shared/protocol.js";
-import { PRACTICE_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession.js";
+import { BASE_DESTRUCTION_ROOM, PRACTICE_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession.js";
+import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS } from "../../shared/baseDestruction.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, type SessionSnapshot, type InventorySnapshot } from "../../shared/session.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
@@ -33,7 +34,7 @@ function snapshot(room: Room): Promise<SessionSnapshot> {
 async function drop(room: Room, local: GameRoom) {
   room.reconnection.enabled = false;
   room.connection.close(4010);
-  await expect.poll(() => local.clients.length).toBe(0);
+  await expect.poll(() => local.clients.some((client) => client.sessionId === room.sessionId)).toBe(false);
 }
 
 describe("authoritative session recovery", () => {
@@ -205,6 +206,44 @@ describe("authoritative session recovery", () => {
       recovered = await new Client(endpoint).reconnect<GameState>(token);
       expect(await snapshot(recovered)).toMatchObject({ inventory: { selectedWeapon: 1 }, pose: { equippedWeapon: -1 } });
     } finally { await recovered?.leave(); }
+  });
+
+  it("recovers a Base Destruction slot without replacing a second bot and does not backfill a locked team", async () => {
+    const client = new Client(endpoint);
+    const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    const guest = await client.joinById<GameState>(host.roomId);
+    guest.onMessage("*", () => {});
+    const local = authoritative(host);
+    const id = guest.sessionId;
+    const before = [...local.state.players.keys()].sort();
+    const allow = local.allowReconnection.bind(local);
+    const reservation = vi.spyOn(local, "allowReconnection");
+    let recovered: typeof guest | undefined;
+    try {
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => local.state.round.active).toBe(true);
+      const token = guest.reconnectionToken;
+      await drop(guest, local);
+      expect(reservation.mock.calls.at(-1)?.[1]).toBe(RECONNECT_SECONDS);
+      local.damageBricks(BASE_BRICK_IDS[2].map((index) => ({ index, damage: BASE_BRICKS[index].maxIntegrity })), BASE_CENTERS[2], 3);
+      recovered = await client.reconnect<GameState>(token);
+      recovered.onMessage("*", () => {});
+      const state = await snapshot(recovered);
+      expect(state.alive).toBe(true);
+      await expect.poll(() => recovered?.state.round.redBase).toBe(0);
+      expect([...local.state.players.keys()].sort()).toEqual(before);
+      expect(recovered.sessionId).toBe(id);
+      reservation.mockImplementationOnce((peer) => allow(peer, 0.25));
+      await drop(recovered, local);
+      await expect.poll(() => local.state.players.has(id)).toBe(false);
+      expect([...local.state.players.values()].filter((actor) => actor.team === 2)).toHaveLength(1);
+    } finally {
+      reservation.mockRestore();
+      if (recovered?.connection.isOpen) await recovered.leave();
+      if (guest.connection.isOpen) await guest.leave();
+      await host.leave();
+    }
   });
 
   it("releases held/continuous interactions but retains the ticking checkpoint round until final expiry", async () => {

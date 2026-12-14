@@ -87,6 +87,23 @@ button {
   text-align: center;
 }
 
+.base-balance-teams {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.base-balance-teams label {
+  display: grid;
+  grid-template-columns: auto minmax(2rem, 5rem) auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.base-balance-teams progress { width: 100%; }
+#base-blue-bar { accent-color: #54aaff; }
+#base-red-bar { accent-color: #ff6a63; }
+
 .session-actions {
   padding: 0.6rem 0;
   display: flex;
@@ -1931,12 +1948,77 @@ button {
 }
 
 #checkpoint-results {
-  color: #eef7f4;
+  width: min(30rem, calc(100vw - 2rem));
+  color: var(--ink);
   background: #182327;
   border: 1px solid #6fb59d;
-  padding: 1.5rem;
+  border-top: 3px solid var(--lime);
+  padding: clamp(1.25rem, 4vw, 2rem);
 }
 
 #checkpoint-results::backdrop {
   background: rgb(0 0 0 / 65%);
+}
+
+#game.victory-shot :is(#hud, .start-screen) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+#game.victory-shot #checkpoint-results {
+  inset: auto 1rem 1rem auto;
+  max-height: 48dvh;
+  margin: 0;
+  overflow: auto;
+}
+
+#game.victory-shot #checkpoint-results::backdrop {
+  background: rgb(0 0 0 / 18%);
+}
+
+#checkpoint-results-title {
+  margin: 0;
+}
+
+#checkpoint-results-score {
+  margin: 0.4rem 0 1rem;
+}
+
+.round-results-bases {
+  padding: 0.75rem;
+  background: #253438;
+}
+
+#checkpoint-results-players:empty {
+  display: none;
+}
+
+.round-results-next {
+  color: #b7c8c0;
+}
+
+.round-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.round-results-actions button {
+  min-height: 2.75rem;
+  border: 1px solid #6fb59d;
+  padding: 0.5rem 1rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.round-results-actions #restart-results {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: var(--dark);
+}
+
+.round-results-actions button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }

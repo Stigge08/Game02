@@ -6,7 +6,7 @@ Use this page to find the one document that owns a topic. Read only the document
 
 1. [README](../README.md) — setup, commands, controls and current play modes.
 2. [Development Guidelines](DEVELOPMENT_GUIDELINES.md) — workflow, testing and task-specific context loading.
-3. [Current Modes](modes/README.md) — the three playable experiences and where their rules live in code.
+3. [Current Modes](modes/README.md) — the playable modes and where their rules live in code.
 4. [Technical Architecture](TECHNICAL_ARCHITECTURE.md) — actual client/server/shared boundaries.
 5. [Implementation Status](../IMPLEMENTATION.md) — current feature state and verification evidence.
 6. [Project Roadmap](PROJECT_ROADMAP.md) — next priorities and dependencies.

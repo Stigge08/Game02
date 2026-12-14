@@ -19,6 +19,8 @@ export const MESSAGES = {
   sparringNotice: "sparring-notice",
   restartCheckpoint: "restart-checkpoint",
   startCheckpoint: "start-checkpoint",
+  startBaseDestruction: "start-base-destruction",
+  restartBaseDestruction: "restart-base-destruction",
   resetCheckpointWorld: "reset-checkpoint-world",
   sparringDebug: "sparring-debug",
   sentryAction: "sentryAction",

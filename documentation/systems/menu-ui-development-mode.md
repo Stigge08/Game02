@@ -22,7 +22,7 @@ Press the mouse wheel during live play to switch between first- and third-person
 
 The HUD presents health, ammunition (including carried hand grenades), active class, crosshair/hit feedback, incoming-damage direction, objective state where applicable, and compact equipment/interaction feedback. The active-class badge follows the accepted current-life class, not the queued selection. Use existing gameplay state as the source; do not create UI-only copies of health, ammo, team or objective state.
 
-At the end of Checkpoint, a results dialog shows the frozen final score and kills/deaths. The host can restart through the existing server action; returning to Deploy does not restart the round.
+Checkpoint and Base Destruction show a results dialog at the end of a round. Checkpoint includes the frozen final score and kills/deaths. While results are open, the dialog takes keyboard input instead of gameplay or respawn shortcuts. The host can restart through the existing server action; **Return to Deploy** only closes results and opens Deploy.
 
 ## Developer tools
 

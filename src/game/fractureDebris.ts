@@ -1,6 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import {
-  ARENA_BRICKS,
   FRACTURE_PIECE_LIFETIME,
   MAX_FRACTURE_PIECES,
   type Brick,
@@ -106,7 +105,7 @@ export class FractureDebris implements FractureDebrisPort {
 
   constructor(
     private readonly world: RAPIER.World,
-    bricks: readonly Brick[] = ARENA_BRICKS,
+    bricks: readonly Brick[],
   ) {
     this.bricks = [...bricks];
     this.firstDynamicBrickIndex = bricks.length;

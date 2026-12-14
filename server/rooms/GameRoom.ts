@@ -53,6 +53,10 @@ import {
   type BrickHit,
 } from "../../shared/fracture.js";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
+import {
+  BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_SPAWNS, BASE_STATIONS, BASE_TEAMS, BASE_TEAM_BY_BRICK,
+  baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw,
+} from "../../shared/baseDestruction.js";
 import { SPARRING_PATROL, areAllies, type Team } from "../../shared/playSession.js";
 import { damageBearing } from "../../shared/damageBearing.js";
 import { REPAIR_TOOL, isRepairTarget, repairStructuralArea, structuralRepairStatus, type RepairTarget, type RepairStatus } from "../../shared/repairTool.js";
@@ -132,7 +136,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   bricks = new BrickIntegrity();
   readonly ragdolls = new RagdollRegistry();
   private readonly shotBlockers: Aabb[] = [...PRISTINE_SHOT_BLOCKERS];
-  protected readonly mode: "range" | "practice" | "checkpoint" = "range";
+  protected readonly mode: "range" | "practice" | "checkpoint" | "base-destruction" = "range";
   private staticBlockers = SHOT_BLOCKERS;
   private brickColliders = BRICK_COLLIDERS;
   private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; owner: string; debug: boolean; move?: Vec3 }>();
@@ -196,6 +200,19 @@ export class GameRoom extends Room<{ state: GameState }> {
         this.state.round.active = true;
       }
     },
+    [MESSAGES.startBaseDestruction]: (client: Client) => {
+      if (this.mode === "base-destruction" && client.sessionId === this.host && !this.state.round.winner) {
+        this.state.round.active = true;
+      }
+    },
+    [MESSAGES.restartBaseDestruction]: (client: Client) => {
+      if (this.mode !== "base-destruction" || client.sessionId !== this.host || !this.state.round.winner) {
+        client.send(MESSAGES.sparringNotice, "The host can restart after the round ends.");
+        return;
+      }
+      this.resetObjectiveWorld();
+      this.fillBaseBotSlots();
+    },
     [MESSAGES.spawnSparringBot]: (client: Client, choice: unknown) => {
       if (this.mode !== "practice" || (choice !== "teammate" && choice !== "enemy")) {
         client.send(MESSAGES.sparringNotice, "Bot spawning is only available in Sparring Range.");
@@ -232,7 +249,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         client.send(MESSAGES.sparringNotice, "The host can restart after the round ends.");
         return;
       }
-      this.resetCheckpoint();
+      this.resetObjectiveWorld();
     },
     [MESSAGES.sentryAction]: (client: Client, message: unknown) => this.handleSentryAction(client, message),
     [MESSAGES.artilleryAction]: (client: Client, message: unknown) => this.handleArtilleryAction(client, message),
@@ -253,7 +270,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const lastAt = this.lastPoseAt.get(client.sessionId);
       this.lastPoseAt.set(client.sessionId, now);
       const pose = validatePose(
-        lastAt === undefined && this.mode !== "checkpoint" ? undefined : player,
+        lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         lastAt === undefined ? 0 : (now - lastAt) / 1000,
       );
@@ -735,7 +752,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private handleExplosive(client: Client, message: ExplosiveMessage) {
-    if (this.round && !this.canFight()) {
+    if (!this.canFight()) {
       client.send(MESSAGES.explosiveRejected, "ROUND IS NOT ACTIVE");
       return;
     }
@@ -974,8 +991,15 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   /** Applies authoritative brick damage, tells clients where it came from and replicates the result. */
   damageBricks(hits: readonly BrickHit[], impact: Vec3, strength: number): BrickChange[] {
+    if (this.mode === "base-destruction" && !this.canFight()) return [];
     const changes = this.bricks.applyDamages(hits);
-    if (changes.length === 0) return changes;
+    this.publishBrickChanges(changes, impact, strength);
+    if (this.mode === "base-destruction") this.updateBaseIntegrity(changes);
+    return changes;
+  }
+
+  private publishBrickChanges(changes: readonly BrickChange[], impact: Vec3, strength: number): void {
+    if (changes.length === 0) return;
     this.broadcast(MESSAGES.fracture, { x: impact.x, y: impact.y, z: impact.z, strength } satisfies FractureMessage);
     for (const change of changes) {
       this.state.bricks.set(String(change.index), change.value);
@@ -985,7 +1009,44 @@ export class GameRoom extends Room<{ state: GameState }> {
       const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...intact);
     }
-    return changes;
+  }
+
+  private baseRemaining(team: number): number {
+    return team === 1 ? this.state.round.blueBase : this.state.round.redBase;
+  }
+
+  private restoreBaseIntegrity(): void {
+    this.state.round.blueBase = BASE_BRICK_IDS[1].length;
+    this.state.round.redBase = BASE_BRICK_IDS[2].length;
+  }
+
+  private updateBaseIntegrity(changes: readonly BrickChange[]): void {
+    const round = this.state.round;
+    const lost = { 1: 0, 2: 0 };
+    for (const change of changes) {
+      if (change.previous > 0 && change.value <= 0) lost[BASE_TEAM_BY_BRICK[change.index]]++;
+    }
+    for (const team of BASE_TEAMS) {
+      if (!lost[team]) continue;
+      const key = team === 1 ? "blueBase" : "redBase";
+      const remaining = round[key] - lost[team];
+      if (!baseShouldCollapse(remaining, BASE_BRICK_IDS[team].length)) {
+        round[key] = remaining;
+        continue;
+      }
+      round[key] = 0;
+      this.publishBrickChanges(this.bricks.detach(BASE_BRICK_IDS[team]), BASE_CENTERS[team], BLAST_FRACTURE_STRENGTH);
+    }
+  }
+
+  private evaluateBaseRound(): void {
+    if (this.mode !== "base-destruction" || !this.canFight()) return;
+    const standing = { 1: false, 2: false };
+    for (const player of this.state.players.values()) {
+      if (player.alive && !player.downed && (player.team === 1 || player.team === 2)) standing[player.team] = true;
+    }
+    const round = this.state.round;
+    round.winner = baseRoundWinner(round.blueBase === 0 && !standing[1], round.redBase === 0 && !standing[2]);
   }
 
   private spawnRagdoll(id: string, kind: RagdollKind, feet: Vec3, yaw: number, impulse: Vec3, weaponSlot: RagdollWeaponSlot = 0): void {
@@ -1001,7 +1062,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private canFight() {
-    return !this.round || (this.state.round.active && !this.state.round.winner);
+    return (!this.round && this.mode !== "base-destruction") || (this.state.round.active && !this.state.round.winner);
   }
 
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
@@ -1037,7 +1098,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.boxes?.setAlive(victim.id, false);
     this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
-    this.clock.setTimeout(() => this.respawn(victim.id), RESPAWN_DELAY_SECONDS * 1000);
+    const round = this.state.round.number;
+    this.clock.setTimeout(() => {
+      if (this.mode !== "base-destruction" || round === this.state.round.number) this.respawn(victim.id);
+    }, RESPAWN_DELAY_SECONDS * 1000);
   }
 
   private sendReviveStatus(
@@ -1112,6 +1176,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private requestEarlyRespawn(client: Client) {
     const player = this.state.players.get(client.sessionId);
     if (!player || !canEarlyRespawnPlayer(player)) return;
+    if (this.mode === "base-destruction" && (!this.canFight() || this.baseRemaining(player.team) === 0)) return;
     this.finishPlayerDeath(player, this.downedKillers.get(player.id) ?? "");
   }
 
@@ -1167,17 +1232,57 @@ export class GameRoom extends Room<{ state: GameState }> {
   private addBot(team: Team, spawn: Vec3, owner: string): void {
     const id = `sparring-${++this.botSequence}`;
     const actor = new PlayerState();
-    Object.assign(actor, spawn, { id, team, bot: true, yaw: team === 1 ? 0 : Math.PI });
+    const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
+    Object.assign(actor, spawn, { id, team, bot: true, yaw });
     this.addActor(actor);
     this.actorSpawns.set(id, spawn);
     const reactionOffset = ((this.botSequence - 1) % BOT.maxBots) * BOT.reactionStaggerSeconds;
     this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, owner, debug: false });
   }
 
+  private baseSlotOccupant(spawn: Vec3): PlayerState | undefined {
+    for (const [id, point] of this.actorSpawns) {
+      if (point === spawn) return this.state.players.get(id);
+    }
+  }
+
+  private fillBaseBotSlots(): void {
+    if (this.state.round.winner) return;
+    for (const team of BASE_TEAMS) {
+      if (this.baseRemaining(team) === 0) continue;
+      for (const spawn of BASE_SPAWNS[team]) {
+        if (!this.baseSlotOccupant(spawn)) this.addBot(team, spawn, "");
+      }
+    }
+  }
+
+  private assignBaseSlot(player: PlayerState): void {
+    const humans = { 1: 0, 2: 0 };
+    for (const actor of this.state.players.values()) {
+      if (!actor.bot && (actor.team === 1 || actor.team === 2)) humans[actor.team]++;
+    }
+    const team = !this.host || humans[1] < humans[2] ? 1 : 2;
+    const replaceable = BASE_SPAWNS[team].map((spawn) => ({ spawn, occupant: this.baseSlotOccupant(spawn) }));
+    const slot = replaceable.find(({ occupant }) => !occupant) ??
+      replaceable.find(({ occupant }) => occupant?.bot && (!occupant.alive || occupant.downed)) ??
+      replaceable.find(({ occupant }) => occupant?.bot);
+    if (!slot) throw new Error("Missing replaceable Base Destruction slot");
+    if (slot.occupant) {
+      this.bots.delete(slot.occupant.id);
+      this.removeActor(slot.occupant.id);
+    }
+    const alive = this.baseRemaining(team) > 0 && !this.state.round.winner;
+    Object.assign(player, slot.spawn, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw: baseSpawnYaw(team) });
+    this.actorSpawns.set(player.id, slot.spawn);
+    if (!this.host) this.state.round.host = this.host = player.id;
+  }
+
   private botBrain(actor: PlayerState, reactionOffset: number): SparringBrain {
     const team = actor.team === 2 ? 2 : 1;
     const spawn = this.actorSpawns.get(actor.id) ?? actor;
-    return new SparringBrain(this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL, reactionOffset);
+    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
+      : this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL;
+    return new SparringBrain(route, reactionOffset);
   }
 
   private visibleOpponent(actor: PlayerState, players: readonly PlayerState[]): { id: string; point: Vec3 } | undefined {
@@ -1200,7 +1305,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private tickSparring(delta: number, players: readonly PlayerState[]): void {
-    if (this.bots.size === 0 || (this.round && (!this.state.round.active || this.state.round.winner))) return;
+    if (this.bots.size === 0 || !this.canFight()) return;
     const step = Math.min(delta, BOT.maxTickSeconds);
     this.moveBots(step);
     this.decisionElapsed += step;
@@ -1526,7 +1631,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const stations = this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS;
+    const stations = this.mode === "base-destruction" ? BASE_STATIONS
+      : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS;
     this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
       if (this.dropped.has(id) || (!this.bots.has(id) && !this.clients.some((client) => client.sessionId === id))) return false;
       const entries = this.ammunitionEntries(id);
@@ -1587,6 +1693,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const synced = this.state.boxes.get(snapshot.id);
       if (synced) Object.assign(synced, snapshot);
     }
+    this.evaluateBaseRound();
   }
 
   async onCreate(options: { scenario?: unknown } = {}) {
@@ -1599,14 +1706,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     this.scenario = scenario;
     if (this.roomId) await this.setMetadata({ ...this.metadata, scenario: scenario.id });
-    if (this.mode === "checkpoint") {
+    if (this.mode === "checkpoint" || this.mode === "base-destruction") {
+      const base = this.mode === "base-destruction";
       this.sim.targets.length = 0;
-      this.staticBlockers = CHECKPOINT_BOXES.map(boxBounds);
-      this.brickColliders = CHECKPOINT_BRICKS.map(brickBounds);
-      this.bricks = new BrickIntegrity(CHECKPOINT_BRICKS);
+      this.staticBlockers = (base ? BASE_BOXES : CHECKPOINT_BOXES).map(boxBounds);
+      const bricks = base ? BASE_BRICKS : CHECKPOINT_BRICKS;
+      this.brickColliders = bricks.map(brickBounds);
+      this.bricks = new BrickIntegrity(bricks);
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       this.boxes = await BoxSim.create(this.shotBlockers, this.staticBlockers, this.brickColliders, []);
-      this.round = new CheckpointRound();
+      if (base) this.restoreBaseIntegrity();
+      else this.round = new CheckpointRound();
       this.state.round.number = this.roundNumber;
     } else {
       this.staticBlockers = scenario.colliders;
@@ -1726,6 +1836,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private respawn(id: string) {
     const player = this.state.players.get(id);
     if (!player) return;
+    if (this.mode === "base-destruction" && (!this.canFight() || this.baseRemaining(player.team) === 0)) return;
     const spawn = this.actorSpawns.get(id) ?? this.pickSpawn();
     if (!respawnPlayerState(player, spawn, PLAYER_MAX_HEALTH)) return;
     this.finishRespawn(player, spawn);
@@ -1768,7 +1879,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (bot) {
       bot.brain = this.botBrain(player, bot.reactionOffset);
       bot.move = undefined;
-      player.yaw = player.team === 1 ? 0 : Math.PI;
+      player.yaw = this.mode === "base-destruction" ? baseSpawnYaw(player.team) : player.team === 1 ? 0 : Math.PI;
       player.pitch = 0;
       player.aiming = false;
     }
@@ -1780,16 +1891,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sendInventory(id);
   }
 
-  private resetCheckpoint(): void {
+  private resetObjectiveWorld(): void {
     this.punches.clear();
     this.checkpointResult = undefined;
     this.spots.clear();
-    this.round = new CheckpointRound();
+    if (this.mode === "checkpoint") this.round = new CheckpointRound();
     Object.assign(this.state.round, {
       active: false, owner: 0, contested: false, blue: 0, red: 0, winner: 0,
       capturingTeam: 0, captureProgress: 0, number: ++this.roundNumber,
     });
-    this.bricks = new BrickIntegrity(CHECKPOINT_BRICKS);
+    this.bricks = new BrickIntegrity(this.bricks.bricks, this.bricks.adjacency);
+    if (this.mode === "base-destruction") this.restoreBaseIntegrity();
     this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
     for (const key of this.state.bricks.keys()) this.boxes?.setBrickIntact(Number(key), true);
     this.state.bricks.clear();
@@ -1809,7 +1921,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.broadcast(MESSAGES.resetCheckpointWorld, {});
     for (const player of this.state.players.values()) {
       const spawn = this.actorSpawns.get(player.id);
-      if (!spawn) throw new Error("Missing checkpoint spawn");
+      if (!spawn) throw new Error("Missing objective mode spawn");
       this.cancelRevivesFor(player.id);
       Object.assign(player, spawn, { alive: true, health: PLAYER_MAX_HEALTH, deaths: 0, kills: 0 });
       this.firearmAmmo.get(player.id)?.reset();
@@ -1828,7 +1940,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.id = client.sessionId;
     player.classId = defaultLoadout.classId;
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
-    if (this.mode !== "range") {
+    if (this.mode === "base-destruction") this.assignBaseSlot(player);
+    else if (this.mode !== "range") {
       this.host = client.sessionId;
       player.team = 1;
       if (this.mode === "checkpoint") {
@@ -1838,6 +1951,10 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }
     this.addActor(player);
+    if (this.mode === "base-destruction") {
+      if (!player.alive) this.boxes?.setAlive(player.id, false);
+      this.fillBaseBotSlots();
+    }
     if (this.mode === "checkpoint") {
       this.addBot(1, CHECKPOINT_SPAWNS[1][1], player.id);
       this.addBot(2, CHECKPOINT_SPAWNS[2][0], player.id);
@@ -1940,6 +2057,16 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onLeave(client: Client, _code: CloseCode) {
+    if (this.mode === "base-destruction") {
+      this.removeActor(client.sessionId);
+      if (this.host === client.sessionId) {
+        const humans = [...this.state.players.values()].filter((actor) => !actor.bot);
+        this.host = humans.find((actor) => !this.dropped.has(actor.id))?.id ?? humans[0]?.id ?? "";
+        this.state.round.host = this.host;
+      }
+      if (this.host) this.fillBaseBotSlots();
+      return;
+    }
     for (const [id, bot] of this.bots) {
       if (bot.owner !== client.sessionId) continue;
       this.bots.delete(id);
@@ -1998,4 +2125,9 @@ export class PracticeRoom extends GameRoom {
 export class CheckpointRoom extends GameRoom {
   maxClients = 1;
   protected readonly mode = "checkpoint";
+}
+
+export class BaseDestructionRoom extends GameRoom {
+  maxClients = 4;
+  protected readonly mode = "base-destruction";
 }

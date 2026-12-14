@@ -1,5 +1,6 @@
 export const PRACTICE_ROOM = "practice";
 export const CHECKPOINT_ROOM = "checkpoint";
+export const BASE_DESTRUCTION_ROOM = "base-destruction";
 
 export type Team = 1 | 2;
 export type BotTeamChoice = "teammate" | "enemy";
