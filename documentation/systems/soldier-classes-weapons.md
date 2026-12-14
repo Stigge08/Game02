@@ -51,23 +51,74 @@ An initial framework for soldier roles and weapon categories. It covers classes 
 - **Optional alternatives:** Precision carbines.
 - **Intent:** Reward careful positioning and information gathering without making the class purely passive.
 
+## Class-assigned helmets and armor
+
+**Design status: planned.** Every class has a fixed, class-authored helmet and one of three armor profiles. Players cannot buy, swap, select or loot a different armor profile or helmet tier. Class selection determines the complete protection profile and its visual equipment. Cosmetic variants may be considered later, but must not alter protection.
+
+### Protection principles
+
+- A headshot to an unhelmeted player is lethal.
+- A helmeted player receives one deterministic helmet-protection event. If the hit is stopped, the helmet is destroyed, detaches and flies off as a physical debris object, and the player survives that hit. The next unprotected headshot is lethal.
+- Do not use random durability rolls or random protection chances. Outcomes must be predictable and server-authoritative.
+- Resolve bullet-versus-helmet protection using weapon penetration and armor protection values, plus impact angle where supported. A shallow, glancing impact may deflect according to deterministic geometry; do not roll a random ricochet chance.
+- A penetrating hit does not magically consume the bullet's damage. Apply the defined residual head damage; if it is lethal, the player dies and the helmet may remain attached or be visibly damaged according to the hit result. A stopped hit consumes the helmet's single protection event.
+- Armor is not a second hidden headshot life. Body armor applies only to its configured body hit zones; helmets protect the head. No double-counting between the two.
+- The server owns hit zone, penetration, helmet state, armor mitigation, damage and helmet-detachment outcome online. Clients send shot intent and render confirmed outcomes.
+- The helmet detachment uses the existing bounded physical-debris path: collision-enabled, non-pickupable, non-interactable, and unable to be equipped or resupplied. It persists for approximately 30 seconds, then is cleaned up. Use shared debris lifecycle/tuning rather than a bespoke physics loop.
+- Offline play should use the same domain rules and equivalent local physics presentation.
+- Keep tuning in one canonical domain-specific shared configuration, not scattered class constants. Shared rules remain engine-neutral; Rapier/Three.js and Colyseus types stay in adapters.
+- A headshot against a helmet must not be treated as an ordinary body-armor hit. Define explicit hit-zone and penetration resolution tests for stopped, glancing, penetrating and lethal outcomes.
+
+### Three fixed armor profiles
+
+These are initial gameplay profiles, not real-world ballistic certification claims; values require playtesting.
+
+| Profile | Protection intent | Mobility trade-off | Assigned classes |
+|---|---|---|---|
+| **Light** | Lowest penetration resistance; may stop low-penetration rounds, while stronger rounds penetrate with residual damage | Least movement/handling penalty | Medic, Recon |
+| **Medium** | Balanced resistance against common rifle threats; specialist/high-penetration rounds can penetrate | Moderate handling penalty | Assault, Engineer |
+| **Heavy** | Highest resistance and strongest protection against ordinary rounds; dedicated high-penetration rounds can defeat it | Most noticeable movement/handling penalty | Support |
+
+Armor mitigation should be deterministic: weapon penetration compared with profile resistance selects stopped/penetrating behavior and a defined residual-damage multiplier. Do not add independent random damage reduction. Keep values in shared armor/weapon tuning and test boundary cases. Movement penalties, if enabled, must feed the existing canonical movement tuning and not create separate class-specific speed constants.
+
+### Fixed class equipment mapping
+
+| Class | Armor profile | Helmet identity / silhouette | Intended balance |
+|---|---|---|---|
+| Assault | Medium | Standard combat helmet with integrated side rails | Reliable frontline protection without heavy-class penalties |
+| Medic | Light | Lightweight helmet with clear medical marking | Mobility and support role; marking is visual, not a hitbox |
+| Support | Heavy | Bulky reinforced helmet with broad protective coverage | Strongest protection, balanced by heavy handling |
+| Engineer | Medium | Compact utility helmet with mounted work-light/communications details | Balanced protection and equipment-focused identity |
+| Recon | Light | Low-profile helmet with subdued observation/communications fittings | Mobility and low-profile silhouette; no extra stealth mechanic implied |
+
+Helmet visual variants must not change hitbox, protection, mass, or physics unless separately specified and tested. Keep head collision/hit-zone geometry consistent across classes to avoid visual-only advantage.
+
+### Helmet debris lifecycle
+
+- On a confirmed stopped helmet hit, detach the class helmet from the character and spawn a physical helmet debris object at the resolved impact/attachment transform.
+- Apply a bounded impulse derived from incoming shot direction and impact, with deterministic server outcome and replicated launch state. Avoid unbounded impulses.
+- The detached helmet is purely a world prop: cannot be picked up, moved by player interaction, resupplied, or reattached.
+- It collides physically with the world and other debris while active, subject to the existing debris budget/cleanup policy.
+- Remove it after 30 seconds (configurable canonical lifetime), on room disposal, and under any global debris-budget cleanup rules.
+- Prevent duplicate helmet spawning from repeated client events, retries, or replicated state transitions.
+
 ## Initial Weapon Categories
 
-| Category                   | Intended role                         | Typical class fit                     |
-| -------------------------- | ------------------------------------- | ------------------------------------- |
-| Assault rifles             | Flexible short-to-medium-range combat | Assault                               |
-| Carbines                   | Compact, versatile combat             | Assault, Engineer, Medic              |
-| SMGs                       | Close-range mobility                  | Medic, Engineer                       |
-| Light machine guns         | Sustained fire and suppression        | Support                               |
-| Designated-marksman rifles | Precision at medium-to-long range     | Recon                                 |
-| Bolt-action rifles         | Deliberate long-range precision       | Recon                                 |
-| Sidearms                   | Backup weapon for all classes         | All                                   |
-| Explosives / launchers     | Specialist utility; define later      | Subject to later design               |
+| Category | Intended role | Typical class fit |
+|---|---|---|
+| Assault rifles | Flexible short-to-medium-range combat | Assault |
+| Carbines | Compact, versatile combat | Assault, Engineer, Medic |
+| SMGs | Close-range mobility | Medic, Engineer |
+| Light machine guns | Sustained fire and suppression | Support |
+| Designated-marksman rifles | Precision at medium-to-long range | Recon |
+| Bolt-action rifles | Deliberate long-range precision | Recon |
+| Sidearms | Backup weapon for all classes | All |
+| Explosives / launchers | Specialist utility; define later | Subject to later design |
 
 ## Gadgets
 
 | Gadget | Intended role / behaviour |
-| --- | --- |
+|---|---|
 | Binoculars | Recon's selectable class-tool alternative for long-range observation; see the class-tool plan below. |
 | Sticky bomb | Existing shared explosive interaction: right-click switches Bomb / Detonator; left-click throws or detonates unless carrying an object, in which case the held object is thrown. Any player can pick up, move, drop (`E`) or throw it; `G` is reserved for hand grenades. Only its original thrower can remotely detonate it. Five per loadout; reload refills, respawn clears that player's deployed bombs. |
 
@@ -78,7 +129,7 @@ Every class receives the Sidekick sidearm. Each class has a default primary sele
 Each class has a recognizable role and a class-specific pool of special-tool options. The player equips the number of options allowed by that class's loadout configuration. The initial default can be one option, but the data model must also support classes that equip multiple options simultaneously. Options cannot be borrowed by another class.
 
 | Class | Option 1 | Option 2 | Intended capabilities |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | Assault | Breach Kit | To be designed | Breach Kit deploys a charge to damage destructible structures and create entry routes, reusing existing explosion and structural-damage rules. |
 | Medic | Medical Kit | To be designed | Revive downed teammates and throw medical packs to restore health. |
 | Support | Ammo Supply Kit | Compact Artillery | Deploy an ammunition resupply point for explicit teammate interaction, or deploy a compact artillery system for indirect area fire. |
@@ -87,7 +138,7 @@ Each class has a recognizable role and a class-specific pool of special-tool opt
 
 The first option shown for each class is the proposed default. Assault and Medic option 2 remain deliberate design work; do not invent them during implementation. Standard and upgraded Medical Kits and Ammo Supply Kits are variants of their respective tools, not additional distinct tools. Support, Engineer and Recon now have two named options each. The end-state requirement is **at least two implemented, selectable options for every class**. Implementation and verification status is maintained in the implementation ledger.
 
-### Shared rules for class-tool options
+## Shared rules for class-tool options
 
 - Represent each class's tool choices as a data-driven array of option definitions. Each entry has a stable ID, display name and the data needed by loadout UI/gameplay; do not hard-code option lists separately in UI code.
 - Keep the option catalogue separate from selection, default loadout and availability policy. A class definition has a `toolOptions` array, a `defaultToolOptionIds` array and a `maxEquippedToolOptions` limit. The player's loadout stores the selected option IDs as an array.
@@ -99,7 +150,6 @@ The first option shown for each class is the proposed default. Assault and Medic
 - Tools have explicit charges, cooldowns, interaction rules and/or active-deployment limits. Values are tuning decisions, not assumed final balance.
 - The server must validate the player's class, tool ownership, action, range, cooldown, charges, deployment cap, target eligibility and relevant world state.
 - Clients send intent/request data only. They never supply trusted damage, healing, repair, ammunition, target selection or final outcomes.
-- The server owns online effects and replicated state. Clients present confirmed state and cosmetic feedback.
 - Deployables have stable IDs, an original owner, a current holder and a lifecycle, bounded lifetime/active count and cleanup on destruction, expiry, disconnect and applicable respawn transitions. Any player may pick up and reposition a placed portable deployable; this never transfers its original owner/credit. Active devices must be deactivated (and armed mines disarmed) before pickup. Consumed or destroyed objects cannot be picked up again.
 - Reuse the sticky-bomb implementation as the first physics reference for portable objects, but separate portable handling (pickup, carry, drop/throw, placement and cleanup) from sticky-specific surface attachment and explosion behavior. Medical packs, ammunition crates and proximity mines use physical placement; breach charges use surface attachment; sentries and compact artillery use anchored placement. Binoculars and the Repair Tool are handheld and do not use the portable-deployable lifecycle.
 - The engine-neutral transition contract is in `shared/portableDeployables.ts`. It describes lifecycle state only; Rapier bodies, placement checks, collision handling, effects and server replication remain simulation responsibilities.
@@ -179,7 +229,7 @@ The first option shown for each class is the proposed default. Assault and Medic
 
 ### Stage 5.4 – Engineer: sentry gun or repair tool
 
-The Engineer has two class-specific options: **Sentry Gun Kit** and **Repair Tool**. The active loadout may equip one or both, subject to the Engineer configuration’s `maxEquippedToolOptions` value.
+The Engineer has two class-specific options: **Sentry Gun Kit** and **Repair Tool**. The active loadout may equip one or both, subject to the Engineer configuration's `maxEquippedToolOptions` value.
 
 **Sentry Gun Kit**
 
