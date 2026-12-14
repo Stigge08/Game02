@@ -68,6 +68,11 @@ export class GameMenu {
     this.selectTab("class");
   }
 
+  resumeGameplay(pointerLocked: boolean): void {
+    this.elements.game.classList.remove("menu-open", "is-playing", "is-paused");
+    this.elements.game.classList.add(pointerLocked ? "is-playing" : "is-paused");
+  }
+
   setPlayButtonMode(resume: boolean, checkpoint = false): void {
     const label = checkpoint ? (resume ? "Resume checkpoint" : "Deploy to checkpoint") : (resume ? "Resume range" : "Enter range");
     this.elements.playButtonLabel.textContent = label.toUpperCase();

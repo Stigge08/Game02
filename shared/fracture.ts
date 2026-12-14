@@ -157,6 +157,15 @@ export class BrickIntegrity {
     return this.values.reduce((count, value) => count + (value > 0 ? 1 : 0), 0);
   }
 
+  repair(index: number, amount: number): BrickChange | undefined {
+    const previous = this.value(index);
+    if (previous <= 0 || !Number.isInteger(amount) || amount <= 0) return undefined;
+    const value = Math.min(this.bricks[index].maxIntegrity, previous + amount);
+    if (value === previous) return undefined;
+    this.values[index] = value;
+    return { index, previous, value };
+  }
+
   /** Bricks that differ from their pristine state, for replication and late joiners. */
   snapshot(): { index: number; value: number }[] {
     const changed: { index: number; value: number }[] = [];

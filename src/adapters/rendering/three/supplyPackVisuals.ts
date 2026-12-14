@@ -19,10 +19,10 @@ export class SupplyPackVisuals {
     private readonly kind: "medical" | "ammo", private readonly actorId: () => string | undefined,
     private readonly onHeldChanged: () => void) {}
 
-  update(snapshot: PortablePackSnapshot, smoothHeld = false): void {
+  update(snapshot: PortablePackSnapshot, smoothMotion = false): void {
     let visual = this.visuals.get(snapshot.id);
     const wasHeld = visual?.snapshot.holder === this.actorId();
-    const blend = smoothHeld && visual !== undefined && !!snapshot.holder;
+    const blend = smoothMotion && visual !== undefined;
     if (!visual) {
       const model = createSupplyPackModel(snapshot.capacity, this.kind);
       this.scene.add(model.root);
@@ -79,6 +79,10 @@ export class SupplyPackVisuals {
   held(): string | undefined {
     const actor = this.actorId();
     return actor ? [...this.visuals].find(([, visual]) => visual.snapshot.holder === actor)?.[0] : undefined;
+  }
+
+  hasOwnedPack(ownerId: string): boolean {
+    return [...this.visuals.values()].some(({ snapshot }) => snapshot.ownerId === ownerId);
   }
 
   pick(camera: Camera, range = 2.8): PortablePackSnapshot | undefined {

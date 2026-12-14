@@ -36,7 +36,7 @@ npm run check
 npm run build
 ```
 
-Also perform browser and two-client smoke tests for changes that affect input, rendering, networking or multiplayer. Measure performance for physics/destruction/network changes. Never report a test as passing unless it was actually run; include command and result.
+The user normally performs gameplay and feature playtesting, including browser and two-client smoke tests. If an agent considers browser, gameplay or two-client playtests necessary for quality assurance, it must first request approval, explain the scope and why the test is needed, and receive the user's explicit approval before running them because of their high AI credit cost. Otherwise agents list which behavior needs a user playtest. Automated tests, type-checks and builds remain part of the normal workflow. Measure performance for physics/destruction/network changes within these approval boundaries. Never report a test as passing unless it was actually run; include command or scenario and result, and distinguish agent-run tests from user-confirmed playtests.
 
 ### 5. Document
 
@@ -84,7 +84,7 @@ A change is done when:
 
 - acceptance criteria are met and behavior is integrated;
 - relevant automated tests pass and results are reported;
-- typecheck/build and affected browser/multiplayer smoke tests pass;
+- typecheck/build pass, and affected browser/multiplayer behavior has been playtested by the user or by an agent with the user's explicit prior approval;
 - performance/authority implications have been evaluated;
 - limitations and docs/status are updated;
 - no unrelated regressions or unexplained dependencies are introduced.

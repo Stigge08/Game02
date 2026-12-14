@@ -108,7 +108,7 @@
           aria-live="polite"
           hidden
         >
-          <strong id="revive-feedback-title">HOLD F TO REVIVE</strong>
+          <strong id="revive-feedback-title">PROXIMITY REVIVE</strong>
           <div
             class="revive-progress-track"
             id="revive-progress"
@@ -120,13 +120,25 @@
           >
             <i id="revive-progress-bar"></i>
           </div>
-          <span id="revive-feedback-detail">WITHIN 2.5 M · HOLD F</span>
+          <span id="revive-feedback-detail">STAY WITHIN 2.5 M</span>
+        </div>
+        <div class="revive-feedback repair-feedback" id="repair-feedback" hidden>
+          <strong id="repair-feedback-title"></strong>
+          <div class="revive-progress-track" id="repair-progress" role="progressbar" aria-label="Target integrity" aria-valuemin="0" aria-valuemax="100">
+            <i id="repair-progress-bar"></i>
+          </div>
+          <span id="repair-feedback-detail"></span>
         </div>
 
         <div class="objective">
           <span class="eyebrow">LIVE RANGE</span>
           <strong>Find your angle.</strong>
           <span class="objective-note">Targets reset on impact.</span>
+        </div>
+
+        <div class="class-equipment-feedback" id="class-equipment-feedback" role="status" hidden>
+          <strong id="class-equipment-title"></strong>
+          <span id="class-equipment-detail"></span>
         </div>
 
         <div class="aim-reticle" aria-hidden="true">
@@ -168,12 +180,11 @@
           <span><b>RMB</b> AIM / BOMB MODE / CANCEL PREVIEW</span>
           <span><b>LMB</b> FIRE / THROW / PLACE SENTRY</span>
           <span><b>R</b> RELOAD</span>
-          <span><b>WHEEL / 1–4</b> SWITCH</span>
+          <span><b>WHEEL / 1–3</b> SWITCH</span>
           <span id="physics-pickup-hint" hidden
-            ><b>E</b> PICK UP / DROP OBJECT</span
+            ><b>E</b> INTERACT / HOLD CLASS EQUIPMENT</span
           >
-          <span><b>Q</b> CLASS KIT / SENTRY PREVIEW</span>
-          <span><b>F</b> RESUPPLY / OWNER SENTRY TOGGLE / REVIVE</span>
+          <span><b>Q</b> DEPLOYABLE / PREVIEW</span>
           <span id="physics-throw-hint" hidden
             ><b>LMB</b> THROW OBJECT / <b>G</b> GRENADE</span
           >

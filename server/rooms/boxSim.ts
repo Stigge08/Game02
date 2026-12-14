@@ -5,7 +5,8 @@ import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { blastImpulsePoint } from "../../src/game/blastImpulse.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
-import { BLAST_RADIUS, EXPLOSIVE_RULES, type ExplosiveKind } from "../../shared/explosives.js";
+import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type ExplosiveKind } from "../../shared/explosives.js";
+import { attachBomb, followBombAttachment, releaseBombAttachment, type BombAttachment } from "../../src/game/bombAttachment.js";
 import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
@@ -44,7 +45,8 @@ export type TargetImpact = { targetId: string; damage: number; boxId: string; cr
 export type Explosion = { position: Vec3; owner: string; sourceCollider?: number; impulseMultiplier: number };
 export type ExplosiveSnapshot = {
   id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
-  ownerId: string; lifecycle: string; placementMode: string;
+  qx: number; qy: number; qz: number; qw: number;
+  ownerId: string; lifecycle: string; placementMode: string; armed: boolean;
 };
 
 type PlayerEntry = {
@@ -74,6 +76,8 @@ export class BoxSim {
     body: RAPIER.RigidBody;
     remaining: number;
     stuck?: boolean;
+    armRemaining?: number;
+    attachment?: BombAttachment;
     holder?: string;
     previousVelocity: Vec3;
     portableState?: PortableDeployableState;
@@ -143,6 +147,11 @@ export class BoxSim {
     const collider = this.sandbox.staticColliders[this.brickBase + index];
     if (!collider) throw new RangeError(`Unknown brick: ${index}`);
     return this.sandbox.isColliderEnabled(collider.handle);
+  }
+
+  brickIndexForCollider(handle: number): number | undefined {
+    const index = this.sandbox.staticColliders.findIndex((collider) => collider.handle === handle) - this.brickBase;
+    return index >= 0 && index < this.brickCount ? index : undefined;
   }
 
   /** True when nothing but the brick itself lies between the blast and `point`. */
@@ -276,7 +285,7 @@ export class BoxSim {
   /** Validates reach and line of sight before any player can pick up a deployed sticky bomb. */
   grabStickyBomb(id: string, stickyId: string): boolean {
     const player = this.players.get(id);
-    const entry = [...this.explosives.entries()].find(([, bomb]) => bomb.id === stickyId && bomb.kind === "stickyBomb");
+    const entry = [...this.explosives.entries()].find(([, bomb]) => bomb.id === stickyId && isAdhesiveBomb(bomb.kind));
     if (!player || !player.alive || player.grab.heldIndex !== undefined || player.heldStickyBomb !== undefined || !entry) return false;
     const [handle, bomb] = entry;
     if (bomb.holder || !bomb.portableState) return false;
@@ -301,6 +310,8 @@ export class BoxSim {
     bomb.holder = id;
     bomb.portableState = portableState;
     bomb.stuck = false;
+    bomb.attachment = undefined;
+    if (bomb.kind === "proximityBomb") bomb.armRemaining = PROXIMITY_BOMB.armSeconds;
     player.heldStickyBomb = handle;
     return true;
   }
@@ -431,8 +442,8 @@ export class BoxSim {
         .setCanSleep(false),
     );
     const collider = this.sandbox.world.createCollider(
-      (kind === "stickyBomb"
-        ? RAPIER.ColliderDesc.cuboid(0.12, 0.07, 0.045)
+      (isAdhesiveBomb(kind)
+        ? RAPIER.ColliderDesc.cuboid(BOMB_BODY.half.x, BOMB_BODY.half.y, BOMB_BODY.half.z)
         : RAPIER.ColliderDesc.ball(config.radius))
         .setMass(config.mass)
         .setRestitution(kind === "grenade" ? 0.45 : 0)
@@ -448,11 +459,12 @@ export class BoxSim {
       kind,
       body,
       remaining: config.lifetime,
+      armRemaining: kind === "proximityBomb" ? PROXIMITY_BOMB.armSeconds : undefined,
       previousVelocity: velocity,
-      ...(kind === "stickyBomb" ? {
+      ...(isAdhesiveBomb(kind) ? {
         portableState: {
           id,
-          kind: "sticky-bomb" as const,
+          kind: kind === "proximityBomb" ? "proximity-bomb" as const : "sticky-bomb" as const,
           ownerId: owner,
           placementMode: "surface-attached" as const,
           lifecycle: "in-flight" as const,
@@ -475,11 +487,24 @@ export class BoxSim {
   }
 
   removeStickyBombs(owner: string): number {
-    const bombs = [...this.explosives.entries()].filter(([, value]) => value.owner === owner && value.kind === "stickyBomb");
+    const bombs = [...this.explosives.entries()].filter(([, value]) => value.owner === owner && isAdhesiveBomb(value.kind));
     for (const [handle, bomb] of bombs) {
       this.clearStickyHolder(handle, bomb);
       this.explosives.delete(handle);
       this.sandbox.world.removeRigidBody(bomb.body);
+    }
+    return bombs.length;
+  }
+
+  detonateProximityBombs(hostileInReach: (owner: string, position: Vec3) => boolean,
+    onExplosion: (explosion: Explosion) => void): number {
+    const bombs = [...this.explosives.entries()].filter(([, bomb]) =>
+      proximityBombArmed(bomb) && !bomb.holder && hostileInReach(bomb.owner, bomb.body.translation()));
+    for (const [handle, bomb] of bombs) {
+      const position = bomb.body.translation();
+      this.explosives.delete(handle);
+      this.sandbox.world.removeRigidBody(bomb.body);
+      this.explode(position, bomb.owner, onExplosion);
     }
     return bombs.length;
   }
@@ -492,14 +517,18 @@ export class BoxSim {
   }
 
   explosiveSnapshots(): ExplosiveSnapshot[] {
-    return [...this.explosives.values()].map(({ id, kind, owner, body, holder, portableState }) => ({
-      id, kind, ...body.translation(), holder: holder ?? "",
+    return [...this.explosives.values()].map((bomb) => {
+      const { id, kind, owner, body, holder, portableState } = bomb;
+      const rotation = body.rotation();
+      return { id, kind, ...body.translation(), holder: holder ?? "", armed: proximityBombArmed(bomb),
+      qx: rotation.x, qy: rotation.y, qz: rotation.z, qw: rotation.w,
       ...(portableState ? {
         ownerId: portableState.ownerId,
         lifecycle: portableState.lifecycle,
         placementMode: portableState.placementMode,
       } : { ownerId: owner, lifecycle: "in-flight" as const, placementMode: "physical" as const }),
-    }));
+      };
+    });
   }
 
   blastStrength(origin: Vec3, point: Vec3, excludeBody?: RAPIER.RigidBody, excludeCollider?: number, additionalExcludeCollider?: number): number {
@@ -679,10 +708,10 @@ export class BoxSim {
     const impacts = new Map<number, number>();
     const recordImpact = (handle: number, other: number) => {
       const explosive = this.explosives.get(handle);
-      if (explosive?.kind !== "impactGrenade" && explosive?.kind !== "stickyBomb") return;
+      if (!explosive || (explosive.kind !== "impactGrenade" && !isAdhesiveBomb(explosive.kind))) return;
       const recorded = impacts.get(handle);
       // A sticky bomb touching a body and a real surface in the same step sticks to the surface.
-      if (recorded === undefined || (explosive.kind === "stickyBomb" && this.isStickyBounceSurface(recorded) && !this.isStickyBounceSurface(other))) {
+      if (recorded === undefined || (isAdhesiveBomb(explosive.kind) && this.isStickyBounceSurface(recorded) && !this.isStickyBounceSurface(other))) {
         impacts.set(handle, other);
       }
     };
@@ -708,13 +737,28 @@ export class BoxSim {
     });
     for (const [handle, explosive] of this.explosives) {
       explosive.remaining -= timestep;
+      if (explosive.attachment && !followBombAttachment(explosive.body, explosive.attachment,
+        (collider) => this.sandbox.isColliderEnabled(collider))) {
+        const explode = proximityBombArmed(explosive), position = explosive.body.translation();
+        explosive.attachment = undefined;
+        explosive.stuck = false;
+        if (explosive.kind === "proximityBomb") explosive.armRemaining = PROXIMITY_BOMB.armSeconds;
+        releaseBombAttachment(explosive.body);
+        if (explosive.portableState) explosive.portableState = transitionPortableDeployable(explosive.portableState, { type: "detach" });
+        if (explode) {
+          this.explosives.delete(handle);
+          this.sandbox.world.removeRigidBody(explosive.body);
+          this.explode(position, explosive.owner, onExplosion);
+          continue;
+        }
+      }
       const other = impacts.get(handle);
       const hit = other !== undefined;
-      if (explosive.kind === "stickyBomb" && explosive.holder) {
+      if (isAdhesiveBomb(explosive.kind) && explosive.holder && explosive.remaining > 0) {
         explosive.previousVelocity = explosive.body.linvel();
         continue;
       }
-      if (explosive.kind === "stickyBomb" && hit && !explosive.stuck) {
+      if (isAdhesiveBomb(explosive.kind) && hit && !explosive.stuck) {
         if (this.isStickyBounceSurface(other)) {
           const otherCollider = this.sandbox.world.getCollider(other);
           if (otherCollider) {
@@ -723,23 +767,27 @@ export class BoxSim {
           explosive.previousVelocity = explosive.body.linvel();
           continue;
         }
-        explosive.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        explosive.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-        explosive.body.setGravityScale(0, true);
-        explosive.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
-        explosive.body.collider(0).setActiveEvents(RAPIER.ActiveEvents.NONE);
+        const support = this.sandbox.world.getCollider(other);
+        if (!support || !this.sandbox.isColliderEnabled(other)) continue;
+        const attachment = attachBomb(explosive.body, support);
+        if (!attachment) continue;
+        explosive.attachment = attachment;
         explosive.stuck = true;
         if (explosive.portableState) {
           explosive.portableState = transitionPortableDeployable(explosive.portableState, { type: "place" });
         }
         continue;
       }
+      if (explosive.stuck && explosive.armRemaining !== undefined) {
+        explosive.armRemaining = Math.max(0, explosive.armRemaining - timestep);
+      }
       if (!explosive.stuck) explosive.previousVelocity = explosive.body.linvel();
-      if (explosive.kind === "stickyBomb" || (!hit && explosive.remaining > 0)) continue;
+      if (isAdhesiveBomb(explosive.kind) ? explosive.remaining > 0 : !hit && explosive.remaining > 0) continue;
       const position = explosive.body.translation();
+      this.clearStickyHolder(handle, explosive);
       this.explosives.delete(handle);
       this.sandbox.world.removeRigidBody(explosive.body);
-      if (hit || explosive.kind === "grenade") this.explode(position, explosive.owner, onExplosion);
+      if ((hit && explosive.kind === "impactGrenade") || explosive.kind === "grenade") this.explode(position, explosive.owner, onExplosion);
     }
     for (const index of this.barrels.step(timestep)) this.detonateBarrel(index, onExplosion);
     this.speeds = this.sandbox.bodies.map((body) => {

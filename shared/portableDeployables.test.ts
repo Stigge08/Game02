@@ -27,6 +27,10 @@ describe("portable deployable lifecycle", () => {
     const placed = transitionPortableDeployable(dropped!, { type: "place" });
     expect(placed?.lifecycle).toBe("placed");
     expect(dropped?.holderId).toBeUndefined();
+    const detached = transitionPortableDeployable(placed!, { type: "detach" });
+    expect(detached).toMatchObject({ lifecycle: "in-flight", ownerId: "original-owner" });
+    expect(transitionPortableDeployable(detached!, { type: "pick-up", actorId: "other-player" })).toBeUndefined();
+    expect(transitionPortableDeployable(detached!, { type: "place" })?.lifecycle).toBe("placed");
   });
 
   it("requires an active device to be deactivated before pickup", () => {

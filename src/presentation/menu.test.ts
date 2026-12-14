@@ -97,6 +97,16 @@ function createElements(): MenuElements {
 }
 
 describe("GameMenu", () => {
+  it.each([true, false])("returns to the game without reopening Deploy after respawn (mouse captured: %s)", (pointerLocked) => {
+    const elements = createElements(), menu = new GameMenu(elements, vi.fn());
+    menu.openDeployMenu();
+    vi.mocked(elements.game.classList.add).mockClear();
+    menu.resumeGameplay(pointerLocked);
+    expect(elements.game.classList.remove).toHaveBeenCalledWith("menu-open", "is-playing", "is-paused");
+    expect(elements.game.classList.add).toHaveBeenCalledWith(pointerLocked ? "is-playing" : "is-paused");
+    expect(elements.game.classList.add).not.toHaveBeenCalledWith("menu-open");
+  });
+
   it("changes camera view from normal Settings without enabling Developer Mode", () => {
     const elements = createElements();
     const listeners = new Map<string, EventListener>();

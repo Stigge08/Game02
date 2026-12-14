@@ -12,9 +12,118 @@ import { DEBRIS_GROUP, RAGDOLL_GROUP } from "./physicsGroups";
 import { RagdollPhysics } from "./ragdollPhysics";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels";
 import { SENTRY } from "../../shared/sentry";
-import { EXPLOSIVE_RULES } from "../../shared/explosives";
+import { BOMB_BODY, EXPLOSIVE_RULES, PROXIMITY_BOMB, proximityBombArmed } from "../../shared/explosives";
+import { rotate } from "./characterPose";
 
 describe("physics combat", () => {
+  it.each([
+    ["floor", { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }],
+    ["ceiling", { x: 0, y: -1, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }],
+    ["east wall", { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }],
+    ["west wall", { x: -1, y: 0, z: 0 }, { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }],
+    ["north wall", { x: 0, y: 0, z: 1 }, { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }],
+    ["south wall", { x: 0, y: 0, z: -1 }, { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }],
+    ["slope", { x: 0, y: Math.SQRT1_2, z: Math.SQRT1_2 }, { x: Math.sin(Math.PI / 8), y: 0, z: 0, w: Math.cos(Math.PI / 8) }],
+  ] as const)("lands with its back flush against a %s", async (_name, normal, rotation) => {
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(2, 0.05, 2).setTranslation(0, 2, 0).setRotation(rotation));
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      const bomb = combat.launch("stickyBomb", { x: normal.x, y: 2 + normal.y, z: normal.z },
+        { x: -normal.x, y: -normal.y, z: -normal.z })!;
+      for (let step = 0; step < 60 && !bomb.stuck; step++) {
+        sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      }
+      expect(bomb.stuck).toBe(true);
+      const front = rotate(bomb.body.rotation(), { x: 0, y: 0, z: 1 }), position = bomb.body.translation();
+      expect(new Vector3(front.x, front.y, front.z).distanceTo(new Vector3(normal.x, normal.y, normal.z))).toBeLessThan(1e-4);
+      const distance = position.x * normal.x + (position.y - 2) * normal.y + position.z * normal.z;
+      expect(distance - BOMB_BODY.backOffset).toBeCloseTo(0.05 + BOMB_BODY.surfaceGap, 3);
+    } finally { sandbox.world.free(); }
+  });
+
+  it.each(["breach", "unarmed proximity", "armed proximity"] as const)("handles lost support for %s bombs", async (state) => {
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      const support = sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1).setTranslation(0, 2, 0));
+      sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(5, 0.1, 5).setTranslation(0, -0.1, 0));
+      const explosions: string[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, (_point, kind) => explosions.push(kind), () => {}, () => {}, () => {});
+      const bomb = combat.launch(state === "breach" ? "stickyBomb" : "proximityBomb", { x: -1.5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 })!;
+      const step = () => sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      for (let i = 0; i < 30 && !bomb.stuck; i++) step();
+      expect(bomb.stuck).toBe(true);
+      if (state === "armed proximity") for (let i = 0; i <= PROXIMITY_BOMB.armSeconds / PHYSICS_TIMESTEP; i++) step();
+      const height = bomb.body.translation().y;
+      support.setEnabled(false);
+      step();
+      if (state === "armed proximity") {
+        expect(combat.projectiles.size).toBe(0);
+        expect(explosions).toEqual(["proximityBomb"]);
+      } else {
+        expect(bomb.stuck).toBe(false);
+        step(); step();
+        expect(bomb.body.translation().y).toBeLessThan(height);
+        expect(explosions).toHaveLength(0);
+        if (state === "breach") {
+          expect(combat.detonateStickyBombs()).toBe(1);
+          expect(explosions).toEqual(["stickyBomb"]);
+        } else {
+          for (let i = 0; i < 90 && !bomb.stuck; i++) step();
+          expect(bomb.stuck).toBe(true);
+          expect(bomb.armRemaining).toBeGreaterThan(PROXIMITY_BOMB.armSeconds - PHYSICS_TIMESTEP * 2);
+          expect(proximityBombArmed(bomb)).toBe(false);
+        }
+      }
+    } finally { sandbox.world.free(); }
+  });
+
+  it("does not keep a picked-up bomb attached to its former support", async () => {
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      const support = sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1).setTranslation(0, 2, 0));
+      const explosions: string[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, (_point, kind) => explosions.push(kind), () => {}, () => {}, () => {});
+      const bomb = combat.launch("proximityBomb", { x: -1.5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 })!;
+      const step = () => sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      for (let i = 0; i < 30 && !bomb.stuck; i++) step();
+      expect(bomb.stuck).toBe(true);
+      for (let i = 0; i <= PROXIMITY_BOMB.armSeconds / PHYSICS_TIMESTEP; i++) step();
+      expect(proximityBombArmed(bomb)).toBe(true);
+      expect(combat.grabStickyBomb(bomb.collider.handle)).toBe(true);
+      sandbox.world.removeCollider(support, true);
+      step();
+      expect(combat.heldStickyBomb).toBe(bomb);
+      expect(combat.projectiles.size).toBe(1);
+      expect(bomb.stuck).toBe(false);
+      expect(explosions).toHaveLength(0);
+    } finally { sandbox.world.free(); }
+  });
+
+  it("follows a moving and rotating prop, then releases when the prop body is disabled", async () => {
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      const support = sandbox.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 2, 0));
+      sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1), support);
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
+      const bomb = combat.launch("stickyBomb", { x: -1.5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 })!;
+      const step = () => sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+      for (let i = 0; i < 30 && !bomb.stuck; i++) step();
+      expect(bomb.stuck).toBe(true);
+      const old = bomb.body.translation(), rotation = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
+      const offset = rotate(rotation, { x: old.x, y: old.y - 2, z: old.z });
+      support.setNextKinematicTranslation({ x: 2, y: 3, z: 1 });
+      support.setNextKinematicRotation(rotation);
+      step();
+      const moved = bomb.body.translation(), front = rotate(bomb.body.rotation(), { x: 0, y: 0, z: 1 });
+      expect(new Vector3(moved.x - 2, moved.y - 3, moved.z - 1).distanceTo(new Vector3(offset.x, offset.y, offset.z))).toBeLessThan(1e-4);
+      expect(front.z).toBeCloseTo(1);
+      support.setEnabled(false);
+      step();
+      expect(bomb.stuck).toBe(false);
+    } finally { sandbox.world.free(); }
+  });
+
   it("sentry bullets ignore their source, stop on players and never damage them", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
@@ -188,13 +297,13 @@ describe("physics combat", () => {
     }
   });
 
-  it("allows a stuck sticky bomb to be picked up, moved and thrown again", async () => {
+  it.each(["stickyBomb", "proximityBomb"] as const)("allows a stuck %s to be picked up, moved and thrown again", async (kind) => {
     const sandbox = await createPhysicsSandbox([
       { minX: -0.1, maxX: 0.1, minY: 0, maxY: 3, minZ: -1, maxZ: 1 },
     ]);
     try {
       const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => {}, () => {}, () => {}, () => {});
-      const bomb = combat.launch("stickyBomb", { x: -2, y: 1.2, z: 0 }, { x: 1, y: 0, z: 0 });
+      const bomb = combat.launch(kind, { x: -2, y: 1.2, z: 0 }, { x: 1, y: 0, z: 0 });
       if (!bomb) throw new Error("Sticky bomb was not created");
       const advance = (steps: number, beforeStep?: () => void) => {
         for (let i = 0; i < steps; i += 1) {
@@ -204,6 +313,7 @@ describe("physics combat", () => {
       advance(20);
       expect(bomb.stuck).toBe(true);
       expect(combat.grabStickyBomb(bomb.collider.handle)).toBe(true);
+      expect(proximityBombArmed(bomb)).toBe(false);
       expect(combat.grabStickyBomb(bomb.collider.handle)).toBe(false);
       const stuckX = bomb.body.translation().x;
       advance(24, () => combat.updateStickyBomb({ x: -1.5, y: 1.2, z: 0 }, { x: -2, y: 1.2, z: 0 }));
@@ -215,6 +325,45 @@ describe("physics combat", () => {
     } finally {
       sandbox.world.free();
     }
+  });
+
+  it("arms a wall-attached proximity bomb, respects cover and detonates without the remote trigger", async () => {
+    const sandbox = await createPhysicsSandbox([{ minX: -0.1, maxX: 0.1, minY: 0, maxY: 3, minZ: -1, maxZ: 1 }]);
+    try {
+      const explosions: string[] = [];
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, (_point, kind) => explosions.push(kind), () => {}, () => {}, () => {});
+      const bomb = combat.launch("proximityBomb", { x: -2, y: 1.2, z: 0 }, { x: 1, y: 0, z: 0 })!;
+      const advance = (seconds: number) => {
+        for (let time = 0; time < seconds; time += PHYSICS_TIMESTEP) {
+          sandbox.step(PHYSICS_TIMESTEP, undefined, () => combat.afterStep(PHYSICS_TIMESTEP), combat.events, combat.hooks);
+        }
+      };
+      expect(combat.detonateProximityBombs(() => true)).toBe(0);
+      advance(0.35);
+      expect(bomb.stuck).toBe(true);
+      expect(combat.detonateProximityBombs(() => true)).toBe(0);
+      advance(PROXIMITY_BOMB.armSeconds);
+      expect(proximityBombArmed(bomb)).toBe(true);
+      expect(combat.detonateStickyBombs()).toBe(0);
+      expect(combat.detonateProximityBombs((point) => combat.blastStrength(point, { x: 0.5, y: point.y, z: 0 }) > 0)).toBe(0);
+      expect(combat.detonateProximityBombs((point) => combat.blastStrength(point, { x: -0.5, y: point.y, z: 0 }) > 0)).toBe(1);
+      expect(explosions).toEqual(["proximityBomb"]);
+      expect(combat.projectiles.size).toBe(0);
+    } finally { sandbox.world.free(); }
+  });
+
+  it("expires held proximity bombs harmlessly without leaving an occupied hand", async () => {
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      let explosions = 0;
+      const combat = new PhysicsCombat(sandbox.world, sandbox.bodies, () => {}, () => { explosions++; }, () => {}, () => {}, () => {});
+      const bomb = combat.launch("proximityBomb", { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: -1 })!;
+      expect(combat.grabStickyBomb(bomb.collider.handle)).toBe(true);
+      combat.afterStep(PROXIMITY_BOMB.lifetime);
+      expect(combat.heldStickyBomb).toBeUndefined();
+      expect(combat.projectiles.size).toBe(0);
+      expect(explosions).toBe(0);
+    } finally { sandbox.world.free(); }
   });
 
   it("chips bricks with bullets and blasts holes in both buildings without collapsing them", async () => {

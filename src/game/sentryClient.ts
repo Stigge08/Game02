@@ -85,7 +85,7 @@ export class SentryClient {
     if (this.mode) { this.cancel(); return; }
     const held = this.snapshots().find((item) => item.id === this.held());
     const variant = held?.variant ?? this.options.variant();
-    if (!variant) { this.options.notice("SENTRY NOT EQUIPPED", "SELECT AN ENGINEER SENTRY KIT"); return; }
+    if (!variant) { this.options.notice("SENTRY NOT EQUIPPED", "SELECT A SENTRY KIT IN YOUR CLASS LOADOUT"); return; }
     if (this.options.holdingOther()) { this.options.notice("HANDS OCCUPIED", "DROP HELD OBJECT FIRST"); return; }
     if (this.options.status() === "connecting" || !this.physics) {
       this.options.notice("SENTRY UNAVAILABLE", "WAIT FOR WORLD AND CONNECTION"); return;
@@ -104,12 +104,17 @@ export class SentryClient {
       point: placement.point, yaw: this.options.yaw(), ...(this.held() ? { id: this.held() } : {}) });
     return true;
   }
-  interact(action: "toggle" | "grab"): boolean {
+  interact(action: "toggle" | "grab", expectedId?: string): boolean {
     if (!this.physics) return false;
     const id = this.visuals.pick(this.interactionCamera(), GRAB_REACH);
-    if (!id) return false;
+    if (!id || (expectedId !== undefined && id !== expectedId)) return false;
     this.request({ requestId: this.requestId(), action, id });
     return true;
+  }
+  canPickUp(id: string): boolean {
+    const item = this.snapshots().find((snapshot) => snapshot.id === id);
+    return !!item && !item.holder && (item.ownerId === this.options.actorId() ||
+      item.state === "inactive" || item.state === "fallen" || item.state === "empty");
   }
   feedback(feedback: SentryFeedback): void {
     if (this.pending?.id !== feedback.requestId) return;
@@ -146,7 +151,7 @@ export class SentryClient {
       const id = snapshots.length ? this.visuals.pick(this.interactionCamera(), GRAB_REACH) : undefined;
       const item = snapshots.find((snapshot) => snapshot.id === id);
       if (item && this.noticeRemaining === 0) this.options.notice(`${item.variant.toUpperCase()} SENTRY / ${item.state.toUpperCase()}`,
-        `${Math.ceil(item.health)} HP / ${item.rounds} ROUNDS / ${item.ownerId === this.options.actorId() ? "F TOGGLE / " : "OWNER TOGGLES / "}E MOVE WHEN INACTIVE`);
+        `${Math.ceil(item.health)} HP / ${item.rounds} ROUNDS / ${item.ownerId === this.options.actorId() ? "E PICK UP & DISABLE" : "E MOVE WHEN INACTIVE"}`);
     }
   }
   private requestId(): string { return `sentry-${++this.nextRequest}`; }
@@ -182,7 +187,7 @@ export class SentryClient {
     this.noticeRemaining = 2;
     const title = action === "place" ? "SENTRY PLACED" : action === "grab" ? "SENTRY HELD" : "SENTRY STATE UPDATED";
     const detail = action === "grab" ? "Q OR LEFT CLICK PREVIEW / ORIGINAL OWNER RETAINED"
-      : "OWNER F TOGGLE / E MOVE WHEN INACTIVE";
+      : "OWNER E PICK UP & DISABLE";
     this.options.notice(result.ok ? title : "SENTRY ACTION REJECTED", result.ok ? detail : reasonText(result.reason));
   }
 }

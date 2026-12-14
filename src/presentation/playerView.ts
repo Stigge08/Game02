@@ -21,12 +21,12 @@ export class PlayerView {
 
   update(
     feet: THREE.Vector3, yaw: number, pitch: number, height: number, aiming: boolean,
-    delta: number, blockers: readonly THREE.Object3D[], bob = 0,
+    delta: number, blockers: readonly THREE.Object3D[], bob = 0, observationFov?: number,
   ): void {
     this.eye.copy(feet).y += height + (this.mode === "first-person" ? bob : 0);
     this.camera.rotation.set(pitch, -yaw, 0, "YXZ");
     this.camera.position.copy(this.eye);
-    if (this.mode === "third-person") {
+    if (this.mode === "third-person" && observationFov === undefined) {
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
       const offset = forward.multiplyScalar(-T.distance)
         .add(new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(T.shoulder));
@@ -41,7 +41,7 @@ export class PlayerView {
         : Math.min(limit, this.boomLength + (limit - this.boomLength) * (1 - Math.exp(-delta * T.returnRate)));
       this.camera.position.addScaledVector(direction, this.boomLength);
     }
-    this.camera.fov += ((aiming ? T.aimFov : T.normalFov) - this.camera.fov) * Math.min(1, delta * T.fovBlendRate);
+    this.camera.fov += ((observationFov ?? (aiming ? T.aimFov : T.normalFov)) - this.camera.fov) * Math.min(1, delta * T.fovBlendRate);
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
   }

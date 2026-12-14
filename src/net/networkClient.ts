@@ -35,6 +35,10 @@ import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
 import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 import type { BotTeamChoice } from "../../shared/playSession.js";
+import type { BinocularSpot } from "../../shared/binoculars.js";
+import type { RepairTarget, RepairStatus } from "../../shared/repairTool.js";
+import type { FieldToolView } from "../../shared/fieldTools.js";
+import type { ArtilleryRequest, ArtilleryFeedback } from "../../shared/artillery.js";
 import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySnapshot } from "../../shared/sentry.js";
 
 export type BrickUpdate = { index: number; value: number };
@@ -61,6 +65,11 @@ export type BoxSnapshot = {
 };
 
 export type NetworkEvents = {
+  onArtilleryFeedback?: (feedback: ArtilleryFeedback) => void;
+  onDeployableDepleted?: (point: { x: number; y: number; z: number }) => void;
+  onRepairStatus?: (status: RepairStatus | null) => void;
+  onBinocularSpot?: (spot: BinocularSpot) => void;
+  onFieldTools?: (devices: ReadonlyMap<string, FieldToolView>) => void;
   onDamageBearing?: (bearing: number) => void;
   onRound?: (round: GameState["round"]) => void;
   onCheckpointReset?: () => void;
@@ -77,12 +86,13 @@ export type NetworkEvents = {
   onMedicalKitRemove?: (id: string) => void;
   onMedicalKitDepleted?: (position: { x: number; y: number; z: number }) => void;
   onMedicalKitFeedback?: (feedback: MedicalKitFeedback | undefined) => void;
-  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"]; holder: string; ownerId: string; lifecycle: string; placementMode: string }) => void;
+  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"]; holder: string; ownerId: string; lifecycle: string; placementMode: string; armed: boolean; qx: number; qy: number; qz: number; qw: number }) => void;
   onExplosiveRemove?: (id: string) => void;
   onExplosion?: (position: ExplosionMessage) => void;
   onExplosiveRejected?: (reason: string) => void;
   onStickyAmmo?: (ammo: number) => void;
   onClassLoadoutConfirmed?: (loadout: PlayerClassLoadoutSnapshot) => void;
+  onClassLoadoutQueued?: (loadout: PlayerClassLoadoutSnapshot) => void;
   onClassLoadoutRejected?: (reason: ClassLoadoutRejectedMessage["reason"]) => void;
   onClassToolValidated?: (result: ClassToolActionValidatedMessage) => void;
   onPackPickupFeedback?: (feedback: PackPickupFeedback) => void;
@@ -190,6 +200,14 @@ export class NetworkClient implements NetworkPort {
     return this.room?.sessionId;
   }
 
+  teamOf(id: string): number {
+    return this.room?.state.players.get(id)?.team ?? 0;
+  }
+
+  sendRepairIntent(target: RepairTarget | null): void {
+    this.sendReliable(MESSAGES.repairIntent, target);
+  }
+
   get localState(): LocalPlayerState {
     return this.local;
   }
@@ -213,14 +231,12 @@ export class NetworkClient implements NetworkPort {
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
   sendMedicalKitGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabMedicalKit, id); }
   sendAmmoCrateGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabAmmoCrate, id); }
-  sendAmmoCrateUse(id: string): void { this.sendReliable(MESSAGES.useAmmoCrate, { id }); }
   sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
   sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
   sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
   sendSentryAction(request: SentryRequest): void { this.sendReliable(MESSAGES.sentryAction, request); }
+  sendArtilleryAction(request: ArtilleryRequest): void { this.sendReliable(MESSAGES.artilleryAction, request); }
 
-  startRevive(victimId: string): void { this.sendReliable(MESSAGES.startRevive, { victimId }); }
-  cancelRevive(): void { this.sendReliable(MESSAGES.cancelRevive, {}); }
   requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }
 
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
@@ -323,15 +339,29 @@ export class NetworkClient implements NetworkPort {
 
   private bind(room: Room<GameState>): void {
     const callbacks = Callbacks.get(room);
+    room.onMessage(MESSAGES.artilleryFeedback, (feedback: ArtilleryFeedback) => this.events.onArtilleryFeedback?.(feedback));
+    room.onMessage(MESSAGES.deployableDepleted, (point: { x: number; y: number; z: number }) => this.events.onDeployableDepleted?.(point));
     room.onMessage(MESSAGES.damageBearing, (bearing: unknown) => {
       if (typeof bearing === "number" && Number.isFinite(bearing)) this.events.onDamageBearing?.(bearing);
     });
     if (this.events.onRound) room.onStateChange((state) => this.events.onRound?.(state.round));
+    if (this.events.onFieldTools) room.onStateChange((state) => {
+      const devices = new Map<string, FieldToolView>();
+      for (const [owner, device] of state.fieldTools) {
+        if (device.kind !== "mine" && device.kind !== "artillery") continue;
+        const { kind, x, y, z, rounds, armed, warning, strikeX, strikeY, strikeZ, operator, baseYaw, aimYaw, aimPitch, moving, health } = device;
+        devices.set(owner, { kind, x, y, z, rounds, armed, operator, baseYaw, aimYaw, aimPitch, moving, health,
+          warning: warning ? { x: strikeX, y: strikeY, z: strikeZ } : undefined });
+      }
+      this.events.onFieldTools?.(devices);
+    });
     room.onMessage(MESSAGES.resetCheckpointWorld, () => {
       this.lastSent = undefined;
       this.events.onCheckpointReset?.();
     });
     room.onMessage(MESSAGES.sparringNotice, (message: string) => this.events.onSparringNotice?.(message));
+    room.onMessage(MESSAGES.binocularSpot, (spot: BinocularSpot) => this.events.onBinocularSpot?.(spot));
+    room.onMessage(MESSAGES.repairStatus, (status: RepairStatus | null) => this.events.onRepairStatus?.(status));
     room.onMessage(MESSAGES.sparringDebug, (message) => this.events.onSparringDebug?.(message));
     callbacks.onAdd("players", (player, id) => {
       const emitClassLoadout = () => {
@@ -456,14 +486,16 @@ export class NetworkClient implements NetworkPort {
       callbacks.onChange(projectile, () => emitProjectile(id, projectile));
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
-    const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number; holder: string; ownerId: string; lifecycle: string; placementMode: string }) => {
-      if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade" && explosive.kind !== "stickyBomb") {
+    const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number; holder: string; ownerId: string; lifecycle: string; placementMode: string; armed: boolean; qx: number; qy: number; qz: number; qw: number }) => {
+      if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade" && explosive.kind !== "stickyBomb" && explosive.kind !== "proximityBomb") {
         console.error(`Unknown server explosive kind: ${explosive.kind}`);
         return;
       }
       this.events.onExplosive?.(id, {
         kind: explosive.kind, x: explosive.x, y: explosive.y, z: explosive.z, holder: explosive.holder ?? "",
         ownerId: explosive.ownerId ?? "", lifecycle: explosive.lifecycle ?? "in-flight", placementMode: explosive.placementMode ?? "physical",
+        armed: explosive.armed,
+        qx: explosive.qx, qy: explosive.qy, qz: explosive.qz, qw: explosive.qw,
       });
     };
     callbacks.onAdd("explosives", (explosive, id) => {
@@ -518,12 +550,14 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => {
       if (Number.isInteger(message?.ammo) && message.ammo >= 0 && message.ammo <= STICKY_BOMB_CAPACITY) this.events.onStickyAmmo?.(message.ammo);
     });
-    room.onMessage(MESSAGES.classLoadoutConfirmed, (message: ClassLoadoutConfirmedMessage) =>
-      this.events.onClassLoadoutConfirmed?.({
+    room.onMessage(MESSAGES.classLoadoutConfirmed, (message: ClassLoadoutConfirmedMessage) => {
+      const loadout = {
         classId: message.classId as SoldierClassId,
         toolOptionIds: [...message.toolOptionIds],
-      }),
-    );
+      };
+      if (message.pendingRespawn) this.events.onClassLoadoutQueued?.(loadout);
+      else this.events.onClassLoadoutConfirmed?.(loadout);
+    });
     room.onMessage(MESSAGES.classLoadoutRejected, (message: ClassLoadoutRejectedMessage) =>
       this.events.onClassLoadoutRejected?.(message.reason),
     );

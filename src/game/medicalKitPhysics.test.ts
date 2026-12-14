@@ -21,7 +21,8 @@ describe("physical medical kits", () => {
       expect(feedback?.state).toBe("healing");
       step(1);
       expect(player.health).toBe(PLAYER_MAX_HEALTH);
-      if (variant === "upgraded") step(MEDICAL_KIT.lifetimeSeconds);
+      expect(kits.snapshots()[0].remaining).toBe(MEDICAL_KIT.capacity[variant] - MEDICAL_KIT.healingPerSecond * 2);
+      step(MEDICAL_KIT.lifetimeSeconds);
       expect(kits.snapshots()).toHaveLength(0);
       expect(kits.deploy(player.id, variant, origin, direction)).toBe(true);
       expect(kits.snapshots()[0].id).not.toBe(firstId);
@@ -46,7 +47,7 @@ describe("physical medical kits", () => {
       const kit = kits.snapshots()[0];
       expect(kits.grab(kit.id, "mover", { x: 0, y: 1, z: 0 }, () => false)).toBe(false);
       expect(kits.grab(kit.id, "mover", { x: 0, y: 1, z: 0 }, () => true)).toBe(true);
-      expect(kits.snapshots()[0]).toMatchObject({ ownerId: "owner", holder: "mover", remaining: MEDICAL_KIT.charges.upgraded });
+      expect(kits.snapshots()[0]).toMatchObject({ ownerId: "owner", holder: "mover", remaining: MEDICAL_KIT.capacity.upgraded });
       expect(kits.release("owner")).toBe(false);
       expect(kits.release("mover", { x: 1, y: 0, z: 0 })).toBe(true);
       expect(kits.snapshots()[0]).toMatchObject({ ownerId: "owner", holder: "" });
@@ -63,9 +64,9 @@ describe("physical medical kits", () => {
     const kits = new MedicalKitPhysics(sandbox.world);
     try {
       kits.deploy("owner", "standard", { x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 });
-      const player = { id: "other", x: 0, y: 0, z: 0, health: 99, alive: true, downed: false };
+      const player = { id: "other", x: 0, y: 0, z: 0, health: 0, alive: true, downed: false };
       const effects: { x: number; y: number; z: number }[] = [];
-      kits.step(1, [player], (position) => effects.push(position));
+      kits.step(MEDICAL_KIT.capacity.standard / MEDICAL_KIT.healingPerSecond, [player], (position) => effects.push(position));
       expect(player.health).toBe(100);
       expect(kits.snapshots()).toHaveLength(0);
       expect(effects).toHaveLength(1);

@@ -29,7 +29,7 @@ describe("physical ammunition crates", () => {
   it("validates eligibility, feet range and visibility before invoking an atomic refill", async () => {
     const sandbox = await createPhysicsSandbox([]);
     const crates = new AmmoCratePhysics(sandbox.world);
-    const refill = vi.fn(() => true), burst = vi.fn();
+    const refill = vi.fn(() => 1), burst = vi.fn();
     const player = { id: "player", x: 0, y: 0, z: 0, alive: true, downed: false };
     try {
       crates.deploy("owner", "standard", { x: 0, y: 0.2, z: 0 }, { x: 1, y: 0, z: 0 });

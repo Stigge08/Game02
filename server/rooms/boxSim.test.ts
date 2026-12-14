@@ -5,6 +5,9 @@ import { PlayerState } from "../../shared/gameState.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TargetSim } from "./targetSim.js";
+import { PROXIMITY_BOMB } from "../../shared/explosives.js";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { rotate } from "../../src/game/characterPose.js";
 
 const STEP = 1 / 60;
 const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => void = () => {}) => {
@@ -13,6 +16,42 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
+  it.each(["breach", "unarmed proximity", "armed proximity"] as const)("tracks attachment rotation and removed support for %s bombs", async (state) => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      const support = sim.sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 1, 1).setTranslation(0, 2, 0));
+      sim.sandbox.world.createCollider(RAPIER.ColliderDesc.cuboid(5, 0.1, 5).setTranslation(0, -0.1, 0));
+      const explosions: { owner: string }[] = [];
+      const step = () => sim.step(STEP, () => {}, (event) => explosions.push(event));
+      sim.launchExplosive("owner", state === "breach" ? "stickyBomb" : "proximityBomb", { x: -1.5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 });
+      for (let i = 0; i < 30 && sim.explosiveSnapshots()[0]?.lifecycle !== "placed"; i++) step();
+      const stuck = sim.explosiveSnapshots()[0];
+      expect(stuck.lifecycle).toBe("placed");
+      const front = rotate({ x: stuck.qx, y: stuck.qy, z: stuck.qz, w: stuck.qw }, { x: 0, y: 0, z: 1 });
+      expect(front.x).toBeCloseTo(-1);
+      if (state === "armed proximity") for (let i = 0; i <= PROXIMITY_BOMB.armSeconds / STEP; i++) step();
+      sim.sandbox.world.removeCollider(support, true);
+      step();
+      if (state === "armed proximity") {
+        expect(sim.explosiveSnapshots()).toHaveLength(0);
+        expect(explosions).toEqual([expect.objectContaining({ owner: "owner" })]);
+      } else {
+        expect(sim.explosiveSnapshots()[0]).toMatchObject({ lifecycle: "in-flight", ownerId: "owner", armed: false });
+        step(); step();
+        expect(sim.explosiveSnapshots()[0].y).toBeLessThan(stuck.y);
+        expect(explosions).toHaveLength(0);
+        if (state === "breach") {
+          expect(sim.detonateStickyBombs("owner", (event) => explosions.push(event))).toBe(1);
+        } else {
+          for (let i = 0; i < 90 && sim.explosiveSnapshots()[0]?.lifecycle !== "placed"; i++) step();
+          expect(sim.explosiveSnapshots()[0]).toMatchObject({ lifecycle: "placed", ownerId: "owner", armed: false });
+          for (let i = 0; i <= PROXIMITY_BOMB.armSeconds / STEP; i++) step();
+          expect(sim.explosiveSnapshots()[0].armed).toBe(true);
+        }
+      }
+    } finally { sim.dispose(); }
+  });
+
   it("gives server-simulated blast-affected boxes angular velocity", async () => {
     const sim = await BoxSim.create();
     try {
@@ -220,6 +259,37 @@ describe("server box simulation", () => {
     } finally {
       sim.dispose();
     }
+  });
+
+  it("arms surface proximity bombs and safely rearms after another player carries and rethrows them", async () => {
+    const sim = await BoxSim.create();
+    try {
+      sim.addPlayer("owner", { x: -10, y: 0, z: 12 });
+      sim.launchExplosive("owner", "proximityBomb", { x: -10, y: 1.72, z: 12 }, { x: 1, y: 0, z: 0 });
+      const explosions: { owner: string }[] = [];
+      expect(sim.detonateProximityBombs(() => true, (event) => explosions.push(event))).toBe(0);
+      run(sim, 0.65);
+      const deployed = sim.explosiveSnapshots()[0];
+      expect(deployed).toMatchObject({ lifecycle: "placed", armed: false });
+      expect(sim.detonateProximityBombs(() => true, () => {})).toBe(0);
+      run(sim, PROXIMITY_BOMB.armSeconds);
+      expect(sim.explosiveSnapshots()[0].armed).toBe(true);
+      expect(sim.detonateStickyBombs("owner", () => {})).toBe(0);
+      sim.addPlayer("other", { x: deployed.x - 0.5, y: 0, z: deployed.z });
+      sim.setPose("other", { x: deployed.x - 0.5, y: 0, z: deployed.z, yaw: 0, pitch: 0 });
+      expect(sim.grabStickyBomb("other", deployed.id)).toBe(true);
+      run(sim, PROXIMITY_BOMB.armSeconds);
+      expect(sim.explosiveSnapshots()[0]).toMatchObject({ ownerId: "owner", holder: "other", armed: false });
+      expect(sim.detonateProximityBombs(() => true, () => {})).toBe(0);
+      expect(sim.throwHeld("other", { x: 0, y: -1, z: 0 })).toBe(true);
+      run(sim, 0.5);
+      expect(sim.explosiveSnapshots()[0].armed).toBe(false);
+      run(sim, PROXIMITY_BOMB.armSeconds);
+      expect(sim.detonateProximityBombs(() => false, () => {})).toBe(0);
+      expect(sim.detonateProximityBombs(() => true, (event) => explosions.push(event))).toBe(1);
+      expect(explosions).toEqual([expect.objectContaining({ owner: "owner" })]);
+      expect(sim.explosiveSnapshots()).toHaveLength(0);
+    } finally { sim.dispose(); }
   });
 
   it("opens a breach for blasts and launcher rounds once its bricks are gone", async () => {

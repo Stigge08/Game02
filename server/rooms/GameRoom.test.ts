@@ -19,14 +19,22 @@ import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "..
 import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
 import { TARGET_DEFS, TARGET_RULES } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
-import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
+import { PROXIMITY_BOMB } from "../../shared/explosives.js";
+import { MEDICAL_KIT, type MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AMMO_CRATE, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
 import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
 import { SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
+import { REPAIR_TOOL, type RepairStatus } from "../../shared/repairTool.js";
+import type { BinocularSpot } from "../../shared/binoculars.js";
+import { FIELD_TOOLS } from "../../shared/fieldTools.js";
+import { ARTILLERY, type ArtilleryFeedback } from "../../shared/artillery.js";
 import { SENTRY, type SentryFeedback } from "../../shared/sentry.js";
+import { EARLY_RESPAWN_DELAY_SECONDS } from "../application/playerLifecycle.js";
+import RAPIER from "@dimforge/rapier3d-compat";
+import type { ClassLoadoutConfirmedMessage } from "../../shared/protocol.js";
 
 const PORT = 2599;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -191,7 +199,7 @@ describe("game room", () => {
     try {
       owner.send(MESSAGES.pose, { ...pose, x: 5, z: 12 });
       mover.send(MESSAGES.pose, { ...pose, x: 7, z: 12 });
-      owner.send(MESSAGES.setClassLoadout, { classId: "engineer", toolOptionIds: ["sentry-gun-kit-heavy"] });
+      owner.send(MESSAGES.setClassLoadout, { classId: "support", toolOptionIds: ["ammo-supply-kit-upgraded", "sentry-gun-kit-heavy"] });
       await wait(150);
       const deploy = { requestId: "deploy-sentry", action: "place", variant: "heavy", point: { x: 5, y: 0, z: 10.8 }, yaw: 0 };
       mover.send(MESSAGES.sentryAction, { ...deploy, requestId: "spoof-sentry" });
@@ -259,7 +267,7 @@ describe("game room", () => {
       const local = matchMaker.getLocalRoomById(owner.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local room");
       owner.send(MESSAGES.pose, { ...pose, x: 5, z: 12 });
-      owner.send(MESSAGES.setClassLoadout, { classId: "engineer", toolOptionIds: ["sentry-gun-kit-heavy"] });
+      owner.send(MESSAGES.setClassLoadout, { classId: "support", toolOptionIds: ["sentry-gun-kit-heavy"] });
       await wait(100);
       const barrelIndex = local.boxes.sandbox.boxBarrels.findIndex((kind) => kind === "explosive");
       const barrel = local.boxes.sandbox.bodies[barrelIndex];
@@ -317,10 +325,214 @@ describe("game room", () => {
     await b.leave();
   });
 
+  it("replicates area repair, continues around a completed anchor and stops on release", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const engineer = await client.create<GameState>(GAME_ROOM);
+    const observer = await client.joinById<GameState>(engineer.roomId);
+    const progress: RepairStatus[] = [];
+    engineer.onMessage(MESSAGES.repairStatus, (message) => { if (message) progress.push(message); });
+    for (const room of [engineer, observer]) room.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(engineer.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      const brick = brickAt("test-wall-north", 8.5, EYE_HEIGHT);
+      const [x, y, z] = brick.position;
+      const neighbor = ARENA_BRICKS.find((candidate) => candidate.componentId === brick.componentId &&
+        candidate.index !== brick.index && Math.hypot(candidate.position[0] - x, candidate.position[1] - y, candidate.position[2] - z) <
+        REPAIR_TOOL.structuralRadius)!;
+      const distant = ARENA_BRICKS.find((candidate) => candidate.componentId === brick.componentId &&
+        Math.hypot(candidate.position[0] - x, candidate.position[1] - y, candidate.position[2] - z) > REPAIR_TOOL.structuralRadius)!;
+      const distance = REPAIR_TOOL.reach - 0.5;
+      observer.send(MESSAGES.pose, { ...pose, x: -12, z: 12 });
+      engineer.send(MESSAGES.pose, { ...pose, x, z: z + distance, pitch: Math.atan2(y - EYE_HEIGHT, distance) });
+      engineer.send(MESSAGES.setClassLoadout, { classId: "engineer", toolOptionIds: ["sentry-gun-kit"] });
+      const damage = REPAIR_TOOL.integrityPerUse + 5;
+      const neighborDamage = REPAIR_TOOL.integrityPerUse * 2 + 5;
+      local.damageBricks([{ index: brick.index, damage }, { index: neighbor.index, damage: neighborDamage },
+        { index: distant.index, damage }], { x, y, z }, 1);
+      await expect.poll(() => brickValue(observer, brick.index)).toBe(brick.maxIntegrity - damage);
+      await expect.poll(() => engineer.state.players.get(engineer.sessionId)?.classId).toBe("engineer");
+      const target = { kind: "brick", id: brick.index };
+      engineer.send(MESSAGES.repairIntent, target);
+      engineer.send(MESSAGES.repairIntent, target);
+      await expect.poll(() => brickValue(observer, brick.index)).toBe(brick.maxIntegrity - 5);
+      await expect.poll(() => brickValue(observer, neighbor.index)).toBe(neighbor.maxIntegrity - neighborDamage + REPAIR_TOOL.integrityPerUse);
+      expect(progress).toHaveLength(1);
+      expect(progress[0].bricks).toEqual(expect.arrayContaining([brick.index, neighbor.index]));
+      engineer.send(MESSAGES.repairIntent, null);
+      await wait(REPAIR_TOOL.cooldownSeconds * 1000 + 100);
+      expect(brickValue(observer, brick.index)).toBe(brick.maxIntegrity - 5);
+      expect(brickValue(observer, neighbor.index)).toBe(neighbor.maxIntegrity - neighborDamage + REPAIR_TOOL.integrityPerUse);
+      engineer.send(MESSAGES.pose, { ...pose, x, z: z + distance, yaw: Math.PI });
+      engineer.send(MESSAGES.repairIntent, target);
+      await expect.poll(() => engineer.state.players.get(engineer.sessionId)?.yaw).toBeCloseTo(Math.PI);
+      expect(brickValue(observer, brick.index)).toBe(brick.maxIntegrity - 5);
+      engineer.send(MESSAGES.pose, { ...pose, x, z: z + distance, pitch: Math.atan2(y - EYE_HEIGHT, distance) });
+      engineer.send(MESSAGES.repairIntent, target);
+      await expect.poll(() => brickValue(observer, brick.index)).toBe(brick.maxIntegrity);
+      expect(brickValue(observer, neighbor.index)).toBe(neighbor.maxIntegrity - 5);
+      await wait(REPAIR_TOOL.cooldownSeconds * 1000 + 100);
+      // A stale anchor from a crosshair sweep repairs the aimed area, never the remote brick.
+      engineer.send(MESSAGES.repairIntent, { kind: "brick", id: distant.index });
+      await expect.poll(() => brickValue(observer, neighbor.index)).toBe(neighbor.maxIntegrity);
+      expect(progress).toHaveLength(3);
+      expect(progress.at(-1)?.integrity).toBe(progress.at(-1)?.maximum);
+      expect(brickValue(observer, distant.index)).toBe(distant.maxIntegrity - damage);
+    } finally {
+      await observer.leave();
+      await engineer.leave();
+    }
+  });
+
+  it("shares a server-confirmed binocular spot only with the spotter and teammates", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const recon = await client.create<GameState>(GAME_ROOM);
+    const ally = await client.joinById<GameState>(recon.roomId);
+    const enemy = await client.joinById<GameState>(recon.roomId);
+    const rooms = [recon, ally, enemy];
+    const spots = [[], [], []] as BinocularSpot[][];
+    rooms.forEach((room, index) => {
+      room.onMessage("*", () => {});
+      room.onMessage(MESSAGES.binocularSpot, (spot) => spots[index].push(spot));
+    });
+    try {
+      const local = matchMaker.getLocalRoomById(recon.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      local.state.players.get(recon.sessionId)!.team = 1;
+      local.state.players.get(ally.sessionId)!.team = 1;
+      local.state.players.get(enemy.sessionId)!.team = 2;
+      recon.send(MESSAGES.pose, { ...pose, x: 0, z: 11 });
+      ally.send(MESSAGES.pose, { ...pose, x: 4, z: 11 });
+      enemy.send(MESSAGES.pose, { ...pose, x: 0, z: 8 });
+      recon.send(MESSAGES.setClassLoadout, { classId: "recon", toolOptionIds: ["proximity-bomb-kit"] });
+      await expect.poll(() => recon.state.players.get(enemy.sessionId)?.z).toBe(8);
+      await expect.poll(() => recon.state.players.get(recon.sessionId)?.classId).toBe("recon");
+      recon.send(MESSAGES.useClassTool, { requestId: "spot", toolOptionId: "binoculars" });
+      await expect.poll(() => spots[1][0]?.targetId).toBe(enemy.sessionId);
+      expect(spots[0]).toEqual([{ targetId: enemy.sessionId, position: { x: 0, y: 0, z: 8 } }]);
+      expect(spots[2]).toEqual([]);
+    } finally {
+      await Promise.all(rooms.map((room) => room.leave()));
+    }
+  });
+
+  it("locks artillery targeting, releases its operator and automatically fires impact shells through depletion", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const support = await client.create<GameState>(GAME_ROOM);
+    const observer = await client.joinById<GameState>(support.roomId);
+    const explosions: { x: number; y: number; z: number }[] = [];
+    const depleted: { x: number; y: number; z: number }[] = [];
+    observer.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
+    observer.onMessage(MESSAGES.deployableDepleted, (message) => depleted.push(message));
+    for (const room of [support, observer]) room.onMessage("*", () => {});
+    try {
+      support.send(MESSAGES.pose, { ...pose, x: 5, z: 12, pitch: -1 });
+      observer.send(MESSAGES.pose, { ...pose, x: -12, z: 12 });
+      support.send(MESSAGES.setClassLoadout, { classId: "support", toolOptionIds: ["compact-artillery"] });
+      await expect.poll(() => support.state.players.get(support.sessionId)?.classId).toBe("support");
+      support.send(MESSAGES.useClassTool, { requestId: "place-artillery", toolOptionId: "compact-artillery" });
+      const device = () => observer.state.fieldTools.get(support.sessionId);
+      await expect.poll(() => device()?.armed).toBe(true);
+      expect(device()?.rounds).toBe(FIELD_TOOLS.artillery.rounds);
+      expect(device()?.operator).toBe(support.sessionId);
+      support.send(MESSAGES.pose, { ...pose, x: 12, z: 12, pitch: -0.45 });
+      await expect.poll(() => support.state.players.get(support.sessionId)?.pitch).toBeCloseTo(-0.45);
+      expect(support.state.players.get(support.sessionId)?.x).toBe(5);
+      const request = { requestId: "fire-artillery", owner: support.sessionId, action: "target", yaw: 0, pitch: ARTILLERY.initialPitch };
+      support.send(MESSAGES.artilleryAction, request);
+      await expect.poll(() => device()?.warning).toBe(true);
+      expect(device()?.operator).toBe("");
+      expect(device()?.rounds).toBe(FIELD_TOOLS.artillery.rounds);
+      expect(explosions).toHaveLength(0);
+      const strike = { x: device()!.strikeX, z: device()!.strikeZ };
+      support.send(MESSAGES.artilleryAction, request);
+      await expect.poll(() => [...observer.state.projectiles.keys()].some((id) => id.startsWith("artillery-shell")),
+        { timeout: FIELD_TOOLS.artillery.warningSeconds * 1000 + 2000 }).toBe(true);
+      expect(device()?.rounds).toBe(FIELD_TOOLS.artillery.rounds - 1);
+      await expect.poll(() => explosions.length, { timeout: 4000 }).toBeGreaterThanOrEqual(1);
+      expect(explosions[0].x).toBeCloseTo(strike.x);
+      expect(explosions[0].z).toBeCloseTo(strike.z);
+      await expect.poll(() => device(), { timeout: FIELD_TOOLS.artillery.cooldown * FIELD_TOOLS.artillery.rounds * 1000 }).toBeUndefined();
+      expect(depleted).toHaveLength(1);
+      expect([...observer.state.projectiles.keys()].some((id) => id.startsWith("artillery-shell"))).toBe(true);
+      await expect.poll(() => explosions.length, { timeout: ARTILLERY.flightSeconds * 1000 }).toBeGreaterThanOrEqual(FIELD_TOOLS.artillery.rounds);
+      support.send(MESSAGES.pose, { ...pose, x: 5, z: 12, yaw: Math.PI / 2, pitch: -1 });
+      await expect.poll(() => support.state.players.get(support.sessionId)?.yaw).toBeCloseTo(Math.PI / 2);
+      support.send(MESSAGES.useClassTool, { requestId: "second-artillery", toolOptionId: "compact-artillery" });
+      await expect.poll(() => device()?.operator).toBe(support.sessionId);
+      expect(device()?.rounds).toBe(FIELD_TOOLS.artillery.rounds);
+      expect(device()?.baseYaw).toBeCloseTo(Math.PI / 2);
+      expect(device()?.aimYaw).toBeCloseTo(Math.PI / 2);
+    } finally {
+      await observer.leave();
+      await support.leave();
+    }
+  }, 20000);
+
+  it("picks up active artillery with E intent and preserves damage and spent ammo through carried relocation", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create<GameState>(GAME_ROOM);
+    const ally = await client.joinById<GameState>(owner.roomId);
+    const feedback: ArtilleryFeedback[] = [];
+    for (const room of [owner, ally]) room.onMessage("*", () => {});
+    ally.onMessage(MESSAGES.artilleryFeedback, (value) => feedback.push(value));
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing local room");
+      owner.send(MESSAGES.pose, { ...pose, x: 5, z: 12, pitch: -1 });
+      ally.send(MESSAGES.pose, { ...pose, x: 6.5, z: 12, pitch: -1 });
+      owner.send(MESSAGES.setClassLoadout, { classId: "support", toolOptionIds: ["compact-artillery"] });
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.classId).toBe("support");
+      local.state.players.get(owner.sessionId)!.team = 1;
+      local.state.players.get(ally.sessionId)!.team = 2;
+      owner.send(MESSAGES.useClassTool, { requestId: "deploy", toolOptionId: "compact-artillery" });
+      const device = () => ally.state.fieldTools.get(owner.sessionId);
+      await expect.poll(() => device()?.operator).toBe(owner.sessionId);
+      ally.send(MESSAGES.artilleryAction, { requestId: "enemy", owner: owner.sessionId, action: "move" });
+      await expect.poll(() => feedback.at(-1)?.reason).toBe("TEAMMATES ONLY");
+      local.state.players.get(ally.sessionId)!.team = 1;
+      ally.send(MESSAGES.artilleryAction, { requestId: "occupied", owner: owner.sessionId, action: "move" });
+      await expect.poll(() => feedback.at(-1)?.reason).toBe("ARTILLERY OCCUPIED");
+      owner.send(MESSAGES.artilleryAction, { requestId: "salvo", owner: owner.sessionId, action: "target", yaw: 0, pitch: ARTILLERY.initialPitch });
+      await expect.poll(() => device()?.warning).toBe(true);
+      await expect.poll(() => device()?.rounds, { timeout: FIELD_TOOLS.artillery.warningSeconds * 1000 + 2000 })
+        .toBe(FIELD_TOOLS.artillery.rounds - 1);
+      const shooter = ally.state.players.get(ally.sessionId)!;
+      const origin = { x: shooter.x, y: shooter.y + EYE_HEIGHT, z: shooter.z };
+      const offset = { x: device()!.x - origin.x, y: ARTILLERY.muzzleHeight / 2 - origin.y, z: device()!.z - origin.z };
+      const length = Math.hypot(offset.x, offset.y, offset.z);
+      ally.send(MESSAGES.shot, { weapon: 0, origin, direction: { x: offset.x / length, y: offset.y / length, z: offset.z / length } });
+      await expect.poll(() => device()?.health).toBeLessThan(ARTILLERY.health);
+      const health = device()!.health;
+      const rounds = device()!.rounds;
+      const originalX = device()!.x;
+      ally.send(MESSAGES.artilleryAction, { requestId: "move", owner: owner.sessionId, action: "move" });
+      await expect.poll(() => device()?.moving).toBe(true);
+      expect(device()?.warning).toBe(false);
+      expect(device()?.operator).toBe(ally.sessionId);
+      const beforeWalking = ally.state.players.get(ally.sessionId)!.x;
+      ally.send(MESSAGES.pose, { ...pose, x: beforeWalking + 1, z: 12, pitch: -1 });
+      await expect.poll(() => ally.state.players.get(ally.sessionId)!.x).toBeGreaterThan(beforeWalking);
+      expect(ally.state.players.get(ally.sessionId)?.crouching).toBe(false);
+      await expect.poll(() => device()?.x).toBe(ally.state.players.get(ally.sessionId)!.x);
+      ally.send(MESSAGES.artilleryAction, { requestId: "place", owner: owner.sessionId, action: "place" });
+      await expect.poll(() => feedback.at(-1)?.requestId).toBe("place");
+      expect(feedback.at(-1)?.ok).toBe(true);
+      await expect.poll(() => device()?.moving).toBe(false);
+      expect(device()?.x).not.toBe(originalX);
+      expect(device()?.rounds).toBe(rounds);
+      expect(device()?.health).toBe(health);
+      expect(device()?.warning).toBe(false);
+      expect(ally.state.players.get(ally.sessionId)?.crouching).toBe(true);
+      ally.send(MESSAGES.artilleryAction, { requestId: "exit", owner: owner.sessionId, action: "exit" });
+      await expect.poll(() => device()?.operator).toBe("");
+    } finally { await ally.leave(); await owner.leave(); }
+  });
+
   it("validates and replicates class tool loadouts and checks tool ownership", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.joinOrCreate(GAME_ROOM);
-    const confirmed: { classId: string; toolOptionIds: string[] }[] = [];
+    const confirmed: ClassLoadoutConfirmedMessage[] = [];
     const loadoutRejected: { reason: string }[] = [];
     const validated: { requestId: string; toolOptionId: string }[] = [];
     const actionRejected: { requestId: string; reason: string }[] = [];
@@ -330,7 +542,7 @@ describe("game room", () => {
     room.onMessage(MESSAGES.classToolRejected, (message) => actionRejected.push(message));
 
     try {
-      await wait(100);
+      await expect.poll(() => room.state.players?.get(room.sessionId)?.classId).toBe("assault");
       const player = room.state.players.get(room.sessionId)!;
       expect(player.classId).toBe("assault");
       expect([...player.toolOptionIds]).toEqual(["breach-kit"]);
@@ -347,6 +559,7 @@ describe("game room", () => {
         toolOptionIds: ["compact-artillery"],
       });
 
+      room.send(MESSAGES.pose, { ...pose, x: 5, z: 12, pitch: -1 });
       room.send(MESSAGES.useClassTool, {
         requestId: "valid-tool-request",
         toolOptionId: "compact-artillery",
@@ -384,11 +597,47 @@ describe("game room", () => {
       room.send(MESSAGES.lockClassLoadout, {});
       room.send(MESSAGES.setClassLoadout, {
         classId: "engineer",
-        toolOptionIds: ["repair-tool"],
+        toolOptionIds: ["sentry-gun-kit"],
       });
       await wait(150);
-      expect(loadoutRejected).toContainEqual({ reason: "LOADOUT_LOCKED" });
+      expect(confirmed.at(-1)).toEqual({ classId: "engineer", toolOptionIds: ["sentry-gun-kit"], pendingRespawn: true });
       expect(player.classId).toBe("support");
+    } finally {
+      await room.leave();
+    }
+  });
+
+  it.each([
+    { classId: "medic", toolOptionIds: [], tool: "medical-kit", wrongVariant: "medical-kit-upgraded",
+      capacity: MEDICAL_KIT.capacity.standard },
+    { classId: "medic", toolOptionIds: ["medical-kit-upgraded"], tool: "medical-kit-upgraded", wrongVariant: "medical-kit",
+      capacity: MEDICAL_KIT.capacity.upgraded },
+    { classId: "support", toolOptionIds: ["compact-artillery"], tool: "ammo-supply-kit", wrongVariant: "ammo-supply-kit-upgraded",
+      capacity: AMMO_CRATE.capacity.standard },
+    { classId: "support", toolOptionIds: ["compact-artillery", "ammo-supply-kit-upgraded"], tool: "ammo-supply-kit-upgraded",
+      wrongVariant: "ammo-supply-kit", capacity: AMMO_CRATE.capacity.upgraded },
+  ])("authorizes built-in $tool independently of deployable slots and rejects the other variant", async ({
+    classId, toolOptionIds, tool, wrongVariant, capacity,
+  }) => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const rejections: { requestId: string; reason: string }[] = [];
+    room.onMessage("*", () => {});
+    room.onMessage(MESSAGES.classToolRejected, (message) => rejections.push(message));
+    try {
+      room.send(MESSAGES.setClassLoadout, { classId, toolOptionIds });
+      room.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
+      await expect.poll(() => room.state.players.get(room.sessionId)?.classId).toBe(classId);
+      room.send(MESSAGES.lockClassLoadout, {});
+      room.send(MESSAGES.useClassTool, { requestId: "wrong-variant", toolOptionId: wrongVariant });
+      await expect.poll(() => rejections).toContainEqual({ requestId: "wrong-variant", reason: "TOOL_NOT_EQUIPPED" });
+      room.send(MESSAGES.useClassTool, { requestId: "builtin-pack", toolOptionId: tool });
+      const packs = classId === "medic" ? room.state.medicalKits : room.state.ammoCrates;
+      await expect.poll(() => packs.size).toBe(1);
+      expect([...packs.values()][0]).toMatchObject({ ownerId: room.sessionId, capacity, remaining: capacity, holder: "" });
+      room.send(MESSAGES.useClassTool, { requestId: "second-pack", toolOptionId: tool });
+      await expect.poll(() => rejections).toContainEqual({ requestId: "second-pack", reason: "KIT_ALREADY_DEPLOYED" });
+      expect(packs.size).toBe(1);
+      if (classId === "support") expect([...room.state.players.get(room.sessionId)!.toolOptionIds]).toContain("compact-artillery");
     } finally {
       await room.leave();
     }
@@ -482,21 +731,20 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
-      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
       await wait(1000);
       expect(reviveStatuses.some((status) => status.active && status.progressSeconds > 0)).toBe(true);
       attacker.send(MESSAGES.shot, shot(0, -10));
       await wait(250);
       expect(reviver.state.players.get(reviver.sessionId)!.health).toBe(25);
-      expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "damaged" });
+      expect(reviveStatuses).toContainEqual(expect.objectContaining({ active: false, reason: "damaged" }));
       await wait(2100);
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: true, health: 0,
       });
 
-      // The interrupted attempt can be restarted after the damage event.
-      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
-      await wait(3300);
+      // Staying nearby starts a new full charge after damage.
+      await expect.poll(() => revived.length, { timeout: 3500 }).toBe(1);
+      await expect.poll(() => victim.state.players.get(victim.sessionId)?.downed).toBe(false);
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: false, health: 80, deaths: 0,
       });
@@ -534,7 +782,6 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
-      reviver.send(MESSAGES.startRevive, { victimId: victim.sessionId });
       await wait(1000);
       reviver.send(MESSAGES.pose, { ...pose, x: -9.5, z: 5 });
       await wait(2200);
@@ -1031,12 +1278,17 @@ describe("game room", () => {
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       const deployed = localRoom.boxes.explosiveSnapshots().find((bomb) => bomb.kind === "stickyBomb");
       if (!deployed) throw new Error("Sticky bomb was not created");
+      expect(Math.abs(deployed.qw)).toBeLessThan(0.99);
       mover.send(MESSAGES.pose, { ...pose, x: deployed.x - 0.5, y: 0, z: deployed.z });
       await wait(100);
       expect(owner.state.explosives.get(deployed.id)).toMatchObject({
         ownerId: owner.sessionId,
         lifecycle: "placed",
         placementMode: "surface-attached",
+        qx: deployed.qx,
+        qy: deployed.qy,
+        qz: deployed.qz,
+        qw: deployed.qw,
       });
       mover.send(MESSAGES.grabSticky, { stickyId: deployed.id });
       await wait(250);
@@ -1059,7 +1311,7 @@ describe("game room", () => {
     }
   });
 
-  it("authoritatively deploys, moves, heals and removes a medical kit for both clients", async () => {
+  it("authoritatively deploys, moves and preserves medical stock across small repeat top-ups for both clients", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const owner = await client.create(GAME_ROOM);
     const mover = await client.joinById(owner.roomId);
@@ -1088,7 +1340,7 @@ describe("game room", () => {
       if (!(localRoom instanceof GameRoom) || !localRoom.boxes) throw new Error("Missing local room");
       const kit = [...localRoom.state.medicalKits.values()][0];
       if (!kit) throw new Error("Medical kit was not deployed");
-      expect(mover.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, remaining: 1 });
+      expect(mover.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, remaining: MEDICAL_KIT.capacity.standard });
       owner.send(MESSAGES.useClassTool, { requestId: "duplicate-kit", toolOptionId: "medical-kit" });
       await wait(100);
       expect(rejected).toContainEqual(expect.objectContaining({ reason: "KIT_ALREADY_DEPLOYED" }));
@@ -1107,24 +1359,20 @@ describe("game room", () => {
       expect(owner.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
       mover.send(MESSAGES.release, {});
       await wait(100);
-      Object.assign(moverState, { x: kit.x, y: kit.y, z: kit.z, health: 99 });
-      await wait(400);
-      expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
-      expect(owner.state.medicalKits.has(kit.id)).toBe(false);
-      expect(mover.state.medicalKits.has(kit.id)).toBe(false);
-      expect(effectsA).toHaveLength(1);
-      expect(effectsB).toHaveLength(1);
-      owner.send(MESSAGES.useClassTool, { requestId: "deploy-again", toolOptionId: "medical-kit" });
-      await wait(150);
-      const secondKit = [...localRoom.state.medicalKits.values()][0];
-      if (!secondKit) throw new Error("Second medical kit was not deployed");
-      expect(secondKit.id).not.toBe(kit.id);
-      moverState.health = PLAYER_MAX_HEALTH - 2;
-      // Follow the thrown kit so this checks fresh-kit accounting, not projectile drift.
+      Object.assign(moverState, { x: kit.x, y: kit.y, z: kit.z, health: 95 });
       await vi.waitFor(() => {
-        Object.assign(moverState, { x: secondKit.x, y: secondKit.y, z: secondKit.z });
+        Object.assign(moverState, { x: kit.x, y: kit.y, z: kit.z });
         expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
-        expect(owner.state.medicalKits.has(secondKit.id)).toBe(false);
+        expect(owner.state.medicalKits.get(kit.id)?.remaining).toBeCloseTo(MEDICAL_KIT.capacity.standard - 5);
+      }, { timeout: 2000, interval: 25 });
+      expect(mover.state.medicalKits.get(kit.id)?.supplyFraction).toBeCloseTo((MEDICAL_KIT.capacity.standard - 5) / MEDICAL_KIT.capacity.standard);
+      expect(effectsA).toHaveLength(0);
+      expect(effectsB).toHaveLength(0);
+      moverState.health = PLAYER_MAX_HEALTH - 2;
+      await vi.waitFor(() => {
+        Object.assign(moverState, { x: kit.x, y: kit.y, z: kit.z });
+        expect(mover.state.players.get(mover.sessionId)!.health).toBe(PLAYER_MAX_HEALTH);
+        expect(owner.state.medicalKits.get(kit.id)?.remaining).toBeCloseTo(MEDICAL_KIT.capacity.standard - 7);
       }, { timeout: 3000, interval: 25 });
       expect(feedback).toContainEqual(expect.objectContaining({ state: "healing" }));
       expect(feedback).toContainEqual(expect.objectContaining({ state: "full" }));
@@ -1134,7 +1382,7 @@ describe("game room", () => {
     }
   });
 
-  it.each(["standard", "upgraded"] as const)("atomically resupplies from a %s ammunition crate and replicates portability and depletion", async (variant) => {
+  it.each(["standard", "upgraded"] as const)("proportionally resupplies from a %s ammunition crate and replicates portability and repeat use", async (variant) => {
     const client = new Client(`http://localhost:${PORT}`);
     const owner = await client.create(GAME_ROOM);
     const mover = await client.joinById(owner.roomId);
@@ -1181,24 +1429,21 @@ describe("game room", () => {
       await wait(100);
       const nearby = (room: typeof owner) => Object.assign(local.state.players.get(room.sessionId)!, { x: -9.3, y: 0, z: 10 });
       nearby(owner); nearby(mover); nearby(third);
-      expect(mover.state.ammoCrates.get(crate.id)).toMatchObject({ capacity: AMMO_CRATE.charges[variant], ownerId: owner.sessionId });
+      expect(mover.state.ammoCrates.get(crate.id)).toMatchObject({ capacity: AMMO_CRATE.capacity[variant], ownerId: owner.sessionId });
       expect(rejections).toContainEqual(expect.objectContaining({ reason: "TOOL_NOT_EQUIPPED" }));
       owner.send(MESSAGES.useClassTool, { requestId: "duplicate-ammo", toolOptionId });
-      third.send(MESSAGES.useAmmoCrate, { id: crate.id, reserves: [999], stickyAmmo: 999 });
-      mover.send(MESSAGES.useAmmoCrate, { id: null });
       await wait(100);
       expect(rejections).toContainEqual(expect.objectContaining({ reason: "KIT_ALREADY_DEPLOYED" }));
-      expect(suppliesC.at(-1)?.result).toBe("full");
-      expect(suppliesB.at(-1)?.result).toBe("invalid-request");
-      expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.charges[variant]);
+      expect(suppliesC).toEqual([]);
+      expect(suppliesB).toEqual([]);
+      expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.capacity[variant]);
       mover.send(MESSAGES.grabAmmoCrate, { id: "missing", requestId: "missing-crate" });
       mover.send(MESSAGES.grabAmmoCrate, { id: crate.id, requestId: "grab-ammo" });
       await wait(100);
       expect(pickups).toEqual([{ requestId: "missing-crate", result: "unavailable" }, { requestId: "grab-ammo", result: "picked-up" }]);
       expect(owner.state.ammoCrates.get(crate.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
-      mover.send(MESSAGES.useAmmoCrate, { id: crate.id });
       await wait(60);
-      expect(suppliesB.at(-1)?.result).toBe("unavailable");
+      expect(suppliesB).toEqual([]);
       mover.send(MESSAGES.release, {});
       await wait(100);
       parkCrate();
@@ -1215,46 +1460,40 @@ describe("game room", () => {
       }
       await wait(WEAPON_CATALOGUE[0].reloadTime * 1000 + 150);
       if (variant === "upgraded") {
-        owner.send(MESSAGES.useAmmoCrate, { id: crate.id });
-        await wait(100);
-        expect(suppliesA.at(-1)?.result).toBe("full");
-        expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.charges.upgraded);
         owner.send(MESSAGES.selectWeapon, { weapon: 0 });
         await wait(WEAPON_CATALOGUE[0].reloadTime * 1000 + 150);
       }
       Object.assign(local.state.players.get(third.sessionId)!, { x: 10 });
-      third.send(MESSAGES.useAmmoCrate, { id: crate.id });
-      await wait(70);
-      expect(suppliesC.at(-1)?.result).toBe("out-of-range");
+      expect(suppliesC).toEqual([]);
+      nearby(owner);
+      await expect.poll(() => suppliesA.some(({ result, progress }) => result === "charging" && (progress ?? 0) > 0)).toBe(true);
+      expect(suppliesA.some(({ result }) => result === "resupplied")).toBe(false);
+      Object.assign(local.state.players.get(owner.sessionId)!, { x: 10 });
+      await expect.poll(() => suppliesA.at(-1)?.result).toBe("interrupted");
       nearby(owner); nearby(mover);
-      owner.send(MESSAGES.useAmmoCrate, { id: crate.id });
-      owner.send(MESSAGES.useAmmoCrate, { id: crate.id });
-      mover.send(MESSAGES.useAmmoCrate, { id: crate.id });
-      await wait(150);
+      await expect.poll(() => suppliesA.some(({ result, progress }, index) =>
+        suppliesA[index - 1]?.result === "interrupted" && result === "charging" && progress === 0)).toBe(true);
+      await expect.poll(() => [...suppliesA, ...suppliesB].filter(({ result }) => result === "resupplied").length,
+        { timeout: (AMMO_CRATE.chargeSeconds + 2) * 1000 }).toBe(2);
       const successes = [...suppliesA, ...suppliesB].filter((message) => message.result === "resupplied");
       expect(successes, JSON.stringify({ suppliesA, suppliesB, x: crate.x, y: crate.y, z: crate.z }))
-        .toHaveLength(variant === "standard" ? 1 : 2);
+        .toHaveLength(2);
       for (const success of successes) {
         expect(success.reserves).toEqual(WEAPON_CATALOGUE.map((weapon) => weapon.reserve));
         expect(success.stickyAmmo).toBe(STICKY_BOMB_CAPACITY);
       }
-      if (variant === "upgraded") {
-        expect(suppliesA.some((message) => message.result === "already-served")).toBe(true);
-        expect(mover.state.ammoCrates.get(crate.id)?.remaining).toBe(1);
-        expect(mover.state.ammoCrates.get(crate.id)?.supplyFraction).toBeCloseTo(1 / AMMO_CRATE.charges.upgraded);
-        nearby(third);
-        third.send(MESSAGES.explosive, { kind: "stickyBomb", origin: { x: -9.3, y: EYE_HEIGHT, z: 10 }, direction: { x: 0, y: 1, z: 0 } });
-        third.send(MESSAGES.useAmmoCrate, { id: crate.id });
-        await wait(150);
-        expect(suppliesC.at(-1)?.result).toBe("resupplied");
-      }
-      expect(owner.state.ammoCrates.has(crate.id)).toBe(false);
-      expect(mover.state.ammoCrates.has(crate.id)).toBe(false);
-      expect(burstsA).toHaveLength(1);
-      expect(burstsB).toHaveLength(1);
-      owner.send(MESSAGES.useClassTool, { requestId: "fresh-ammo", toolOptionId });
-      await wait(100);
-      expect(mover.state.ammoCrates.size).toBe(1);
+      const roundsPerLoadout = WEAPON_CATALOGUE.reduce((total, weapon) => total + weapon.reserve, 0) + STICKY_BOMB_CAPACITY;
+      const remaining = AMMO_CRATE.capacity[variant] - 3 / roundsPerLoadout;
+      await expect.poll(() => mover.state.ammoCrates.get(crate.id)?.remaining).toBeCloseTo(remaining);
+      expect(mover.state.ammoCrates.get(crate.id)?.supplyFraction).toBeCloseTo(remaining / AMMO_CRATE.capacity[variant]);
+      const ownerState = local.state.players.get(owner.sessionId)!;
+      owner.send(MESSAGES.shot, { weapon: 0, origin: { x: ownerState.x, y: EYE_HEIGHT, z: ownerState.z }, direction: { x: 0, y: 1, z: 0 } });
+      owner.send(MESSAGES.reloadWeapon, { weapon: 0 });
+      await expect.poll(() => suppliesA.filter(({ result }) => result === "resupplied").length,
+        { timeout: (WEAPON_CATALOGUE[0].reloadTime + AMMO_CRATE.chargeSeconds + 2) * 1000 }).toBe(2);
+      await expect.poll(() => mover.state.ammoCrates.get(crate.id)?.remaining).toBeCloseTo(remaining - 1 / roundsPerLoadout);
+      expect(burstsA).toHaveLength(0);
+      expect(burstsB).toHaveLength(0);
       await owner.leave();
       await wait(100);
       expect(mover.state.ammoCrates.size).toBe(0);
@@ -1263,7 +1502,7 @@ describe("game room", () => {
       await mover.leave();
       await third.leave();
     }
-  }, 10_000);
+  }, 15_000);
 
   it("synchronizes explosives and applies server blast damage", async () => {
     const client = new Client(`http://localhost:${PORT}`);
@@ -1336,6 +1575,195 @@ describe("game room", () => {
     }
   }, 10_000);
 
+  it.each(["medic", "support", "engineer", "recon", "assault"])(
+    "rejects breach throws, reloads and detonation without an equipped Assault kit for %s", async (classId) => {
+      const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+      const rejected: string[] = [];
+      room.onMessage("*", () => {});
+      room.onMessage(MESSAGES.explosiveRejected, (reason: string) => rejected.push(reason));
+      try {
+        room.send(MESSAGES.setClassLoadout, { classId, toolOptionIds: [] });
+        room.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
+        await expect.poll(() => room.state.players.get(room.sessionId)?.x).toBe(-10);
+        const request = { origin: { x: -10, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 0, z: -1 } };
+        room.send(MESSAGES.explosive, { ...request, kind: "stickyBomb" });
+        room.send(MESSAGES.reloadSticky, {});
+        room.send(MESSAGES.detonateSticky, {});
+        await expect.poll(() => rejected).toEqual(Array(3).fill("ASSAULT BREACH KIT REQUIRED"));
+        expect(room.state.explosives.size).toBe(0);
+        room.send(MESSAGES.explosive, { ...request, kind: "grenade" });
+        await expect.poll(() => room.state.explosives.size).toBe(1);
+        expect([...room.state.explosives.values()][0].kind).toBe("grenade");
+      } finally {
+        await room.leave();
+      }
+    },
+  );
+
+  it.each([
+    { initial: "assault", initialTool: "breach-kit", initialBomb: "stickyBomb", next: "recon", nextTool: "proximity-bomb-kit", nextBomb: "proximityBomb" },
+    { initial: "recon", initialTool: "proximity-bomb-kit", initialBomb: "proximityBomb", next: "assault", nextTool: "breach-kit", nextBomb: "stickyBomb" },
+  ])("queues $initial to $next until respawn while keeping the current bomb usable", async ({ initial, initialTool, initialBomb, next, nextTool, nextBomb }) => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create<GameState>(GAME_ROOM), shooter = await client.joinById<GameState>(owner.roomId);
+    const confirmations: ClassLoadoutConfirmedMessage[] = [];
+    const loadoutRejected: { reason: string }[] = [], explosiveRejected: string[] = [];
+    owner.onMessage("*", () => {}); shooter.onMessage("*", () => {});
+    owner.onMessage(MESSAGES.classLoadoutConfirmed, (message) => confirmations.push(message));
+    owner.onMessage(MESSAGES.classLoadoutRejected, (message) => loadoutRejected.push(message));
+    owner.onMessage(MESSAGES.explosiveRejected, (message) => explosiveRejected.push(message));
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing local room");
+      const spawn = SPAWN_POINTS[0];
+      local.pickSpawn = () => spawn;
+      owner.send(MESSAGES.setClassLoadout, { classId: initial, toolOptionIds: [initialTool] });
+      owner.send(MESSAGES.pose, { ...pose, x: -5, z: 5 });
+      shooter.send(MESSAGES.pose, { ...pose, x: -10, z: 5 });
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.classId).toBe(initial);
+      await expect.poll(() => owner.state.players.get(shooter.sessionId)?.x).toBe(-10);
+      owner.send(MESSAGES.lockClassLoadout, {});
+      owner.send(MESSAGES.setClassLoadout, { classId: next, toolOptionIds: [nextTool] });
+      await expect.poll(() => confirmations.at(-1)).toMatchObject({ classId: next, pendingRespawn: true });
+      owner.send(MESSAGES.setClassLoadout, { classId: initial, toolOptionIds: [initialTool] });
+      await expect.poll(() => confirmations.at(-1)).toMatchObject({ classId: initial, pendingRespawn: false });
+      owner.send(MESSAGES.setClassLoadout, { classId: next, toolOptionIds: [nextTool] });
+      await expect.poll(() => confirmations.at(-1)).toMatchObject({ classId: next, pendingRespawn: true });
+      owner.send(MESSAGES.setClassLoadout, { classId: initial, toolOptionIds: [nextTool] });
+      await expect.poll(() => loadoutRejected).toContainEqual({ reason: "INVALID_LOADOUT" });
+      expect(owner.state.players.get(owner.sessionId)?.classId).toBe(initial);
+      owner.send(MESSAGES.explosive, {
+        kind: initialBomb, origin: { x: -5, y: EYE_HEIGHT, z: 5 }, direction: { x: 0, y: -1, z: 0 },
+      });
+      await expect.poll(() => [...owner.state.explosives.values()][0]?.kind).toBe(initialBomb);
+      owner.send(MESSAGES.explosive, {
+        kind: nextBomb, origin: { x: -5, y: EYE_HEIGHT, z: 5 }, direction: { x: 0, y: -1, z: 0 },
+      });
+      await expect.poll(() => explosiveRejected).toContain(next === "recon"
+        ? "RECON PROXIMITY BOMB KIT REQUIRED" : "ASSAULT BREACH KIT REQUIRED");
+
+      local.state.players.get(owner.sessionId)!.health = 1;
+      shooter.send(MESSAGES.shot, {
+        weapon: 1, origin: { x: -10, y: EYE_HEIGHT, z: 5 }, direction: { x: 1, y: 0, z: 0 },
+      });
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.downed).toBe(true);
+      await wait(EARLY_RESPAWN_DELAY_SECONDS * 1000 + 100);
+      owner.send(MESSAGES.earlyRespawn, {});
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.classId,
+        { timeout: RESPAWN_DELAY_SECONDS * 1000 + 2000 }).toBe(next);
+      expect(owner.state.players.get(owner.sessionId)).toMatchObject({ alive: true, downed: false });
+      expect([...owner.state.players.get(owner.sessionId)!.toolOptionIds]).toEqual([nextTool]);
+      expect(confirmations.at(-1)).toEqual({ classId: next, toolOptionIds: [nextTool] });
+      expect(owner.state.explosives.size).toBe(0);
+      owner.send(MESSAGES.explosive, {
+        kind: nextBomb, origin: { ...spawn, y: spawn.y + EYE_HEIGHT }, direction: { x: 0, y: -1, z: 0 },
+      });
+      await expect.poll(() => [...owner.state.explosives.values()][0]?.kind).toBe(nextBomb);
+    } finally { await owner.leave(); await shooter.leave(); }
+  });
+
+  it.each(["arming", "cover", "dead target"] as const)("triggers proximity bombs on training targets after checking %s", async (condition) => {
+    const owner = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const explosions: unknown[] = [], hits: { victim: string }[] = [];
+    owner.onMessage("*", () => {});
+    owner.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
+    owner.onMessage(MESSAGES.hit, (message) => hits.push(message));
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local physics");
+      const target = local.sim.targets.find((candidate) => candidate.def.id === "target-practice")!;
+      const x = target.x, z = target.z + PROXIMITY_BOMB.triggerRadius / 2;
+      const cover = condition === "cover" ? local.boxes.sandbox.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(0.5, 1.5, 0.04).setTranslation(x, 1.5, (target.z + z) / 2)) : undefined;
+      if (condition === "dead target") {
+        target.alive = false;
+        target.health = 0;
+        target.respawnTimer = PROXIMITY_BOMB.lifetime;
+      }
+      owner.send(MESSAGES.setClassLoadout, { classId: "recon", toolOptionIds: ["proximity-bomb-kit"] });
+      owner.send(MESSAGES.pose, { ...pose, x, z });
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.classId).toBe("recon");
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.z).toBe(z);
+      owner.send(MESSAGES.explosive, {
+        kind: "proximityBomb", origin: { x, y: EYE_HEIGHT, z }, direction: { x: 0, y: -1, z: 0 },
+      });
+      await expect.poll(() => owner.state.explosives.size).toBe(1);
+      if (condition === "arming") {
+        await wait(PROXIMITY_BOMB.armSeconds * 500);
+        expect(explosions).toHaveLength(0);
+      } else {
+        await expect.poll(() => [...owner.state.explosives.values()][0]?.armed,
+          { timeout: PROXIMITY_BOMB.armSeconds * 1000 + 2000 }).toBe(true);
+        expect(explosions).toHaveLength(0);
+        if (cover) local.boxes.sandbox.world.removeCollider(cover, true);
+        else { target.alive = true; target.health = TARGET_RULES.health; }
+      }
+      await expect.poll(() => explosions.length, { timeout: PROXIMITY_BOMB.armSeconds * 1000 + 2000 }).toBe(1);
+      await expect.poll(() => owner.state.explosives.size).toBe(0);
+      expect(target.health).toBeLessThan(TARGET_RULES.health);
+      expect(hits).toContainEqual(expect.objectContaining({ victim: target.def.id }));
+    } finally { await owner.leave(); }
+  });
+
+  it("validates Recon proximity bombs, replicates arming and triggers only on exposed enemies", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const owner = await client.create<GameState>(GAME_ROOM), ally = await client.joinById<GameState>(owner.roomId);
+    const rejected: string[] = [], ammo: number[] = [], explosions: unknown[] = [];
+    owner.onMessage("*", () => {}); ally.onMessage("*", () => {});
+    owner.onMessage(MESSAGES.explosiveRejected, (reason: string) => rejected.push(reason));
+    owner.onMessage(MESSAGES.stickyAmmo, (message: { ammo: number }) => ammo.push(message.ammo));
+    owner.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
+    try {
+      const local = matchMaker.getLocalRoomById(owner.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing local room");
+      local.state.players.get(owner.sessionId)!.team = 1;
+      local.state.players.get(ally.sessionId)!.team = 1;
+      owner.send(MESSAGES.pose, { ...pose, x: 5, z: 12 });
+      ally.send(MESSAGES.pose, { ...pose, x: 6, z: 12 });
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.x).toBe(5);
+      await expect.poll(() => ally.state.players.get(ally.sessionId)?.x).toBe(6);
+      const request = { kind: "proximityBomb", origin: { x: 5, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: -1, z: 0 } };
+      owner.send(MESSAGES.explosive, request);
+      await expect.poll(() => rejected).toContain("RECON PROXIMITY BOMB KIT REQUIRED");
+      expect(owner.state.explosives.size).toBe(0);
+      owner.send(MESSAGES.setClassLoadout, { classId: "recon", toolOptionIds: ["proximity-bomb-kit"] });
+      await expect.poll(() => owner.state.players.get(owner.sessionId)?.classId).toBe("recon");
+      owner.send(MESSAGES.explosive, request);
+      await expect.poll(() => owner.state.explosives.size).toBe(1);
+      const bomb = () => [...ally.state.explosives.values()][0];
+      await expect.poll(() => bomb()?.armed, { timeout: PROXIMITY_BOMB.armSeconds * 1000 + 2000 }).toBe(true);
+      expect(bomb()?.kind).toBe("proximityBomb");
+      expect(ammo.at(-1)).toBe(STICKY_BOMB_CAPACITY - 1);
+      expect(explosions).toHaveLength(0);
+      owner.send(MESSAGES.detonateSticky, {});
+      await expect.poll(() => rejected).toContain("ASSAULT BREACH KIT REQUIRED");
+      expect(owner.state.explosives.size).toBe(1);
+      owner.send(MESSAGES.reloadSticky, {});
+      await expect.poll(() => ammo.at(-1)).toBe(STICKY_BOMB_CAPACITY);
+      expect(owner.state.explosives.size).toBe(1);
+      const id = bomb()!.id;
+      ally.send(MESSAGES.grabSticky, { stickyId: id });
+      await expect.poll(() => bomb()?.holder).toBe(ally.sessionId);
+      expect(bomb()?.armed).toBe(false);
+      expect(bomb()?.ownerId).toBe(owner.sessionId);
+      ally.send(MESSAGES.throw, { direction: { x: 0, y: -1, z: 0 } });
+      await expect.poll(() => bomb()?.holder).toBe("");
+      await expect.poll(() => bomb()?.armed, { timeout: PROXIMITY_BOMB.armSeconds * 1000 + 2000 }).toBe(true);
+      const location = { x: bomb()!.x + PROXIMITY_BOMB.triggerRadius / 4, z: bomb()!.z };
+      ally.send(MESSAGES.pose, { ...pose, ...location });
+      await expect.poll(() => {
+        const actor = ally.state.players.get(ally.sessionId)!;
+        return Math.hypot(actor.x - bomb()!.x, actor.y + EYE_HEIGHT / 2 - bomb()!.y, actor.z - bomb()!.z);
+      }).toBeLessThan(PROXIMITY_BOMB.triggerRadius);
+      await wait(100);
+      expect(explosions).toHaveLength(0);
+      local.state.players.get(ally.sessionId)!.team = 2;
+      await expect.poll(() => explosions.length).toBe(1);
+      await expect.poll(() => owner.state.explosives.size).toBe(0);
+      expect(ally.state.players.get(ally.sessionId)!.health).toBeLessThan(PLAYER_MAX_HEALTH);
+    } finally { await owner.leave(); await ally.leave(); }
+  });
+
   it("limits sticky bombs to five, refills on reload without clearing them, then detonates the batch", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const player = await client.create(GAME_ROOM);
@@ -1362,7 +1790,7 @@ describe("game room", () => {
       expect(player.state.explosives.size).toBe(5);
       player.send(MESSAGES.explosive, bomb);
       await wait(150);
-      expect(rejected).toContain("NO STICKY BOMBS — RELOAD");
+      expect(rejected).toContain("NO BREACH CHARGES — RELOAD");
 
       await wait(1_200);
       player.send(MESSAGES.reloadSticky, {});

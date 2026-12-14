@@ -394,8 +394,34 @@ button {
   pointer-events: none;
 }
 
+.class-equipment-feedback {
+  position: absolute;
+  bottom: 150px;
+  left: 50%;
+  display: grid;
+  gap: 5px;
+  max-width: calc(100vw - 40px);
+  padding: 9px 14px;
+  border: 1px solid #cbf27a70;
+  background: #172324e8;
+  color: var(--lime);
+  font: 10px/1.5 var(--mono);
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.class-equipment-feedback[hidden] {
+  display: none;
+}
+
 .revive-feedback[hidden] {
   display: none;
+}
+
+.repair-feedback {
+  top: auto;
+  bottom: 11%;
 }
 
 .revive-feedback strong {

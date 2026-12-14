@@ -54,12 +54,14 @@ export const ExplosiveNetState = schema({
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
+  qx: t.number().default(0), qy: t.number().default(0), qz: t.number().default(0), qw: t.number().default(1),
   /** Original creator; does not change when another player carries a portable explosive. */
   ownerId: t.string().default(""),
   /** Session id of the player currently holding this explosive, or empty. */
   holder: t.string().default(""),
   lifecycle: t.string().default("in-flight"),
   placementMode: t.string().default("physical"),
+  armed: t.boolean().default(false),
 });
 export type ExplosiveNetState = SchemaType<typeof ExplosiveNetState>;
 
@@ -122,6 +124,13 @@ export const RagdollNetState = schema({
 });
 export type RagdollNetState = SchemaType<typeof RagdollNetState>;
 
+export const FieldToolNetState = schema({
+  kind: t.string(), x: t.number(), y: t.number(), z: t.number(),
+  rounds: t.uint8(), armed: t.boolean(), warning: t.boolean(),
+  strikeX: t.number(), strikeY: t.number(), strikeZ: t.number(),
+  operator: t.string(), baseYaw: t.number(), aimYaw: t.number(), aimPitch: t.number(), moving: t.boolean(), health: t.number(),
+});
+
 export const GameState = schema({
   round: schema({
     active: t.boolean().default(false),
@@ -141,6 +150,7 @@ export const GameState = schema({
   medicalKits: t.map(MedicalKitNetState),
   ammoCrates: t.map(AmmoCrateNetState),
   sentries: t.map(SentryNetState),
+  fieldTools: t.map(FieldToolNetState),
   boxes: t.map(BoxNetState),
   /**
    * Only bricks that differ from pristine, keyed by brick index. Values use the

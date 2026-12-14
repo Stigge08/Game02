@@ -4,9 +4,29 @@ import { POSE_SEND_RATE } from "../../../../shared/protocol.js";
 import { createMedicalKitModel } from "./medicalKitModel.js";
 import { createSupplyPackModel } from "./supplyPackModel.js";
 import { SupplyPackVisuals } from "./supplyPackVisuals.js";
+import { MEDICAL_KIT } from "../../../../shared/medicalKit.js";
 
 describe("supply pack models", () => {
-  it.each(["medical", "ammo"] as const)("smooths held online %s transforms without delaying holder or release state", (kind) => {
+  it.each(["medical", "ammo"] as const)("tracks the %s owner's active pack until removal, even when carried or depleted", (kind) => {
+    const visuals = new SupplyPackVisuals(new Scene(), [], kind, () => "owner", () => {});
+    const snapshot = { id: kind, ownerId: "owner", holder: "", x: 0, y: 0, z: 0,
+      qx: 0, qy: 0, qz: 0, qw: 1, remaining: 1, capacity: 1, supplyFraction: 1 };
+    try {
+      visuals.update({ ...snapshot, id: "other", ownerId: "other" });
+      expect(visuals.hasOwnedPack("owner")).toBe(false);
+      visuals.update(snapshot);
+      expect(visuals.hasOwnedPack("owner")).toBe(true);
+      visuals.update({ ...snapshot, holder: "other", remaining: 0 });
+      expect(visuals.hasOwnedPack("owner")).toBe(true);
+      visuals.remove(snapshot.id);
+      expect(visuals.hasOwnedPack("owner")).toBe(false);
+      expect(visuals.hasOwnedPack("other")).toBe(true);
+    } finally {
+      visuals.clear();
+    }
+  });
+
+  it.each(["medical", "ammo"] as const)("smooths held and airborne online %s transforms without delaying holder or release state", (kind) => {
     const scene = new Scene();
     const changes: (string | undefined)[] = [];
     const visuals = new SupplyPackVisuals(scene, [], kind, () => "carrier", () => changes.push(visuals.held()));
@@ -27,10 +47,33 @@ describe("supply pack models", () => {
       expect(model.position.x).toBe(2);
       visuals.update({ ...initial, x: 4 }, true);
       expect(changes).toEqual([kind, undefined]);
+      expect(model.position.x).toBe(2);
+      visuals.interpolate(0.5 / POSE_SEND_RATE);
+      expect(model.position.x).toBe(3);
+      visuals.interpolate(0.5 / POSE_SEND_RATE);
       expect(model.position.x).toBe(4);
+      visuals.update({ ...initial, x: 6, qy: 1, qw: 0 }, true);
+      visuals.interpolate(0.5 / POSE_SEND_RATE);
+      expect(model.position.x).toBe(5);
+      expect(model.quaternion.y).toBeCloseTo(Math.SQRT1_2);
+      visuals.update({ ...initial, x: 6, qy: 1, qw: 0, supplyFraction: 0.95 }, true);
+      visuals.interpolate(0.5 / POSE_SEND_RATE);
+      expect(model.position.x).toBe(6);
     } finally {
       visuals.clear();
     }
+  });
+
+  it("uses a bounded set of stock indicators for HP-based medical capacity", () => {
+    const model = createMedicalKitModel(MEDICAL_KIT.capacity.upgraded);
+    try {
+      const indicators = model.root.children.filter((child) =>
+        child instanceof Mesh && child.geometry instanceof BoxGeometry &&
+        child.geometry.parameters.depth === 0.01 && child.material instanceof MeshBasicMaterial);
+      expect(indicators).toHaveLength(3);
+      model.setRemaining(MEDICAL_KIT.capacity.upgraded - 5, (MEDICAL_KIT.capacity.upgraded - 5) / MEDICAL_KIT.capacity.upgraded);
+      expect(model.root.children.length).toBeLessThan(30);
+    } finally { model.dispose(); }
   });
 
   it("keeps ammunition visually distinct from medical supplies at every stock level", () => {
