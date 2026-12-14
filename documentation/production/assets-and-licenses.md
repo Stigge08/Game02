@@ -6,7 +6,7 @@ This document distinguishes bundled third-party files from procedural content ge
 
 | Source | License | Files in repository | Runtime status |
 |---|---|---|---|
-| [Kenney Blaster Kit](https://kenney.nl/assets/blaster-kit) | CC0 1.0; the downloaded pack includes its own License.txt | public/assets/kenney/blaster-kit/Models/GLB format/blaster-a.glb, blaster-b.glb, crate-medium.glb, target-large.glb and Textures/colormap.png | Bundled for possible future use. The current client does not load these files; the visible weapon and target blockout geometry is generated in code. |
+| [Kenney Blaster Kit](https://kenney.nl/assets/blaster-kit) | CC0 1.0; the downloaded pack includes its own `License.txt` | `public/assets/kenney/blaster-kit/Models/GLB format/blaster-a.glb`, `blaster-b.glb`, `crate-medium.glb`, `target-large.glb` and `Textures/colormap.png` | Bundled for possible future use. The current client does not load these files; the visible weapon and target blockout geometry is generated in code. |
 
 The Kenney license permits personal, educational and commercial use and says credit is appreciated but not required. Preserve the included license file with the pack. The files should not be treated as active game assets until a runtime loader and an explicit replacement decision are implemented.
 
@@ -17,7 +17,7 @@ The Kenney license permits personal, educational and commercial use and says cre
 
 ## Runtime libraries and technical references
 
-- [Three.js](https://threejs.org/) provides rendering; the installed version is recorded in package.json.
+- [Three.js](https://threejs.org/) provides rendering; the installed version is recorded in `package.json`.
 - [Rapier JavaScript](https://rapier.rs/docs/user_guides/javascript/) provides the fixed-step physics implementation. The installed version is recorded in package.json; its repository license is [Apache-2.0](https://github.com/dimforge/rapier.js/blob/master/LICENSE).
 - [Colyseus](https://colyseus.io/) provides the Node.js room and state synchronization stack. Installed package versions are recorded in package.json.
 
@@ -25,7 +25,7 @@ Before distribution, verify the license and notice requirements for every runtim
 
 ## Original repository-authored procedural content
 
-- Weapons, targets, arena structures, props and most blockout geometry are created in src/main.ts and related presentation modules; no external model loader is used by the current client.
+- Weapons, targets, arena structures, props and most blockout geometry are created in `src/main.ts` and related presentation modules; no external model loader is used by the current client.
 - Breach and proximity-bomb models are original procedural geometry in [bombModel.ts](../../src/presentation/bombModel.ts).
 - The artillery model is original procedural geometry in [artilleryModel.ts](../../src/presentation/artilleryModel.ts).
 - The character rig, authored movement keys, poses and foot planting are repository-authored code/data in [shared/ragdolls.ts](../../shared/ragdolls.ts), [characterAnimationClips.ts](../../src/game/characterAnimationClips.ts) and [characterFootPlant.ts](../../src/game/characterFootPlant.ts).
