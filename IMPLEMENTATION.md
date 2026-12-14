@@ -48,6 +48,13 @@ npm run check
 npm run build
 ```
 
-The repository contains colocated unit and integration tests across `src/`, `server/` and `shared/`. Test presence is not proof of a passing run. This documentation-only branch has not executed the commands above. Use the archived ledger for historical command results; record new results here only after executing them on the current code.
+The repository contains colocated unit and integration tests across `src/`, `server/` and `shared/`. Test presence is not proof of a passing run. Use the archived ledger for historical command results; record new results here only after executing them on the current code.
+
+### 2026-12-14 room test timing fixes
+
+- `npm test -- server/rooms/GameRoom.test.ts -t 'replicates bot patrol positions|queues .* until respawn'`: passed all three reported cases using default Vitest settings. The bot case also passed five separate repeated runs.
+- `npm test`: passed all 575 tests in 74 files with default settings.
+- `npm run build`: passed, including type-checks; Vite reported its existing chunk-size warning.
+- Test-only changes compare bot replication with actual decisions, wait for early-respawn eligibility and budget for the configured respawn delay. No gameplay/browser/two-client playtest was run or is required for these test-only changes.
 
 The user performs gameplay/browser/two-client playtests unless an agent first requests and receives explicit approval.

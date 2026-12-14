@@ -26,13 +26,13 @@ import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
 import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
-import { SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
+import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
 import { REPAIR_TOOL, type RepairStatus } from "../../shared/repairTool.js";
 import type { BinocularSpot } from "../../shared/binoculars.js";
 import { FIELD_TOOLS } from "../../shared/fieldTools.js";
 import { ARTILLERY, type ArtilleryFeedback } from "../../shared/artillery.js";
 import { SENTRY, type SentryFeedback } from "../../shared/sentry.js";
-import { EARLY_RESPAWN_DELAY_SECONDS } from "../application/playerLifecycle.js";
+import { canEarlyRespawnPlayer } from "../application/playerLifecycle.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { ClassLoadoutConfirmedMessage } from "../../shared/protocol.js";
 
@@ -85,6 +85,7 @@ describe("game room", () => {
 
   it("replicates bot patrol positions more frequently than bot decisions", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    const decisions = vi.spyOn(SparringBrain.prototype, "step");
     try {
       room.onMessage(MESSAGES.sparringNotice, () => {});
       // Keep the host out of perception range so the bot patrols instead of stopping to aim.
@@ -97,15 +98,21 @@ describe("game room", () => {
       await expect.poll(() => Math.hypot(enemy.x - start.x, enemy.z - start.z)).toBeGreaterThan(0.25);
       const positions = new Set<string>();
       const record = () => positions.add(`${enemy.x},${enemy.z}`);
-      const sampleMs = 5 * BOT.updateIntervalSeconds * 1000;
+      const startDecisions = decisions.mock.calls.length;
       room.onStateChange(record);
-      await wait(sampleMs);
-      room.onStateChange.remove(record);
-      expect(positions.size).toBeGreaterThan(5);
+      try {
+        await expect.poll(() => {
+          const decisionCount = decisions.mock.calls.length - startDecisions;
+          return decisionCount >= 5 && positions.size > 5 && positions.size > decisionCount;
+        }, { timeout: 5000 }).toBe(true);
+      } finally {
+        room.onStateChange.remove(record);
+      }
     } finally {
+      decisions.mockRestore();
       await room.leave();
     }
-  });
+  }, 10_000);
 
   it("shows a readable aim warning and leaves time to respond after one carbine hit", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
@@ -1647,7 +1654,10 @@ describe("game room", () => {
         weapon: 1, origin: { x: -10, y: EYE_HEIGHT, z: 5 }, direction: { x: 1, y: 0, z: 0 },
       });
       await expect.poll(() => owner.state.players.get(owner.sessionId)?.downed).toBe(true);
-      await wait(EARLY_RESPAWN_DELAY_SECONDS * 1000 + 100);
+      await expect.poll(() => {
+        const player = local.state.players.get(owner.sessionId);
+        return player !== undefined && canEarlyRespawnPlayer(player);
+      }, { timeout: 5000 }).toBe(true);
       owner.send(MESSAGES.earlyRespawn, {});
       await expect.poll(() => owner.state.players.get(owner.sessionId)?.classId,
         { timeout: RESPAWN_DELAY_SECONDS * 1000 + 2000 }).toBe(next);
@@ -1660,7 +1670,7 @@ describe("game room", () => {
       });
       await expect.poll(() => [...owner.state.explosives.values()][0]?.kind).toBe(nextBomb);
     } finally { await owner.leave(); await shooter.leave(); }
-  });
+  }, 20_000);
 
   it.each(["arming", "cover", "dead target"] as const)("triggers proximity bombs on training targets after checking %s", async (condition) => {
     const owner = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);

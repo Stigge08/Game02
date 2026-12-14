@@ -97,6 +97,8 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - `server/rooms/boxSim.test.ts`: authoritative physical objects, explosives and blast outcomes.
 - `src/net/netConditions.test.ts` and `networkStatus.test.ts`: client network-condition simulation and connection-status presentation.
 
+The bot patrol integration test compares distinct replicated positions with actual brain decisions over an observed sample, rather than assuming a fixed wall-clock window contains enough updates. The class-switch integration cases wait for authoritative early-respawn eligibility and allow time for the configured respawn delay.
+
 Run the relevant focused suite, then the full checks when appropriate. A test file existing does not establish that it currently passes; executed results belong in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
 
 ## Known gaps
