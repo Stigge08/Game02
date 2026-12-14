@@ -1,41 +1,28 @@
 # Game Design
 
-This document owns the high-level gameplay pillars and shared design intent. Detailed requirements belong in system specifications; actual delivery status belongs in [IMPLEMENTATION.md](../IMPLEMENTATION.md).
+This document owns high-level gameplay intent. Current delivery status belongs in [IMPLEMENTATION.md](../IMPLEMENTATION.md), and playable mode rules belong in [modes/](modes/README.md).
 
 ## Core experience
 
-A desktop-browser FPS prototype that combines readable gunplay, physical interactions, destructible cover and multiplayer experimentation. The initial experience is a compact sandbox rather than a complete match-based shooter.
+A desktop-browser FPS sandbox where gunplay, physical objects, explosives and structural destruction interact in a readable, bounded simulation. The current build supports solo sandbox play, bot sparring and a small solo checkpoint round.
 
 ## Design pillars
 
-- **Combat readability:** clear silhouettes, hit feedback and useful HUD information.
-- **Core physics gameplay:** movement, collisions, objects, projectiles, explosives, debris, ragdolls and destruction all produce understandable, bounded consequences.
-- **Destruction is physics-driven:** breaches and support loss alter cover, routes and movement through the same simulation ownership.
-- **Multiplayer consistency:** online outcomes should be decided by the authoritative server, not trusted client claims.
-- **Performance is part of design:** gameplay scope must fit a bounded browser/server budget.
-- **Modular features:** optional modes should consume shared capabilities rather than fork core systems.
+- **Readable combat:** clear silhouettes, weapon feedback and useful HUD information.
+- **Physical consequences:** objects, explosives, ragdolls and structures respond through coherent simulation rules.
+- **Meaningful destruction:** damage and support loss change cover and movement routes, not just appearance.
+- **Multiplayer consistency:** online gameplay outcomes are decided by the server; clients present and interpolate the result.
+- **Performance by design:** bound bodies, debris, lifetimes, simulation work and network updates.
+- **Incremental development:** build on existing systems and validate each slice before expanding scope.
 
-## Structural destruction
+## Maps and modes
 
-Core behaviour includes damaged walls, weakened supports, partial collapse, debris, ragdolls and new routes. Every structure breaks brick by brick into small physical pieces, and ragdolls react to the killing hit; both are M4 physics work. They must share the existing fixed-step simulation, collision model and server authority rather than becoming separate visual or gameplay systems. See [physics and destruction](systems/physics-destruction.md).
+The Training Range is the systems sandbox. Sparring Range adds manually controlled teammate/enemy bot scenarios. Solo Checkpoint is the first round-based graybox: two teams contest a central point in a compact arena, with bots filling the remaining roster. The current mode rules and source ownership are listed in [modes/README.md](modes/README.md).
 
-## Map principles
+## Visual direction
 
-- Provide meaningful movement, cover and sightlines.
-- Destruction should create tactical changes, not merely decoration.
-- Keep geometry and network relevance proportional to gameplay value.
-- Use visibility, LOD and simplified collision where measurements justify them.
-- Grow from compact test arenas toward larger environments only after core systems are measured.
+The current prototype uses procedural blockout geometry, cel-shaded materials and outlines. This is a working visual style, not final production art. Character/weapon models, animation polish, lighting, effects and audio remain areas for iteration.
 
-The Training Range remains a systems sandbox. The separate Checkpoint graybox is the first match layout: mirrored sheltered spawns, covered approaches, a central capture courtyard and an optional destructible shortcut. Playtest the layout and the effect of the breach before investing in final art. The first round format is solo 2v2 with bots; use it to test flow, not to infer human balance.
+## Scope discipline
 
-## Visual identity
-
-The chosen direction is grounded/semi-realistic environments with cel-shaded materials, outlines and clear color separation. Current procedural blockout visuals are temporary; the final asset, animation, lighting and audio production remains future work.
-
-## Feature specifications
-
-- [AI](systems/ai-system.md)
-- [Weapons and soldier classes](systems/soldier-classes-weapons.md)
-- [Vehicles](systems/vehicles.md)
-- [Optional Potion Brawler](modes/potion-brawler.md)
+Do not treat archived concepts, roadmap ideas or future-facing system sections as implemented features. New mode or system ideas should reuse the existing gameplay, physics and networking foundations rather than fork them.

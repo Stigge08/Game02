@@ -1,52 +1,25 @@
 # Project Overview
 
-**Project:** Blockout — browser-based multiplayer FPS prototype  
-**Current stage:** Technical sandbox / gameplay prototype  
-**Target platform:** Modern desktop browsers  
-**Primary goal:** Evolve a small, performant browser FPS sandbox into a modular multiplayer game through incremental, testable systems.
+## What the project is
 
-## Vision
+Blockout is a desktop-browser first-person shooter prototype focused on readable combat, physical interaction, destructible environments and multiplayer experimentation.
 
-Build a first-person shooter inspired by the scale and tactical feel of large military shooters, with physics-driven interactions, support-aware structural destruction, online play and a grounded semi-realistic cel-shaded visual identity.
+The current game is a working sandbox with three selectable experiences: Training Range, Sparring Range and Solo Checkpoint. It is not yet a full Battlefield-style match game or a production multiplayer service.
 
-The prototype begins with small arenas and placeholder content. Larger maps, deeper gameplay, tactical AI, vehicles and additional modes are future ambitions, not current delivered scope.
+## Current foundations
 
-## Design pillars
+- TypeScript/Vite browser client using Three.js rendering and Rapier physics.
+- Colyseus/Node server for shared online rooms and one-human bot playtest rooms.
+- Cross-runtime gameplay contracts and rules in `shared/`.
+- Physical props, firearms/projectiles, explosives, brick-grid destruction, ragdolls and class equipment.
+- Automated tests colocated with client, server and shared modules.
 
-1. **Performance-conscious:** measure expensive systems and bound simulation, debris and network work.
-2. **Multiplayer-aware:** define authority and replication when designing gameplay systems.
-3. **Modular and replaceable:** isolate renderer, physics, transport and domain/gameplay responsibilities behind seams where practical.
-4. **Meaningful physics and destruction:** interactions should affect world state and gameplay routes, not only visuals.
-5. **Readable combat:** distinguish players, targets, weapons and interactable objects clearly.
-6. **Incremental delivery:** prefer small verified slices over broad rewrites.
+## Direction
 
-## Scope
+Continue developing a readable, performance-conscious FPS. Prioritize correctness and integration of movement, combat, physics/destruction and server authority before expanding into large maps, vehicles or production services.
 
-### Core prototype
-- First-person movement, camera and weapon sandbox.
-- Core Rapier physics: rigid objects, player/character collision, projectiles, explosives, structural damage, debris and ragdolls.
-- Destruction integrated with movement, cover, debris and ragdoll reactions through the same fixed-step authority.
-- Colyseus-based multiplayer experiment with server-authoritative combat/objects.
-- Procedural blockout arena and stylized rendering.
+The game should grow through small, independently testable slices. Keep optional or speculative modes separate from the current core.
 
-### Future scope
-- Tactical soldier AI, class/loadout progression, teams/objectives and match flow.
-- Vehicles and larger environments.
-- Character animation and polished assets.
-- Optional independent game modes.
+## Out of scope for the current prototype
 
-## Non-goals for the current phase
-
-- Production-ready live service, authentication or matchmaking.
-- Large open-world streaming.
-- Full engineering-grade structural simulation.
-- Premature generalized plugin/ECS architecture.
-
-## Navigation
-
-- [Documentation index](INDEX.md)
-- [Game design](GAME_DESIGN.md)
-- [Technical architecture](TECHNICAL_ARCHITECTURE.md)
-- [Development guidelines](DEVELOPMENT_GUIDELINES.md)
-- [Roadmap](PROJECT_ROADMAP.md)
-- [Verified implementation inventory](../IMPLEMENTATION.md)
+Production matchmaking/authentication, reconnect/session recovery, large-world streaming, vehicles and a complete human-versus-human match experience are not implemented. See [IMPLEMENTATION.md](../IMPLEMENTATION.md) for the current status and [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) for sequencing.
