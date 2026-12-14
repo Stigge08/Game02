@@ -28,7 +28,7 @@ import { RANGE_RESUPPLY_STATIONS } from "../../shared/arena.js";
 import { SESSION_MESSAGES, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
 import { PUNCH } from "../../shared/melee.js";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
-import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_DRAW } from "../../shared/baseDestruction.js";
+import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
 import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
@@ -98,7 +98,7 @@ describe("game room", () => {
     } finally { if (host.connection.isOpen) await host.leave(); }
   });
 
-  it("collapses a base at 75% loss, locks replacements and respawns, and restarts the arena", async () => {
+  it("counts both buildings toward 75% loss, locks replacements and respawns, and restores both buildings on restart", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
     host.onMessage("*", () => {});
@@ -109,16 +109,28 @@ describe("game room", () => {
       await expect.poll(() => host.state.round.active).toBe(true);
       local.setSimulationInterval();
       const blue = [...BASE_BRICK_IDS[1]].sort((a, b) => BASE_BRICKS[b].position[1] - BASE_BRICKS[a].position[1]);
-      const aboveThreshold = blue.length - Math.floor(blue.length / 4) - 1;
+      const flank = blue.filter((index) => BASE_BRICKS[index].componentId.startsWith("base-1-flank-"));
+      const main = blue.filter((index) => !BASE_BRICKS[index].componentId.startsWith("base-1-flank-"));
       const damage = (index: number) => ({ index, damage: BASE_BRICKS[index].maxIntegrity });
-      local.damageBricks(blue.slice(0, aboveThreshold).map(damage), BASE_CENTERS[1], 3);
-      expect(local.state.round.blueBase).toBe(blue.length - aboveThreshold);
-      local.damageBricks([damage(blue[aboveThreshold])], BASE_CENTERS[1], 3);
+      const standingPercent = () => baseStandingPercent(host.state.round.blueBase, blue.length);
+      expect(flank).toHaveLength(main.length);
+      await expect.poll(standingPercent).toBe(100);
+      local.damageBricks(main.map(damage), BASE_CENTERS[1], 3);
+      await expect.poll(standingPercent).toBe(50);
+      expect(flank.every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
+
+      const [x, y, z] = BASE_BRICKS[flank[0]].position;
+      const flankImpact = { x, y, z };
+      const aboveThreshold = flank.length - Math.floor(blue.length / 4) - 1;
+      local.damageBricks(flank.slice(0, aboveThreshold).map(damage), flankImpact, 3);
+      await expect.poll(standingPercent).toBe(26);
+      expect(local.state.round.blueBase).toBe(flank.length - aboveThreshold);
+      local.damageBricks([damage(flank[aboveThreshold])], flankImpact, 3);
       await expect.poll(() => host.state.round.blueBase).toBe(0);
       expect(local.state.round.redBase).toBe(BASE_BRICK_IDS[2].length);
       expect(blue.every((index) => !local.boxes!.isBrickIntact(index))).toBe(true);
       expect(BASE_BRICK_IDS[2].every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
-      expect(local.bricks.value(blue.at(-1)!)).toBe(BRICK_DETACHED);
+      expect(local.bricks.value(flank.at(-1)!)).toBe(BRICK_DETACHED);
       local["evaluateBaseRound"]();
       expect(local.state.round.winner).toBe(0);
 
@@ -140,6 +152,7 @@ describe("game room", () => {
         await expect.poll(() => host.state.round.number).toBe(2);
         expect(local.state.round).toMatchObject({ active: false, blueBase: blue.length, winner: 0 });
         expect(local.state.bricks.size).toBe(0);
+        expect(blue.every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
         expect(blueGuest.alive).toBe(true);
         host.send(MESSAGES.startBaseDestruction, {});
         await expect.poll(() => host.state.round.active).toBe(true);

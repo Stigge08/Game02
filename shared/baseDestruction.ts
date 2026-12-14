@@ -32,22 +32,25 @@ export const BASE_BOXES: readonly ArenaBox[] = [
 
 export const BASE_CENTERS = { 1: { x: 0, y: 1, z: -10 }, 2: { x: 0, y: 1, z: 10 } } as const;
 
-function shelter(team: Team): StructuralComponent[] {
-  const z = BASE_CENTERS[team].z;
+function shelter(team: Team, site: "main" | "flank"): StructuralComponent[] {
+  const side = direction(team);
+  const { x, z } = site === "main" ? BASE_CENTERS[team] : point(side * 10, side * 6);
+  const prefix = site === "main" ? `base-${team}` : `base-${team}-flank`;
   const part = (id: string, kind: StructuralComponent["kind"], position: StructuralComponent["position"],
     size: StructuralComponent["size"]): StructuralComponent => ({
-    id: `base-${team}-${id}`, kind, position, size, materialId: `material-base-${team}`, maxIntegrity: 80, anchored: false,
+    id: `${prefix}-${id}`, kind, position, size, materialId: `material-base-${team}`, maxIntegrity: 80, anchored: false,
   });
   return [
-    part("rear", "wall", [0, 1, z + direction(team)], [3, 2, 0.5]),
-    ...sides.map((side) => part(`side-${side}`, "wall", [side * 1.75, 1, z], [0.5, 2, 2.5])),
-    part("roof", "roof", [0, 2.25, z], [4, 0.5, 2.5]),
+    part("rear", "wall", [x, 1, z + side], [3, 2, 0.5]),
+    ...sides.map((edge) => part(`side-${edge}`, "wall", [x + edge * 1.75, 1, z], [0.5, 2, 2.5])),
+    part("roof", "roof", [x, 2.25, z], [4, 0.5, 2.5]),
   ];
 }
 
-const components = { 1: shelter(1), 2: shelter(2) };
-const blueComponents = new Set(components[1].map(({ id }) => id));
-export const BASE_BRICKS = fractureStructure([...components[1], ...components[2]]);
+const main = { 1: shelter(1, "main"), 2: shelter(2, "main") };
+const flank = { 1: shelter(1, "flank"), 2: shelter(2, "flank") };
+const blueComponents = new Set([...main[1], ...flank[1]].map(({ id }) => id));
+export const BASE_BRICKS = fractureStructure([...main[1], ...main[2], ...flank[1], ...flank[2]]);
 export const BASE_TEAM_BY_BRICK: readonly Team[] = BASE_BRICKS.map((brick) => blueComponents.has(brick.componentId) ? 1 : 2);
 export const BASE_BRICK_IDS = {
   1: BASE_BRICKS.filter((brick) => BASE_TEAM_BY_BRICK[brick.index] === 1).map(({ index }) => index),
