@@ -1,31 +1,29 @@
 # Agent Instructions
 
-Before any implementation or documentation task, read:
+This file is the required entry point for every AI-assisted change.
 
-1. [documentation/RESTRUCTURE_BLUEPRINT.md](documentation/RESTRUCTURE_BLUEPRINT.md)
-2. [documentation/DEVELOPMENT_GUIDELINES.md](documentation/DEVELOPMENT_GUIDELINES.md)
-3. [documentation/TECHNICAL_ARCHITECTURE.md](documentation/TECHNICAL_ARCHITECTURE.md)
-4. [documentation/PROJECT_ROADMAP.md](documentation/PROJECT_ROADMAP.md)
-5. [IMPLEMENTATION.md](IMPLEMENTATION.md)
+## Before changing anything
 
-Then read any additional canonical documentation that owns the affected area:
+1. Read this file, [README.md](README.md), [Documentation Index](documentation/INDEX.md), and [Development Guidelines](documentation/DEVELOPMENT_GUIDELINES.md).
+2. Inspect the current source and tests. Source code is the authority for implemented behavior; documentation must not override it.
+3. Load only the task-specific documents listed in the [context-loading guide](documentation/DEVELOPMENT_GUIDELINES.md#task-specific-context). Do not read every specification for an unrelated task.
+4. Confirm the current branch and preserve unrelated changes.
 
-- [documentation/INDEX.md](documentation/INDEX.md) for the canonical document map
-- [documentation/GAME_DESIGN.md](documentation/GAME_DESIGN.md) for gameplay intent
-- The relevant file under `documentation/systems/`, `documentation/modes/`, or `documentation/production/`
+## Non-negotiable rules
 
-Apply the `PLAN -> REVIEW -> IMPLEMENT -> TEST -> DOCUMENT` workflow and the blueprint guardrails:
+- Always create a branch from the latest `main`. Never commit directly to `main`.
+- Follow **PLAN → REVIEW → IMPLEMENT → TEST → DOCUMENT**.
+- Keep changes small, reversible and within the requested scope.
+- Preserve existing behavior unless the task explicitly changes it.
+- Keep online gameplay outcomes server-authoritative. Treat client requests as untrusted.
+- Keep `shared/` cross-runtime and free of DOM, Three.js, Rapier and Colyseus-specific types.
+- Reuse canonical gameplay tuning/configuration. Do not scatter duplicate constants.
+- Verify Rapier behavior against the official documentation and installed TypeScript declarations before physics changes.
+- Do not claim tests, builds, browser playtests or features passed unless actually verified.
+- The user normally performs gameplay/browser/two-client playtests. Ask for explicit approval before an agent runs those high-cost playtests.
+- Update the owning document and `IMPLEMENTATION.md` only with evidence. Update the roadmap only when sequencing or dependencies change.
+- Do not silently discard unique ideas or old specifications. Move superseded or undecided material to `documentation/archive/` for the user to review.
 
-- Preserve existing behavior and unrelated user changes.
-- Keep changes small, tested and reversible.
-- Distinguish implemented behavior from planned design.
-- Keep `src/main.ts` extraction incremental; do not begin broad architecture rewrites.
-- Keep domain/shared code free of browser, Three.js, Rapier and Colyseus-specific types.
-- Preserve server authority for multiplayer gameplay outcomes.
-- Reuse canonical centralized tuning/configuration modules for tunable values; do not scatter or duplicate gameplay constants. If no owner exists, establish a domain-specific tuning module and migrate incrementally.
-- Use existing tests and add focused tests for changed behavior; tests should reference canonical tuning/configuration values rather than duplicate literals where practical.
-- Run the relevant test, type-check and build commands.
-- The user normally performs all gameplay and feature playtesting. If browser, gameplay or two-client playtests are necessary for quality assurance, agents must first request approval, explain the scope and why the test is needed, and receive the user's explicit approval before running them because of their high AI credit cost. Otherwise report which behavior needs the user's playtest. Record only executed, verified results and distinguish agent-run tests from user-confirmed playtests.
-- Update canonical documentation only with evidence; do not mark tests or features passing unless they were executed and verified.
-- Report changed files, rationale, test results, unresolved decisions and risks.
-- Always create a branch with changes. never commit directly to main
+## Required report
+
+Summarize changed files, behavior, tests actually run, user playtests still needed, unresolved decisions and risks.

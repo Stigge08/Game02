@@ -1,42 +1,42 @@
 # Documentation Index
 
-This is the entry point for contributors and AI coding agents. Each topic has one canonical document; avoid duplicating its status or requirements elsewhere.
+Use this page to find the one document that owns a topic. Read only the documents relevant to the task.
 
 ## Start here
 
-1. [README](../README.md) — setup, commands, controls and multiplayer smoke-test instructions.
-2. [Project overview](PROJECT_OVERVIEW.md) — vision, intended experience and scope.
-3. [Technical architecture](TECHNICAL_ARCHITECTURE.md) — current code boundaries and modularization direction.
-4. [Development guidelines](DEVELOPMENT_GUIDELINES.md) — required plan/review/implement/test/document workflow.
-5. [Implementation status](../IMPLEMENTATION.md) — one evidence-based inventory of implemented, partial, tested and planned work.
-6. [Roadmap](PROJECT_ROADMAP.md) — sequencing, dependencies and milestone gates.
+1. [README](../README.md) — setup, commands, controls and current play modes.
+2. [Development Guidelines](DEVELOPMENT_GUIDELINES.md) — workflow, testing and task-specific context loading.
+3. [Current Modes](modes/README.md) — the three playable experiences and where their rules live in code.
+4. [Technical Architecture](TECHNICAL_ARCHITECTURE.md) — actual client/server/shared boundaries.
+5. [Implementation Status](../IMPLEMENTATION.md) — current feature state and verification evidence.
+6. [Project Roadmap](PROJECT_ROADMAP.md) — next priorities and dependencies.
 
-## Canonical documents
+## Canonical ownership
 
-| Subject | Owner |
+| Topic | Canonical document |
 |---|---|
-| Vision and scope | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
-| Game pillars, destruction/map/visual intent | [GAME_DESIGN.md](GAME_DESIGN.md) |
-| Current architecture and replaceable seams | [TECHNICAL_ARCHITECTURE.md](TECHNICAL_ARCHITECTURE.md) |
-| AI developer workflow and quality rules | [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md) |
-| Milestone order and acceptance gates | [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) |
-| Current feature implementation/testing status | [../IMPLEMENTATION.md](../IMPLEMENTATION.md) |
-| Multiplayer topology, authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
-| Physics and structural destruction specification | [systems/physics-destruction.md](systems/physics-destruction.md) |
-| Menu, UI and development-mode specification | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
-| Soldier/bot AI design | [systems/ai-system.md](systems/ai-system.md) |
-| Soldier class and weapon-role design | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
-| Vehicle design (future) | [systems/vehicles.md](systems/vehicles.md) |
-| Optional Potion Brawler mode | [modes/potion-brawler.md](modes/potion-brawler.md) |
-| Base Destruction mode (planned) | [modes/base-destruction.md](modes/base-destruction.md) |
-| Global gameplay settings (planned) | [systems/global-gameplay-settings.md](systems/global-gameplay-settings.md) |
+| Project purpose and scope | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
+| Gameplay pillars and map/visual intent | [GAME_DESIGN.md](GAME_DESIGN.md) |
+| Current source boundaries | [TECHNICAL_ARCHITECTURE.md](TECHNICAL_ARCHITECTURE.md) |
+| Contributor/agent workflow | [DEVELOPMENT_GUIDELINES.md](DEVELOPMENT_GUIDELINES.md) |
+| Current feature status and test evidence | [../IMPLEMENTATION.md](../IMPLEMENTATION.md) |
+| Milestone order and dependencies | [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md) |
+| Playable modes and mode ownership | [modes/README.md](modes/README.md) |
+| Bot implementation and future AI direction | [systems/ai-system.md](systems/ai-system.md) |
+| Class roles, loadouts, weapons and planned armor | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
+| Physics, explosives and destruction | [systems/physics-destruction.md](systems/physics-destruction.md) |
+| Multiplayer authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
+| Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
-| Historical physics-engine brief | [archive/physics-engine-implementation-brief.md](archive/physics-engine-implementation-brief.md) |
+
+## Archive
+
+Unimplemented concepts and superseded planning documents are retained in [documentation/archive/](archive/README.md). Archive documents are historical references, not active requirements.
 
 ## Maintenance rules
 
-- Update **IMPLEMENTATION.md** when code or test evidence changes.
-- Update **PROJECT_ROADMAP.md** only when sequencing, dependencies or milestone gates change.
-- Feature specifications describe desired behaviour; they are not proof that the feature exists.
-- Architecture documentation distinguishes **Current** from **Target**.
-- Do not mark tests as passing unless they were run and the command/result is recorded.
+- Code and tests define what exists. A specification describes only a requirement that has not yet been implemented or a design constraint that remains useful.
+- Update the owning document, not every document that mentions the feature.
+- Keep current status and verification evidence in `IMPLEMENTATION.md`; do not duplicate status checklists in the roadmap or feature specs.
+- Never mark tests as passing unless the exact command was run and its result recorded.
+- Move uncertain or superseded concepts to the archive rather than deleting them.
