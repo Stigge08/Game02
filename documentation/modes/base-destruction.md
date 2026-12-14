@@ -29,6 +29,8 @@ Buildings should provide windows, doors, accessible interiors where appropriate,
 
 Structural components should use the existing structural destruction and physics systems. Damage and support loss should propagate naturally so sections can collapse when their supporting structure is compromised.
 
+One small builing contains a fixed regenerated ammo supply and the other a fixed regenerated health supply just available for the team. Those buildings has also a few explosive barrels added inside.
+
 ### Team identification
 
 - A clearly visible team flag identifies each base.
