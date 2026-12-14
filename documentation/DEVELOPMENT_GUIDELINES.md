@@ -28,6 +28,7 @@ Always read `AGENTS.md`, `README.md`, this file and [Documentation Index](INDEX.
 | Explosives, physics or destruction | [Physics and destruction](systems/physics-destruction.md), relevant `shared/`, `src/game/` and `server/rooms/` modules and tests |
 | Multiplayer, protocol or authority | [Networking](systems/multiplayer-networking.md), `shared/protocol.ts`, `shared/gameState.ts`, `src/net/`, affected server room code and integration tests |
 | Bots or AI | [AI system](systems/ai-system.md), `server/rooms/sparringBrain.ts`, `shared/playSession.ts` and relevant room tests |
+| Character animation, foot planting or ragdolls | [Character animation and ragdolls](systems/character-animation-ragdolls.md), `shared/ragdolls.ts`, affected `src/game/` modules and colocated tests |
 | Menu, HUD or developer tools | [Menu/UI/developer tools](systems/menu-ui-development-mode.md), relevant `src/presentation/` modules, `src/main.ts` and tests |
 | Architecture/refactor | [Technical Architecture](TECHNICAL_ARCHITECTURE.md), affected module imports and tests |
 | Roadmap/status-only update | [Implementation status](../IMPLEMENTATION.md) and [Project Roadmap](PROJECT_ROADMAP.md) |
