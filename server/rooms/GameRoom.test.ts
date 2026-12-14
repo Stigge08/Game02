@@ -939,11 +939,15 @@ describe("game room", () => {
     const effectsB: unknown[] = [];
     const rejected: { reason: string }[] = [];
     const feedback: (MedicalKitFeedback | null)[] = [];
+    const pickups: unknown[] = [];
+    const ownerPickups: unknown[] = [];
     owner.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsA.push(effect));
     mover.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsB.push(effect));
     mover.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
     owner.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
     mover.onMessage(MESSAGES.medicalKitFeedback, (status) => feedback.push(status));
+    mover.onMessage(MESSAGES.packPickupFeedback, (result) => pickups.push(result));
+    owner.onMessage(MESSAGES.packPickupFeedback, (result) => ownerPickups.push(result));
     try {
       owner.send(MESSAGES.setClassLoadout, { classId: "medic", toolOptionIds: ["medical-kit"] });
       owner.send(MESSAGES.pose, { ...pose, x: -10, z: 12 });
@@ -962,9 +966,16 @@ describe("game room", () => {
       expect(rejected).toContainEqual(expect.objectContaining({ reason: "KIT_ALREADY_DEPLOYED" }));
       expect(localRoom.state.medicalKits.size).toBe(1);
       const moverState = localRoom.state.players.get(mover.sessionId)!;
+      Object.assign(moverState, { x: kit.x + 10, y: 0, z: kit.z });
+      mover.send(MESSAGES.grabMedicalKit, { id: kit.id, requestId: "too-far" });
+      await wait(100);
+      expect(pickups).toEqual([{ requestId: "too-far", result: "out-of-range" }]);
+      expect(owner.state.medicalKits.get(kit.id)?.holder).toBe("");
       Object.assign(moverState, { x: kit.x, y: Math.max(0, kit.y - EYE_HEIGHT), z: kit.z });
-      mover.send(MESSAGES.grabMedicalKit, { id: kit.id });
+      mover.send(MESSAGES.grabMedicalKit, { id: kit.id, requestId: "grab-medic" });
       await wait(200);
+      expect(pickups.at(-1)).toEqual({ requestId: "grab-medic", result: "picked-up" });
+      expect(ownerPickups).toEqual([]);
       expect(owner.state.medicalKits.get(kit.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
       mover.send(MESSAGES.release, {});
       await wait(100);
@@ -1002,10 +1013,12 @@ describe("game room", () => {
     const third = await client.joinById(owner.roomId);
     const suppliesA: AmmoSupplyMessage[] = [], suppliesB: AmmoSupplyMessage[] = [], suppliesC: AmmoSupplyMessage[] = [];
     const burstsA: unknown[] = [], burstsB: unknown[] = [];
+    const pickups: unknown[] = [];
     const rejections: { reason: string }[] = [];
     for (const room of [owner, mover, third]) room.onMessage("*", () => {});
     owner.onMessage(MESSAGES.ammoSupply, (message) => suppliesA.push(message));
     mover.onMessage(MESSAGES.ammoSupply, (message) => suppliesB.push(message));
+    mover.onMessage(MESSAGES.packPickupFeedback, (message) => pickups.push(message));
     third.onMessage(MESSAGES.ammoSupply, (message) => suppliesC.push(message));
     owner.onMessage(MESSAGES.ammoCrateDepleted, (effect) => burstsA.push(effect));
     mover.onMessage(MESSAGES.ammoCrateDepleted, (effect) => burstsB.push(effect));
@@ -1050,8 +1063,10 @@ describe("game room", () => {
       expect(suppliesC.at(-1)?.result).toBe("full");
       expect(suppliesB.at(-1)?.result).toBe("invalid-request");
       expect(local.state.ammoCrates.get(crate.id)?.remaining).toBe(AMMO_CRATE.charges[variant]);
-      mover.send(MESSAGES.grabAmmoCrate, { id: crate.id });
+      mover.send(MESSAGES.grabAmmoCrate, { id: "missing", requestId: "missing-crate" });
+      mover.send(MESSAGES.grabAmmoCrate, { id: crate.id, requestId: "grab-ammo" });
       await wait(100);
+      expect(pickups).toEqual([{ requestId: "missing-crate", result: "unavailable" }, { requestId: "grab-ammo", result: "picked-up" }]);
       expect(owner.state.ammoCrates.get(crate.id)).toMatchObject({ ownerId: owner.sessionId, holder: mover.sessionId });
       mover.send(MESSAGES.useAmmoCrate, { id: crate.id });
       await wait(60);

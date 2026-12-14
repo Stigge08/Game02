@@ -9,6 +9,7 @@ import {
   type ClassLoadoutConfirmedMessage,
   type ClassLoadoutRejectedMessage,
   type ClassToolActionValidatedMessage,
+  type PackPickupFeedback,
   type ClassToolActionRejectedMessage,
   type BotDifficultyMessage,
   type DiedMessage,
@@ -78,6 +79,7 @@ export type NetworkEvents = {
   onClassLoadoutConfirmed?: (loadout: PlayerClassLoadoutSnapshot) => void;
   onClassLoadoutRejected?: (reason: ClassLoadoutRejectedMessage["reason"]) => void;
   onClassToolValidated?: (result: ClassToolActionValidatedMessage) => void;
+  onPackPickupFeedback?: (feedback: PackPickupFeedback) => void;
   onClassToolRejected?: (result: ClassToolActionRejectedMessage) => void;
   onLocalClassLoadout?: (loadout: PlayerClassLoadoutSnapshot) => void;
   onRemoteClassLoadout?: (id: string, loadout: PlayerClassLoadoutSnapshot) => void;
@@ -202,8 +204,8 @@ export class NetworkClient implements NetworkPort {
 
   sendStickyDetonate(): void { this.sendReliable(MESSAGES.detonateSticky, {}); }
   sendStickyGrab(stickyId: string): void { this.sendReliable(MESSAGES.grabSticky, { stickyId }); }
-  sendMedicalKitGrab(id: string): void { this.sendReliable(MESSAGES.grabMedicalKit, { id }); }
-  sendAmmoCrateGrab(id: string): void { this.sendReliable(MESSAGES.grabAmmoCrate, { id }); }
+  sendMedicalKitGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabMedicalKit, id); }
+  sendAmmoCrateGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabAmmoCrate, id); }
   sendAmmoCrateUse(id: string): void { this.sendReliable(MESSAGES.useAmmoCrate, { id }); }
   sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
   sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
@@ -222,10 +224,22 @@ export class NetworkClient implements NetworkPort {
     this.sendReliable(MESSAGES.lockClassLoadout, {});
   }
 
-  sendClassToolAction(toolOptionId: string): void {
-    if (this.statusValue !== "online" || !this.room) return;
-    const requestId = `${this.room.sessionId}-tool-${++this.nextToolRequestId}`;
+  sendClassToolAction(toolOptionId: string): string | undefined {
+    const requestId = this.toolRequestId();
+    if (!requestId) return;
     this.sendReliable(MESSAGES.useClassTool, { requestId, toolOptionId });
+    return requestId;
+  }
+
+  private sendPackGrab(type: typeof MESSAGES.grabMedicalKit | typeof MESSAGES.grabAmmoCrate, id: string): string | undefined {
+    const requestId = this.toolRequestId();
+    if (!requestId) return;
+    this.sendReliable(type, { id, requestId });
+    return requestId;
+  }
+
+  private toolRequestId(): string | undefined {
+    if (this.statusValue === "online" && this.room) return `${this.room.sessionId}-tool-${++this.nextToolRequestId}`;
   }
 
   sendBotDifficulty(percent: number): void {
@@ -493,6 +507,7 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.classToolValidated, (message: ClassToolActionValidatedMessage) =>
       this.events.onClassToolValidated?.(message),
     );
+    room.onMessage(MESSAGES.packPickupFeedback, (message: PackPickupFeedback) => this.events.onPackPickupFeedback?.(message));
     room.onMessage(MESSAGES.classToolRejected, (message: ClassToolActionRejectedMessage) =>
       this.events.onClassToolRejected?.(message),
     );

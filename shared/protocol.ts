@@ -1,6 +1,7 @@
 import type { ExplosiveKind } from "./explosives.js";
 import { WEAPON_CATALOGUE } from "./weapons.js";
 import { isSentryVariant, type SentryRequest } from "./sentry.js";
+import type { PackPickupResult } from "./portablePacks.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
@@ -37,6 +38,7 @@ export const MESSAGES = {
   medicalKitDepleted: "medicalKitDepleted",
   medicalKitFeedback: "medicalKitFeedback",
   grabAmmoCrate: "grabAmmoCrate",
+  packPickupFeedback: "packPickupFeedback",
   useAmmoCrate: "useAmmoCrate",
   ammoSupply: "ammoSupply",
   ammoCrateDepleted: "ammoCrateDepleted",
@@ -225,6 +227,11 @@ export type ClassLoadoutMessage = { classId: string; toolOptionIds: string[] };
 export type ClassLoadoutConfirmedMessage = { classId: string; toolOptionIds: string[] };
 export type ClassLoadoutRejectedMessage = { reason: "INVALID_REQUEST" | "INVALID_LOADOUT" | "LOADOUT_LOCKED" };
 export type ClassToolActionMessage = { requestId: string; toolOptionId: string };
+export type PackPickupMessage = { id: string; requestId?: string };
+export type PackPickupFeedback = {
+  requestId: string;
+  result: PackPickupResult | "invalid-request" | "player-not-alive";
+};
 export type ClassToolActionValidatedMessage = { requestId: string; toolOptionId: string };
 export type ClassToolActionRejectedMessage = {
   requestId: string;

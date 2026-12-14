@@ -221,6 +221,10 @@ network = online.enabled
           applyBrickChanges(bricks.restore([]));
         }
         if (status === "offline" || status === "error") {
+          if (pendingPackRequest) {
+            pendingPackRequest = undefined;
+            medicalKitNotice("PACK REQUEST INTERRUPTED", "SERVER CONNECTION LOST");
+          }
           sentryClient.clear();
           activeMedicalKitFeedback = undefined;
           // The mirrored server brick state simply becomes the local offline state.
@@ -308,7 +312,10 @@ network = online.enabled
       onMedicalKitRemove: (id) => removeMedicalKitVisual(id),
       onMedicalKitDepleted: (position) => showExplosion(position, true),
       onMedicalKitFeedback: (feedback) => renderMedicalKitFeedback(feedback),
-      onAmmoCrate: (snapshot) => ammoCrateVisuals.update(snapshot),
+      onAmmoCrate: (snapshot) => {
+        ammoCrateVisuals.update(snapshot, true);
+        confirmPackPickup(snapshot);
+      },
       onAmmoCrateRemove: (id) => ammoCrateVisuals.remove(id),
       onAmmoCrateDepleted: (position) => showExplosion(position, true),
       onAmmoSupply: (message) => receiveAmmoSupply(message),
@@ -316,6 +323,7 @@ network = online.enabled
       onSentryRemove: (id) => { sentryClient.remove(id); syncWeaponPresentation(); },
       onSentryFeedback: (feedback) => { sentryClient.feedback(feedback); syncWeaponPresentation(); },
       onClassToolValidated: (result) => {
+        if (!finishPackRequest(result.requestId)) return;
         if (result.toolOptionId === "medical-kit" || result.toolOptionId === "medical-kit-upgraded") {
           medicalKitNotice("MEDICAL KIT DEPLOYED", `STAY WITHIN ${MEDICAL_KIT.radius} M TO HEAL`);
         } else if (result.toolOptionId === "ammo-supply-kit" || result.toolOptionId === "ammo-supply-kit-upgraded") {
@@ -324,6 +332,7 @@ network = online.enabled
       },
       onClassLoadoutRejected: (reason) => setToast(`LOADOUT: ${reason.replaceAll("_", " ")}`),
       onClassToolRejected: (result) => {
+        if (!finishPackRequest(result.requestId)) return;
         const detail = result.reason === "KIT_ALREADY_DEPLOYED"
           ? "ONE ACTIVE KIT / WAIT FOR IT TO FINISH OR EXPIRE"
           : result.reason === "HANDS_OCCUPIED" ? "DROP HELD OBJECT BEFORE DEPLOYING"
@@ -332,6 +341,17 @@ network = online.enabled
           : result.reason === "PLAYER_NOT_ALIVE" ? "A REVIVE OR RESPAWN IS REQUIRED"
           : "THE SERVER REJECTED THE REQUEST";
         medicalKitNotice("KIT NOT DEPLOYED", detail);
+      },
+      onPackPickupFeedback: ({ requestId, result }) => {
+        if (result === "picked-up" || !finishPackRequest(requestId)) return;
+        medicalKitNotice("PACK NOT PICKED UP", {
+          "invalid-request": "THE SERVER REJECTED THE REQUEST",
+          "player-not-alive": "A REVIVE OR RESPAWN IS REQUIRED",
+          "hands-occupied": "DROP HELD OBJECT BEFORE PICKING UP",
+          "out-of-range": "MOVE CLOSER TO THE PACK",
+          blocked: "THE PACK IS BLOCKED",
+          unavailable: "PACK IS EMPTY, HELD OR NO LONGER AVAILABLE",
+        }[result]);
       },
       onExplosive: (id, position) => {
         let projectile = serverExplosives.get(id);
@@ -593,12 +613,14 @@ let medicalKitFeedbackUntil = 0;
 let medicalKitNoticeUntil = 0;
 let activeMedicalKitFeedback: MedicalKitFeedback | undefined;
 let nextAmmoCratePromptAt = 0;
+const PACK_REQUEST_TIMEOUT_MS = 5000;
+let pendingPackRequest: { id: string; deadline: number; pickupId?: string } | undefined;
 
-function setMedicalKitReadout(title: string, detail: string) {
+function setMedicalKitReadout(title: string, detail: string, duration = 2000) {
   if (medicalKitReadoutTitle.textContent !== title) medicalKitReadoutTitle.textContent = title;
   if (medicalKitReadoutDetail.textContent !== detail) medicalKitReadoutDetail.textContent = detail;
   medicalKitReadout.hidden = false;
-  medicalKitFeedbackUntil = performance.now() + 2000;
+  medicalKitFeedbackUntil = performance.now() + duration;
 }
 
 function medicalKitNotice(title: string, detail: string) {
@@ -606,14 +628,32 @@ function medicalKitNotice(title: string, detail: string) {
   medicalKitNoticeUntil = medicalKitFeedbackUntil;
 }
 
-function renderMedicalKitFeedback(feedback: MedicalKitFeedback | undefined) {
-  const stateChanged = feedback?.state !== activeMedicalKitFeedback?.state;
-  activeMedicalKitFeedback = feedback;
-  if (!feedback) return;
-  if (stateChanged && (feedback.state === "full" || feedback.state === "depleted" || feedback.state === "expired")) {
-    medicalKitNoticeUntil = 0;
+function requestPackAction(title: string, send: () => string | undefined, pickupId?: string): void {
+  if (pendingPackRequest) return;
+  const id = send();
+  if (!id) {
+    medicalKitNotice("PACK REQUEST NOT SENT", "NOT CONNECTED TO THE SERVER");
+    return;
   }
-  if (performance.now() < medicalKitNoticeUntil) return;
+  setMedicalKitReadout(title, "WAITING FOR SERVER CONFIRMATION", PACK_REQUEST_TIMEOUT_MS);
+  pendingPackRequest = { id, deadline: medicalKitFeedbackUntil, pickupId };
+}
+
+function finishPackRequest(id: string): boolean {
+  if (pendingPackRequest?.id !== id) return false;
+  pendingPackRequest = undefined;
+  return true;
+}
+
+function confirmPackPickup(snapshot: { id: string; holder: string }): void {
+  if (!snapshot.holder || snapshot.holder !== network?.localId || pendingPackRequest?.pickupId !== snapshot.id) return;
+  pendingPackRequest = undefined;
+  medicalKitNotice("PACK PICKED UP", "E DROP / LEFT CLICK THROW");
+}
+
+function renderMedicalKitFeedback(feedback: MedicalKitFeedback | undefined) {
+  activeMedicalKitFeedback = feedback;
+  if (!feedback || pendingPackRequest || performance.now() < medicalKitNoticeUntil) return;
   const { title, detail } = medicalKitFeedbackText(feedback);
   setMedicalKitReadout(title, detail);
 }
@@ -1625,7 +1665,8 @@ function showExplosion(position: { x: number; y: number; z: number }, small = fa
 }
 
 function updateMedicalKitVisual(snapshot: MedicalKitSnapshot) {
-  medicalKitVisuals.update(snapshot);
+  medicalKitVisuals.update(snapshot, true);
+  confirmPackPickup(snapshot);
 }
 
 function removeMedicalKitVisual(id: string) {
@@ -2626,7 +2667,7 @@ browserInput = new BrowserInputAdapter(
     } else if (network?.status === "connecting") {
       medicalKitNotice("WAITING FOR SERVER", "DEPLOY AFTER CONNECTING");
     } else if (network?.status === "online") {
-      network.sendClassToolAction(option);
+      requestPackAction(medical ? "DEPLOYING MEDICAL KIT" : "DEPLOYING AMMO CRATE", () => network?.sendClassToolAction(option));
     } else if (!(medical ? medicalKits : ammoCrates)?.deploy(LOCAL_RAGDOLL_ID, option.endsWith("-upgraded") ? "upgraded" : "standard", playerEyePosition(), playerAimDirection())) {
       medicalKitNotice("KIT ALREADY DEPLOYED", "WAIT FOR IT TO FINISH OR EXPIRE");
     } else {
@@ -2653,9 +2694,9 @@ browserInput = new BrowserInputAdapter(
       const ammoId = ammoCrateVisuals.pick(playerInteractionCamera())?.id;
       const stickyId = findServerStickyBomb();
       if (ammoId) {
-        network.sendAmmoCrateGrab(ammoId);
+        requestPackAction("PICKING UP AMMO CRATE", () => network?.sendAmmoCrateGrab(ammoId), ammoId);
       } else if (medicalId) {
-        network.sendMedicalKitGrab(medicalId);
+        requestPackAction("PICKING UP MEDICAL KIT", () => network?.sendMedicalKitGrab(medicalId), medicalId);
       } else if (stickyId) {
         network.sendStickyGrab(stickyId);
       } else {
@@ -2772,8 +2813,12 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  if (pendingPackRequest && now >= pendingPackRequest.deadline) {
+    pendingPackRequest = undefined;
+    medicalKitNotice("NO PACK CONFIRMATION", "CHECK THE PACK BEFORE TRYING AGAIN");
+  }
   if (activeMedicalKitFeedback) renderMedicalKitFeedback(activeMedicalKitFeedback);
-  if (pointerLocked && !playerHealth.dead && now >= medicalKitNoticeUntil && now >= nextAmmoCratePromptAt) {
+  if (!pendingPackRequest && pointerLocked && !playerHealth.dead && now >= medicalKitNoticeUntil && now >= nextAmmoCratePromptAt) {
     nextAmmoCratePromptAt = now + 100;
     const crate = ammoCrateVisuals.pick(playerInteractionCamera(), 3.5);
     if (crate) {
@@ -2937,6 +2982,10 @@ function animate(now: number) {
     physicsSandbox?.interpolationAlpha ?? 1,
   );
   if (playerView.mode === "third-person" && !performanceMonitor.isBenchmarking) updatePlayerCamera(delta);
+  if (network?.status === "online") {
+    medicalKitVisuals.interpolate(delta);
+    ammoCrateVisuals.interpolate(delta);
+  }
   weaponHolder.visible = playerView.mode === "first-person" && !isHoldingObject();
   for (const mesh of ragdollSystem?.meshes(LOCAL_RAGDOLL_ID) ?? []) {
     mesh.visible = playerHealth.dead || (!performanceMonitor.isBenchmarking && playerView.bodyVisible);

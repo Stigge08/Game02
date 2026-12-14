@@ -6,6 +6,7 @@ export const PORTABLE_PACK = {
 } as const;
 
 export type PackVariant = "standard" | "upgraded";
+export type PackPickupResult = "picked-up" | "unavailable" | "hands-occupied" | "out-of-range" | "blocked";
 export type PackStock = {
   readonly remainingCharges: number;
   readonly capacity: number;

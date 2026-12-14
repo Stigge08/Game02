@@ -1,5 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { PORTABLE_PACK, type PackStock } from "../../shared/portablePacks.js";
+import { PORTABLE_PACK, type PackPickupResult, type PackStock } from "../../shared/portablePacks.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
 import { transitionPortableDeployable, type PortableDeployableState } from "../../shared/portableDeployables.js";
 import { GRAB_REACH } from "../../shared/protocol.js";
@@ -40,17 +40,23 @@ export class PortablePackPhysics<T extends PackStock> {
   }
 
   grab(id: string, actorId: string, eye: PackVector, visible: (eye: PackVector, center: PackVector) => boolean): boolean {
+    return this.tryGrab(id, actorId, eye, visible) === "picked-up";
+  }
+
+  tryGrab(id: string, actorId: string, eye: PackVector, visible: (eye: PackVector, center: PackVector) => boolean): PackPickupResult {
     const pack = this.packs.get(id);
-    if (!pack || pack.supply.remainingCharges === 0 || this.heldBy(actorId)) return false;
+    if (!pack || pack.supply.remainingCharges === 0 || pack.portable.holderId) return "unavailable";
+    if (this.heldBy(actorId)) return "hands-occupied";
     const position = pack.body.translation();
-    if (Math.hypot(position.x - eye.x, position.y - eye.y, position.z - eye.z) > GRAB_REACH || !visible(eye, position)) return false;
+    if (Math.hypot(position.x - eye.x, position.y - eye.y, position.z - eye.z) > GRAB_REACH) return "out-of-range";
+    if (!visible(eye, position)) return "blocked";
     const portable = transitionPortableDeployable(pack.portable, { type: "pick-up", actorId });
-    if (!portable) return false;
+    if (!portable) return "unavailable";
     pack.portable = portable;
     pack.body.setGravityScale(0, true);
     pack.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     pack.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    return true;
+    return "picked-up";
   }
 
   heldBy(actorId: string): string | undefined {

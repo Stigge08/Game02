@@ -152,6 +152,7 @@ The first option shown for each class is the proposed default. Assault and Medic
 - Depletion emits a small cosmetic-only burst, with no damage or physics impulse.
 - Reuse the portable deployable foundation and existing player health rules; do not create a second generic object framework. The Medical Kit's passive healing does not require an active/deactivation interaction.
 - Medical Kit and Ammo Supply Kit deployment, pickup queries and carried-object anchors use the player eye in both camera modes. The optional third-person shoulder camera does not extend reach or supply an authoritative gameplay position; online healing, resupply and portable handling remain server-owned.
+- Both supply packs give immediate pending feedback below Vitals when Q requests deployment or E requests pickup online. Rejected requests explain why; an unconfirmed request times out without claiming success. Pickup controls become available only when the authoritative holder update arrives. Clients smooth carried-pack motion between server snapshots; offline handling is unchanged.
 
 **Exit gate:** standard and upgraded kits heal the expected number of unique players, never exceed 100 HP or double-charge repeat exposure, can be repositioned by another player, and disappear consistently when depleted.
 

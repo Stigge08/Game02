@@ -28,6 +28,8 @@ import {
   type BotDifficultyMessage,
   type ClassLoadoutMessage,
   type ClassToolActionMessage,
+  type PackPickupFeedback,
+  type PackPickupMessage,
   type ExplosionMessage,
   type FractureMessage,
   type HitMessage,
@@ -173,24 +175,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       const player = this.state.players.get(client.sessionId);
       if (player?.alive && !player.downed && !this.heldPack(client.sessionId) && isStickyGrabMessage(message)) this.boxes?.grabStickyBomb(client.sessionId, message.stickyId);
     },
-    [MESSAGES.grabMedicalKit]: (client: Client, message: { id: string }) => {
-      const player = this.state.players.get(client.sessionId);
-      if (!player?.alive || player.downed || this.boxes?.hasHeldObject(client.sessionId) || this.sentries?.heldBy(client.sessionId) || this.ammoCrates?.heldBy(client.sessionId) ||
-          typeof message?.id !== "string" || message.id.length > 64) return;
-      const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
-      this.medicalKits?.grab(message.id, client.sessionId, eye, (origin, target) => {
-        const dx = target.x - origin.x, dy = target.y - origin.y, dz = target.z - origin.z;
-        const distance = Math.hypot(dx, dy, dz);
-        return distance < 1e-6 || nearestBlocker(origin, { x: dx / distance, y: dy / distance, z: dz / distance }, this.shotBlockers) >= distance - 0.24;
-      });
-    },
-    [MESSAGES.grabAmmoCrate]: (client: Client, message: { id: string }) => {
-      const player = this.state.players.get(client.sessionId);
-      if (!player?.alive || player.downed || this.boxes?.hasHeldObject(client.sessionId) || this.sentries?.heldBy(client.sessionId) || this.medicalKits?.heldBy(client.sessionId) ||
-          typeof message?.id !== "string" || message.id.length > 64) return;
-      const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
-      this.ammoCrates?.grab(message.id, client.sessionId, eye, (_eye, center) => this.canSeePack(eye, center));
-    },
+    [MESSAGES.grabMedicalKit]: (client: Client, message: PackPickupMessage) => this.handlePackPickup(client, message, "medical"),
+    [MESSAGES.grabAmmoCrate]: (client: Client, message: PackPickupMessage) => this.handlePackPickup(client, message, "ammo"),
     [MESSAGES.useAmmoCrate]: (client: Client, message: { id: string }) => this.useAmmoCrate(client, message),
     [MESSAGES.selectWeapon]: (client: Client, message: { weapon: number }) => {
       if (!this.state.players.has(client.sessionId) || !Number.isInteger(message?.weapon) || message.weapon < -1 || message.weapon > 3) return;
@@ -1005,6 +991,28 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private heldPack(playerId: string): string | undefined {
     return this.medicalKits?.heldBy(playerId) ?? this.ammoCrates?.heldBy(playerId) ?? this.sentries?.heldBy(playerId);
+  }
+
+  private handlePackPickup(client: Client, message: PackPickupMessage, kind: "medical" | "ammo"): void {
+    const requestId = message?.requestId;
+    if (requestId !== undefined && (typeof requestId !== "string" || !requestId.length || requestId.length > 64)) return;
+    const actorId = client.sessionId;
+    const player = this.state.players.get(actorId);
+    let result: PackPickupFeedback["result"];
+    if (typeof message?.id !== "string" || !message.id.length || message.id.length > 64) result = "invalid-request";
+    else if (!player?.alive || player.downed) result = "player-not-alive";
+    else if (this.boxes?.hasHeldObject(actorId) || this.heldPack(actorId)) result = "hands-occupied";
+    else {
+      const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+      const packs = kind === "medical" ? this.medicalKits : this.ammoCrates;
+      result = packs?.tryGrab(message.id, actorId, eye, (origin, target) => {
+        if (kind === "ammo") return this.canSeePack(origin, target);
+        const dx = target.x - origin.x, dy = target.y - origin.y, dz = target.z - origin.z;
+        const distance = Math.hypot(dx, dy, dz);
+        return distance < 1e-6 || nearestBlocker(origin, { x: dx / distance, y: dy / distance, z: dz / distance }, this.shotBlockers) >= distance - 0.24;
+      }) ?? "unavailable";
+    }
+    if (requestId !== undefined) client.send(MESSAGES.packPickupFeedback, { requestId, result } satisfies PackPickupFeedback);
   }
 
   private canSeePack(eye: Vec3, center: Vec3): boolean {

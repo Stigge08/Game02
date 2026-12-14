@@ -1,9 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial } from "three";
+import { BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene } from "three";
+import { POSE_SEND_RATE } from "../../../../shared/protocol.js";
 import { createMedicalKitModel } from "./medicalKitModel.js";
 import { createSupplyPackModel } from "./supplyPackModel.js";
+import { SupplyPackVisuals } from "./supplyPackVisuals.js";
 
 describe("supply pack models", () => {
+  it.each(["medical", "ammo"] as const)("smooths held online %s transforms without delaying holder or release state", (kind) => {
+    const scene = new Scene();
+    const changes: (string | undefined)[] = [];
+    const visuals = new SupplyPackVisuals(scene, [], kind, () => "carrier", () => changes.push(visuals.held()));
+    const initial = { id: kind, ownerId: "owner", holder: "", x: 0, y: 0, z: 0,
+      qx: 0, qy: 0, qz: 0, qw: 1, remaining: 1, capacity: 1, supplyFraction: 1 };
+    try {
+      visuals.update(initial, true);
+      const model = scene.children[0];
+      const held = { ...initial, holder: "carrier", x: 2, qy: 1, qw: 0 };
+      visuals.update(held, true);
+      expect(changes).toEqual([kind]);
+      expect(model.position.x).toBe(0);
+      visuals.interpolate(0.5 / POSE_SEND_RATE);
+      expect(model.position.x).toBeCloseTo(1);
+      expect(model.quaternion.y).toBeCloseTo(Math.SQRT1_2);
+      visuals.update({ ...held, supplyFraction: 0.5 }, true);
+      visuals.interpolate(0.5 / POSE_SEND_RATE);
+      expect(model.position.x).toBe(2);
+      visuals.update({ ...initial, x: 4 }, true);
+      expect(changes).toEqual([kind, undefined]);
+      expect(model.position.x).toBe(4);
+    } finally {
+      visuals.clear();
+    }
+  });
+
   it("keeps ammunition visually distinct from medical supplies at every stock level", () => {
     const medical = createMedicalKitModel(3);
     const ammo = createSupplyPackModel(3, "ammo");
