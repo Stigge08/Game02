@@ -28,6 +28,8 @@ This is the entry point for contributors and AI coding agents. Each topic has on
 | Soldier class and weapon-role design | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
 | Vehicle design (future) | [systems/vehicles.md](systems/vehicles.md) |
 | Optional Potion Brawler mode | [modes/potion-brawler.md](modes/potion-brawler.md) |
+| Base Destruction mode (planned) | [modes/base-destruction.md](modes/base-destruction.md) |
+| Global gameplay settings (planned) | [systems/global-gameplay-settings.md](systems/global-gameplay-settings.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
 | Historical physics-engine brief | [archive/physics-engine-implementation-brief.md](archive/physics-engine-implementation-brief.md) |
 
