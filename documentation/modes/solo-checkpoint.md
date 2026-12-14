@@ -14,7 +14,8 @@ Solo Checkpoint is a one-human 2v2 round used to test a basic objective loop, te
 - A team captures the point by occupying it without an opposing team member contesting it. Capture takes two uninterrupted seconds.
 - The owning team earns one point per second while it controls the uncontested point.
 - First team to 60 points wins.
-- After the round ends, the host can restart from the Deploy menu. Restart restores the checkpoint map and resets the round state.
+- After the round ends, the results dialog shows the winner, final score, and kills/deaths by actor. The host can restart from the dialog or the Deploy menu. Restart restores the checkpoint map and resets the round state.
+- Both spawn areas have a repeatable ammunition station. Resupply uses the same proximity, visibility and capacity rules as the range.
 - Bots use authored approach routes and the current basic sparring combat behavior; they do not dynamically plan routes through destroyed walls.
 - A downed teammate bot can be revived by a Medic holding E within 2.5 m for three uninterrupted seconds. Bots share the human 15-second bleed-out window rather than dying after three seconds.
 

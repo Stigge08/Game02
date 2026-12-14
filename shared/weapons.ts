@@ -1,3 +1,7 @@
+import { EXPLOSIVE_RULES } from "./explosives.js";
+
+export const SHOT_RAGDOLL_IMPULSE = 14;
+
 /**
  * Cross-runtime definitions for the firearms currently available to players.
  *
@@ -84,6 +88,19 @@ export const WEAPON_CATALOGUE = [
 ] as const satisfies readonly WeaponDefinition[];
 
 export type WeaponId = (typeof WEAPON_CATALOGUE)[number]["id"];
+
+export const GRENADE_LAUNCHER_INDEX = WEAPON_CATALOGUE.length;
+export const GRENADE_LAUNCHER = {
+  name: "GRENADE LAUNCHER",
+  type: "SEMI AUTO / EXPLOSIVE",
+  magazineSize: 1,
+  reserve: 1,
+  fireRate: 1 / EXPLOSIVE_RULES.impactGrenade.cooldown,
+  reloadTime: 1.5,
+  damage: 0,
+} as const;
+export const PERSONAL_WEAPONS = [...WEAPON_CATALOGUE, GRENADE_LAUNCHER] as const;
+export const STICKY_BOMB_INDEX = PERSONAL_WEAPONS.length;
 
 export function getWeaponDefinition(id: string): WeaponDefinition | undefined {
   return WEAPON_CATALOGUE.find((weapon) => weapon.id === id);

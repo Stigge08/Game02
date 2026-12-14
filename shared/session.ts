@@ -1,7 +1,9 @@
 import type { PoseMessage } from "./protocol.js";
 import type { SoldierClassId } from "./soldierClasses.js";
+import type { BinocularSpot } from "./binoculars.js";
+import type { CheckpointResult } from "./checkpoint.js";
 
-export const SESSION_VERSION = 1;
+export const SESSION_VERSION = 2;
 export const RECONNECT_SECONDS = 30;
 export const SESSION_MESSAGES = {
   synchronize: "session-synchronize",
@@ -19,7 +21,7 @@ export type WeaponInventorySnapshot = {
 export type InventorySnapshot = {
   weapons: WeaponInventorySnapshot[];
   stickyAmmo: number;
-  stickyReloadRemaining: number;
+  grenades: number;
   selectedWeapon: number;
 };
 
@@ -35,6 +37,7 @@ export type SessionSnapshot = {
   alive: boolean;
   downed: boolean;
   bleedoutRemaining: number;
+  attacker?: string;
   kills: number;
   deaths: number;
   loadout: SessionLoadout;
@@ -43,4 +46,6 @@ export type SessionSnapshot = {
   botDifficulty: number;
   bricks: { index: number; value: number }[];
   scenario: string;
+  spots: BinocularSpot[];
+  result?: CheckpointResult;
 };

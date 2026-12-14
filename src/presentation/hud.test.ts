@@ -55,7 +55,7 @@ describe("GameHud", () => {
     expect(elements.playerHealthBar.style.width).toBe("99.8%");
   });
 
-  it("formats unlimited-ammo weapons", () => {
+  it("shows a launcher with an empty chamber and one reserve round", () => {
     const elements = createHudElements();
     const gameHud = new GameHud(elements);
 
@@ -63,10 +63,9 @@ describe("GameHud", () => {
       weapon: {
         name: "GRENADE LAUNCHER",
         type: "SEMI AUTO / EXPLOSIVE",
-        ammo: 1,
-        reserveAmmo: 0,
+        ammo: 0,
+        reserveAmmo: 1,
         reloadTimer: 0,
-        unlimitedAmmo: true,
       },
       health: 100,
       maxHealth: 100,
@@ -75,8 +74,8 @@ describe("GameHud", () => {
       dead: false,
     });
 
-    expect(elements.ammoCurrent.textContent).toBe("INF");
-    expect(elements.ammoReserve.textContent).toBe("--");
+    expect(elements.ammoCurrent.textContent).toBe("00");
+    expect(elements.ammoReserve.textContent).toBe("01");
   });
 
   it("shows and expires toast messages", () => {

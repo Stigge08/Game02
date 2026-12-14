@@ -1,7 +1,14 @@
-import type { ArenaBox } from "./arena.js";
+import { supplyStationBox, type ArenaBox } from "./arena.js";
 import { fractureComponent, type Brick } from "./fracture.js";
 
 export type CheckpointTeam = 1 | 2;
+export type CheckpointResult = {
+  round: number;
+  winner: CheckpointTeam;
+  blue: number;
+  red: number;
+  players: { id: string; team: number; bot: boolean; kills: number; deaths: number }[];
+};
 type ControlTeam = 0 | CheckpointTeam;
 type Waypoint = Readonly<{ x: number; y: number; z: number }>;
 
@@ -21,6 +28,8 @@ const spawnDepth = 15;
 const flankX = 5.5;
 const flankExitDepth = 3.5;
 const spawnSide = (team: CheckpointTeam) => team === 1 ? -1 : 1;
+export const CHECKPOINT_RESUPPLY_STATIONS = teams.map((team) =>
+  ({ id: `checkpoint-supply-${team}`, x: 0, y: 0.6, z: spawnSide(team) * 16.8 }));
 const waypoint = (x: number, z: number): Waypoint => ({ x, y: 0, z });
 const box = (id: string, position: ArenaBox["position"], size: ArenaBox["size"], material: string): ArenaBox =>
   ({ id: `checkpoint-${id}`, position, size, materialId: `material-${material}` });
@@ -68,6 +77,7 @@ export const CHECKPOINT_BOXES: readonly ArenaBox[] = [
   box("west-divider", [-7.25, 1.25, 0], [7.5, 2.5, 0.5], "cover-left"),
   box("east-divider-inner", [4.25, 1.25, 0], [1.5, 2.5, 0.5], "cover-left"),
   box("east-divider-outer", [9.25, 1.25, 0], [3.5, 2.5, 0.5], "cover-left"),
+  ...CHECKPOINT_RESUPPLY_STATIONS.map(supplyStationBox),
 ];
 
 export const CHECKPOINT_BRICKS: readonly Brick[] = fractureComponent({

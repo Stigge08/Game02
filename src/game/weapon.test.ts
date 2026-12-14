@@ -30,17 +30,19 @@ describe("WeaponSystem", () => {
       weapons: [
         { ammo: 3, reserveAmmo: 19, reloadTimer: 0.75, fireCooldown: 0.1 },
         { ammo: 2, reserveAmmo: 6, reloadTimer: 0, fireCooldown: 0.2 },
+        { ammo: 0, reserveAmmo: 1, reloadTimer: 1.1, fireCooldown: 0 },
       ],
-      stickyAmmo: 1, stickyReloadRemaining: 0.4, selectedWeapon: 1,
+      stickyAmmo: 1, grenades: 0, selectedWeapon: 1,
     });
     expect(system.getActiveIndex()).toBe(1);
     expect(system.getAll()[0]).toMatchObject({ ammo: 3, reserveAmmo: 19, reloadTimer: 0.75, fireCooldown: 0.1, damage: 25 });
     expect(system.getActive()).toMatchObject({ ammo: 2, reserveAmmo: 6, fireCooldown: 0.2, damage: 15 });
     expect(system.getAll()[3]).toMatchObject({ ammo: 1, reloadTimer: 0 });
+    expect(system.getAll()[2]).toMatchObject({ ammo: 0, reserveAmmo: 1, reloadTimer: 1.1 });
     system.switchWeapon(3);
     system.update(5);
     expect(system.getActive().ammo).toBe(1);
-    expect(() => system.synchronize({ weapons: [], stickyAmmo: 0, stickyReloadRemaining: 0, selectedWeapon: 0 })).toThrow(RangeError);
+    expect(() => system.synchronize({ weapons: [], stickyAmmo: 0, grenades: 0, selectedWeapon: 0 })).toThrow(RangeError);
   });
 
   it("applies validated development tuning", () => {
@@ -61,7 +63,7 @@ describe("WeaponSystem", () => {
     });
   });
 
-  it("fires unlimited-ammo weapons with a cooldown but no reload", () => {
+  it("does not grant a new launcher round when its cooldown expires", () => {
     const system = new WeaponSystem([{
       name: "Launcher",
       type: "SEMI AUTO",
@@ -70,15 +72,14 @@ describe("WeaponSystem", () => {
       fireRate: 1.25,
       reloadTime: 0,
       damage: 0,
-      unlimitedAmmo: true,
     }]);
     expect(system.fire()).toBe(true);
-    expect(system.getActive().ammo).toBe(1);
+    expect(system.getActive().ammo).toBe(0);
     expect(system.fire()).toBe(false);
     expect(system.needsAmmo()).toBe(false);
     expect(system.startReload()).toBe(false);
     system.update(0.8);
-    expect(system.fire()).toBe(true);
+    expect(system.fire()).toBe(false);
   });
 
   it("initializes with correct weapon states", () => {
@@ -234,13 +235,11 @@ describe("WeaponSystem", () => {
     expect(system.getActiveIndex()).toBe(0);
   });
 
-  it("refills a fixed gadget magazine on reload without reserve ammo", () => {
-    const system = new WeaponSystem([{ name: "Sticky bombs", type: "GADGET", magazineSize: 5, reserve: 0, fireRate: 1, reloadTime: 1.25, damage: 0, refillOnReload: true }]);
-    for (let i = 0; i < 5; i += 1) { expect(system.fire()).toBe(true); system.update(1); }
+  it("cannot reload spent adhesive stock without supply", () => {
+    const system = new WeaponSystem([{ name: "Sticky bombs", type: "GADGET", magazineSize: 3, reserve: 0, fireRate: 1, reloadTime: 0, damage: 0 }]);
+    for (let i = 0; i < 3; i += 1) { expect(system.fire()).toBe(true); system.update(1); }
     expect(system.getActive().ammo).toBe(0);
-    expect(system.startReload()).toBe(true);
-    system.update(1.25);
-    expect(system.getActive().ammo).toBe(5);
+    expect(system.startReload()).toBe(false);
     expect(system.getActive().reserveAmmo).toBe(0);
   });
 

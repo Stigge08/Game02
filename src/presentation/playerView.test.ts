@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { PlayerView } from "./playerView.js";
+import { muzzleTracerStart, PlayerView } from "./playerView.js";
 import { PLAYER_VIEW_TUNING as T } from "./playerViewTuning.js";
 import { findPickupTarget } from "../game/pickupTarget.js";
 import { SupplyPackVisuals } from "../adapters/rendering/three/supplyPackVisuals.js";
 import { EYE_HEIGHT } from "../../shared/protocol.js";
 import { BINOCULARS } from "../../shared/binoculars.js";
 import { RepairToolView } from "./repairToolView.js";
+import { LifecycleCamera } from "./lifecycleCamera.js";
+import { SpotMarkers } from "./spotMarkers.js";
 
 function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 3, 0.3), new THREE.MeshBasicMaterial());
@@ -15,6 +17,70 @@ function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
 }
 
 describe("player camera perspectives", () => {
+  it("draws a first-person tracer across the screen rather than down a single projected point", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov, 16 / 9, 0.05, 100);
+    camera.updateMatrixWorld();
+    const origin = new THREE.Vector3();
+    const end = new THREE.Vector3(0, 0, -20);
+    const muzzle = new THREE.Vector3(0.42, -0.24, -1.4);
+    const start = muzzleTracerStart(origin, end, muzzle).project(camera);
+    const screenEnd = end.clone().project(camera);
+    expect(Math.abs(start.x - screenEnd.x)).toBeGreaterThan(0.1);
+    expect(Math.abs(start.y - screenEnd.y)).toBeGreaterThan(0.1);
+    expect(Math.abs(start.x)).toBeLessThan(1);
+    expect(Math.abs(start.y)).toBeLessThan(1);
+  });
+
+  it("keeps a tracer muzzle on the near side of a point-blank impact", () => {
+    const origin = new THREE.Vector3();
+    const end = new THREE.Vector3(0, 0, -0.2);
+    const start = muzzleTracerStart(origin, end, new THREE.Vector3(0.42, -0.24, -1.4));
+    expect(start.z).toBeGreaterThan(end.z);
+    expect(start.z).toBeLessThan(origin.z);
+    expect(start.x).toBeGreaterThan(0);
+  });
+  it("orbits the attacker without restarting on duplicate events and returns to the player on command", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new LifecycleCamera(camera);
+    const victim = new THREE.Vector3();
+    const attacker = new THREE.Vector3(10, 0, 0);
+    const lookup = (id: string) => id === "attacker" ? attacker : undefined;
+    view.begin(0, "attacker");
+    view.update(0.2, victim, lookup, []);
+    expect(camera.position.x).toBeGreaterThan(3);
+    expect(camera.position.x).toBeLessThan(8);
+    view.begin(0, "attacker");
+    view.update(0.2, victim, lookup, []);
+    expect(camera.position.distanceTo(attacker)).toBeLessThan(5);
+    const before = camera.position.clone();
+    view.update(0.2, victim, lookup, []);
+    expect(camera.position.distanceTo(before)).toBeGreaterThan(0.05);
+    view.turn(10, 0, 0.01);
+    view.update(0.2, victim, lookup, []);
+    const manual = camera.position.clone();
+    view.update(0.2, victim, lookup, []);
+    expect(camera.position.distanceTo(manual)).toBeLessThan(1e-8);
+    view.returnToPlayer();
+    view.update(0.4, victim, lookup, []);
+    expect(camera.position.distanceTo(victim)).toBeLessThan(5);
+    view.end();
+    view.update(1, attacker, lookup, []);
+    expect(camera.position.distanceTo(victim)).toBeLessThan(5);
+  });
+
+  it("keeps last-known positions independent and expires spots on their remaining durations", () => {
+    const scene = new THREE.Scene();
+    const markers = new SpotMarkers(scene);
+    markers.receive({ targetId: "a", position: { x: 1, y: 0, z: 2 }, remainingMs: 200 }, 1000);
+    markers.receive({ targetId: "b", position: { x: 2, y: 0, z: 2 }, remainingMs: 400 }, 1000);
+    markers.receive({ targetId: "a", position: { x: 3, y: 0, z: 2 }, remainingMs: 300 }, 1150);
+    expect(scene.children.map((mesh) => mesh.position.x)).toEqual([3, 2]);
+    markers.update(1400);
+    expect(scene.children.map((mesh) => mesh.position.x)).toEqual([3]);
+    markers.update(1450);
+    expect(scene.children).toHaveLength(0);
+  });
+
   it("renders between physics positions and updates look direction without another simulation step", () => {
     const camera = new THREE.PerspectiveCamera(T.normalFov);
     const view = new PlayerView(camera);

@@ -1,9 +1,10 @@
 import type { PoseMessage } from "../../shared/protocol";
+import { PUNCH } from "../../shared/melee";
 import type { RagdollSystem } from "./ragdoll";
 import { PoseTrack } from "./poseTrack";
 
 const COLORS = [0x4aa3df, 0xe0a030, 0x8f6fd6, 0x3fbf8f, 0xd6586f, 0xc9d34a, 0x56c7c7, 0xd98c5f];
-type Avatar = { track: PoseTrack; alive: boolean; downed: boolean; lastPose?: PoseMessage; weapon?: number; team: number };
+type Avatar = { track: PoseTrack; alive: boolean; downed: boolean; lastPose?: PoseMessage; weapon?: number; team: number; punchAt?: number };
 type RigStart = { position: { x: number; y: number; z: number }; yaw: number; powered: true };
 
 export function avatarColor(id: string): number {
@@ -26,6 +27,11 @@ export class RemotePlayers {
     return this.avatars.has(id);
   }
 
+  livingPose(id: string, time: number): PoseMessage | undefined {
+    const avatar = this.avatars.get(id);
+    if (avatar?.alive && !avatar.downed) return avatar.track.sample(time);
+  }
+
   add(id: string, pose: PoseMessage, time: number, team = 0): void {
     if (this.avatars.has(id)) return;
     const track = new PoseTrack();
@@ -43,6 +49,7 @@ export class RemotePlayers {
     if (!avatar) return;
     if (avatar.alive === alive) return;
     avatar.alive = alive;
+    if (!alive) avatar.punchAt = undefined;
     const pose = avatar.track.sample(Number.POSITIVE_INFINITY);
     if (!alive) this.getRagdolls()?.kill(id);
     else if (pose) this.reviveRig(id, pose);
@@ -50,7 +57,15 @@ export class RemotePlayers {
 
   setDowned(id: string, downed: boolean): void {
     const avatar = this.avatars.get(id);
-    if (avatar) avatar.downed = downed;
+    if (avatar) {
+      avatar.downed = downed;
+      if (downed) avatar.punchAt = undefined;
+    }
+  }
+
+  punch(id: string, time: number): void {
+    const avatar = this.avatars.get(id);
+    if (avatar?.alive && !avatar.downed) avatar.punchAt = time;
   }
 
   flashWeapon(id: string, _time: number): void {
@@ -70,6 +85,7 @@ export class RemotePlayers {
     avatar.lastPose = pose;
     avatar.alive = true;
     avatar.downed = false;
+    avatar.punchAt = undefined;
     this.reviveRig(id, pose);
   }
 
@@ -114,7 +130,10 @@ export class RemotePlayers {
           : { x: 0, y: 0, z: 0 };
         const verticalVelocity = pose.verticalVelocity ?? velocity.y;
         const grounded = pose.grounded ?? (pose.y <= 0.08 && verticalVelocity <= 0.75);
-        const weapon = pose.equippedWeapon ?? 0;
+        const punchElapsed = avatar.punchAt === undefined ? undefined : Math.max(0, time - avatar.punchAt);
+        const punching = punchElapsed !== undefined && punchElapsed < PUNCH.durationSeconds;
+        if (!punching) avatar.punchAt = undefined;
+        const weapon = punching ? -1 : pose.equippedWeapon ?? 0;
         if (avatar.weapon !== weapon) {
           this.getRagdolls()?.setHeldWeapon(id, weapon);
           avatar.weapon = weapon;
@@ -129,6 +148,7 @@ export class RemotePlayers {
           aiming: pose.aiming ?? false,
           armed: weapon !== -1,
           downed: avatar.downed,
+          punchElapsed: punching ? punchElapsed : undefined,
         }, delta);
         avatar.lastPose = pose;
       }

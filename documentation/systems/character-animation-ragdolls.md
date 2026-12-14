@@ -27,7 +27,13 @@ Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/doc
 - Target gameplay hitboxes (`TARGET_HITBOXES` in [targets.ts](../../shared/targets.ts)) match the rig (top ≈ 1.74 m) and are shared by client projectiles, server hitscan and server box impacts.
 - A stationary, non-firing `target-practice` dummy stands at (5, 8) near the main spawn for hit-reaction practice.
 
-Ragdolls driving the dead player's camera remain unimplemented.
+During incapacitation the third-person camera transfers to orbit the accepted attacker, or the victim if the attacker is unavailable. Victim focus follows the local ragdoll when present and falls back to the accepted player pose. Spectator yaw/pitch never changes the soldier's gameplay pose. Mouse input takes over the orbit, left-click returns to the victim, and revive/respawn restore normal camera control without a Deploy step.
+
+The punch coils the right shoulder and torso, drives the right arm through the impact pose while the left arm guards, and recovers to the equipped stance. First person uses the same timing with a glove and forearm model. Punch aim uses the current standing or crouching eye height. The server allows a narrow graze around actor bounds without increasing reach or allowing contact through cover. On confirmed actor contact, the client checks its local limb colliders along the unobstructed swing, including when the punch starts inside the gameplay hull, and puts a small impact puff at contact. Downed and limp rigs can also react along the unobstructed swing segment. Teammates show the same cosmetic reaction without gameplay damage.
+
+Confirmed firearm hits also check the struck actor's local limb colliders. The selected part flashes bright and the rest of the body gets a quarter-strength tint. A posed rig recoils at the selected joint after grip and foot placement; a limp rig receives a point impulse on that part, which can move connected joints. This is presentation only: weapon damage is not limb-specific, and blasts still use area reactions.
+
+Downed ragdolls can show the same limb flash and recoil on punches and along the rifle or pistol's server-confirmed tracer segment. The cosmetic check ends at the accepted impact, so cover still blocks it. Bodies do not stop the tracer, take extra damage, or lose bleedout time from the effect.
 
 ### Jump and landing presentation
 
@@ -53,7 +59,7 @@ Normal Settings can display the local shared living rig and cloned held weapon, 
 
 The shoulder camera in [playerView.ts](../../src/presentation/playerView.ts) contracts immediately against visible world surfaces and releases smoothly. Close camera positions hide the living body to reduce clipping. Camera-reticle aiming converges an eye-origin ray onto the visible aim point; pickups and held-object reach also remain eye-origin based. Own-body geometry is excluded from aim queries, hidden geometry is ignored, and gameplay shot blockers are unchanged.
 
-The boom uses one padded ray, not a camera-volume sweep. Independent orbit, shoulder swapping, corpse-follow cameras, preference persistence across reloads and muzzle-origin projectiles are not implemented. Native captured-input smoke and rendered-frame performance remain unverified; executed camera, Settings and real-server checks are recorded in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
+The gameplay boom uses one padded ray, not a camera-volume sweep. Independent orbit is reserved for incapacitation; shoulder swapping, preference persistence across reloads and muzzle-origin projectiles are not implemented. Native captured-input smoke and rendered-frame performance remain unverified; executed camera, Settings and real-server checks are recorded in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
 
 ### Crouch and downed presentation
 

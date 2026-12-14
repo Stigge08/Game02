@@ -541,7 +541,7 @@ describe("network client", () => {
     await victim.disconnect();
   }, 10_000);
 
-  it("delivers validated remote firearm and launcher effects without echoing the shooter", async () => {
+  it("shares accepted firearm effects with the shooter and observer but only relays remote launcher effects", async () => {
     const remoteEffects: WeaponEffectMessage[] = [];
     const ownEffects: WeaponEffectMessage[] = [];
     const shooter = new NetworkClient(URL, { onWeaponEffect: (effect) => ownEffects.push(effect) });
@@ -556,8 +556,8 @@ describe("network client", () => {
       shooter.sendShot(shot);
       shooter.sendShot(shot);
       await wait(250);
-      expect(ownEffects).toEqual([]);
-      expect(remoteEffects).toHaveLength(1);
+      expect(remoteEffects).toHaveLength(2);
+      expect(ownEffects).toEqual(remoteEffects);
       const effect = remoteEffects[0];
       expect(effect.kind).toBe("firearm");
       if (effect.kind !== "firearm") throw new Error("Missing firearm effect");
@@ -566,18 +566,22 @@ describe("network client", () => {
       expect(effect.end.x).toBeCloseTo(-5.35);
       expect(effect.end.y).toBeCloseTo(1.72);
       expect(effect.end.z).toBeCloseTo(5);
+      expect(remoteEffects[1]).toMatchObject({
+        kind: "firearm-impact", shooterId: shooter.localId, target: observer.localId, origin: shot.origin,
+        direction: { x: 1, y: 0, z: 0 }, point: effect.end,
+      });
 
       shooter.sendShot({ ...shot, origin: { x: -5, y: 1.72, z: 5 } });
       await wait(200);
-      expect(remoteEffects).toHaveLength(1);
+      expect(remoteEffects).toHaveLength(2);
       shooter.sendExplosive({ kind: "impactGrenade", origin: shot.origin, direction: shot.direction });
       await wait(250);
-      expect(remoteEffects[1]).toEqual({ kind: "launcher", shooterId: shooter.localId });
+      expect(remoteEffects[2]).toEqual({ kind: "launcher", shooterId: shooter.localId });
       shooter.sendExplosive({ kind: "impactGrenade", origin: shot.origin, direction: shot.direction });
       shooter.sendExplosive({ kind: "grenade", origin: shot.origin, direction: shot.direction });
       await wait(200);
-      expect(remoteEffects).toHaveLength(2);
-      expect(ownEffects).toEqual([]);
+      expect(remoteEffects).toHaveLength(3);
+      expect(ownEffects).toEqual(remoteEffects.slice(0, 2));
     } finally {
       await observer.disconnect();
       await shooter.disconnect();

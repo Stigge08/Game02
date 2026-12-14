@@ -32,6 +32,7 @@ import type { RagdollSnapshot } from "../../shared/ragdolls.js";
 import type { RagdollWeaponSlot } from "../../shared/ragdolls.js";
 import type { MedicalKitSnapshot } from "../game/medicalKitPhysics.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
+import type { SeparationNeighbor } from "../../shared/actorSeparation.js";
 import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
 import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 import type { BotTeamChoice } from "../../shared/playSession.js";
@@ -82,6 +83,8 @@ export type NetworkEvents = {
   onDeployableDepleted?: (point: { x: number; y: number; z: number }) => void;
   onRepairStatus?: (status: RepairStatus | null) => void;
   onBinocularSpot?: (spot: BinocularSpot) => void;
+  onPunchRejected?: (reason: string) => void;
+  onCheckpointResult?: (result: import("../../shared/checkpoint.js").CheckpointResult) => void;
   onFieldTools?: (devices: ReadonlyMap<string, FieldToolView>) => void;
   onDamageBearing?: (bearing: number) => void;
   onRound?: (round: GameState["round"]) => void;
@@ -252,6 +255,14 @@ export class NetworkClient implements NetworkPort {
     return this.room?.state.players.get(id)?.team ?? 0;
   }
 
+  *movementNeighbors(): Iterable<SeparationNeighbor> {
+    if (!this.room || this.status !== "online") return;
+    yield* this.room.state.players.values();
+    for (const [id, target] of this.room.state.targets) {
+      yield { id, x: target.x, y: 0, z: target.z, team: 0, alive: target.alive };
+    }
+  }
+
   sendRepairIntent(target: RepairTarget | null): void {
     this.sendReliable(MESSAGES.repairIntent, target);
   }
@@ -261,6 +272,8 @@ export class NetworkClient implements NetworkPort {
   }
 
   /** Reports a shot; the server decides the target and the damage. */
+  sendPunch(): void { this.sendReliable(MESSAGES.punch, {}); }
+
   sendShot(shot: ShotMessage): void {
     this.sendReliable(MESSAGES.shot, shot);
   }
@@ -279,7 +292,6 @@ export class NetworkClient implements NetworkPort {
   sendAmmoCrateGrab(id: string): string | undefined { return this.sendPackGrab(MESSAGES.grabAmmoCrate, id); }
   sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
   sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
-  sendStickyReload(): void { this.sendReliable(MESSAGES.reloadSticky, {}); }
   sendSentryAction(request: SentryRequest): void { this.sendReliable(MESSAGES.sentryAction, request); }
   sendArtilleryAction(request: ArtilleryRequest): void { this.sendReliable(MESSAGES.artilleryAction, request); }
 
@@ -559,6 +571,8 @@ export class NetworkClient implements NetworkPort {
     });
     room.onMessage(MESSAGES.sparringNotice, (message: string) => this.events.onSparringNotice?.(message));
     room.onMessage(MESSAGES.binocularSpot, (spot: BinocularSpot) => this.events.onBinocularSpot?.(spot));
+    room.onMessage(MESSAGES.checkpointResult, (result: import("../../shared/checkpoint.js").CheckpointResult) =>
+      this.events.onCheckpointResult?.(result));
     room.onMessage(MESSAGES.repairStatus, (status: RepairStatus | null) => this.events.onRepairStatus?.(status));
     room.onMessage(MESSAGES.sparringDebug, (message) => this.events.onSparringDebug?.(message));
     callbacks.onAdd("players", (player, id) => {
@@ -674,6 +688,7 @@ export class NetworkClient implements NetworkPort {
       this.events.onRagdollRemove?.(id);
     });
     room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));
+    room.onMessage(MESSAGES.punchRejected, (reason: string) => this.events.onPunchRejected?.(reason));
     const emitProjectile = (id: string, projectile: { kind: string; x: number; y: number; z: number }) => {
       this.events.onProjectile?.(id, {
         kind: projectile.kind === "impactGrenade" ? "impactGrenade" : "bullet",

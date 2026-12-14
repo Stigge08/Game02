@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { PhysicsPlayer } from "./physicsPlayer";
 import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
-import { ARENA_COLLIDERS, BRICK_COLLIDERS } from "../../shared/arena";
+import { ARENA_COLLIDERS, BRICK_COLLIDERS, RANGE_RESUPPLY_STATIONS } from "../../shared/arena";
+import { SUPPLY_STATION_SIZE } from "../../shared/ammoCrate";
 import { ARENA_BRICKS } from "../../shared/fracture";
 
 const STRUCTURED = [...ARENA_COLLIDERS, ...BRICK_COLLIDERS];
 
 describe("physics player", () => {
+  it("stops movement at the solid ammunition locker rather than inside it", async () => {
+    const sandbox = await createPhysicsSandbox(STRUCTURED, []);
+    try {
+      const station = RANGE_RESUPPLY_STATIONS[0];
+      const start: { x: number; y: number; z: number } = { x: station.x, y: 0, z: station.z + 1.4 };
+      const radius = 0.34;
+      const character = new PhysicsPlayer(sandbox.world, start, radius, 1.72);
+      let feet = start;
+      for (let step = 0; step < 30; step++) {
+        sandbox.step(PHYSICS_TIMESTEP, () => {
+          feet = character.move({ x: 0, y: -0.01, z: -0.08 }, 1.72).feet;
+        });
+      }
+      const nearFace = station.z + SUPPLY_STATION_SIZE[2] / 2 + radius;
+      expect(feet.z).toBeGreaterThanOrEqual(nearFace);
+      expect(feet.z).toBeLessThan(nearFace + 0.03);
+    } finally { sandbox.world.free(); }
+  });
+
   it.each([false, true])("moves continuously from a cold ground-level spawn (session teleport: %s)", async (teleport) => {
     const sandbox = await createPhysicsSandbox(STRUCTURED);
     sandbox.setNetworked(true);

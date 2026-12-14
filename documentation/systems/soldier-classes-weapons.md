@@ -31,11 +31,21 @@ The current weapon catalogue is still a prototype catalogue. The Arc Carbine is 
 Built-in equipment is separate from the Q deployable selection. Standard/upgraded medical and ammo packs are variants, not separate deployables. Repair is an Engineer interaction, not a selectable Q option. Recon binoculars are built in; they are not a Q deployable.
 
 Current class behavior includes:
-- **Assault:** five-stock adhesive breach charges, charge/detonator mode and owner-only remote detonation.
+- **Assault:** three carried adhesive breach charges, charge/detonator mode and owner-only remote detonation.
 - **Medic:** throwable shared-stock healing pack; hold E within 2.5 m of a downed teammate for three uninterrupted seconds to revive them with 80 HP. Revive is Medic-only, server-validated, and works for human and bot teammates in every mode. Releasing E, taking damage or leaving range interrupts progress; standing nearby alone does not revive.
 - **Support:** throwable shared-stock ammunition crate and deployable Compact Artillery; Heavy Sentry is selectable instead of artillery.
 - **Engineer:** Standard/Light sentry placement and repair of eligible damaged cover/friendly sentries.
-- **Recon:** throwable adhesive proximity bombs and binocular observation/online spotting.
+- **Recon:** three carried adhesive proximity bombs and binocular spotting. Each successful spot marks the enemy's last-known location for 30 seconds; several targets can be marked at once, visible only to the spotter and their team.
+
+### Personal ammunition and melee
+
+Firearms and launchers spend rounds. The launcher holds one loaded plus one reserve; reload transfers the reserve. Players also carry two hand grenades. The selected adhesive kit shares the three-charge cap.
+
+Visible nearby Support crates or static stations replenish reserves and eligible carried explosives after two seconds; they do not fill magazines or remove deployed bombs. Crates spend finite stock; stations can be used repeatedly. Respawn resets personal stock through the existing loadout lifecycle.
+
+Static stations are solid olive supply lockers with amber ammo symbols, a pack on the lid, and a floor ring. The cabinet blocks movement, shots and line of sight; resupply checks visibility just above the lid so the cabinet cannot block its own interaction. On a confirmed refill or Medical Kit heal, small translucent copies of the corresponding pack spin and float from the source toward the recipient. Only the recipient sees the effect.
+
+**V** requests a quick unarmed punch. The server uses the actor's current accepted facing at impact, with a 1.75 m reach, 0.15-second wind-up, and 0.65-second attack interval. It applies 45 damage on an unblocked eligible hit. Teammates visibly react, but take no damage. A punch can nudge a movable world prop, but does not damage barrels, cover or devices. Strike timing and impulse strengths are in [melee.ts](../../shared/melee.ts). The weapon is temporarily hidden during the wind-up, strike and recovery; it is not unequipped in the authoritative inventory.
 
 Loadout changes after the first online deployment are queued for the next respawn. The current life keeps its accepted equipment. Respawn applies the queued loadout and returns directly to gameplay.
 

@@ -1,5 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
-import { GameMenu, type MenuElements } from "./menu";
+import { GameMenu, handleRespawnShortcut, type MenuElements } from "./menu";
+
+describe("early respawn shortcut", () => {
+  it.each(["Space", "Enter", "NumpadEnter"])("uses %s without relying on button focus or sending repeats", (code) => {
+    const request = vi.fn();
+    const preventDefault = vi.fn();
+    expect(handleRespawnShortcut({ code, repeat: false, preventDefault }, true, request)).toBe(true);
+    expect(handleRespawnShortcut({ code, repeat: true, preventDefault }, true, request)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves Space alone outside the downed prompt and does not bind T", () => {
+    const request = vi.fn();
+    const preventDefault = vi.fn();
+    expect(handleRespawnShortcut({ code: "Space", repeat: false, preventDefault }, false, request)).toBe(false);
+    expect(handleRespawnShortcut({ code: "KeyT", repeat: false, preventDefault }, true, request)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+});
 
 function createElements(): MenuElements {
   return {

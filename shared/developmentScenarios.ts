@@ -1,4 +1,4 @@
-import { ARENA_BOXES, ARENA_COLLIDERS, type Aabb, type ArenaBox } from "./arena.js";
+import { ARENA_BOXES, ARENA_COLLIDERS, boxBounds, type Aabb, type ArenaBox } from "./arena.js";
 import { ARENA_BRICKS, type Brick } from "./fracture.js";
 import { BOXES, DEFAULT_BOX_FRICTION, DEFAULT_BOX_RESTITUTION, DEFAULT_BOX_MATERIAL, type BoxDef } from "./physicsBoxes.js";
 import { PHYSICS_ASSET_TUNING as ASSET } from "./physicsAssetTuning.js";
@@ -36,6 +36,7 @@ const stressBoxes = (count: number): BoxDef[] => Array.from({ length: count }, (
   friction: DEFAULT_BOX_FRICTION, restitution: DEFAULT_BOX_RESTITUTION,
   materialId: DEFAULT_BOX_MATERIAL,
 }));
+const stressArenaBoxes = ARENA_BOXES.filter((box, index) => index < 4 || box.supplyStation);
 
 /** Startup fixtures use the ordinary room simulation, never a separate gameplay engine. */
 export const DEVELOPMENT_SCENARIOS: readonly DevelopmentScenario[] = [
@@ -55,8 +56,8 @@ export const DEVELOPMENT_SCENARIOS: readonly DevelopmentScenario[] = [
   ...[100, 500].map((count): DevelopmentScenario => ({
     ...standard, id: `stress-${count}`, label: `${count} physics boxes`, targetFiring: false,
     boxes: stressBoxes(count), bricks: [], targets: [],
-    arenaBoxes: ARENA_BOXES.slice(0, 4),
-    colliders: ARENA_COLLIDERS.slice(0, 4),
+    arenaBoxes: stressArenaBoxes,
+    colliders: stressArenaBoxes.map(boxBounds),
   })),
 ];
 

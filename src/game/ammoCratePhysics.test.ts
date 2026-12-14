@@ -4,6 +4,28 @@ import { AmmoCratePhysics } from "./ammoCratePhysics.js";
 import { createPhysicsSandbox } from "./physicsSandbox.js";
 
 describe("physical ammunition crates", () => {
+  it("charges only one supply source and discards station progress on obstruction or a source switch", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    const crates = new AmmoCratePhysics(sandbox.world);
+    const player = { id: "player", x: 0, y: 0, z: 0, alive: true, downed: false };
+    const stations = [{ id: "station", x: 0, y: 0, z: 0 }, { id: "other", x: 1, y: 0, z: 0 }];
+    const refill = vi.fn(), feedback = vi.fn();
+    const half = AMMO_CRATE.chargeSeconds / 2;
+    const step = (visible: boolean) => crates.stepResupply(half, [player], () => true,
+      () => visible, refill, feedback, stations);
+    try {
+      step(true);
+      step(false);
+      expect(feedback).toHaveBeenLastCalledWith("player", expect.objectContaining({ result: "interrupted" }));
+      step(true);
+      player.x = 1;
+      step(true);
+      expect(refill).not.toHaveBeenCalled();
+      step(true);
+      expect(refill.mock.calls).toEqual([["player", "other"]]);
+    } finally { crates.clear(); sandbox.world.free(); }
+  });
+
   it("reuses portable ownership, exclusive carrying, expiry and body cleanup", async () => {
     const sandbox = await createPhysicsSandbox([]);
     const crates = new AmmoCratePhysics(sandbox.world);

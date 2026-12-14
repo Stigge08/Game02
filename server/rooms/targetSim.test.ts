@@ -60,6 +60,16 @@ describe("target sim", () => {
     expect(sim.targets[0]).toMatchObject({ alive: true, health: TARGET_RULES.health });
   });
 
+  it("keeps the practice dummy alive at full health while still registering contact", () => {
+    const sim = new TargetSim(() => 0.5);
+    const target = sim.targets.find(({ def }) => def.id === "target-practice")!;
+    for (let hit = 0; hit < 3; hit++) {
+      expect(sim.damage(target.def.id, TARGET_RULES.health * 2))
+        .toMatchObject({ health: TARGET_RULES.health, killed: false, invincible: true });
+    }
+    expect(target).toMatchObject({ alive: true, health: TARGET_RULES.health, respawnTimer: 0 });
+  });
+
   it("fires impact grenades at players in the open", () => {
     let initialized = 0;
     const sim = new TargetSim(() => initialized++ < TARGET_DEFS.length - 1 ? 0.99 : 0.5);

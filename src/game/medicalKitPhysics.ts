@@ -25,11 +25,15 @@ export class MedicalKitPhysics extends PortablePackPhysics<MedicalKitHealing> {
         if (distance > MEDICAL_KIT.radius && portable.ownerId !== player.id && !healing.recipients.has(player.id)) continue;
         const status = healing.feedback(player, distance);
         const before = previousHealth.get(player.id);
-        if (before !== undefined && player.health > before) status.state = player.health >= PLAYER_MAX_HEALTH ? "full" : "healing";
-        else if (result) status.state = result;
+        if (before !== undefined && player.health > before) {
+          status.state = player.health >= PLAYER_MAX_HEALTH ? "full" : "healing";
+          status.origin = position;
+        } else if (result) status.state = result;
         const previous = feedback.get(player.id);
-        if (!previous || (status.state === "healing" && previous.state !== "healing") ||
-            (previous.state !== "healing" && distance < previous.distance)) feedback.set(player.id, status);
+        if (!previous || (status.origin && !previous.origin) ||
+            (!!status.origin === !!previous.origin &&
+              ((status.state === "healing" && previous.state !== "healing") ||
+                (previous.state !== "healing" && distance < previous.distance)))) feedback.set(player.id, status);
       }
       if (result) {
         const point = { x: position.x, y: position.y, z: position.z };

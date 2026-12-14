@@ -11,6 +11,7 @@ import { RECONNECT_SECONDS, SESSION_MESSAGES, type SessionSnapshot, type Invento
 import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { getDevelopmentScenario } from "../../shared/developmentScenarios.js";
+import { GRENADE_LAUNCHER_INDEX } from "../../shared/weapons.js";
 
 const PORT = 2607;
 const endpoint = `http://localhost:${PORT}`;
@@ -63,7 +64,7 @@ describe("authoritative session recovery", () => {
       inventory.length = 0;
       await expect.poll(() => observed.length).toBe(1);
       observed.length = 0;
-      expect(initial).toMatchObject({ version: 1, scenario: "standard", pose, health: 100, bricks: [] });
+      expect(initial).toMatchObject({ version: 2, scenario: "standard", pose, health: 100, bricks: [] });
       room.send(MESSAGES.shot, { weapon: 0, origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } });
       await expect.poll(() => inventory.length).toBe(1);
       expect(inventory[0].weapons[0].ammo).toBe(initial.inventory.weapons[0].ammo - 1);
@@ -80,7 +81,7 @@ describe("authoritative session recovery", () => {
       });
       await expect.poll(() => inventory.length).toBe(5);
       expect(inventory[4].stickyAmmo).toBe(initial.inventory.stickyAmmo - 1);
-      expect(inventory[4].stickyReloadRemaining).toBeGreaterThan(0);
+      expect(inventory[4].grenades).toBe(2);
       const brick = ARENA_BRICKS[0];
       local.damageBricks([{ index: 0, damage: 1 }], { x: 0, y: 0, z: 0 }, 0);
       expect((await snapshot(room)).bricks).toContainEqual({ index: 0, value: brick.maxIntegrity - 1 });
@@ -113,6 +114,10 @@ describe("authoritative session recovery", () => {
       const before = await snapshot(room);
       expect(before.pendingLoadout?.classId).toBe("engineer");
       room.onMessage(SESSION_MESSAGES.inventory, () => {});
+      const explosive = { origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } };
+      room.send(MESSAGES.explosive, { ...explosive, kind: "grenade" });
+      room.send(MESSAGES.explosive, { ...explosive, kind: "impactGrenade" });
+      await expect.poll(() => local["firearmAmmo"].get(owner)!.getAll()[GRENADE_LAUNCHER_INDEX].ammo).toBe(0);
       room.send(MESSAGES.shot, { weapon: 0, origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } });
       await expect.poll(() => local["firearmAmmo"].get(owner)!.getAll()[0].ammo)
         .toBe(before.inventory.weapons[0].ammo - 1);
@@ -141,6 +146,8 @@ describe("authoritative session recovery", () => {
       });
       expect(after.inventory.weapons[0].ammo).toBe(before.inventory.weapons[0].ammo);
       expect(after.inventory.weapons[0].reserveAmmo).toBe(before.inventory.weapons[0].reserveAmmo - 1);
+      expect(after.inventory.grenades).toBe(before.inventory.grenades - 1);
+      expect(after.inventory.weapons[GRENADE_LAUNCHER_INDEX]).toMatchObject({ ammo: 0, reserveAmmo: 1 });
       expect(after.bricks).toContainEqual({ index: 0, value: brick.maxIntegrity - 2 });
       expect(local.state.players.size).toBe(2);
       expect(local.state.players.has(botId)).toBe(true);

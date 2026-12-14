@@ -15,8 +15,9 @@ type Visual = {
   meshes: Map<RagdollPartName, THREE.Mesh>;
   weapon?: THREE.Group;
   materials: THREE.Material[];
-  tinted: { material: THREE.MeshToonMaterial; base: THREE.Color }[];
+  tinted: Map<RagdollPartName, { material: THREE.MeshToonMaterial; base: THREE.Color }>;
   flash: number;
+  struckPart?: RagdollPartName;
   previous: Map<RagdollPartName, { position: THREE.Vector3; rotation: THREE.Quaternion }>;
 };
 const FLASH_COLOR = new THREE.Color(0xf3e596);
@@ -58,21 +59,23 @@ export class RagdollSystem {
   ): boolean {
     if (this.physics.has(id)) return true;
     for (const evicted of this.physics.spawn(id, start)) this.removeVisual(evicted);
-    const skin = new THREE.MeshToonMaterial({ color: bodyColor });
-    const head = new THREE.MeshToonMaterial({ color: kind === "target" ? 0xe4c695 : 0xf0c9a0 });
     const meshes = new Map<RagdollPartName, THREE.Mesh>();
+    const tinted: Visual["tinted"] = new Map();
+    const materials: THREE.Material[] = [];
     for (const part of RAGDOLL_PARTS) {
-      const mesh = new THREE.Mesh(geometryFor(part.shape), part.name === "head" ? head : skin);
+      const color = part.name === "head" ? (kind === "target" ? 0xe4c695 : 0xf0c9a0) : bodyColor;
+      const material = new THREE.MeshToonMaterial({ color });
+      const mesh = new THREE.Mesh(geometryFor(part.shape), material);
       this.scene.add(mesh);
       meshes.set(part.name, mesh);
+      materials.push(material);
+      tinted.set(part.name, { material, base: material.color.clone() });
     }
     const weapon = this.createHeldWeapon(weaponSlot);
     if (weaponSlot !== -1) meshes.get("hand-right")!.add(weapon);
-    const materials: THREE.Material[] = [skin, head];
     weapon.traverse((child) => {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
     });
-    const tinted = [skin, head].map((material) => ({ material, base: material.color.clone() }));
     const previous = new Map<RagdollPartName, { position: THREE.Vector3; rotation: THREE.Quaternion }>();
     for (const part of this.physics.parts(id)!) {
       const p = part.body.translation(), q = part.body.rotation();
@@ -153,17 +156,30 @@ export class RagdollSystem {
     return this.physics.movementState(id);
   }
 
-  /** Physical hit reaction plus a short colour flash. */
-  hitAt(id: string, point: Vector, impulse: Vector): void {
-    if (!this.physics.hitAt(id, point, impulse)) return;
-    this.flash(id);
+  pelvisPosition(id: string): THREE.Vector3 | undefined {
+    return this.visuals.get(id)?.meshes.get("pelvis")?.position;
   }
 
-  flash(id: string, seconds = 0.12): void {
+  firearmImpact(id: string, origin: Vector, direction: Vector, point: Vector): void {
+    const contact = this.physics.hitActorAlong(id, origin, direction, point);
+    this.flash(id, 0.12, contact?.part, 0.25);
+  }
+
+  downedImpactAlong(origin: Vector, end: Vector, exclude: string, kind: "punch" | "firearm"): Vector | undefined {
+    const contact = this.physics.hitDownedAlong(origin, end, exclude, kind);
+    if (!contact) return;
+    this.flash(contact.id, 0.12, contact.part, 0.25);
+    return contact.point;
+  }
+
+  flash(id: string, seconds = 0.12, struckPart?: RagdollPartName, bodyStrength = 1): void {
     const visual = this.visuals.get(id);
-    if (!visual) return;
+    if (!visual || (!struckPart && visual.struckPart)) return;
     visual.flash = seconds;
-    for (const { material } of visual.tinted) material.color.copy(FLASH_COLOR);
+    visual.struckPart = struckPart;
+    for (const [part, { material, base }] of visual.tinted) {
+      material.color.copy(base).lerp(FLASH_COLOR, part === struckPart ? 1 : bodyStrength);
+    }
   }
 
   kill(id: string, impulse?: Vector): void {
@@ -205,7 +221,10 @@ export class RagdollSystem {
       this.sync(id, alpha);
       if (visual.flash <= 0) continue;
       visual.flash -= delta;
-      if (visual.flash <= 0) for (const { material, base } of visual.tinted) material.color.copy(base);
+      if (visual.flash <= 0) {
+        visual.struckPart = undefined;
+        for (const { material, base } of visual.tinted.values()) material.color.copy(base);
+      }
     }
     return removed;
   }

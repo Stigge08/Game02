@@ -15,6 +15,26 @@ function createTarget() {
 }
 
 describe("BrowserInputAdapter", () => {
+  it("uses the wheel press once while captured and suppresses browser middle-click actions", () => {
+    const canvas = { ...createTarget().target, requestPointerLock: vi.fn(async () => {}) };
+    const input = createTarget();
+    const onMiddleClick = vi.fn(), onMouseDown = vi.fn(), preventDefault = vi.fn();
+    new BrowserInputAdapter(canvas, createTarget().target, input.target, createTarget().target,
+      { onRequestPointerLock: vi.fn(), onMiddleClick, onMouseDown });
+    const middle = { button: 1, preventDefault } as unknown as MouseEvent;
+    input.listeners.get("mousedown")?.(middle);
+    expect(onMiddleClick).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+    onMouseDown.mockClear();
+    input.target.pointerLockElement = canvas;
+    input.listeners.get("pointerlockchange")?.({} as Event);
+    input.listeners.get("mousedown")?.(middle);
+    input.listeners.get("auxclick")?.(middle);
+    expect(onMiddleClick).toHaveBeenCalledOnce();
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(onMouseDown).not.toHaveBeenCalled();
+  });
+
   it("tracks pointer lock and key state", () => {
     const canvasInput = createTarget();
     const canvas = {

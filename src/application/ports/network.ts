@@ -4,6 +4,7 @@ import type { BotTeamChoice } from "../../../shared/playSession.js";
 import type { SentryRequest } from "../../../shared/sentry.js";
 import type { RepairTarget } from "../../../shared/repairTool.js";
 import type { ArtilleryRequest } from "../../../shared/artillery.js";
+import type { SeparationNeighbor } from "../../../shared/actorSeparation.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -33,6 +34,7 @@ export interface NetworkPort {
   disconnect(): Promise<void>;
   update(delta: number, pose: PoseMessage): void;
   sendShot(shot: ShotMessage): void;
+  sendPunch(): void;
   sendExplosive(message: ExplosiveMessage): void;
   sendStickyDetonate(): void;
   sendStickyGrab(stickyId: string): void;
@@ -40,7 +42,6 @@ export interface NetworkPort {
   sendAmmoCrateGrab(id: string): string | undefined;
   sendWeaponReload(weapon: number): void;
   sendWeaponSelection(weapon: number): void;
-  sendStickyReload(): void;
   sendBotDifficulty(percent: number): void;
   spawnSparringBot(choice: BotTeamChoice): void;
   removeSparringBot(id: string): void;
@@ -56,6 +57,7 @@ export interface NetworkPort {
   sendArtilleryAction(request: ArtilleryRequest): void;
   sendRepairIntent(target: RepairTarget | null): void;
   teamOf(id: string): number;
+  movementNeighbors(): Iterable<SeparationNeighbor>;
   sendGrab(boxId: string): void;
   sendRelease(): void;
   sendThrow(direction: ThrowMessage["direction"]): void;

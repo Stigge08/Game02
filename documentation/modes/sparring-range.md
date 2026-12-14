@@ -16,6 +16,7 @@ Sparring Range adds basic soldier opponents and teammates to a Training Range-li
 - Downed bots share the human 15-second bleed-out window. Only a Medic can revive a teammate: hold E within 2.5 m for three uninterrupted seconds.
 - The development-only sparring diagnostic can show a bot's current intent and whether an opponent is visible.
 - Training targets are not part of this room's firing target set.
+- The shared Training Range ammunition station is available to players and bots under the same refill rules; bots do not seek it out.
 
 Advanced navigation, dynamic pathfinding through destruction, tactical cover selection and squad coordination are not implemented.
 

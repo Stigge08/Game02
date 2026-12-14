@@ -12,11 +12,17 @@ The Nebulizer menu is shared by initial deployment and pausing. It has:
 
 Class changes after initial deployment are queued for the next respawn. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
 
+While the downed prompt is visible, Space and Enter can select early respawn once the three-second wait is over, even without button focus. The server still authorizes the request. Space remains jump during live gameplay.
+
+Press the mouse wheel during live play to switch between first- and third-person without opening Settings. The switch uses the same camera setting and is inactive during downed or artillery views. Scrolling still switches weapons.
+
 **Start New Session** deliberately leaves the current session; browser reload instead attempts recovery. Neither action promises to reset a shared room occupied by others. Opening the menu pauses input, not the authoritative world.
 
 ## HUD and feedback
 
-The HUD presents health, ammunition, crosshair/hit feedback, incoming-damage direction, objective state where applicable, and compact equipment/interaction feedback. Use existing gameplay state as the source; do not create UI-only copies of health, ammo, team or objective state.
+The HUD presents health, ammunition (including carried hand grenades), active class, crosshair/hit feedback, incoming-damage direction, objective state where applicable, and compact equipment/interaction feedback. The active-class badge follows the accepted current-life class, not the queued selection. Use existing gameplay state as the source; do not create UI-only copies of health, ammo, team or objective state.
+
+At the end of Checkpoint, a results dialog shows the frozen final score and kills/deaths. The host can restart through the existing server action; returning to Deploy does not restart the round.
 
 ## Developer tools
 

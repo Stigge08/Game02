@@ -11,7 +11,8 @@ The Training Range is the main systems test environment for movement, weapons, t
 - WASD/mouse first-person movement with optional third-person camera view.
 - Pushable, throwable and inspectable physics objects.
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
-- Moving/firing training targets plus a stationary non-firing practice dummy.
+- A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after two seconds in visible proximity.
+- Moving/firing training targets plus a stationary, invincible practice dummy at `(5, 8)` in the X/Z plane. The dummy still reacts to punches and shots, so you can test repeated hits without waiting for it to respawn. Living targets gently steer your movement away on close contact without altering their own motion.
 - Brick-grid structures that take firearm/explosive damage and lose support; detached fracture pieces are local, nonblocking presentation.
 - Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
 

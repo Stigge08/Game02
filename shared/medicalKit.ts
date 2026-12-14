@@ -1,5 +1,5 @@
 import { PLAYER_MAX_HEALTH } from "./protocol.js";
-import { PORTABLE_PACK } from "./portablePacks.js";
+import { PORTABLE_PACK, type SupplyOrigin } from "./portablePacks.js";
 
 export const MEDICAL_KIT = {
   radius: 2,
@@ -14,6 +14,7 @@ export type MedicalKitFeedback = {
   remaining: number;
   capacity: number;
   distance: number;
+  origin?: SupplyOrigin;
 };
 export type MedicalKitPlayer = {
   id: string;

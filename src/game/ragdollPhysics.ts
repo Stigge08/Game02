@@ -17,10 +17,14 @@ import {
   type RagdollAnimationFrame,
 } from "./ragdollAnimation.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
-import { add, rotate, scale, length, blendCharacterPoses, type CharacterPose } from "./characterPose.js";
+import { PUNCH } from "../../shared/melee.js";
+import { SHOT_RAGDOLL_IMPULSE } from "../../shared/weapons.js";
+import { add, rotate, scale, length, subtract, blendCharacterPoses, type CharacterPose } from "./characterPose.js";
 import type { FootSupport, FootSupportQueries } from "./characterFootPlant.js";
 
 type Vector = { x: number; y: number; z: number };
+const RIG_CONTACT_TOLERANCE = 0.28;
+const FIREARM_RIG_DEPTH = 0.75;
 
 export type RagdollStart = {
   /** Feet position of the standing body. */
@@ -323,24 +327,69 @@ export class RagdollPhysics {
     return this.rigs.get(id)?.animation.state;
   }
 
-  /** Applies a hit impulse at a world point to the nearest part of a rig (e.g. a bullet impact). */
-  hitAt(id: string, point: Vector, impulse: Vector): boolean {
+  hitActorAlong(
+    id: string, origin: Vector, direction: Vector, impact: Vector, punchReach?: number,
+  ): { part: RagdollPartName; point: Vector } | undefined {
     const rig = this.rigs.get(id);
-    if (!rig) return false;
-    let nearest = rig.parts[0];
-    let best = Infinity;
+    if (!rig) return;
+    const melee = punchReach !== undefined;
+    const reach = punchReach ?? length(subtract(impact, origin)) + FIREARM_RIG_DEPTH;
+    const ray = new RAPIER.Ray(origin, direction);
+    let contact: { part: RagdollBodyPart; point: Vector } | undefined;
+    let nearestRay = Infinity;
     for (const part of rig.parts) {
-      const center = part.body.translation();
-      const distance = Math.hypot(center.x - point.x, center.y - point.y, center.z - point.z);
-      if (distance < best) {
-        best = distance;
-        nearest = part;
+      const distance = part.collider.castRay(ray, reach, true);
+      if (distance < 0 || distance >= nearestRay) continue;
+      nearestRay = distance;
+      contact = { part, point: ray.pointAt(distance) };
+    }
+    if (!contact) {
+      // The confirmed gameplay bounds and rendered limb colliders don't always line up.
+      let nearestPoint = melee ? RIG_CONTACT_TOLERANCE + PUNCH.contactRadius : RIG_CONTACT_TOLERANCE;
+      for (const part of rig.parts) {
+        const projection = part.collider.projectPoint(impact, false);
+        if (!projection) continue;
+        const distance = length(subtract(projection.point, impact));
+        if (distance >= nearestPoint) continue;
+        nearestPoint = distance;
+        contact = { part, point: projection.point };
       }
     }
-    const clamped = clampRagdollImpulse(impulse);
-    if (rig.powered) this.react(rig, nearest, clamped);
-    else nearest.body.applyImpulseAtPoint(clamped, point, true);
-    return true;
+    if (!contact) return;
+    const { part, point } = contact;
+    this.strikePart(rig, part, point, direction, melee);
+    return { part: part.name, point };
+  }
+
+  hitDownedAlong(
+    origin: Vector, end: Vector, exclude: string, kind: "punch" | "firearm",
+  ): { id: string; part: RagdollPartName; point: Vector } | undefined {
+    const delta = subtract(end, origin);
+    const distance = length(delta);
+    if (distance <= 1e-6) return;
+    const direction = scale(delta, 1 / distance);
+    const ray = new RAPIER.Ray(origin, direction);
+    const hit = this.world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, (collider) => {
+      const id = this.colliderOwners.get(collider.handle);
+      const rig = id === undefined ? undefined : this.rigs.get(id);
+      return id !== exclude && !!rig && (!rig.powered || rig.input.downed === true);
+    });
+    if (!hit) return;
+    const owner = this.colliderOwners.get(hit.collider.handle);
+    const rig = owner === undefined ? undefined : this.rigs.get(owner);
+    const part = rig?.parts.find(({ collider }) => collider.handle === hit.collider.handle);
+    if (owner !== undefined && rig && part) {
+      const point = ray.pointAt(hit.timeOfImpact);
+      this.strikePart(rig, part, point, direction, kind === "punch");
+      return { id: owner, part: part.name, point };
+    }
+  }
+
+  private strikePart(rig: Rig, part: RagdollBodyPart, point: Vector, direction: Vector, melee: boolean): void {
+    const strength = melee ? PUNCH.limbImpulse : SHOT_RAGDOLL_IMPULSE;
+    const impulse = clampRagdollImpulse(add(scale(direction, strength), { x: 0, y: melee ? 1.5 : 0, z: 0 }));
+    if (rig.powered) rig.animation.reactToImpact(part.name, impulse, rig.yaw);
+    else part.body.applyImpulseAtPoint(impulse, point, true);
   }
 
   /**

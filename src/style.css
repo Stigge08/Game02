@@ -454,11 +454,10 @@ button {
   inset: 0;
   z-index: 8;
   display: grid;
-  place-items: center;
+  place-items: end center;
   padding: 24px;
-  background: #091311c9;
-  backdrop-filter: blur(4px);
-  pointer-events: auto;
+  background: linear-gradient(transparent 65%, #091311b3);
+  pointer-events: none;
 }
 
 .downed-screen[hidden] {
@@ -467,6 +466,7 @@ button {
 
 .downed-card {
   display: flex;
+  pointer-events: auto;
   width: min(390px, 100%);
   flex-direction: column;
   align-items: center;
@@ -1920,4 +1920,23 @@ button {
     width: 100%;
     justify-content: flex-start;
   }
+}
+.active-class {
+  position: absolute;
+  bottom: 6rem;
+  right: 2rem;
+  color: #a4ead0;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+#checkpoint-results {
+  color: #eef7f4;
+  background: #182327;
+  border: 1px solid #6fb59d;
+  padding: 1.5rem;
+}
+
+#checkpoint-results::backdrop {
+  background: rgb(0 0 0 / 65%);
 }

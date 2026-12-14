@@ -12,6 +12,26 @@ export const PLAYER_HEIGHT = 1.75;
 export type Vec3 = { x: number; y: number; z: number };
 export type ShotTarget = { id: string; bounds: Aabb };
 
+export function rayPoint(origin: Vec3, direction: Vec3, distance: number): Vec3 {
+  return { x: origin.x + direction.x * distance, y: origin.y + direction.y * distance, z: origin.z + direction.z * distance };
+}
+
+export function paddedMeleeContact(origin: Vec3, direction: Vec3, bounds: Aabb, radius: number) {
+  const distance = rayBoxDistance(origin, direction, {
+    minX: bounds.minX - radius, maxX: bounds.maxX + radius,
+    minY: bounds.minY - radius, maxY: bounds.maxY + radius,
+    minZ: bounds.minZ - radius, maxZ: bounds.maxZ + radius,
+  });
+  if (distance === undefined) return;
+  const sample = rayPoint(origin, direction, distance);
+  const point = {
+    x: Math.max(bounds.minX, Math.min(bounds.maxX, sample.x)),
+    y: Math.max(bounds.minY, Math.min(bounds.maxY, sample.y)),
+    z: Math.max(bounds.minZ, Math.min(bounds.maxZ, sample.z)),
+  };
+  return { distance, point };
+}
+
 /** Hit box of a player standing at the given feet position. */
 export function playerBounds(feet: Vec3): Aabb {
   return {

@@ -1,4 +1,5 @@
 import type { InventorySnapshot } from "../../shared/session.js";
+import { PERSONAL_WEAPONS, STICKY_BOMB_INDEX } from "../../shared/weapons.js";
 
 export type WeaponConfig = {
   name: string;
@@ -8,8 +9,6 @@ export type WeaponConfig = {
   fireRate: number;
   reloadTime: number;
   damage: number;
-  unlimitedAmmo?: boolean;
-  refillOnReload?: boolean;
 };
 
 export type WeaponState = WeaponConfig & {
@@ -64,13 +63,11 @@ export class WeaponSystem {
   }
 
   synchronize(snapshot: InventorySnapshot): void {
-    if (snapshot.weapons.length !== this.weapons.length - 2) {
-      throw new RangeError("Server firearm inventory does not match the client catalogue");
+    if (snapshot.weapons.length !== PERSONAL_WEAPONS.length || this.weapons.length <= STICKY_BOMB_INDEX) {
+      throw new RangeError("Server inventory does not match the client catalogue");
     }
     snapshot.weapons.forEach((state, index) => Object.assign(this.weapons[index], state));
-    const sticky = this.weapons[this.weapons.length - 1];
-    // Server refill readiness is not an active, player-requested reload.
-    sticky.ammo = snapshot.stickyAmmo;
+    this.weapons[STICKY_BOMB_INDEX].ammo = snapshot.stickyAmmo;
     if (snapshot.selectedWeapon >= 0) this.switchWeapon(snapshot.selectedWeapon);
   }
 
@@ -133,11 +130,11 @@ export class WeaponSystem {
     if (
       weapon.reloadTimer > 0 ||
       weapon.fireCooldown > 0 ||
-      (!weapon.unlimitedAmmo && weapon.ammo <= 0)
+      weapon.ammo <= 0
     ) {
       return false;
     }
-    if (!weapon.unlimitedAmmo) weapon.ammo -= 1;
+    weapon.ammo -= 1;
     weapon.fireCooldown = 1 / weapon.fireRate;
     return true;
   }
@@ -147,7 +144,7 @@ export class WeaponSystem {
    */
   needsAmmo(): boolean {
     const weapon = this.getActive();
-    return !weapon.unlimitedAmmo && weapon.ammo === 0 && weapon.reserveAmmo > 0;
+    return weapon.ammo === 0 && weapon.reserveAmmo > 0;
   }
 
   /**
@@ -156,10 +153,9 @@ export class WeaponSystem {
   canReload(): boolean {
     const weapon = this.getActive();
     return (
-      !weapon.unlimitedAmmo &&
       weapon.reloadTimer === 0 &&
       weapon.ammo < weapon.magazineSize &&
-      (weapon.refillOnReload === true || weapon.reserveAmmo > 0)
+      weapon.reserveAmmo > 0
     );
   }
 
@@ -181,14 +177,9 @@ export class WeaponSystem {
    */
   private finishReload(): void {
     const weapon = this.getActive();
-    if (weapon.refillOnReload) {
-      weapon.ammo = weapon.magazineSize;
-    } else {
-      const missingAmmo = weapon.magazineSize - weapon.ammo;
-      const reloadedAmmo = Math.min(missingAmmo, weapon.reserveAmmo);
-      weapon.ammo += reloadedAmmo;
-      weapon.reserveAmmo -= reloadedAmmo;
-    }
+    const reloadedAmmo = Math.min(weapon.magazineSize - weapon.ammo, weapon.reserveAmmo);
+    weapon.ammo += reloadedAmmo;
+    weapon.reserveAmmo -= reloadedAmmo;
     weapon.reloadTimer = 0;
   }
 

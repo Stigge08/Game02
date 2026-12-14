@@ -16,6 +16,7 @@
 
       <section id="hud" aria-live="polite">
         <div id="checkpoint-score" class="checkpoint-score" role="status" hidden></div>
+        <div id="active-class" class="active-class">Assault</div>
         <div class="topbar">
           <div class="brand">
             <span class="brand-mark">B</span>
@@ -91,14 +92,21 @@
               type="button"
               disabled
               aria-describedby="respawn-hint"
-              aria-keyshortcuts="Enter Space T"
+              aria-keyshortcuts="Enter Space"
             >
               RESPAWN IN 3
             </button>
             <span class="respawn-hint" id="respawn-hint"
-              >AVAILABLE AFTER 3 SECONDS · T ALSO WORKS</span
+              >AVAILABLE AFTER 3 SECONDS</span
             >
           </section>
+          <dialog id="checkpoint-results" aria-labelledby="checkpoint-results-title">
+            <h2 id="checkpoint-results-title">Checkpoint results</h2>
+            <p id="checkpoint-results-score"></p>
+            <ul id="checkpoint-results-players"></ul>
+            <button id="restart-results" type="button">Restart round</button>
+            <button id="dismiss-results" type="button">Return to Deploy</button>
+          </dialog>
         </div>
 
         <div
@@ -168,6 +176,7 @@
           <div class="ammo">
             <strong id="ammo-current">24</strong>
             <span>/ <b id="ammo-reserve">72</b></span>
+            <span> · G <b id="grenade-stock">0</b></span>
           </div>
           <div class="reload-status" id="reload-status"></div>
         </div>
@@ -178,8 +187,10 @@
           <span><b>CTRL</b> CROUCH</span>
           <span><b>SPACE</b> JUMP</span>
           <span><b>RMB</b> AIM / BOMB MODE / CANCEL PREVIEW</span>
+          <span><b>MMB</b> SWITCH CAMERA</span>
           <span><b>LMB</b> FIRE / THROW / PLACE SENTRY</span>
           <span><b>R</b> RELOAD</span>
+          <span><b>V</b> QUICK PUNCH</span>
           <span><b>WHEEL / 1–3</b> SWITCH</span>
           <span id="physics-pickup-hint" hidden
             ><b>E</b> INTERACT / HOLD CLASS EQUIPMENT</span

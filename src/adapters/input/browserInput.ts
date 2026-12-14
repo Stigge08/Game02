@@ -4,6 +4,7 @@ export type BrowserInputCallbacks = {
   onPointerLockError?: () => void;
   onMouseMove?: (movementX: number, movementY: number) => void;
   onMouseDown?: (button: number) => void;
+  onMiddleClick?: () => void;
   onMouseUp?: (button: number) => void;
   onWheel?: (deltaY: number) => void;
   onKeyDown?: (event: KeyboardEvent) => void;
@@ -84,7 +85,14 @@ export class BrowserInputAdapter {
       );
     });
     this.documentTarget.addEventListener("mousedown", (event) => {
-      this.callbacks.onMouseDown?.((event as MouseEvent).button);
+      const { button } = event as MouseEvent;
+      if (button === 1 && this.pointerLocked && this.callbacks.onMiddleClick) {
+        event.preventDefault();
+        this.callbacks.onMiddleClick();
+      } else this.callbacks.onMouseDown?.(button);
+    });
+    this.documentTarget.addEventListener("auxclick", (event) => {
+      if ((event as MouseEvent).button === 1 && this.pointerLocked && this.callbacks.onMiddleClick) event.preventDefault();
     });
     this.documentTarget.addEventListener("mouseup", (event) => {
       this.callbacks.onMouseUp?.((event as MouseEvent).button);

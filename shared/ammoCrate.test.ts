@@ -61,14 +61,14 @@ describe("ammunition crate stock", () => {
       weapon.fireCooldown = 1;
     }
     const magazines = weapons.map((weapon) => weapon.ammo);
-    const sticky = { ammo: 0, reserveAmmo: 0, reserve: 0, magazineSize: STICKY_BOMB_CAPACITY, reloadTimer: 1, fireCooldown: 1, refillOnReload: true };
-    const launcher = { ammo: 1, reserveAmmo: 0, reserve: 0, magazineSize: 1, reloadTimer: 0, fireCooldown: 1, unlimitedAmmo: true };
+    const sticky = { ammo: 0, reserveAmmo: 0, reserve: 0, magazineSize: STICKY_BOMB_CAPACITY, refillCarried: true };
+    const launcher = { ammo: 0, reserveAmmo: 0, reserve: 1, magazineSize: 1, reloadTimer: 0, fireCooldown: 1 };
     expect(refillAmmunition([...weapons, sticky, launcher])).toBeGreaterThan(0);
     expect(weapons.map((weapon) => weapon.ammo)).toEqual(magazines);
     expect(weapons.map((weapon) => weapon.reserveAmmo)).toEqual(WEAPON_CATALOGUE.map((weapon) => weapon.reserve));
     expect(weapons.every((weapon) => weapon.reloadTimer === weapon.reloadTime && weapon.fireCooldown === 1)).toBe(true);
-    expect(sticky).toMatchObject({ ammo: STICKY_BOMB_CAPACITY, reloadTimer: 0, fireCooldown: 1 });
-    expect(launcher).toMatchObject({ ammo: 1, fireCooldown: 1 });
+    expect(sticky.ammo).toBe(STICKY_BOMB_CAPACITY);
+    expect(launcher).toMatchObject({ ammo: 0, reserveAmmo: 1, fireCooldown: 1 });
     expect(refillAmmunition([...weapons, sticky, launcher])).toBe(0);
   });
 });

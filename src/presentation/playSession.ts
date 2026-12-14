@@ -1,5 +1,5 @@
 import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession";
-import { CHECKPOINT_RULES } from "../../shared/checkpoint";
+import { CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint";
 import type { GameState } from "../../shared/gameState";
 import type { NetworkPort } from "../application/ports/network";
 
@@ -18,9 +18,16 @@ export class PlaySessionMenu {
   private readonly restart;
   private readonly diagnostics;
   private readonly debug;
+  private readonly results;
+  private readonly resultScore;
+  private readonly resultPlayers;
+  private readonly resultRestart;
+  private shownResult?: number;
+
+  get ended(): boolean { return this.shownResult !== undefined; }
 
   constructor(get: ElementOf, network: NetworkPort | undefined,
-    mode: string | undefined, canDebug: () => boolean) {
+    mode: string | undefined, canDebug: () => boolean, returnToDeploy: () => void) {
     this.score = get<HTMLElement>("#checkpoint-score");
     this.notice = get<HTMLElement>("#session-notice");
     this.list = get<HTMLSelectElement>("#sparring-bots");
@@ -28,6 +35,16 @@ export class PlaySessionMenu {
     this.restart = get<HTMLButtonElement>("#restart-checkpoint");
     this.diagnostics = get<HTMLElement>("#sparring-diagnostics");
     this.debug = get<HTMLButtonElement>("#sparring-debug");
+    this.results = get<HTMLDialogElement>("#checkpoint-results");
+    this.resultScore = get<HTMLElement>("#checkpoint-results-score");
+    this.resultPlayers = get<HTMLElement>("#checkpoint-results-players");
+    this.resultRestart = get<HTMLButtonElement>("#restart-results");
+    this.resultRestart.onclick = () => network?.restartCheckpoint();
+    get<HTMLButtonElement>("#dismiss-results").onclick = () => {
+      this.results.close();
+      returnToDeploy();
+    };
+    this.results.addEventListener("cancel", () => returnToDeploy());
     const url = new URL(window.location.href);
     const server = url.searchParams.get("server");
     for (const [view, selector] of [[undefined, "#session-range"], [PRACTICE_ROOM, "#session-practice"], [CHECKPOINT_ROOM, "#session-checkpoint"]] as const) {
@@ -76,6 +93,26 @@ export class PlaySessionMenu {
   }
 
   showNotice(message: string): void { this.notice.textContent = message; }
+
+  showResults(result: CheckpointResult, localId?: string): void {
+    if (this.shownResult === result.round) return;
+    this.shownResult = result.round;
+    this.resultScore.textContent = `${result.winner === 1 ? "Blue" : "Red"} wins · Blue ${result.blue}–${result.red} Red`;
+    this.resultPlayers.replaceChildren(...result.players.map((player) => {
+      const row = document.createElement("li");
+      const name = player.id === localId ? "You" : player.bot ? player.id : "Player";
+      row.textContent = `${player.team === 1 ? "Blue" : "Red"} · ${name} · ${player.kills} K / ${player.deaths} D`;
+      return row;
+    }));
+    this.resultRestart.hidden = !result.players.some((player) => !player.bot && player.id === localId);
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (!this.results.open) this.results.showModal();
+  }
+
+  resetResults(): void {
+    this.results.close();
+    this.shownResult = undefined;
+  }
 
   updateRound(round: GameState["round"]): void {
     const team = (id: number) => id === 1 ? "Blue" : "Red";

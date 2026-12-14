@@ -1,5 +1,16 @@
 import type { PlayerViewMode } from "./playerView.js";
 
+export function handleRespawnShortcut(
+  event: Pick<KeyboardEvent, "code" | "repeat" | "preventDefault">,
+  promptVisible: boolean,
+  requestRespawn: () => void,
+): boolean {
+  if (!promptVisible || (event.code !== "Space" && event.code !== "Enter" && event.code !== "NumpadEnter")) return false;
+  event.preventDefault();
+  if (!event.repeat) requestRespawn();
+  return true;
+}
+
 export type MenuElements = {
   settingsPanel: HTMLElement & { hidden: boolean };
   settingsButton: HTMLButtonElement;

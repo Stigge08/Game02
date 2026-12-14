@@ -40,7 +40,6 @@ export type HudWeaponState = {
   ammo: number;
   reserveAmmo: number;
   reloadTimer: number;
-  unlimitedAmmo?: boolean;
 };
 
 export type HudState = {
@@ -61,12 +60,8 @@ export class GameHud {
     const { weapon } = state;
     this.elements.weaponName.textContent = weapon.name;
     this.elements.weaponType.textContent = weapon.type;
-    this.elements.ammoCurrent.textContent = weapon.unlimitedAmmo
-      ? "INF"
-      : String(weapon.ammo).padStart(2, "0");
-    this.elements.ammoReserve.textContent = weapon.unlimitedAmmo
-      ? "--"
-      : String(weapon.reserveAmmo).padStart(2, "0");
+    this.elements.ammoCurrent.textContent = String(weapon.ammo).padStart(2, "0");
+    this.elements.ammoReserve.textContent = String(weapon.reserveAmmo).padStart(2, "0");
     this.elements.reloadStatus.textContent =
       weapon.reloadTimer > 0 ? "RELOADING" : "";
 

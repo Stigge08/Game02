@@ -74,10 +74,11 @@ export class TargetSim {
     }));
   }
 
-  /** Applies damage from a player shot. Returns the new health, or undefined if the target is not hittable. */
-  damage(id: string, amount: number): { health: number; killed: boolean } | undefined {
+  /** Resolves a hit from any damage source, including contact without damage on an invincible target. */
+  damage(id: string, amount: number): { health: number; killed: boolean; invincible?: true } | undefined {
     const target = this.targets.find((candidate) => candidate.def.id === id);
     if (!target || !target.alive) return undefined;
+    if (target.def.invincible) return { health: target.health, killed: false, invincible: true };
     target.health = Math.max(0, target.health - amount);
     const killed = target.health === 0;
     if (killed) {

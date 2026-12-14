@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
+import * as THREE from "three";
 import { RagdollPhysics } from "./ragdollPhysics.js";
+import { RagdollSystem } from "./ragdoll.js";
 import { PLAYER_GROUP } from "./physicsGroups.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import {
@@ -58,6 +60,88 @@ function simulate(target: RAPIER.World, seconds: number, ragdolls?: RagdollPhysi
 describe("ragdoll physics", () => {
   beforeAll(async () => {
     await RAPIER.init();
+  });
+
+  it.each(["punch", "firearm"] as const)("nudges a limp rig only along the unobstructed part of a %s", (kind) => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    try {
+      ragdolls.spawn("body", { position: { x: 0, y: 0, z: 0 } });
+      physics.step();
+      const chest = ragdolls.parts("body")!.find(({ name }) => name === "chest")!.body;
+      const center = chest.translation();
+      const origin = { ...center, z: center.z + 1 };
+      expect(ragdolls.hitDownedAlong(origin, { ...center, z: center.z + 0.6 }, "shooter", kind)).toBeUndefined();
+      expect(ragdolls.hitDownedAlong(origin, center, "body", kind)).toBeUndefined();
+      expect(chest.linvel().z).toBeCloseTo(0);
+      expect(ragdolls.hitDownedAlong(origin, center, "shooter", kind)).toMatchObject({ id: "body", part: "chest" });
+      expect(chest.linvel().z).toBeLessThan(0);
+    } finally { physics.free(); }
+  });
+
+  it("recoils the struck forearm of an armed rig without bending the other arm", () => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    try {
+      ragdolls.spawn("actor", { position: { x: 0, y: 0, z: 0 }, powered: true });
+      ragdolls.setMovement("actor", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, armed: true }, 1 / 60);
+      simulate(physics, 0.7, ragdolls);
+      const before = ragdolls.animationFrame("actor")!.pose;
+      const forearm = ragdolls.parts("actor")!.find(({ name }) => name === "lower-arm-left")!.body.translation();
+      const origin = { ...forearm, x: forearm.x - 1 };
+      const contact = ragdolls.hitActorAlong("actor", origin, { x: 1, y: 0, z: 0 }, forearm, 1.75);
+      expect(contact?.part).toBe("lower-arm-left");
+      simulate(physics, 0.05, ragdolls);
+      const impact = ragdolls.animationFrame("actor")!.pose;
+      expect(impact["lower-arm-left"]!.x - before["lower-arm-left"]!.x).toBeGreaterThan(0.25);
+      expect(impact["hand-right"]!.z).toBeCloseTo(before["hand-right"]!.z, 1);
+      simulate(physics, 0.38, ragdolls);
+      expect(ragdolls.animationFrame("actor")!.pose["lower-arm-left"]!.x).toBeCloseTo(before["lower-arm-left"]!.x, 1);
+    } finally { physics.free(); }
+  });
+
+  it("recoils the struck shin of a crouched rig even when the gameplay entry point equals the ray origin", () => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    try {
+      ragdolls.spawn("actor", { position: { x: 0, y: 0, z: 0 }, powered: true });
+      ragdolls.setMovement("actor", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, crouching: true }, 1 / 60);
+      simulate(physics, 0.7, ragdolls);
+      const before = ragdolls.animationFrame("actor")!.pose;
+      const shin = ragdolls.parts("actor")!.find(({ name }) => name === "lower-leg-left")!.body.translation();
+      const origin = { ...shin, x: shin.x - 0.08 };
+      expect(ragdolls.hitActorAlong("actor", origin, { x: 1, y: 0, z: 0 }, origin, 0.3)?.part).toBe("lower-leg-left");
+      simulate(physics, 0.05, ragdolls);
+      const after = ragdolls.animationFrame("actor")!.pose;
+      expect(Math.abs(after["lower-leg-left"]!.x - before["lower-leg-left"]!.x)).toBeGreaterThan(0.25);
+      expect(after.chest!.x).toBeCloseTo(before.chest!.x, 1);
+    } finally { physics.free(); }
+  });
+
+  it.each([false, true])("highlights and resets the firearm contact limb (downed: %s)", (downed) => {
+    const physics = world(), scene = new THREE.Scene(), rig = new RagdollSystem(physics, scene);
+    try {
+      rig.spawn("dummy", "target", { position: { x: 0, y: 0, z: 0 }, powered: true }, -1);
+      if (downed) rig.setMovement("dummy", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, downed: true }, 1 / 60);
+      simulate(physics, 0.7, rig.physics);
+      const shin = rig.physics.parts("dummy")!.find(({ name }) => name === "lower-leg-left")!.body.translation();
+      const color = (name: string) => {
+        const index = rig.physics.parts("dummy")!.findIndex((part) => part.name === name);
+        const material = rig.meshes("dummy")[index].material;
+        if (!(material instanceof THREE.MeshToonMaterial)) throw new Error("Missing limb material");
+        return material.color.clone();
+      };
+      const original = color("lower-leg-left");
+      const origin = { ...shin, x: shin.x - 1 };
+      if (downed) expect(rig.downedImpactAlong(origin, shin, "shooter", "firearm")).toBeDefined();
+      else rig.firearmImpact("dummy", origin, { x: 1, y: 0, z: 0 }, { ...shin, x: shin.x - 0.2 });
+      rig.flash("dummy");
+      const struck = color("lower-leg-left");
+      const other = color("lower-leg-right");
+      const full = struck.r - original.r;
+      expect(full).toBeGreaterThan(0);
+      expect(other.r - original.r).toBeCloseTo(full * 0.25);
+      rig.update(0.13);
+      expect(color("lower-leg-left")).toEqual(original);
+      expect(color("lower-leg-right")).toEqual(original);
+    } finally { physics.free(); }
   });
 
   it("ragdolls a downed actor for three seconds then recovers the same connected bodies", () => {
@@ -276,7 +360,8 @@ describe("ragdoll physics", () => {
       const rest = head(ragdolls, "dummy");
       expect(rest.y).toBeGreaterThan(1.55);
       expect(Math.hypot(rest.x, rest.z)).toBeLessThan(0.05);
-      ragdolls.hitAt("dummy", { x: 0, y: 1.6, z: 0.1 }, { x: 0, y: 0, z: -14 });
+      const front = { x: rest.x, y: rest.y, z: rest.z + 0.5 };
+      expect(ragdolls.hitActorAlong("dummy", front, { x: 0, y: 0, z: -1 }, { ...front, z: rest.z + 0.2 })?.part).toBe("head");
       let sway = 0;
       for (let i = 0; i < 30; i += 1) {
         physics.step();

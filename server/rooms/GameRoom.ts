@@ -12,6 +12,7 @@ import {
   isThrowMessage,
   MAX_PLAYERS,
   EYE_HEIGHT,
+  CROUCH_EYE_HEIGHT,
   MESSAGES,
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
@@ -41,8 +42,8 @@ import {
   type StickyGrabMessage,
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
-import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, SHOT_BLOCKERS, boxBounds, type Aabb } from "../../shared/arena.js";
-import { EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombCanTrigger } from "../../shared/explosives.js";
+import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, RANGE_RESUPPLY_STATIONS, SHOT_BLOCKERS, boxBounds, type Aabb } from "../../shared/arena.js";
+import { EXPLOSIVE_RULES, GRENADE_CAPACITY, isAdhesiveBomb, proximityBombCanTrigger } from "../../shared/explosives.js";
 import {
   brickBounds,
   BrickIntegrity,
@@ -51,19 +52,21 @@ import {
   type BrickChange,
   type BrickHit,
 } from "../../shared/fracture.js";
-import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
+import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import { SPARRING_PATROL, areAllies, type Team } from "../../shared/playSession.js";
 import { damageBearing } from "../../shared/damageBearing.js";
 import { REPAIR_TOOL, isRepairTarget, repairStructuralArea, structuralRepairStatus, type RepairTarget, type RepairStatus } from "../../shared/repairTool.js";
-import { BINOCULARS, type BinocularSpot } from "../../shared/binoculars.js";
+import { BINOCULARS, visibleSpot, type SpotRecord } from "../../shared/binoculars.js";
+import { PUNCH } from "../../shared/melee.js";
 import { FIELD_TOOLS, FieldTools, mineCanTrigger } from "../../shared/fieldTools.js";
 import { ARTILLERY, ArtilleryShells, artilleryLaunch, predictArtillery, type ArtilleryFeedback } from "../../shared/artillery.js";
 import { isArtilleryRequest } from "../../shared/protocol.js";
 import { ArtilleryPhysics } from "../../src/game/artilleryPhysics.js";
 import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
 import { PLAYER_MOVEMENT_TUNING } from "../../src/game/playerMovementTuning.js";
+import { separateFromHostiles } from "../../shared/actorSeparation.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
-import { nearestBlocker, playerBounds, prepareShot, rayBoxDistance, type ShotTarget, type Vec3 } from "./hitscan.js";
+import { nearestBlocker, paddedMeleeContact, playerBounds, prepareShot, rayBoxDistance, rayPoint, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { validatePose } from "./poseValidation.js";
 import {
@@ -85,9 +88,9 @@ import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
 import { SENTRY, sentryVariantForTool, type SentryFeedback, type SentryResult } from "../../shared/sentry.js";
-import { needsAmmunition, refillAmmunition, STICKY_BOMB_CAPACITY, STICKY_RELOAD_SECONDS, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
+import { needsAmmunition, refillAmmunition, stationSupplyPoint, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage, type ResupplyStation } from "../../shared/ammoCrate.js";
 import { WeaponSystem } from "../../src/game/weapon.js";
-import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
+import { GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, SHOT_RAGDOLL_IMPULSE, STICKY_BOMB_INDEX } from "../../shared/weapons.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
 import { TARGET_YAW, TARGET_HITBOXES, targetBounds } from "../../shared/targets.js";
 import { equippedBombKind, getDefaultSoldierLoadout, hasSoldierToolOption, isValidSoldierToolSelection } from "../../shared/soldierLoadouts.js";
@@ -117,7 +120,6 @@ import { getSoldierClassDefinition, type SoldierClassId } from "../../shared/sol
 const BULLET_FRACTURE_STRENGTH = 3;
 const BLAST_FRACTURE_STRENGTH = 7;
 // Death impulses handed to client-simulated ragdolls (N·s).
-const SHOT_RAGDOLL_IMPULSE = 14;
 const BLAST_RAGDOLL_IMPULSE = 45;
 
 export class GameRoom extends Room<{ state: GameState }> {
@@ -154,6 +156,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly nextRepairAt = new Map<string, number>();
   private readonly repairIntents = new Map<string, { target: RepairTarget; expires: number }>();
   private readonly nextSpotAt = new Map<string, number>();
+  private readonly spots = new Map<string, SpotRecord>();
+  private checkpointResult?: import("../../shared/checkpoint.js").CheckpointResult;
   private readonly fieldTools = new FieldTools();
   private readonly artilleryShells = new ArtilleryShells();
   private artilleryPhysics?: ArtilleryPhysics;
@@ -163,8 +167,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly classLoadoutLocked = new Set<string>();
   private readonly pendingClassLoadouts = new Map<string, ClassLoadoutMessage>();
   private readonly stickyAmmo = new Map<string, number>();
-  private readonly stickyReloadReadyAt = new Map<string, number>();
+  private readonly grenades = new Map<string, number>();
   private readonly reviveTargets = new Map<string, string>();
+  private readonly punches = new Map<string, { elapsed: number; resolved: boolean }>();
   private readonly reviveProgress = new Map<string, number>();
   private readonly downedKillers = new Map<string, string>();
   private scenario = getDevelopmentScenario(DEFAULT_DEVELOPMENT_SCENARIO)!;
@@ -180,7 +185,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const id = client.sessionId;
       if (target === null) {
         this.repairIntents.delete(id);
-      } else if (isRepairTarget(target) && this.state.players.get(id)?.classId === "engineer") {
+      } else if (!this.punches.has(id) && isRepairTarget(target) && this.state.players.get(id)?.classId === "engineer") {
         this.repairIntents.set(id, { target, expires: Date.now() + REPAIR_TOOL.intentTimeoutSeconds * 1000 });
       } else {
         client.send(MESSAGES.repairStatus, null);
@@ -281,15 +286,18 @@ export class GameRoom extends Room<{ state: GameState }> {
     [MESSAGES.grabMedicalKit]: (client: Client, message: PackPickupMessage) => this.handlePackPickup(client, message, "medical"),
     [MESSAGES.grabAmmoCrate]: (client: Client, message: PackPickupMessage) => this.handlePackPickup(client, message, "ammo"),
     [MESSAGES.selectWeapon]: (client: Client, message: { weapon: number }) => {
-      if (!this.state.players.has(client.sessionId) || !Number.isInteger(message?.weapon) || message.weapon < -1 || message.weapon > 3) return;
+      if (!this.state.players.has(client.sessionId) || !Number.isInteger(message?.weapon) || message.weapon < -1 || message.weapon > STICKY_BOMB_INDEX) return;
       this.selectedWeapon.set(client.sessionId, message.weapon);
       this.firearmAmmo.get(client.sessionId)?.switchWeapon(message.weapon);
       this.sendInventory(client.sessionId);
     },
     [MESSAGES.reloadWeapon]: (client: Client, message: { weapon: number }) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player?.alive || player.downed || !Number.isInteger(message?.weapon) ||
-          message.weapon < 0 || message.weapon >= WEAPON_CATALOGUE.length) return;
+      if (!player?.alive || player.downed || !this.canFight() || this.punches.has(client.sessionId) || !Number.isInteger(message?.weapon) ||
+          message.weapon < 0 || message.weapon >= PERSONAL_WEAPONS.length) {
+        this.sendInventory(client.sessionId);
+        return;
+      }
       const inventory = this.firearmAmmo.get(client.sessionId);
       inventory?.switchWeapon(message.weapon);
       this.selectedWeapon.set(client.sessionId, message.weapon);
@@ -313,11 +321,15 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     },
     [MESSAGES.shot]: (client: Client, message: ShotMessage) => this.handleShot(client, message),
+    [MESSAGES.punch]: (client: Client) => this.startPunch(client),
     [MESSAGES.earlyRespawn]: (client: Client) => this.requestEarlyRespawn(client),
-    [MESSAGES.explosive]: (client: Client, message: ExplosiveMessage) => this.handleExplosive(client, message),
+    [MESSAGES.explosive]: (client: Client, message: ExplosiveMessage) => {
+      this.handleExplosive(client, message);
+      this.sendInventory(client.sessionId);
+    },
     [MESSAGES.detonateSticky]: (client: Client) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player?.alive || player.downed || !this.boxes) return;
+      if (!player?.alive || player.downed || this.punches.has(client.sessionId) || !this.canFight() || !this.boxes) return;
       if (!this.authorizeBreachKit(client, player)) return;
       this.boxes.detonateStickyBombs(client.sessionId, (explosion) => this.applyExplosion(explosion.position, explosion.owner));
     },
@@ -325,10 +337,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const player = this.state.players.get(client.sessionId);
       if (!player?.alive || player.downed) return;
       if (equippedBombKind(player.classId, [...player.toolOptionIds]) !== "proximityBomb" && !this.authorizeBreachKit(client, player)) return;
-      const now = Date.now();
-      if (!player?.alive || player.downed || (this.stickyAmmo.get(client.sessionId) ?? STICKY_BOMB_CAPACITY) >= STICKY_BOMB_CAPACITY || now < (this.stickyReloadReadyAt.get(client.sessionId) ?? 0)) return;
-      this.stickyAmmo.set(client.sessionId, STICKY_BOMB_CAPACITY);
-      client.send(MESSAGES.stickyAmmo, { ammo: STICKY_BOMB_CAPACITY });
+      client.send(MESSAGES.explosiveRejected, "RESUPPLY REQUIRED");
       this.sendInventory(client.sessionId);
     },
     [MESSAGES.botDifficulty]: (client: Client, message: BotDifficultyMessage) => {
@@ -346,7 +355,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   };
 
   private handleSentryAction(client: Client, message: unknown): void {
-    if (this.fieldTools.controlledBy(client.sessionId) !== undefined) {
+    if (this.fieldTools.controlledBy(client.sessionId) !== undefined || this.punches.has(client.sessionId)) {
       client.send(MESSAGES.sentryFeedback, { requestId: "", ok: false, reason: "EXIT ARTILLERY FIRST" });
       return;
     }
@@ -668,12 +677,15 @@ export class GameRoom extends Room<{ state: GameState }> {
       target = actor;
     }
     if (!target || target.downed || areAllies(player.team, target.team)) return "NO_SPOT_TARGET";
-    const spot: BinocularSpot = { targetId: target.id, position: { x: target.x, y: target.y, z: target.z } };
+    const spot: SpotRecord = {
+      targetId: target.id, position: { x: target.x, y: target.y, z: target.z },
+      expiresAt: now + BINOCULARS.spotSeconds * 1000, observer: player.id, team: player.team,
+    };
+    this.spots.set(JSON.stringify([player.team || player.id, target.id]), spot);
     for (const peer of this.clients) {
       const ally = this.state.players.get(peer.sessionId);
-      if (peer.sessionId === player.id || (ally?.alive && areAllies(player.team, ally.team))) {
-        peer.send(MESSAGES.binocularSpot, spot);
-      }
+      const mark = ally && visibleSpot(spot, ally, now);
+      if (mark) peer.send(MESSAGES.binocularSpot, mark);
     }
   }
 
@@ -683,13 +695,52 @@ export class GameRoom extends Room<{ state: GameState }> {
     return false;
   }
 
+  private canPunch(player: PlayerState): boolean {
+    const id = player.id;
+    return player.alive && !player.downed && this.canFight() && !this.dropped.has(id) &&
+      !this.heldPack(id) && !this.boxes?.hasHeldObject(id) &&
+      this.fieldTools.controlledBy(id) === undefined && !this.repairIntents.has(id) &&
+      !this.reviveTargets.has(id) && !this.firearmAmmo.get(id)?.getAll().some((weapon) => weapon.reloadTimer > 0);
+  }
+
+  private startPunch(client: Client): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !this.canPunch(player) || this.punches.has(player.id)) {
+      client.send(MESSAGES.punchRejected, "PUNCH UNAVAILABLE");
+      return;
+    }
+    this.punches.set(player.id, { elapsed: 0, resolved: false });
+    this.broadcast(MESSAGES.weaponEffect, { kind: "punch", shooterId: player.id } satisfies WeaponEffectMessage);
+  }
+
+  private tickPunches(delta: number): void {
+    for (const [id, attack] of this.punches) {
+      const player = this.state.players.get(id);
+      if (!player || !player.alive || player.downed || !this.canFight() || this.dropped.has(id)) {
+        this.punches.delete(id);
+        continue;
+      }
+      attack.elapsed += delta;
+      if (!attack.resolved && attack.elapsed >= PUNCH.windupSeconds) {
+        attack.resolved = true;
+        if (this.canPunch(player)) {
+          const { origin, direction } = this.toolRay(player);
+          if (player.crouching) origin.y = player.y + CROUCH_EYE_HEIGHT;
+          this.resolveFirearmRay(origin, direction, PUNCH.reach, { damage: PUNCH.damage, boxImpulse: 0 },
+            id, this.clients.find((client) => client.sessionId === id), undefined, false, true);
+        }
+      }
+      if (attack.elapsed >= PUNCH.durationSeconds) this.punches.delete(id);
+    }
+  }
+
   private handleExplosive(client: Client, message: ExplosiveMessage) {
     if (this.round && !this.canFight()) {
       client.send(MESSAGES.explosiveRejected, "ROUND IS NOT ACTIVE");
       return;
     }
     const shooter = this.state.players.get(client.sessionId);
-    if (!shooter || !shooter.alive || shooter.downed || this.fieldTools.controlledBy(client.sessionId) !== undefined ||
+    if (!shooter || !shooter.alive || shooter.downed || this.punches.has(client.sessionId) || this.fieldTools.controlledBy(client.sessionId) !== undefined ||
       this.sentries?.heldBy(client.sessionId) || !isExplosiveMessage(message) || !this.boxes) {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
       return;
@@ -699,15 +750,24 @@ export class GameRoom extends Room<{ state: GameState }> {
       client.send(MESSAGES.explosiveRejected, "RECON PROXIMITY BOMB KIT REQUIRED");
       return;
     }
-    if (isAdhesiveBomb(message.kind) && (this.boxes.hasHeldObject(client.sessionId) || this.heldPack(client.sessionId))) {
+    if (this.boxes.hasHeldObject(client.sessionId) || this.heldPack(client.sessionId)) {
       client.send(MESSAGES.explosiveRejected, "HANDS OCCUPIED");
       return;
     }
     const ray = prepareShot({ weapon: 0, origin: message.origin, direction: message.direction }, shooter);
     const now = Date.now();
     const last = this.lastExplosiveAt.get(client.sessionId);
-    if (isAdhesiveBomb(message.kind) && (this.stickyAmmo.get(client.sessionId) ?? STICKY_BOMB_CAPACITY) <= 0) {
-      client.send(MESSAGES.explosiveRejected, message.kind === "stickyBomb" ? "NO BREACH CHARGES — RELOAD" : "NO PROXIMITY BOMBS — RELOAD");
+    const inventory = this.firearmAmmo.get(shooter.id);
+    if (!inventory) throw new Error("Missing authoritative explosive inventory");
+    const launcher = inventory.getAll()[GRENADE_LAUNCHER_INDEX];
+    if (isAdhesiveBomb(message.kind) && (this.stickyAmmo.get(shooter.id) ?? 0) <= 0 ||
+      message.kind === "grenade" && (this.grenades.get(shooter.id) ?? 0) <= 0) {
+      client.send(MESSAGES.explosiveRejected, "OUT OF AMMO — RESUPPLY REQUIRED");
+      return;
+    }
+    if (message.kind === "impactGrenade" && (launcher.ammo <= 0 || launcher.reloadTimer > 0)) {
+      client.send(MESSAGES.explosiveRejected, launcher.reloadTimer > 0 ? "RELOADING" :
+        launcher.reserveAmmo > 0 ? "LAUNCHER EMPTY — RELOAD" : "OUT OF AMMO — RESUPPLY REQUIRED");
       return;
     }
     if (!ray || !acceptExplosiveRequest(
@@ -727,11 +787,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (isAdhesiveBomb(message.kind)) {
       const ammo = Math.max(0, (this.stickyAmmo.get(client.sessionId) ?? STICKY_BOMB_CAPACITY) - 1);
       this.stickyAmmo.set(client.sessionId, ammo);
-      this.stickyReloadReadyAt.set(client.sessionId, now + STICKY_RELOAD_SECONDS * 1000);
       client.send(MESSAGES.stickyAmmo, { ammo });
-      this.sendInventory(client.sessionId);
     }
+    if (message.kind === "grenade") this.grenades.set(shooter.id, (this.grenades.get(shooter.id) ?? 0) - 1);
     if (message.kind === "impactGrenade") {
+      launcher.ammo -= 1;
+      inventory.switchWeapon(GRENADE_LAUNCHER_INDEX);
+      this.selectedWeapon.set(shooter.id, GRENADE_LAUNCHER_INDEX);
       this.broadcast(MESSAGES.weaponEffect, {
         kind: "launcher", shooterId: client.sessionId,
       } satisfies WeaponEffectMessage, { except: client });
@@ -745,7 +807,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private fireShot(id: string, message: ShotMessage, client?: Client) {
     const shooter = this.state.players.get(id);
-    if (!shooter || !shooter.alive || shooter.downed || !this.canFight() ||
+    if (!shooter || !shooter.alive || shooter.downed || !this.canFight() || this.punches.has(id) ||
       this.fieldTools.controlledBy(id) !== undefined || this.sentries?.heldBy(id) || !isShotMessage(message)) return;
     const rule = WEAPON_RULES[message.weapon];
     const now = Date.now();
@@ -767,7 +829,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private resolveFirearmRay(
     origin: Vec3, direction: Vec3, range: number, rule: { damage: number; boxImpulse: number },
-    ownerId: string, client?: Client, sentryId?: string, effects = true,
+    ownerId: string, client?: Client, sentryId?: string, effects = true, melee = false,
   ): { hit: boolean; distance: number } {
     const candidates: ShotTarget[] = [];
     for (const player of this.state.players.values()) {
@@ -780,35 +842,54 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const staticDistance = nearestBlocker(origin, direction, this.shotBlockers);
     const wall = Math.min(range, staticDistance);
-    let hit: { id: string; distance: number } | undefined;
+    let hit: { id: string; distance: number; point?: Vec3 } | undefined;
     for (const target of candidates) {
       const distance = rayBoxDistance(origin, direction, target.bounds);
       if (distance !== undefined && distance <= wall && (!hit || distance < hit.distance)) hit = { id: target.id, distance };
     }
-    const reach = Math.min(hit?.distance ?? range, wall);
+    // Melee needs the entire unobstructed swing for the visual rig, not just the entry into its gameplay bounds.
+    const reach = melee ? wall : Math.min(hit?.distance ?? range, wall);
     const boxHit = this.boxes?.castBox(origin, direction, reach);
     const device = this.sentries?.cast(origin, direction, reach, sentryId);
     const artillery = this.artilleryPhysics?.pick(origin, direction, reach);
-    const distance = Math.min(reach, boxHit?.distance ?? reach, device?.distance ?? reach, artillery?.distance ?? reach);
+    const unobstructed = Math.min(reach, boxHit?.distance ?? reach, device?.distance ?? reach, artillery?.distance ?? reach);
+    const blocked = staticDistance <= range || !!boxHit || !!device || !!artillery;
+    if (melee) {
+      if (hit && blocked && hit.distance >= unobstructed) hit = undefined;
+      if (!hit) {
+        for (const { id, bounds } of candidates) {
+          const contact = paddedMeleeContact(origin, direction, bounds, PUNCH.contactRadius);
+          if (!contact || contact.distance > unobstructed || (blocked && contact.distance === unobstructed) ||
+              (hit && hit.distance <= contact.distance) || !this.canReachMeleeContact(origin, direction, contact.point, range)) continue;
+          hit = { id, ...contact };
+        }
+      }
+    }
+    const distance = melee && hit ? hit.distance : unobstructed;
+    if (melee && !hit) {
+      if (boxHit && boxHit.distance === distance && boxHit.distance < staticDistance && (!device || boxHit.distance < device.distance) &&
+          (!artillery || boxHit.distance < artillery.distance)) {
+        this.boxes?.applyShotImpulse(boxHit.index, direction, PUNCH.propImpulse, ownerId);
+      }
+      const contact = blocked ? "surface" : "miss";
+      this.broadcastPunchImpact(ownerId, origin, direction, distance, { contact });
+      return { hit: contact === "surface", distance };
+    }
     if (effects) this.broadcast(MESSAGES.weaponEffect, {
       kind: "firearm",
       shooterId: sentryId ?? ownerId,
       origin,
-      end: {
-        x: origin.x + direction.x * distance,
-        y: origin.y + direction.y * distance,
-        z: origin.z + direction.z * distance,
-      },
-    } satisfies WeaponEffectMessage, client ? { except: client } : undefined);
-    if (artillery && artillery.distance <= Math.min(boxHit?.distance ?? reach, device?.distance ?? reach)) {
+      end: rayPoint(origin, direction, distance),
+    } satisfies WeaponEffectMessage);
+    if (!melee && artillery && artillery.distance <= Math.min(boxHit?.distance ?? reach, device?.distance ?? reach)) {
       this.fieldTools.damage(artillery.owner, rule.damage);
       return { hit: true, distance };
     }
-    if (device && device.distance <= (boxHit?.distance ?? reach)) {
+    if (!melee && device && device.distance <= (boxHit?.distance ?? reach)) {
       this.sentries?.damage(device.id, rule.damage);
       return { hit: true, distance };
     }
-    if (this.boxes && boxHit) {
+    if (!melee && this.boxes && boxHit) {
       const result = this.boxes.applyShotImpulse(boxHit.index, direction, rule.boxImpulse, ownerId);
       const health = this.boxes.damageBox(boxHit.index, rule.damage, ownerId);
       client?.send(MESSAGES.boxHit, {
@@ -830,15 +911,18 @@ export class GameRoom extends Room<{ state: GameState }> {
       return { hit: staticDistance <= range, distance };
     }
 
-    const shotImpulse = {
-      x: direction.x * SHOT_RAGDOLL_IMPULSE,
-      y: direction.y * SHOT_RAGDOLL_IMPULSE + 2,
-      z: direction.z * SHOT_RAGDOLL_IMPULSE,
-    };
+    if (melee) this.broadcastPunchImpact(ownerId, origin, direction, hit.distance,
+      { contact: "actor", target: hit.id, direction, reach: unobstructed }, hit.point);
+    else if (hit.id !== ownerId) this.broadcast(MESSAGES.weaponEffect, {
+      kind: "firearm-impact", shooterId: sentryId ?? ownerId, target: hit.id, origin, direction,
+      point: rayPoint(origin, direction, hit.distance),
+    } satisfies WeaponEffectMessage);
+    const strength = melee ? PUNCH.ragdollImpulse : SHOT_RAGDOLL_IMPULSE;
+    const shotImpulse = { x: direction.x * strength, y: direction.y * strength + 2, z: direction.z * strength };
     const targetResult = this.sim.damage(hit.id, rule.damage);
     if (targetResult) {
       if (targetResult.killed) this.spawnTargetRagdoll(hit.id, shotImpulse);
-      client?.send(MESSAGES.hit, {
+      if (!targetResult.invincible) client?.send(MESSAGES.hit, {
         victim: hit.id,
         damage: rule.damage,
         health: targetResult.health,
@@ -847,15 +931,34 @@ export class GameRoom extends Room<{ state: GameState }> {
       return { hit: true, distance };
     }
     const victim = this.state.players.get(hit.id);
-    if (!victim || victim.id === ownerId || areAllies(victim.team, this.state.players.get(ownerId)?.team ?? 0)) return { hit: true, distance };
-    this.damagePlayer(victim, rule.damage, ownerId, damageBearing(-direction.x, -direction.z));
-    client?.send(MESSAGES.hit, {
+    if (!victim || victim.id === ownerId) return { hit: true, distance };
+    const allied = areAllies(victim.team, this.state.players.get(ownerId)?.team ?? 0);
+    if (!allied) this.damagePlayer(victim, rule.damage, ownerId, damageBearing(-direction.x, -direction.z));
+    if (!allied) client?.send(MESSAGES.hit, {
       victim: victim.id,
       damage: rule.damage,
       health: victim.health,
       killed: false,
     } satisfies HitMessage);
     return { hit: true, distance };
+  }
+
+  private canReachMeleeContact(origin: Vec3, aim: Vec3, point: Vec3, range: number): boolean {
+    const x = point.x - origin.x, y = point.y - origin.y, z = point.z - origin.z;
+    const distance = Math.hypot(x, y, z);
+    if (distance > range || x * aim.x + y * aim.y + z * aim.z < 0) return false;
+    if (distance === 0) return true;
+    const direction = { x: x / distance, y: y / distance, z: z / distance };
+    return nearestBlocker(origin, direction, this.shotBlockers) > distance &&
+      !this.boxes?.castBox(origin, direction, distance) &&
+      !this.sentries?.cast(origin, direction, distance) &&
+      !this.artilleryPhysics?.pick(origin, direction, distance);
+  }
+
+  private broadcastPunchImpact(shooterId: string, origin: Vec3, direction: Vec3, distance: number,
+    contact: { contact: "actor"; target: string; direction: Vec3; reach: number } | { contact: "surface" | "miss" },
+    point = rayPoint(origin, direction, distance)): void {
+    this.broadcast(MESSAGES.weaponEffect, { kind: "punch-impact", shooterId, origin, point, ...contact } satisfies WeaponEffectMessage);
   }
 
   private firstBrickOnRay(origin: Vec3, direction: Vec3, reach: number): { index: number; distance: number } | undefined {
@@ -929,7 +1032,6 @@ export class GameRoom extends Room<{ state: GameState }> {
   private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
     if (!finishDownedPlayerState(victim)) return;
     this.cancelRevivesFor(victim.id);
-    this.downedKillers.delete(victim.id);
     const killer = this.state.players.get(killerId);
     if (killer && killer.id !== victim.id) killer.kills += 1;
     this.boxes?.setAlive(victim.id, false);
@@ -959,7 +1061,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const victimId = typeof message?.victimId === "string" ? message.victimId : "";
     const reviver = this.state.players.get(client.sessionId);
     const victim = victimId ? this.state.players.get(victimId) : undefined;
-    if (!this.canFight() || !reviver?.alive || reviver.downed) {
+    if (!this.canFight() || !reviver?.alive || reviver.downed || this.punches.has(client.sessionId)) {
       this.sendReviveStatus(client.sessionId, victimId, false, 0, "player-unavailable");
       return;
     }
@@ -1145,6 +1247,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.round) {
       const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(elapsed, players);
       Object.assign(this.state.round, { owner, contested, blue: scores[1], red: scores[2], winner, capturingTeam, captureProgress });
+      if (winner && !this.checkpointResult) {
+        this.checkpointResult = {
+          round: this.state.round.number, winner, blue: scores[1], red: scores[2],
+          players: players.map(({ id, team, bot, kills, deaths }) => ({ id, team, bot, kills, deaths })),
+        };
+        this.broadcast(MESSAGES.checkpointResult, this.checkpointResult);
+      }
     }
   }
 
@@ -1152,15 +1261,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!this.boxes) return;
     for (const [id, bot] of this.bots) {
       const actor = this.state.players.get(id);
-      if (!actor?.alive || actor.downed || !bot.move) continue;
-      const x = bot.move.x - actor.x, z = bot.move.z - actor.z;
+      if (!actor?.alive || actor.downed) continue;
+      const x = (bot.move?.x ?? actor.x) - actor.x, z = (bot.move?.z ?? actor.z) - actor.z;
       const length = Math.hypot(x, z);
-      if (length < 0.05) continue;
-      const scale = Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length);
-      const feet = this.boxes.moveSoldier(id, { x: x * scale, y: -delta, z: z * scale });
+      const walking = length >= 0.05;
+      const scale = walking ? Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length) : 0;
+      const horizontal = separateFromHostiles(actor, { x: x * scale, z: z * scale }, delta, this.state.players.values());
+      if (horizontal.x === 0 && horizontal.z === 0) continue;
+      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta });
       if (!feet) continue;
       Object.assign(actor, feet);
-      if (!actor.aiming) {
+      if (walking && !actor.aiming) {
         const difference = Math.atan2(x, -z) - actor.yaw;
         const angle = Math.atan2(Math.sin(difference), Math.cos(difference));
         const turn = BOT.walkTurnRadiansPerSecond * delta;
@@ -1172,12 +1283,15 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private tick(deltaMs: number) {
+    this.tickPunches(deltaMs / 1000);
+    const now = Date.now();
+    for (const [key, spot] of this.spots) if (spot.expiresAt <= now) this.spots.delete(key);
     this.tickPlayerLifecycle(deltaMs / 1000);
     this.tickRepairs();
     for (const [id, inventory] of this.firearmAmmo) {
       const player = this.state.players.get(id);
       const selected = this.selectedWeapon.get(id) ?? 0;
-      if (player?.alive && !player.downed && selected >= 0 && selected < WEAPON_CATALOGUE.length) {
+      if (player?.alive && !player.downed && selected >= 0 && selected < PERSONAL_WEAPONS.length) {
         const reloading = inventory.getActive().reloadTimer > 0;
         inventory.update(deltaMs / 1000);
         if (reloading && inventory.getActive().reloadTimer === 0) this.sendInventory(id);
@@ -1275,7 +1389,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         const damage = Math.max(1, Math.round(100 * strength));
         const result = this.sim.damage(target.def.id, damage);
         if (result?.killed) this.spawnTargetRagdoll(target.def.id, blastImpulse(point, strength));
-        if (result && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);
+        if (result && !result.invincible && client) client.send(MESSAGES.hit, { victim: target.def.id, damage, ...result } satisfies HitMessage);
       }
       for (const player of this.state.players.values()) {
         const source = this.state.players.get(owner);
@@ -1325,7 +1439,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         this.spawnTargetRagdoll(targetId, box ? { x: box.x * 2, y: box.y * 2 + 2, z: box.z * 2 } : { x: 0, y: 0, z: 0 });
       }
       const client = credit ? this.clients.find((candidate) => candidate.sessionId === credit) : undefined;
-      if (result && client) {
+      if (result && !result.invincible && client) {
         client.send(MESSAGES.hit, {
           victim: targetId,
           damage,
@@ -1412,17 +1526,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    if (this.canFight()) this.ammoCrates?.stepResupply(delta, this.state.players.values(), (id) => {
-      const inventory = this.firearmAmmo.get(id);
-      return !!inventory && !this.bots.has(id) && (needsAmmunition(inventory.getAll()) ||
-        (this.stickyAmmo.get(id) ?? STICKY_BOMB_CAPACITY) < STICKY_BOMB_CAPACITY);
-    }, (id, point) => {
+    const stations = this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS;
+    this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
+      if (this.dropped.has(id) || (!this.bots.has(id) && !this.clients.some((client) => client.sessionId === id))) return false;
+      const entries = this.ammunitionEntries(id);
+      return !!entries && needsAmmunition(entries.weapons);
+    }, (id, point, source) => {
       const player = this.state.players.get(id);
-      return !!player && this.canSeePack({ x: player.x, y: player.y + EYE_HEIGHT, z: player.z }, point);
-    }, (id, crate) => {
-      const peer = this.clients.find(({ sessionId }) => sessionId === id);
-      if (peer) this.useAmmoCrate(peer, crate);
-    }, (id, status) => this.clients.find(({ sessionId }) => sessionId === id)?.send(MESSAGES.ammoSupply, status));
+      if (!player) return false;
+      const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+      const station = stations.find(({ id }) => id === source);
+      return station ? this.canSeePack(eye, stationSupplyPoint(station), 0) : this.canSeePack(eye, point);
+    }, (id, source) => {
+      this.resupplyActor(id, source, stations.find((station) => station.id === source));
+    }, (id, status) => this.clients.find(({ sessionId }) => sessionId === id)?.send(MESSAGES.ammoSupply, status), stations);
     const liveCrates = new Set<string>();
     for (const snapshot of this.ammoCrates?.snapshots() ?? []) {
       liveCrates.add(snapshot.id);
@@ -1559,39 +1676,51 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (requestId !== undefined) client.send(MESSAGES.packPickupFeedback, { requestId, result } satisfies PackPickupFeedback);
   }
 
-  private canSeePack(eye: Vec3, center: Vec3): boolean {
+  private canSeePack(eye: Vec3, center: Vec3, targetMargin = Math.max(...PHYSICS_ASSET_TUNING.portablePack.halfExtents)): boolean {
     const dx = center.x - eye.x, dy = center.y - eye.y, dz = center.z - eye.z;
     const distance = Math.hypot(dx, dy, dz);
     if (distance < 1e-6) return true;
     const direction = { x: dx / distance, y: dy / distance, z: dz / distance };
-    const reach = Math.max(0, distance - Math.max(...PHYSICS_ASSET_TUNING.portablePack.halfExtents));
+    const reach = Math.max(0, distance - targetMargin);
     return nearestBlocker(eye, direction, this.shotBlockers) >= reach && !this.boxes?.castBox(eye, direction, reach);
   }
 
-  private useAmmoCrate(client: Client, id: string) {
-    const player = this.state.players.get(client.sessionId);
-    const inventory = this.firearmAmmo.get(client.sessionId);
-    if (!player || !inventory || !this.ammoCrates) {
-      client.send(MESSAGES.ammoSupply, { result: "unavailable", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage);
-      return;
-    }
+  private ammunitionEntries(id: string) {
+    const player = this.state.players.get(id);
+    const inventory = this.firearmAmmo.get(id);
+    if (!player || !inventory) return;
+    const carried = (ammo: number, magazineSize: number) =>
+      ({ ammo, magazineSize, reserveAmmo: 0, reserve: 0, refillCarried: true });
+    const grenades = carried(this.grenades.get(id) ?? 0, GRENADE_CAPACITY);
+    const adhesive = equippedBombKind(player.classId, [...player.toolOptionIds])
+      ? carried(this.stickyAmmo.get(id) ?? 0, STICKY_BOMB_CAPACITY) : undefined;
+    return { player, inventory, grenades, adhesive,
+      weapons: [...inventory.getAll(), grenades, adhesive ?? carried(STICKY_BOMB_CAPACITY, STICKY_BOMB_CAPACITY)] };
+  }
+
+  private resupplyActor(id: string, source: string, station: ResupplyStation | undefined): void {
+    const entries = this.ammunitionEntries(id);
+    if (!entries || !this.ammoCrates) return;
+    const { player, inventory, grenades, adhesive, weapons } = entries;
     const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
-    const result = this.ammoCrates.use(id, player, (center) => this.canSeePack(eye, center), (available) => {
-      const sticky = {
-        ammo: this.stickyAmmo.get(player.id) ?? STICKY_BOMB_CAPACITY,
-        magazineSize: STICKY_BOMB_CAPACITY, reserveAmmo: 0, reserve: 0, reloadTimer: 0, refillOnReload: true,
-      };
-      const spent = refillAmmunition([...inventory.getAll(), sticky], available);
-      if (spent > 0) this.stickyAmmo.set(player.id, sticky.ammo);
-      return spent;
-    }, (position) => this.broadcast(MESSAGES.ammoCrateDepleted, position));
+    const refill = (available: number) => refillAmmunition(weapons, available);
+    const result: AmmoSupplyMessage = station
+      ? { result: refill(Infinity) > 0 ? "resupplied" : "full", remaining: 0, capacity: 0, source: "station" }
+      : this.ammoCrates.use(source, player, (center) => this.canSeePack(eye, center), refill,
+        (position) => this.broadcast(MESSAGES.ammoCrateDepleted, position));
+    const client = this.clients.find((peer) => peer.sessionId === id);
     if (result.result === "resupplied") {
+      if (station) result.origin = stationSupplyPoint(station);
+      this.grenades.set(id, grenades.ammo);
+      if (adhesive) this.stickyAmmo.set(id, adhesive.ammo);
       result.reserves = inventory.getAll().map((weapon) => weapon.reserveAmmo);
-      result.stickyAmmo = this.stickyAmmo.get(player.id) ?? STICKY_BOMB_CAPACITY;
-      client.send(MESSAGES.stickyAmmo, { ammo: result.stickyAmmo });
-      this.sendInventory(player.id);
+      if (adhesive) {
+        result.stickyAmmo = adhesive.ammo;
+        client?.send(MESSAGES.stickyAmmo, { ammo: adhesive.ammo });
+      }
+      this.sendInventory(id);
     }
-    client.send(MESSAGES.ammoSupply, result);
+    client?.send(MESSAGES.ammoSupply, result);
   }
 
   private respawn(id: string) {
@@ -1603,6 +1732,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private finishRespawn(player: PlayerState, spawn: Vec3) {
+    this.punches.delete(player.id);
+    this.downedKillers.delete(player.id);
     const pending = this.pendingClassLoadouts.get(player.id);
     if (pending) {
       player.classId = pending.classId;
@@ -1626,7 +1757,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentries?.removeOwned(id);
     this.sentryProjectiles.removeOwned(id);
     this.stickyAmmo.set(id, STICKY_BOMB_CAPACITY);
-    this.stickyReloadReadyAt.delete(id);
+    this.grenades.set(id, GRENADE_CAPACITY);
     this.clients.find((client) => client.sessionId === id)?.send(MESSAGES.stickyAmmo, { ammo: STICKY_BOMB_CAPACITY });
     this.boxes?.setAlive(id, true, spawn);
     this.firearmAmmo.get(id)?.reset();
@@ -1650,6 +1781,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private resetCheckpoint(): void {
+    this.punches.clear();
+    this.checkpointResult = undefined;
+    this.spots.clear();
     this.round = new CheckpointRound();
     Object.assign(this.state.round, {
       active: false, owner: 0, contested: false, blue: 0, red: 0, winner: 0,
@@ -1722,7 +1856,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   private addActor(player: PlayerState): void {
     this.state.players.set(player.id, player);
     this.boxes?.addPlayer(player.id, player);
-    this.firearmAmmo.set(player.id, new WeaponSystem(WEAPON_CATALOGUE));
+    this.firearmAmmo.set(player.id, new WeaponSystem(PERSONAL_WEAPONS));
+    this.stickyAmmo.set(player.id, STICKY_BOMB_CAPACITY);
+    this.grenades.set(player.id, GRENADE_CAPACITY);
     this.selectedWeapon.set(player.id, 0);
   }
 
@@ -1733,7 +1869,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       weapons: inventory.getAll().map(({ ammo, reserveAmmo, fireCooldown, reloadTimer }) =>
         ({ ammo, reserveAmmo, fireCooldown, reloadTimer })),
       stickyAmmo: this.stickyAmmo.get(id) ?? STICKY_BOMB_CAPACITY,
-      stickyReloadRemaining: Math.max(0, ((this.stickyReloadReadyAt.get(id) ?? 0) - Date.now()) / 1000),
+      grenades: this.grenades.get(id) ?? 0,
       selectedWeapon: this.selectedWeapon.get(id) ?? 0,
     };
   }
@@ -1758,14 +1894,19 @@ export class GameRoom extends Room<{ state: GameState }> {
       },
       health: player.health, alive: player.alive, downed: player.downed,
       bleedoutRemaining: player.bleedoutRemaining, kills: player.kills, deaths: player.deaths,
+      attacker: this.downedKillers.get(player.id),
       loadout: { classId: player.classId as SoldierClassId, toolOptionIds: [...player.toolOptionIds] },
       pendingLoadout: pending && { classId: pending.classId as SoldierClassId, toolOptionIds: [...pending.toolOptionIds] },
       inventory, botDifficulty: this.botDifficulty.get(player.id) ?? 10,
       bricks: this.bricks.snapshot(), scenario: this.scenario.id,
+      spots: [...this.spots.values()].flatMap((record) => visibleSpot(record, player, Date.now()) ?? []),
+      result: this.checkpointResult,
     } satisfies SessionSnapshot);
   }
 
   onDrop(client: Client): void {
+    this.punches.delete(client.sessionId);
+    this.ammoCrates?.stopResupply(client.sessionId);
     const id = client.sessionId;
     if (!this.state.players.has(id)) return;
     this.dropped.add(id);
@@ -1831,10 +1972,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.nextRepairAt.delete(id);
     this.repairIntents.delete(id);
     this.nextSpotAt.delete(id);
+    this.punches.delete(id);
+    for (const [key, spot] of this.spots) {
+      if (spot.targetId === id || (spot.team === 0 && spot.observer === id)) this.spots.delete(key);
+    }
     this.fieldTools.remove(id);
     this.lastExplosiveAt.delete(id);
     this.stickyAmmo.delete(id);
-    this.stickyReloadReadyAt.delete(id);
+    this.grenades.delete(id);
     this.boxes?.removeStickyBombs(id);
     this.botDifficulty.delete(id);
     this.classLoadoutLocked.delete(id);

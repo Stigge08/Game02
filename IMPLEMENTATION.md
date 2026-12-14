@@ -117,3 +117,73 @@ No unresolved design decisions were introduced. Native input, visual behavior an
 #### Owner acceptance for merge
 
 After the regression fixes, the owner reported "all is good now" and approved committing the feature branch, merging into `main` and pushing. This records general owner acceptance; it does not establish that every migration recovery/two-client check above was individually exercised. No additional agent browser playtest was run.
+
+### Global gameplay rules
+
+Implemented the [global gameplay rules plan](documentation/plans/global-gameplay-settings.md) on `feat/global-gameplay-rules`. All modes use the same authoritative room rules whether hosted locally or remotely.
+
+- The launcher carries one loaded round plus one reserve, hand grenades are capped at two, and each eligible adhesive kit carries up to three charges. Static ammunition stations replenish eligible stock repeatedly after two seconds in visible proximity. Support crates use the same interaction but retain finite stock. Resupply does not fill magazines or recall deployed charges.
+- V starts a quick punch. The server checks timing, reach and obstruction using the accepted actor pose; both camera views show the punch and restore equipped presentation afterward.
+- The downed/death camera blends into an attacker orbit when available, otherwise it follows the victim. Mouse input takes over the orbit, left-click returns to the victim, and Esc remains available. Early respawn stays optional; revival and the prior gameplay camera preference are preserved.
+- The HUD displays the active rather than queued class. Recon can keep multiple independent 30-second last-known markers; recovery respects viewer eligibility and remaining duration.
+- Checkpoint freezes the final winner, score and actor kills/deaths for the results dialog. The host can restart; Return to Deploy remains available. The ranges have no new end condition.
+
+`npm test -- --maxWorkers=2` passed **596 tests in 77 files**. The default `npm test` run passed 595 of 596; the animation showcase exceeded its existing five-second timeout. `npm run build` passed both type checks and the production bundle, with Vite's existing large-chunk warning.
+
+No browser, gameplay or two-client playtest was run. Restart the server and reload clients together because the protocol and private snapshot version changed. Owner acceptance remains: check station discoverability and refill feel in each mode, punch animation and balance, native pointer-lock and camera behavior on down/revive/respawn, and Checkpoint results plus recovery and spot visibility over a real connection.
+
+#### Supply presentation follow-up
+
+- [Static station model](src/adapters/rendering/three/supplyStationModel.ts): an olive supply locker with amber ammo symbols and a floor ring. The follow-up moved the display pack from the clipping middle shelf to the lid and made the cabinet solid cover in every mode. Station positions, refill radius and timing are unchanged; visibility is checked above the lid.
+- [Transfer animation](src/adapters/rendering/three/supplyTransferEffects.ts): nearby Medical Kit healing and successful station or crate refills send the recipient a source position in existing private feedback. Small, translucent copies of the existing pack models spin, drift toward the player's body and fade. No animation starts for full, blocked, or interrupted resupply. The owner's melee tuning is 45 damage.
+- Targeted Vitest runs passed 9 animation and supply-physics tests and 5 room integration tests covering Medical Kit healing, both portable crate variants, static resupply and punch damage. `npm run build` passed both type checks and bundling, with the existing Vite chunk-size warning.
+- No gameplay or browser playtest was run. Check the locker silhouette at range, and confirm the miniature packs are visible without obstructing aim while moving, in first and third person.
+- For the solid-cover follow-up, all 15 selected room/map tests and 15 character-movement tests passed. These checks cover authoritative shot and physics obstruction in all modes, a successful refill from beside the locker, and the character controller stopping at its edge. `npm run build` passed with the existing chunk-size warning. The visual clipping fix still needs an in-browser look.
+
+#### Early respawn keyboard shortcut
+
+- Space and Enter now request early respawn from the visible downed prompt without depending on button focus or pointer lock. Removed T from both input and prompt text. The three-second eligibility, clickable button and normal jump binding are unchanged.
+- The targeted menu and server respawn run passed 13 tests; `npm run build` passed with the existing Vite chunk-size warning. No browser playtest was run; verify Space in-game once the respawn button becomes available.
+
+#### Middle-click camera switch and punch feedback
+
+- Pressing the mouse wheel switches the existing camera mode during live gameplay without changing wheel-scroll weapon selection. This does not override the downed or artillery camera.
+- First- and third-person punch animations share a timed wind-up, strike and recovery. The server still deals 45 damage on an eligible actor hit. It nudges the first exposed movable world prop without damaging it, and fixed surfaces stop the swing and show a small impact effect. Downed and limp cosmetic ragdolls react only within the unobstructed swing segment.
+- `npm test -- --maxWorkers=2` passed all 609 tests in 78 files, including the middle-click input, punch timing, prop, cover and ragdoll checks. `npm run build` passed both type checks and bundling, with the existing Vite chunk-size warning.
+- Restart the server and reload clients together for the updated punch impact event. No browser playtest was run; check the camera switch, punch feel in both views and the visibility of the impact effect in-game.
+
+#### Limb-specific punch reactions
+
+- Confirmed punch hits now find the struck limb on the local rig. Posed limbs recoil after the normal grip and foot placement solve; limp bodies receive a stronger point impulse rather than a whole-body shove. A brief neutral puff marks contact. The server still deals 45 damage to eligible opponents and sends only cosmetic feedback for teammate contact.
+- 73 selected ragdoll animation, ragdoll physics and room tests passed, including a struck armed forearm recoiling independently and a teammate receiving the impact without a damage confirmation. Both type checks and the production build passed with the existing chunk-size warning.
+- No gameplay or browser playtest was run. Restart the server and reload the client, then check arm, leg and torso contact and the relative recoil strength in-game.
+
+#### Invincible practice dummy
+
+- The stationary Training Range target `target-practice` stays at full health across damage sources while still showing punch and firearm reactions. Other targets remain damageable. The proximity-bomb tests retain a damageable fixture to verify blast damage.
+- 22 selected target and punch tests passed. `npm run build` passed both type checks and bundling, with the existing Vite chunk-size warning. No browser playtest was run.
+
+#### Own firearm tracers
+
+- The first-person rifle and pistol tracers now start at the visible muzzle instead of projecting down the center of the camera as a dot. The shooter and observers receive the same accepted endpoint. The shot origin, damage and movement collision rules are unchanged.
+- 15 selected camera, tracer and room tests passed. The checks include screen-space visibility, point-blank muzzle clamping and the same cover-limited endpoint for shooter and observer. Both type checks and the production build passed with the existing Vite chunk-size warning.
+- Restart the server and reload the client, then check both weapons in first person. No browser playtest was run.
+
+#### Soft enemy separation
+
+- Human and bot movement share a short-range horizontal separation rule. Living opponents and Training Range targets, including the invincible dummy, resist direct movement and give a gentle outward nudge; teammates and downed/dead bodies remain pass-through. Existing world collision, hit detection and human pose validation are unchanged.
+- 99 tests passed across the separation, character movement, ragdoll and room suites. Both type checks and the production build passed with the existing Vite chunk-size warning.
+- No gameplay or browser playtest was run. After restarting the server and reloading the client, walk into and strafe around the practice dummy and a hostile bot, then verify teammates and downed bodies remain pass-through. Human separation uses replicated positions, so feel under network delay still needs owner verification.
+
+#### Point-blank punches and firearm limb impacts
+
+- Punches use the standing or crouching eye height and retain their aim at point-blank contact, even if the ray starts inside the target's gameplay hull. Actor bounds allow an 18 cm graze, with a cover check to the contact point and the same maximum reach and damage.
+- Confirmed firearm contacts now identify the actor and ray for cosmetic recoil and a bright struck-limb flash with a quarter-strength body tint. The server still owns health and uses the existing firearm hitboxes and damage.
+- 11 focused tests passed for crouched shin recoil, point-blank and grazing punches, cover, the invincible dummy, and firearm flash strength. The broader run passed 77 suites; an outdated effect assertion and timing failures in the remaining two suites were resolved on an isolated rerun (24 tests passed). The production build passed with the existing Vite chunk-size warning.
+- Restart the server and reload the client together for the updated weapon effects. No browser playtest was run. Check crouched punches aimed at the dummy's legs from arm's length and point-blank, then shoot its arms and shins to check the contrast and recoil.
+
+#### Cosmetic downed-limb impacts
+
+- Downed ragdolls reuse the limb highlight and recoil on punches and along accepted firearm tracer segments. This is client-only: no new damage, hit confirmation, bleedout, or projectile blocking.
+- Seven focused ragdoll and room tests passed, including hits bounded by the impact point and a firearm ray passing through a downed actor without changing their health or bleedout. No browser playtest was run.
+- Merge verification: `npm test -- --maxWorkers=1` passed all 625 tests in 79 files, and `npm run build` passed both type checks and production bundling with the existing Vite chunk-size warning.

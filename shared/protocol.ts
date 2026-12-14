@@ -64,6 +64,9 @@ export const MESSAGES = {
   classToolValidated: "classToolValidated",
   classToolRejected: "classToolRejected",
   binocularSpot: "binocularSpot",
+  checkpointResult: "checkpointResult",
+  punch: "punch",
+  punchRejected: "punchRejected",
   repairIntent: "repairIntent",
   repairStatus: "repairStatus",
 } as const;
@@ -82,6 +85,7 @@ export const WEAPON_RULES = WEAPON_CATALOGUE.map((weapon) => ({
 export const SHOT_RANGE: number = WEAPON_CATALOGUE[0].effectiveRange;
 // Camera height above the feet, used as the ray origin check and for hit boxes.
 export const EYE_HEIGHT = 1.72;
+export const CROUCH_EYE_HEIGHT = 1.08;
 // Allowed gap between a reported shot origin and the server's known eye position.
 export const MAX_SHOT_ORIGIN_ERROR = 1.5;
 
@@ -153,7 +157,10 @@ export type ShotMessage = {
 
 export type WeaponEffectMessage =
   | { kind: "firearm" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
-  | { kind: "launcher"; shooterId: string };
+  | { kind: "launcher" | "punch"; shooterId: string }
+  | { kind: "firearm-impact"; shooterId: string; target: string; origin: ShotMessage["origin"]; point: ShotMessage["origin"]; direction: ShotMessage["direction"] }
+  | ({ kind: "punch-impact"; shooterId: string; origin: ShotMessage["origin"]; point: ShotMessage["origin"] } &
+    ({ contact: "actor"; target: string; direction: ShotMessage["direction"]; reach: number } | { contact: "surface" | "miss" }));
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);

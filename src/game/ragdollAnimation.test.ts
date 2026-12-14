@@ -5,6 +5,7 @@ import { footSole } from "./characterFootPlant.js";
 import { add, rotate, length, subtract } from "./characterPose.js";
 import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
 import { sampleShowcase } from "./animationShowcase.js";
+import { PUNCH } from "../../shared/melee.js";
 
 const grounded = { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true };
 const flatSupport = {
@@ -18,6 +19,19 @@ const flatSupport = {
 };
 
 describe("ragdoll locomotion animation", () => {
+  it("loads the shoulder back, drives the hand forward at impact and returns to idle", () => {
+    const controller = new RagdollAnimationController();
+    const input = { ...grounded, armed: false };
+    const idle = controller.update(input, 1 / 60);
+    const windup = controller.update({ ...input, punchElapsed: PUNCH.windupSeconds * 0.46 }, 1 / 60);
+    const impact = controller.update({ ...input, punchElapsed: PUNCH.windupSeconds }, 1 / 60);
+    const recovered = controller.update({ ...input, punchElapsed: PUNCH.durationSeconds }, 1 / 60);
+    expect(windup.pose.chest!.y).toBeGreaterThan(0.2);
+    expect(impact.pose.chest!.y).toBeLessThan(-0.2);
+    expect(windup.transforms["hand-right"].position.z - impact.transforms["hand-right"].position.z).toBeGreaterThan(0.18);
+    expect(recovered.transforms["hand-right"].position.z).toBeCloseTo(idle.transforms["hand-right"].position.z, 1);
+  });
+
   it.each([
     [M.walkSpeed, 1, 0, false], [M.walkSpeed, -1, 0, false],
     [M.sprintSpeed, 1, 0, false], [M.sprintSpeed, 0, -1, false],

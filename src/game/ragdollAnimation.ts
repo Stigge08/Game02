@@ -1,4 +1,5 @@
 import type { RagdollPartName } from "../../shared/ragdolls.js";
+import { PUNCH } from "../../shared/melee.js";
 import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import {
   WALK_CLIP, FAST_WALK_CLIP, RUN_CLIP, CROUCH_CLIP, IDLE_POSE, KNEEL_POSE, READY_POSE, AIM_POSE, LOW_READY_POSE, JUMP_POSE, FALL_POSE, DOWNED_POSE,
@@ -31,6 +32,7 @@ export type RagdollMovementInput = {
   grounded: boolean;
   crouching?: boolean;
   downed?: boolean;
+  punchElapsed?: number;
   discontinuity?: boolean;
 };
 export type RagdollAnimationFrame = {
@@ -47,6 +49,21 @@ export type RagdollAnimationFrame = {
   discontinuity: boolean;
 };
 export const RAGDOLL_ANIMATION_TUNING = T;
+const IMPACT_RECOIL_PEAK = 0.043;
+const IMPACT_RECOIL_DURATION = 0.32;
+
+export function samplePunch(elapsed: number) {
+  const impact = PUNCH.windupSeconds;
+  const smooth = (start: number, end: number) => {
+    const t = clamp((elapsed - start) / (end - start), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  return {
+    guard: smooth(0, impact * 0.48) * (1 - smooth(0.35, PUNCH.durationSeconds)),
+    coil: smooth(0, impact * 0.46) * (1 - smooth(impact * 0.46, impact)),
+    drive: smooth(impact * 0.46, impact) * (1 - smooth(impact + 0.025, 0.34)),
+  };
+}
 
 export class RagdollAnimationController {
   private phase = 0;
@@ -69,6 +86,7 @@ export class RagdollAnimationController {
   private crouchTravel?: { forward: number; right: number; stride: number };
   private contacts = { left: newFootContact(), right: newFootContact() };
   private reactions: JointPose = {};
+  private readonly impactReactions = new Map<RagdollPartName, { offset: JointAngles; elapsed: number }>();
   private aimWeight = 0;
   private adsWeight = 0;
   private sprintWeight = 0;
@@ -101,6 +119,7 @@ export class RagdollAnimationController {
     this.toeWeight = 0;
     this.crouchTravel = undefined;
     this.reactions = {};
+    this.impactReactions.clear();
     this.aimWeight = 0;
     this.adsWeight = 0;
     this.sprintWeight = 0;
@@ -125,6 +144,19 @@ export class RagdollAnimationController {
       y: 0,
       z: clamp(current.z - local.x / mass * T.reactionImpulseScale, -T.reactionLimit, T.reactionLimit),
     };
+  }
+
+  reactToImpact(part: RagdollPartName, impulse: Vector, yaw: number): void {
+    const local = rotate(quaternion({ x: 0, y: yaw, z: 0 }), impulse);
+    const struck = part === "pelvis" ? "chest" : part;
+    const torso = struck === "chest" || struck === "head";
+    const strength = clamp(length(impulse) / PUNCH.limbImpulse, 0, 1);
+    const pitch = struck.startsWith("lower-leg") ? -0.62 * strength
+      : struck.startsWith("lower-arm") ? 0.62 * strength
+      : clamp((torso ? local.z : -local.z) * 0.036 - 0.12 * strength, -0.66, 0.66);
+    this.impactReactions.set(struck, { offset: {
+      x: pitch, y: 0, z: clamp((torso ? -local.x : local.x) * 0.024, -0.42, 0.42),
+    }, elapsed: 0 });
   }
 
   update(input: RagdollMovementInput, delta: number, queries?: FootSupportQueries): RagdollAnimationFrame {
@@ -228,7 +260,8 @@ export class RagdollAnimationController {
     if (state === "fall") target = FALL_POSE;
     if (state === "downed") target = DOWNED_POSE;
     if (kneeling) target = KNEEL_POSE;
-    const armed = !input.downed && input.armed !== false && (input.armed || input.aiming);
+    const punching = input.punchElapsed !== undefined && !input.downed;
+    const armed = !punching && !input.downed && input.armed !== false && (input.armed || input.aiming);
     const loweredSprint = armed && state === "run" && !input.aiming;
     if (loweredSprint) target = { ...target, ...LOW_READY_POSE };
     const lateralWeight = Math.abs(right) / Math.max(directionSum, 1e-5);
@@ -272,11 +305,24 @@ export class RagdollAnimationController {
       pose.head = { ...(pose.head ?? ZERO), x: clamp((input.pitch ?? 0) * 0.5 - pose.chest.x * this.adsWeight, -0.6, 0.7),
         z: T.aimHeadTilt * this.adsWeight };
     }
+    if (punching && input.punchElapsed !== undefined) {
+      const { guard, coil, drive } = samplePunch(input.punchElapsed);
+      Object.assign(pose, blendJointPoses(pose, { ...pose,
+        "upper-arm-right": { x: 0.66 - 0.49 * coil + 0.98 * drive, y: 0.16 - 0.27 * drive, z: 0.14 + 0.32 * coil },
+        "lower-arm-right": { x: 1.65 + 0.38 * coil - 1.49 * drive, y: 0, z: 0 },
+        "upper-arm-left": { x: 0.78 - 0.2 * drive, y: -0.13, z: -0.12 },
+        "lower-arm-left": { x: 1.67, y: 0, z: 0 },
+      }, guard));
+      pose.chest = { x: (pose.chest?.x ?? 0) + 0.13 * coil - 0.24 * drive,
+        y: (pose.chest?.y ?? 0) + 0.34 * coil - 0.52 * drive, z: (pose.chest?.z ?? 0) - 0.09 * drive };
+      pose.head = { ...(pose.head ?? ZERO), y: (pose.head?.y ?? 0) - 0.2 * coil + 0.26 * drive };
+    }
     for (const [name, reaction] of Object.entries(this.reactions)) {
       const part = name as RagdollPartName, original = pose[part] ?? ZERO;
       pose[part] = limitAngles(part, { x: original.x + reaction.x, y: original.y, z: original.z + reaction.z });
       this.reactions[part] = { x: reaction.x * Math.exp(-dt * T.reactionRecovery), y: 0, z: reaction.z * Math.exp(-dt * T.reactionRecovery) };
     }
+
     let transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack, this.pelvisPitch);
     const weaponRotation = armed ? multiply(quaternion({ x: 0, y: -requestedYaw, z: 0 }),
       quaternion({ x: (input.pitch ?? 0) - T.sprintWeaponLowerAngle * this.sprintWeight, y: 0, z: 0 })) : undefined;
@@ -374,6 +420,23 @@ export class RagdollAnimationController {
     this.turnRemaining = Math.max(0, this.turnRemaining - dt);
     this.currentState = state;
     this.previousTransforms = transforms;
+    // Apply this after grip and foot IK so the struck joint can briefly break the pose.
+    if (this.impactReactions.size > 0) {
+      for (const [part, reaction] of this.impactReactions) {
+        reaction.elapsed += dt;
+        if (reaction.elapsed >= IMPACT_RECOIL_DURATION) {
+          this.impactReactions.delete(part);
+          continue;
+        }
+        const rise = clamp(reaction.elapsed / IMPACT_RECOIL_PEAK, 0, 1);
+        const decay = 1 - clamp((reaction.elapsed - IMPACT_RECOIL_PEAK) / (IMPACT_RECOIL_DURATION - IMPACT_RECOIL_PEAK), 0, 1);
+        const weight = rise * decay * decay;
+        const original = pose[part] ?? ZERO;
+        pose[part] = limitAngles(part, { x: original.x + reaction.offset.x * weight, y: original.y,
+          z: original.z + reaction.offset.z * weight });
+      }
+      transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack, this.pelvisPitch);
+    }
     this.landingRemaining = Math.max(0, this.landingRemaining - dt);
     return { state, pose, transforms, speed, forward, right, phase: this.phase, pelvisOffset: this.pelvisOffset, contacts: this.contacts, weaponRotation, discontinuity: Boolean(discontinuity) };
   }

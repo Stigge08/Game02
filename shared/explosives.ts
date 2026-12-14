@@ -1,6 +1,7 @@
 import { areAllies } from "./playSession.js";
 
 const ADHESIVE_BOMB = { radius: 0.2, mass: 0.25, speed: 11, lifetime: Number.POSITIVE_INFINITY, cooldown: 0.25 } as const;
+export const GRENADE_CAPACITY = 2;
 export const BOMB_BODY = {
   half: { x: 0.12, y: 0.07, z: 0.045 },
   backOffset: 0.059, surfaceGap: 0.002, contactPrediction: 0.1,

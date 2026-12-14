@@ -1,4 +1,4 @@
-import { PORTABLE_PACK, type PackVariant } from "./portablePacks.js";
+import { PORTABLE_PACK, type PackVariant, type SupplyOrigin } from "./portablePacks.js";
 
 export const AMMO_CRATE = {
   ...PORTABLE_PACK,
@@ -7,8 +7,7 @@ export const AMMO_CRATE = {
   capacity: { standard: 1, upgraded: 3 },
 } as const;
 
-export const STICKY_BOMB_CAPACITY = 5;
-export const STICKY_RELOAD_SECONDS = 1.25;
+export const STICKY_BOMB_CAPACITY = 3;
 
 export type AmmoCrateResult =
   | "resupplied" | "full" | "unavailable"
@@ -21,38 +20,43 @@ export type AmmoSupplyMessage = {
   reserves?: number[];
   stickyAmmo?: number;
   progress?: number;
+  source?: "station";
+  origin?: SupplyOrigin;
 };
+
+export type ResupplyStation = Readonly<{ id: string; x: number; y: number; z: number }>;
+export const SUPPLY_STATION_SIZE = [0.94, 1.12, 0.72] as const;
+
+export function stationSupplyPoint(station: ResupplyStation): SupplyOrigin {
+  return { x: station.x, y: SUPPLY_STATION_SIZE[1] + 0.02, z: station.z };
+}
 
 export type RefillableWeapon = {
   ammo: number;
   reserveAmmo: number;
   magazineSize: number;
   reserve: number;
-  reloadTimer: number;
-  unlimitedAmmo?: boolean;
-  refillOnReload?: boolean;
+  refillCarried?: boolean;
 };
 
 export function needsAmmunition(weapons: readonly RefillableWeapon[]): boolean {
-  return weapons.some((weapon) => !weapon.unlimitedAmmo && (weapon.reserveAmmo < weapon.reserve ||
-    (weapon.refillOnReload && weapon.ammo < weapon.magazineSize)));
+  return weapons.some((weapon) => weapon.reserveAmmo < weapon.reserve ||
+    (weapon.refillCarried && weapon.ammo < weapon.magazineSize));
 }
 
 /** Returns spent loadout-equivalents; loaded firearm magazines and cooldowns are untouched. */
 export function refillAmmunition(weapons: readonly RefillableWeapon[], availableSupply = Infinity): number {
   if (Number.isNaN(availableSupply) || availableSupply < 0) throw new RangeError("Invalid ammunition supply");
-  const capacity = weapons.reduce((total, weapon) => total + (weapon.unlimitedAmmo ? 0
-    : weapon.reserve + (weapon.refillOnReload ? weapon.magazineSize : 0)), 0);
+  const capacity = weapons.reduce((total, weapon) => total + weapon.reserve +
+    (weapon.refillCarried ? weapon.magazineSize : 0), 0);
   if (capacity === 0) return 0;
   let rounds = Math.floor(availableSupply * capacity + 1e-8), restored = 0;
   for (const weapon of weapons) {
-    if (weapon.unlimitedAmmo) continue;
-    if (weapon.refillOnReload && weapon.ammo < weapon.magazineSize) {
+    if (weapon.refillCarried && weapon.ammo < weapon.magazineSize) {
       const count = Math.min(weapon.magazineSize - weapon.ammo, rounds);
       weapon.ammo += count;
       rounds -= count;
       restored += count;
-      if (count > 0) weapon.reloadTimer = 0;
     }
     if (weapon.reserveAmmo < weapon.reserve) {
       const count = Math.min(weapon.reserve - weapon.reserveAmmo, rounds);

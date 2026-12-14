@@ -1,4 +1,5 @@
 import { ARENA_BRICKS, brickBounds } from "./fracture.js";
+import { SUPPLY_STATION_SIZE, type ResupplyStation } from "./ammoCrate.js";
 
 export type ArenaBox = {
   id: string;
@@ -7,7 +8,20 @@ export type ArenaBox = {
   materialId: string;
   collidable?: boolean;
   blocksShots?: boolean;
+  supplyStation?: true;
 };
+
+export const RANGE_RESUPPLY_STATIONS = [{ id: "range-supply", x: -15, y: 0.6, z: 13 }] as const;
+
+export function supplyStationBox(station: ResupplyStation): ArenaBox {
+  return {
+    id: station.id,
+    position: [station.x, SUPPLY_STATION_SIZE[1] / 2, station.z],
+    size: [...SUPPLY_STATION_SIZE],
+    materialId: "material-supply-station",
+    supplyStation: true,
+  };
+}
 
 // Static, indestructible arena geometry shared by the client (rendering, collision) and the
 // server (line-of-sight checks for shots). Destructible structures are brick grids in fracture.ts.
@@ -30,6 +44,7 @@ export const ARENA_BOXES: readonly ArenaBox[] = [
     size: [1.1, 1.1, 0.7],
     materialId: "material-marker",
   })),
+  ...RANGE_RESUPPLY_STATIONS.map(supplyStationBox),
 ];
 
 export type Aabb = {

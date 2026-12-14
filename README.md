@@ -50,16 +50,20 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | Shift / Ctrl / Space | Sprint / crouch / jump |
 | Left mouse | Fire or use the equipped item |
 | Right mouse | Aim; class-tool-specific secondary action |
-| R | Reload or refill adhesive bombs |
+| Middle mouse (wheel press) | Switch between first- and third-person while playing |
+| R | Reload from carried reserve |
 | 1 / 2 / 3 or mouse wheel | Select regular weapons |
 | E | Interact, pick up/move objects, use built-in class equipment; hold for repair or Medic teammate revive |
 | Q | Equip or preview the current class deployable |
-| G | Throw a hand grenade |
+| G | Throw a carried hand grenade |
+| V | Quick punch; hit characters, nudge movable props, or strike cover |
 | I (hold) | Inspect the object under the crosshair |
 | B | Start/cancel the fixed 10-second benchmark |
 | Esc | Open Deploy / Settings |
 
 Interaction priority and class-tool details are described in the relevant [mode and system documentation](documentation/INDEX.md). Online class changes after first deployment are queued for the next respawn. Respawn returns directly to gameplay.
+
+Stand within view and reach of a supply station or a deployed Support ammo crate to replenish reserves and carried explosives. While downed, move the mouse to take over the camera or left-click to return to your character. After three seconds, press Space or Enter or click the Respawn button to request an early respawn.
 
 ## Current prototype
 

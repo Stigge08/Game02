@@ -3,6 +3,7 @@ import { Client } from "@colyseus/sdk";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  CROUCH_EYE_HEIGHT,
   EYE_HEIGHT,
   GAME_ROOM,
   MAX_PLAYERS,
@@ -19,12 +20,15 @@ import { WEAPON_RULES, type FractureMessage, type WeaponEffectMessage } from "..
 import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
 import { TARGET_DEFS, TARGET_RULES } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
-import { PROXIMITY_BOMB } from "../../shared/explosives.js";
+import { EXPLOSIVE_RULES, GRENADE_CAPACITY, PROXIMITY_BOMB } from "../../shared/explosives.js";
 import { MEDICAL_KIT, type MedicalKitFeedback } from "../../shared/medicalKit.js";
-import { AMMO_CRATE, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
-import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
+import { AMMO_CRATE, STICKY_BOMB_CAPACITY, SUPPLY_STATION_SIZE, stationSupplyPoint, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
+import { GRENADE_LAUNCHER, GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, WEAPON_CATALOGUE } from "../../shared/weapons.js";
+import { RANGE_RESUPPLY_STATIONS } from "../../shared/arena.js";
+import { SESSION_MESSAGES, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
+import { PUNCH } from "../../shared/melee.js";
 import { CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
-import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
+import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
 import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
 import { REPAIR_TOOL, type RepairStatus } from "../../shared/repairTool.js";
@@ -118,6 +122,36 @@ describe("game room", () => {
     }
   }, 10_000);
 
+  it("gently separates an idle bot from a hostile actor, but not a teammate or a downed actor", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    try {
+      room.onMessage("*", () => {});
+      room.send(MESSAGES.spawnSparringBot, "enemy");
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      await expect.poll(() => local.state.players.size).toBe(2);
+      local.setSimulationInterval();
+      const bot = [...local.state.players.values()].find((actor) => actor.bot)!;
+      const host = local.state.players.get(room.sessionId)!;
+      const botIntent = local["bots"].get(bot.id)!;
+      botIntent.move = undefined;
+      Object.assign(bot, { x: 8, y: 0, z: 12 });
+      Object.assign(host, { x: 8.3, y: 0, z: 12, team: bot.team });
+      local.boxes.setPose(bot.id, bot);
+      local.boxes.sandbox.world.step();
+      local["moveBots"](1 / 60);
+      expect(bot.x).toBe(8);
+      Object.assign(host, { team: 1, downed: true });
+      local["moveBots"](1 / 60);
+      expect(bot.x).toBe(8);
+      host.downed = false;
+      local["moveBots"](1 / 60);
+      expect(bot.x).toBeLessThan(8);
+      expect(bot.x).toBeGreaterThan(7.98);
+      expect(host.x).toBe(8.3);
+    } finally { await room.leave(); }
+  });
+
   it("shows a readable aim warning and leaves time to respond after one carbine hit", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
     const shots: number[] = [];
@@ -125,7 +159,9 @@ describe("game room", () => {
     try {
       room.onMessage(MESSAGES.sparringNotice, () => {});
       room.onMessage(MESSAGES.downed, () => {});
-      room.onMessage(MESSAGES.weaponEffect, () => shots.push(performance.now()));
+      room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => {
+        if (effect.kind === "firearm") shots.push(performance.now());
+      });
       room.onMessage(MESSAGES.damageBearing, (bearing: number) => bearings.push(bearing));
       room.send(MESSAGES.spawnSparringBot, "enemy");
       const local = matchMaker.getLocalRoomById(room.roomId);
@@ -153,6 +189,9 @@ describe("game room", () => {
 
   it("starts a separate 2v2 checkpoint room and restores breached bricks and scores on restart", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);
+    const results: CheckpointResult[] = [];
+    room.onMessage(MESSAGES.checkpointResult, (value) => results.push(value));
+    room.onMessage("*", () => {});
     try {
       room.onMessage(MESSAGES.fracture, () => {});
       room.onMessage(MESSAGES.resetCheckpointWorld, () => {});
@@ -184,14 +223,25 @@ describe("game room", () => {
       await expect.poll(() => room.state.bricks.has(String(brick.index))).toBe(true);
       expect(local.boxes.isBrickIntact(brick.index)).toBe(false);
 
-      // The rule tests drive the full time-to-win; exercise the real restart request on the finished state.
-      local.state.round.blue = CHECKPOINT_RULES.scoreLimit;
-      local.state.round.winner = 1;
+      const round = local["round"]!;
+      round.step(CHECKPOINT_RULES.captureSeconds + CHECKPOINT_RULES.scoreLimit,
+        [{ ...CHECKPOINT_POINT, y: 0, team: 1, health: 100, downed: false }]);
+      await expect.poll(() => results[0]?.winner).toBe(1);
+      expect(results[0]).toMatchObject({ round: 1, blue: CHECKPOINT_RULES.scoreLimit, red: 0 });
+      expect(results[0].players).toHaveLength(4);
+      const snapshots: SessionSnapshot[] = [];
+      room.onMessage(SESSION_MESSAGES.snapshot, (value) => snapshots.push(value));
+      host.kills += 1;
+      room.send(SESSION_MESSAGES.synchronize, {});
+      await expect.poll(() => snapshots[0]?.result).toEqual(results[0]);
       room.send(MESSAGES.restartCheckpoint, {});
       await expect.poll(() => room.state.round.number).toBe(2);
       expect(room.state.round).toMatchObject({ active: false, winner: 0, blue: 0, red: 0 });
       expect(room.state.bricks.size).toBe(0);
       expect(local.boxes.isBrickIntact(brick.index)).toBe(true);
+      room.send(SESSION_MESSAGES.synchronize, {});
+      await expect.poll(() => snapshots.length).toBe(2);
+      expect(snapshots[1].result).toBeUndefined();
     } finally {
       await room.leave();
     }
@@ -522,8 +572,16 @@ describe("game room", () => {
       await expect.poll(() => recon.state.players.get(recon.sessionId)?.classId).toBe("recon");
       recon.send(MESSAGES.useClassTool, { requestId: "spot", toolOptionId: "binoculars" });
       await expect.poll(() => spots[1][0]?.targetId).toBe(enemy.sessionId);
-      expect(spots[0]).toEqual([{ targetId: enemy.sessionId, position: { x: 0, y: 0, z: 8 } }]);
+      expect(spots[0]).toEqual([{ targetId: enemy.sessionId, position: { x: 0, y: 0, z: 8 }, remainingMs: 30_000 }]);
       expect(spots[2]).toEqual([]);
+      const snapshots: (SessionSnapshot | undefined)[] = [];
+      rooms.forEach((room, index) => {
+        room.onMessage(SESSION_MESSAGES.snapshot, (value) => { snapshots[index] = value; });
+        room.send(SESSION_MESSAGES.synchronize, {});
+      });
+      await expect.poll(() => snapshots[2]?.spots).toEqual([]);
+      expect(snapshots[1]?.spots[0]).toMatchObject({ targetId: enemy.sessionId, position: { x: 0, y: 0, z: 8 } });
+      expect(snapshots[1]?.spots[0].remainingMs).toBeLessThan(30_000);
     } finally {
       await Promise.all(rooms.map((room) => room.leave()));
     }
@@ -1029,6 +1087,9 @@ describe("game room", () => {
       expect(effects[0].kind).toBe("firearm");
       if (effects[0].kind !== "firearm") throw new Error("Missing firearm effect");
       expect(effects[0].end.z).toBeCloseTo(2.55);
+      expect(effects[1]).toMatchObject({
+        kind: "firearm-impact", target: victim.sessionId, origin: shot.origin, direction: shot.direction,
+      });
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
       await wait(200);
       shooter.send(MESSAGES.shot, { ...shot, weapon: 1 });
@@ -1040,13 +1101,48 @@ describe("game room", () => {
       expect(victim.state.bricks.size).toBe(1);
       expect(fractures).toHaveLength(1);
       expect(fractures[0].z).toBeCloseTo(1.2);
-      expect(effects[1].kind).toBe("firearm");
-      if (effects[1].kind !== "firearm") throw new Error("Missing firearm effect");
-      expect(effects[1].end.z).toBeCloseTo(1.2);
-      expect(ownEffects).toEqual([]);
+      expect(effects).toHaveLength(3);
+      expect(effects[2].kind).toBe("firearm");
+      if (effects[2].kind !== "firearm") throw new Error("Missing firearm effect");
+      expect(effects[2].end.z).toBeCloseTo(1.2);
+      expect(ownEffects).toEqual(effects);
     } finally {
       await shooter.leave();
       await victim.leave();
+    }
+  });
+
+  it("lets a firearm ray pass through a downed actor without damaging them or shortening bleedout", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const shooter = await client.create<GameState>(GAME_ROOM);
+    const downed = await client.joinById<GameState>(shooter.roomId);
+    const standing = await client.joinById<GameState>(shooter.roomId);
+    const effects: WeaponEffectMessage[] = [];
+    for (const room of [shooter, downed, standing]) room.onMessage("*", () => {});
+    shooter.onMessage(MESSAGES.weaponEffect, (effect) => effects.push(effect));
+    try {
+      const local = matchMaker.getLocalRoomById(shooter.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      local.setSimulationInterval();
+      const attacker = local.state.players.get(shooter.sessionId)!;
+      const casualty = local.state.players.get(downed.sessionId)!;
+      const victim = local.state.players.get(standing.sessionId)!;
+      Object.assign(attacker, { x: -10, z: 12 });
+      Object.assign(casualty, { x: -10, z: 11, downed: true, health: 0, bleedoutRemaining: 8 });
+      Object.assign(victim, { x: -10, z: 10 });
+      shooter.send(MESSAGES.shot, {
+        weapon: 0, origin: { x: -10, y: 1, z: 12 }, direction: { x: 0, y: 0, z: -1 },
+      });
+      await expect.poll(() => effects).toMatchObject([
+        { kind: "firearm" },
+        { kind: "firearm-impact", target: standing.sessionId },
+      ]);
+      expect(victim.health).toBe(PLAYER_MAX_HEALTH - WEAPON_RULES[0].damage);
+      expect(casualty).toMatchObject({ alive: true, downed: true, health: 0, bleedoutRemaining: 8 });
+    } finally {
+      await standing.leave();
+      await downed.leave();
+      await shooter.leave();
     }
   });
 
@@ -1524,6 +1620,7 @@ describe("game room", () => {
     const effectsB: unknown[] = [];
     const rejected: { reason: string }[] = [];
     const feedback: (MedicalKitFeedback | null)[] = [];
+    const ownerFeedback: (MedicalKitFeedback | null)[] = [];
     const pickups: unknown[] = [];
     const ownerPickups: unknown[] = [];
     owner.onMessage(MESSAGES.medicalKitDepleted, (effect) => effectsA.push(effect));
@@ -1531,6 +1628,7 @@ describe("game room", () => {
     mover.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
     owner.onMessage(MESSAGES.classToolRejected, (result) => rejected.push(result));
     mover.onMessage(MESSAGES.medicalKitFeedback, (status) => feedback.push(status));
+    owner.onMessage(MESSAGES.medicalKitFeedback, (status) => ownerFeedback.push(status));
     mover.onMessage(MESSAGES.packPickupFeedback, (result) => pickups.push(result));
     owner.onMessage(MESSAGES.packPickupFeedback, (result) => ownerPickups.push(result));
     try {
@@ -1571,6 +1669,9 @@ describe("game room", () => {
         expect(owner.state.medicalKits.get(kit.id)?.remaining).toBeCloseTo(MEDICAL_KIT.capacity.standard - 5);
       }, { timeout: 2000, interval: 25 });
       expect(mover.state.medicalKits.get(kit.id)?.supplyFraction).toBeCloseTo((MEDICAL_KIT.capacity.standard - 5) / MEDICAL_KIT.capacity.standard);
+      expect(feedback.find((status) => status?.state === "healing" && status.origin)?.origin)
+        .toMatchObject({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) });
+      expect(ownerFeedback.some((status) => status?.origin)).toBe(false);
       expect(effectsA).toHaveLength(0);
       expect(effectsB).toHaveLength(0);
       moverState.health = PLAYER_MAX_HEALTH - 2;
@@ -1684,10 +1785,15 @@ describe("game room", () => {
       expect(successes, JSON.stringify({ suppliesA, suppliesB, x: crate.x, y: crate.y, z: crate.z }))
         .toHaveLength(2);
       for (const success of successes) {
-        expect(success.reserves).toEqual(WEAPON_CATALOGUE.map((weapon) => weapon.reserve));
-        expect(success.stickyAmmo).toBe(STICKY_BOMB_CAPACITY);
+        expect(success.reserves).toEqual(PERSONAL_WEAPONS.map((weapon) => weapon.reserve));
+        expect(success.origin?.x).toBeCloseTo(crate.x);
+        expect(success.origin?.z).toBeCloseTo(crate.z);
       }
-      const roundsPerLoadout = WEAPON_CATALOGUE.reduce((total, weapon) => total + weapon.reserve, 0) + STICKY_BOMB_CAPACITY;
+      expect([...suppliesA, ...suppliesB, ...suppliesC].some(({ result, origin }) => result !== "resupplied" && origin)).toBe(false);
+      expect(suppliesB.find(({ result }) => result === "resupplied")?.stickyAmmo).toBe(STICKY_BOMB_CAPACITY);
+      expect(suppliesA.find(({ result }) => result === "resupplied")?.stickyAmmo).toBeUndefined();
+      const roundsPerLoadout = PERSONAL_WEAPONS.reduce((total, weapon) => total + weapon.reserve, 0) +
+        STICKY_BOMB_CAPACITY + GRENADE_CAPACITY;
       const remaining = AMMO_CRATE.capacity[variant] - 3 / roundsPerLoadout;
       await expect.poll(() => mover.state.ammoCrates.get(crate.id)?.remaining).toBeCloseTo(remaining);
       expect(mover.state.ammoCrates.get(crate.id)?.supplyFraction).toBeCloseTo(remaining / AMMO_CRATE.capacity[variant]);
@@ -1880,6 +1986,8 @@ describe("game room", () => {
       const local = matchMaker.getLocalRoomById(owner.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local physics");
       const target = local.sim.targets.find((candidate) => candidate.def.id === "target-practice")!;
+      const { invincible: _invincible, ...damageableFixture } = target.def;
+      target.def = damageableFixture;
       const x = target.x, z = target.z + PROXIMITY_BOMB.triggerRadius / 2;
       const cover = condition === "cover" ? local.boxes.sandbox.world.createCollider(
         RAPIER.ColliderDesc.cuboid(0.5, 1.5, 0.04).setTranslation(x, 1.5, (target.z + z) / 2)) : undefined;
@@ -1947,7 +2055,8 @@ describe("game room", () => {
       await expect.poll(() => rejected).toContain("ASSAULT BREACH KIT REQUIRED");
       expect(owner.state.explosives.size).toBe(1);
       owner.send(MESSAGES.reloadSticky, {});
-      await expect.poll(() => ammo.at(-1)).toBe(STICKY_BOMB_CAPACITY);
+      await expect.poll(() => rejected).toContain("RESUPPLY REQUIRED");
+      expect(ammo.at(-1)).toBe(STICKY_BOMB_CAPACITY - 1);
       expect(owner.state.explosives.size).toBe(1);
       const id = bomb()!.id;
       ally.send(MESSAGES.grabSticky, { stickyId: id });
@@ -1972,7 +2081,225 @@ describe("game room", () => {
     } finally { await owner.leave(); await ally.leave(); }
   });
 
-  it("limits sticky bombs to five, refills on reload without clearing them, then detonates the batch", async () => {
+  it.each([
+    [GAME_ROOM, RANGE_RESUPPLY_STATIONS],
+    [PRACTICE_ROOM, RANGE_RESUPPLY_STATIONS],
+    [CHECKPOINT_ROOM, CHECKPOINT_RESUPPLY_STATIONS],
+  ] as const)("uses station cover for hitscan and physics in %s without blocking overhead", async (mode, stations) => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(mode);
+    room.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      const { world } = local.boxes.sandbox;
+      const direction = { x: 1, y: 0, z: 0 };
+      for (const station of stations) {
+        const origin = { x: station.x - 1, y: SUPPLY_STATION_SIZE[1] / 2, z: station.z };
+        const range = 1.8;
+        const distance = 1 - SUPPLY_STATION_SIZE[0] / 2;
+        const trace = (start: typeof origin) => local["resolveFirearmRay"](start, direction, range,
+          { damage: 0, boxImpulse: 0 }, room.sessionId, undefined, undefined, false).distance;
+        expect(trace(origin)).toBeCloseTo(distance);
+        await expect.poll(() => world.castRay(new RAPIER.Ray(origin, direction), range, true)?.timeOfImpact)
+          .toBeCloseTo(distance);
+        expect(trace({ ...origin, y: SUPPLY_STATION_SIZE[1] + 0.1 })).toBe(range);
+      }
+    } finally { await room.leave(); }
+  });
+
+  it("spends finite launcher and hand grenade rounds, reloads from reserve, then caps station refills", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const inventory: InventorySnapshot[] = [];
+    const supplies: AmmoSupplyMessage[] = [];
+    const rejected: string[] = [];
+    room.onMessage("*", () => {});
+    room.onMessage(SESSION_MESSAGES.inventory, (value) => inventory.push(value));
+    room.onMessage(MESSAGES.explosiveRejected, (value) => rejected.push(value));
+    room.onMessage(MESSAGES.ammoSupply, (value) => supplies.push(value));
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      const actor = local.state.players.get(room.sessionId)!;
+      room.send(MESSAGES.pose, { ...pose, x: -9, z: 12 });
+      await expect.poll(() => actor.x).toBe(-9);
+      const fuse = { origin: { x: -9, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } };
+      const launcher = () => inventory.at(-1)?.weapons[GRENADE_LAUNCHER_INDEX];
+      room.send(MESSAGES.explosive, { ...fuse, kind: "impactGrenade", origin: { x: 40, y: 0, z: 0 } });
+      await expect.poll(() => rejected).toContain("EXPLOSIVE REQUEST REJECTED");
+      expect(launcher()).toMatchObject({ ammo: 1, reserveAmmo: 1 });
+      room.send(MESSAGES.explosive, { ...fuse, kind: "impactGrenade" });
+      await expect.poll(() => launcher()?.ammo).toBe(0);
+      room.send(MESSAGES.reloadWeapon, { weapon: GRENADE_LAUNCHER_INDEX });
+      await expect.poll(() => launcher()?.ammo, { timeout: GRENADE_LAUNCHER.reloadTime * 1000 + 2000 }).toBe(1);
+      expect(launcher()?.reserveAmmo).toBe(0);
+      room.send(MESSAGES.explosive, { ...fuse, kind: "impactGrenade" });
+      await expect.poll(() => launcher()?.ammo).toBe(0);
+      room.send(MESSAGES.explosive, { ...fuse, kind: "impactGrenade" });
+      await expect.poll(() => rejected.at(-1)).toBe("OUT OF AMMO — RESUPPLY REQUIRED");
+      for (let stock = GRENADE_CAPACITY - 1; stock >= 0; stock -= 1) {
+        room.send(MESSAGES.explosive, { ...fuse, kind: "grenade" });
+        await expect.poll(() => inventory.at(-1)?.grenades).toBe(stock);
+        if (stock > 0) await wait(EXPLOSIVE_RULES.grenade.cooldown * 1000);
+      }
+      room.send(MESSAGES.explosive, { ...fuse, kind: "grenade" });
+      await expect.poll(() => rejected.filter((value) => value === "OUT OF AMMO — RESUPPLY REQUIRED").length).toBe(2);
+      const station = RANGE_RESUPPLY_STATIONS[0];
+      Object.assign(actor, { x: station.x, z: station.z + 1 });
+      await expect.poll(() => inventory.at(-1)?.grenades, { timeout: 5000 }).toBe(2);
+      expect(launcher()).toMatchObject({ ammo: 0, reserveAmmo: 1 });
+      await expect.poll(() => supplies.find(({ result }) => result === "resupplied")).toMatchObject({
+        source: "station", origin: stationSupplyPoint(station),
+      });
+    } finally { await room.leave(); }
+  }, 12_000);
+
+  it("preserves punch and firearm effects on the invincible practice dummy", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const effects: WeaponEffectMessage[] = [];
+    const damage: unknown[] = [];
+    room.onMessage("*", () => {});
+    room.onMessage(MESSAGES.weaponEffect, (message) => effects.push(message));
+    room.onMessage(MESSAGES.hit, (message) => damage.push(message));
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      local.setSimulationInterval();
+      const dummy = local["sim"].targets.find(({ def }) => def.id === "target-practice")!;
+      const peer = local.clients.find(({ sessionId }) => sessionId === room.sessionId);
+      if (!peer) throw new Error("Missing practice shooter");
+      const origin = { x: dummy.x, y: 1.4, z: dummy.z + 1 };
+      const direction = { x: 0, y: 0, z: -1 };
+      for (const melee of [true, false]) {
+        expect(local["resolveFirearmRay"](origin, direction, PUNCH.reach, { damage: TARGET_RULES.health * 2, boxImpulse: 0 },
+          room.sessionId, peer, undefined, false, melee).hit).toBe(true);
+      }
+      await expect.poll(() => effects).toMatchObject([
+        { kind: "punch-impact", contact: "actor", target: dummy.def.id },
+        { kind: "firearm-impact", target: dummy.def.id, origin, direction },
+      ]);
+      expect(dummy).toMatchObject({ alive: true, health: TARGET_RULES.health });
+      expect(damage).toEqual([]);
+    } finally { await room.leave(); }
+  });
+
+  it("resolves one punch at impact, nudges exposed props and respects cooldown, cover and reach", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const attacker = await client.create<GameState>(GAME_ROOM);
+    const victim = await client.joinById<GameState>(attacker.roomId);
+    const rejected: string[] = [];
+    const attacks: WeaponEffectMessage[] = [];
+    const victimAttacks: WeaponEffectMessage[] = [];
+    const damage: unknown[] = [];
+    for (const room of [attacker, victim]) room.onMessage("*", () => {});
+    attacker.onMessage(MESSAGES.punchRejected, (value) => rejected.push(value));
+    attacker.onMessage(MESSAGES.weaponEffect, (value) => attacks.push(value));
+    attacker.onMessage(MESSAGES.hit, (value) => damage.push(value));
+    victim.onMessage(MESSAGES.weaponEffect, (value) => victimAttacks.push(value));
+    try {
+      const local = matchMaker.getLocalRoomById(attacker.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      local.setSimulationInterval();
+      const a = local.state.players.get(attacker.sessionId)!;
+      const b = local.state.players.get(victim.sessionId)!;
+      Object.assign(a, { x: -10, z: 12 });
+      Object.assign(b, { x: -10, z: 10.8 });
+      const advance = (delta: number) => local["tickPunches"](delta);
+      const punch = async (count: number) => {
+        attacker.send(MESSAGES.punch, {});
+        await expect.poll(() => attacks.filter(({ kind }) => kind === "punch").length).toBe(count);
+      };
+      await punch(1);
+      attacker.send(MESSAGES.punch, {});
+      await expect.poll(() => rejected).toEqual(["PUNCH UNAVAILABLE"]);
+      advance(PUNCH.windupSeconds / 2);
+      expect(b.health).toBe(100);
+      advance(PUNCH.windupSeconds / 2);
+      expect(b.health).toBe(100 - PUNCH.damage);
+      await expect.poll(() => attacks.at(-1)).toMatchObject({ kind: "punch-impact", contact: "actor", target: b.id });
+      advance(PUNCH.durationSeconds);
+      expect(b.health).toBe(100 - PUNCH.damage);
+      b.z = 8;
+      await punch(2);
+      advance(PUNCH.durationSeconds);
+      await expect.poll(() => attacks.at(-1)).toMatchObject({ kind: "punch-impact", contact: "miss" });
+      Object.assign(b, { z: 10.8 });
+      local["shotBlockers"].push({ minX: -11, maxX: -9, minY: 0, maxY: 2, minZ: 11.4, maxZ: 11.5 });
+      await punch(3);
+      advance(PUNCH.durationSeconds);
+      expect(b.health).toBe(100 - PUNCH.damage);
+      await expect.poll(() => attacks.at(-1)).toMatchObject({ kind: "punch-impact", contact: "surface", point: { z: 11.5 } });
+      b.z = 8;
+      const { sandbox } = local.boxes;
+      const index = sandbox.boxBarrels.findIndex((kind) => kind === "explosive");
+      const prop = sandbox.bodies[index];
+      prop.setTranslation({ x: a.x, y: EYE_HEIGHT, z: 10.8 }, true);
+      prop.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      sandbox.world.step();
+      await punch(4);
+      advance(PUNCH.durationSeconds);
+      expect(prop.linvel().z).toBeCloseTo(0);
+      local["shotBlockers"].pop();
+      await punch(5);
+      advance(PUNCH.durationSeconds);
+      expect(prop.linvel().z).toBeCloseTo(-PUNCH.propImpulse / prop.mass());
+      expect(local.boxes.snapshot(index).burning).toBe(false);
+      prop.setTranslation({ x: a.x + 3, y: EYE_HEIGHT, z: 10.8 }, true);
+      sandbox.world.step();
+      a.team = 1;
+      Object.assign(b, { team: 1, z: 10.8 });
+      await punch(6);
+      advance(PUNCH.durationSeconds);
+      await expect.poll(() => victimAttacks.at(-1)).toMatchObject({ kind: "punch-impact", contact: "actor", target: b.id });
+      expect(b.health).toBe(100 - PUNCH.damage);
+      expect(damage).toHaveLength(1);
+      Object.assign(a, { crouching: true, pitch: -Math.PI / 4 });
+      b.z = a.z - 0.3;
+      await punch(7);
+      advance(PUNCH.durationSeconds);
+      await expect.poll(() => attacks.at(-1)).toMatchObject({
+        kind: "punch-impact", contact: "actor", target: b.id,
+        origin: { y: CROUCH_EYE_HEIGHT }, reach: expect.any(Number),
+      });
+      const impact = attacks.at(-1);
+      if (impact?.kind !== "punch-impact" || impact.contact !== "actor") throw new Error("Missing close punch impact");
+      expect(impact.point).toEqual(impact.origin);
+      expect(impact.reach).toBeGreaterThan(0.5);
+    } finally {
+      await victim.leave();
+      await attacker.leave();
+    }
+  });
+
+  it("allows a glancing punch but not one whose widened contact sits behind cover", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const effects: WeaponEffectMessage[] = [];
+    room.onMessage("*", () => {});
+    room.onMessage(MESSAGES.weaponEffect, (effect) => effects.push(effect));
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      local.setSimulationInterval();
+      const dummy = local["sim"].targets.find(({ def }) => def.id === "target-practice")!;
+      const origin = { x: dummy.x + 0.42, y: 0.6, z: dummy.z + 1 };
+      const direction = { x: 0, y: 0, z: -1 };
+      const punch = (start = origin) => local["resolveFirearmRay"](start, direction, PUNCH.reach,
+        { damage: PUNCH.damage, boxImpulse: 0 }, room.sessionId, undefined, undefined, false, true);
+      punch({ ...origin, x: dummy.x + 0.6 });
+      punch();
+      local["shotBlockers"].push({
+        minX: dummy.x + 0.2, maxX: dummy.x + 0.40, minY: 0, maxY: 2,
+        minZ: dummy.z + 0.3, maxZ: dummy.z + 0.4,
+      });
+      punch();
+      await expect.poll(() => effects).toMatchObject([
+        { kind: "punch-impact", contact: "miss" },
+        { kind: "punch-impact", contact: "actor", target: dummy.def.id },
+        { kind: "punch-impact", contact: "miss" },
+      ]);
+    } finally { await room.leave(); }
+  });
+
+  it("limits sticky bombs to three, rejects free refills and preserves deployed charges for detonation", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const player = await client.create(GAME_ROOM);
     const ammo: number[] = [];
@@ -1989,26 +2316,25 @@ describe("game room", () => {
         origin: { x: 8.5, y: EYE_HEIGHT, z: 3.7 },
         direction: { x: 0, y: 0, z: -1 },
       };
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         player.send(MESSAGES.explosive, bomb);
         await wait(300);
       }
       await wait(250);
       expect(ammo.at(-1)).toBe(0);
-      expect(player.state.explosives.size).toBe(5);
+      expect(player.state.explosives.size).toBe(3);
       player.send(MESSAGES.explosive, bomb);
       await wait(150);
-      expect(rejected).toContain("NO BREACH CHARGES — RELOAD");
+      expect(rejected).toContain("OUT OF AMMO — RESUPPLY REQUIRED");
 
-      await wait(1_200);
       player.send(MESSAGES.reloadSticky, {});
-      await wait(150);
-      expect(ammo.at(-1)).toBe(5);
-      expect(player.state.explosives.size).toBe(5);
+      await expect.poll(() => rejected).toContain("RESUPPLY REQUIRED");
+      expect(ammo.at(-1)).toBe(0);
+      expect(player.state.explosives.size).toBe(3);
 
       player.send(MESSAGES.detonateSticky, {});
       await wait(350);
-      expect(explosions).toHaveLength(5);
+      expect(explosions).toHaveLength(3);
       expect(player.state.explosives.size).toBe(0);
     } finally {
       await player.leave();

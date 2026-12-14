@@ -32,6 +32,8 @@ Use this page to find the one document that owns a topic. Read only the document
 
 ## Gameplay migration
 
+- [Global gameplay rules delivery plan](plans/global-gameplay-settings.md) — finite ammunition, resupply, melee, lifecycle camera, spotting and results.
+
 - [Unified local and online gameplay migration plan](plans/unified-local-online-gameplay.md) — implementation and acceptance record for one server-backed gameplay path, local/remote hosting, bounded session recovery and authored development scenarios. Current test evidence and remaining owner playtests are in the implementation ledger.
 
 ## Archive
