@@ -345,6 +345,11 @@
             hidden
           >
             <div class="settings-heading"><span>SETTINGS</span></div>
+            <label for="player-view">Camera view</label>
+            <select id="player-view">
+              <option value="first-person">First person</option>
+              <option value="third-person">Third person</option>
+            </select>
             <label for="mouse-sensitivity"
               >Mouse sensitivity
               <output id="mouse-sensitivity-output">2.1</output></label
@@ -598,6 +603,7 @@
                 </select></label>
                 <button id="animation-pause" type="button">PAUSE</button>
                 <button id="animation-reset" type="button">RESTART</button>
+                <button id="animation-revive" type="button" disabled>REVIVE DOWNED</button>
                 <output id="animation-time" aria-label="Animation time">0.00 s</output>
               </div>
               <p id="animation-status" role="status">Open Animations to load the gallery.</p>

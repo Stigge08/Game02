@@ -151,6 +151,7 @@ The first option shown for each class is the proposed default. Assault and Medic
 - Every newly deployed kit has independent recipient history. Healing from a previous kit never makes a player ineligible for a fresh kit. One-active-kit limits still apply and must report a specific rejection.
 - Depletion emits a small cosmetic-only burst, with no damage or physics impulse.
 - Reuse the portable deployable foundation and existing player health rules; do not create a second generic object framework. The Medical Kit's passive healing does not require an active/deactivation interaction.
+- Medical Kit and Ammo Supply Kit deployment, pickup queries and carried-object anchors use the player eye in both camera modes. The optional third-person shoulder camera does not extend reach or supply an authoritative gameplay position; online healing, resupply and portable handling remain server-owned.
 
 **Exit gate:** standard and upgraded kits heal the expected number of unique players, never exceed 100 HP or double-charge repeat exposure, can be repositioned by another player, and disappear consistently when depleted.
 

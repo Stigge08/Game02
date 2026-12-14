@@ -80,6 +80,18 @@ describe("remote players", () => {
     expect(avatarColor("abc")).toBe(avatarColor("abc"));
   });
 
+  it("keeps sending authoritative downed/revive intent while its living actor is physically limp", () => {
+    const { rigs, controller, players } = create();
+    players.add("a", pose(0), 0);
+    rigs.get("a")!.powered = false;
+    players.setDowned("a", true);
+    players.update(0.2);
+    expect(controller.setMovement).toHaveBeenLastCalledWith("a", expect.objectContaining({ downed: true }), 1 / 60);
+    players.setDowned("a", false);
+    players.update(0.3);
+    expect(controller.setMovement).toHaveBeenLastCalledWith("a", expect.objectContaining({ downed: false }), 1 / 60);
+  });
+
   it("keeps high-rate velocity correct and passes downed, aim and equipment presentation", () => {
     const { controller, players } = create();
     players.add("a", pose(0), 0);

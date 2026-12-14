@@ -14,7 +14,7 @@ describe("sentry client intent", () => {
     camera.lookAt(12, 0, 12);
     let holdingOther = false;
     const sent: SentryRequest[] = [], notices: string[] = [];
-    const client = new SentryClient(camera, new THREE.Scene(), {
+    const client = new SentryClient(() => camera, new THREE.Scene(), {
       actorId: () => "owner", status: () => status, variant: () => "standard",
       holdingOther: () => holdingOther, yaw: () => 0,
       notice: (_title, detail) => notices.push(detail), send: (request) => sent.push(request),
@@ -36,13 +36,20 @@ describe("sentry client intent", () => {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
     camera.position.set(12, 1.72, 14);
     camera.lookAt(12, 0, 12);
+    const shoulder = new THREE.PerspectiveCamera();
+    shoulder.position.set(13, 2.4, 19);
+    shoulder.lookAt(12, 0, 12);
+    let interaction = shoulder;
     const sent: SentryRequest[] = [];
     const notices: string[] = [];
-    const client = new SentryClient(camera, scene, { actorId: () => "owner", status: () => "online",
+    const client = new SentryClient(() => interaction, scene, { actorId: () => "owner", status: () => "online",
       variant: () => "standard", holdingOther: () => false, yaw: () => 0, notice: (title) => notices.push(title), send: (request) => sent.push(request) });
     client.physics = new SentryPhysics(sandbox.world);
     try {
       client.togglePreview();
+      expect(client.primary()).toBe(true);
+      expect(sent).toHaveLength(0);
+      interaction = camera;
       expect(client.primary()).toBe(true);
       client.primary();
       expect(sent).toHaveLength(1);
@@ -64,7 +71,7 @@ describe("sentry client intent", () => {
     camera.position.set(12, 1.72, 14);
     camera.lookAt(12, 0, 12);
     const physics = new SentryPhysics(sandbox.world);
-    const client = new SentryClient(camera, scene, { actorId: () => "carrier", status: () => "offline",
+    const client = new SentryClient(() => camera, scene, { actorId: () => "carrier", status: () => "offline",
       variant: () => undefined, holdingOther: () => false, yaw: () => 0, notice: () => {}, send: () => { throw new Error("Offline network request"); } });
     client.physics = physics;
     try {

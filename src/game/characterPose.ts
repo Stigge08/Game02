@@ -83,16 +83,36 @@ export function limitAngles(part: RagdollPartName, a: JointAngles): JointAngles 
   };
 }
 
-export function forwardKinematics(root: Vector, yaw: number, pelvisOffset: number, joints: JointPose, pelvisBack = 0): CharacterPose {
+export function forwardKinematics(root: Vector, yaw: number, pelvisOffset: number, joints: JointPose, pelvisBack = 0, pelvisPitch = 0): CharacterPose {
   const rootRotation = quaternion({ x: 0, y: -yaw, z: 0 });
   const pelvis = RAGDOLL_PARTS[0];
   const result = {
-    pelvis: { position: add(root, rotate(rootRotation, { x: 0, y: pelvis.center[1] + pelvisOffset, z: pelvisBack })), rotation: rootRotation },
+    pelvis: { position: add(root, rotate(rootRotation, { x: 0, y: pelvis.center[1] + pelvisOffset, z: pelvisBack })), rotation: multiply(rootRotation, quaternion({ x: pelvisPitch, y: 0, z: 0 })) },
   } as CharacterPose;
   for (const joint of RAGDOLL_JOINTS) {
     const parent = result[joint.parent];
     const anchor = ragdollJointAnchors(joint);
     const rotation = multiply(parent.rotation, quaternion(limitAngles(joint.child, joints[joint.child] ?? ZERO)));
+    result[joint.child] = {
+      position: subtract(add(parent.position, rotate(parent.rotation, anchor.parent)), rotate(rotation, anchor.child)),
+      rotation,
+    };
+  }
+  return result;
+}
+
+/** Blend joint-local rotations and rebuild anchors so a physics-to-animation recovery stays connected. */
+export function blendCharacterPoses(from: CharacterPose, to: CharacterPose, weight: number): CharacterPose {
+  const pelvis = {
+    position: add(from.pelvis.position, scale(subtract(to.pelvis.position, from.pelvis.position), weight)),
+    rotation: slerp(from.pelvis.rotation, to.pelvis.rotation, weight),
+  };
+  const result = { pelvis } as CharacterPose;
+  for (const joint of RAGDOLL_JOINTS) {
+    const source = multiply(conjugate(from[joint.parent].rotation), from[joint.child].rotation);
+    const target = multiply(conjugate(to[joint.parent].rotation), to[joint.child].rotation);
+    const parent = result[joint.parent], anchor = ragdollJointAnchors(joint);
+    const rotation = multiply(parent.rotation, slerp(source, target, weight));
     result[joint.child] = {
       position: subtract(add(parent.position, rotate(parent.rotation, anchor.parent)), rotate(rotation, anchor.child)),
       rotation,

@@ -1,3 +1,5 @@
+import type { PlayerViewMode } from "./playerView.js";
+
 export type MenuElements = {
   settingsPanel: HTMLElement & { hidden: boolean };
   settingsButton: HTMLButtonElement;
@@ -12,6 +14,7 @@ export type MenuElements = {
   sensitivityOutput: HTMLOutputElement;
   botDifficultyInput: HTMLInputElement;
   botDifficultyOutput: HTMLOutputElement;
+  playerViewSelect: HTMLSelectElement;
   devModeButton: HTMLButtonElement;
   devDiagnostics: HTMLElement & { hidden: boolean };
   devPerformance: HTMLElement;
@@ -45,6 +48,7 @@ export class GameMenu {
     private readonly onWeaponTune: (tune: WeaponTune) => void = () => {},
     private readonly onBotDifficultyChange: (percent: number) => void = () => {},
     private readonly onDevEnemiesChange: (enabled: boolean) => void = () => {},
+    private readonly onPlayerViewChange: (mode: PlayerViewMode) => void = () => {},
   ) {
     this.bind();
   }
@@ -127,6 +131,11 @@ export class GameMenu {
       if (!Number.isInteger(value) || value < 0 || value > 100) return;
       this.elements.botDifficultyOutput.value = `${value}%`;
       this.onBotDifficultyChange(value);
+    });
+    this.elements.playerViewSelect.addEventListener("change", () => {
+      const mode = this.elements.playerViewSelect.value;
+      if (mode !== "first-person" && mode !== "third-person") throw new RangeError(`Unsupported player view: ${mode}`);
+      this.onPlayerViewChange(mode);
     });
     this.elements.devModeButton.addEventListener("click", () => {
       this.setDevDiagnosticsVisible(!this.devMode);

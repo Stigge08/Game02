@@ -101,7 +101,7 @@ export class RemotePlayers {
     for (const [id, avatar] of this.avatars) {
       const pose = avatar.track.sample(time);
       if (!pose || !avatar.alive) continue;
-      if (this.ensureRig(id, pose) && this.getRagdolls()?.isPowered(id)) {
+      if (this.ensureRig(id, pose)) {
         const previous = avatar.lastPose;
         const velocity = previous
           ? {

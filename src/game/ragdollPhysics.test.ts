@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RagdollPhysics } from "./ragdollPhysics.js";
 import { PLAYER_GROUP } from "./physicsGroups.js";
+import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import {
   RAGDOLL_BUDGET,
   RAGDOLL_JOINTS,
@@ -57,6 +58,56 @@ function simulate(target: RAPIER.World, seconds: number, ragdolls?: RagdollPhysi
 describe("ragdoll physics", () => {
   beforeAll(async () => {
     await RAPIER.init();
+  });
+
+  it("ragdolls a downed actor for three seconds then recovers the same connected bodies", () => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    ragdolls.spawn("downed", { position: { x: 0, y: 0, z: 0 }, powered: true });
+    simulate(physics, 0.5, ragdolls);
+    const handles = ragdolls.parts("downed")!.map(part => part.body.handle);
+    ragdolls.setMovement("downed", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, downed: true }, 1 / 60);
+    simulate(physics, T.downedRagdollDuration - 0.05, ragdolls);
+    expect(ragdolls.isPowered("downed")).toBe(false);
+    expect(ragdolls.parts("downed")!.every(part => part.body.isDynamic())).toBe(true);
+    for (let i = 0; i < 100; i++) {
+      const before = ragdolls.parts("downed")!.map(part => part.body.translation());
+      ragdolls.prepareStep(1 / 60);
+      physics.step();
+      if (ragdolls.isPowered("downed")) {
+        expect(maxJointGap(ragdolls, "downed")).toBeLessThan(T.acceptance.handoffPosition);
+        ragdolls.parts("downed")!.forEach((part, index) => {
+          const p = part.body.translation(), b = before[index];
+          expect(Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z)).toBeLessThan(0.12);
+        });
+      }
+    }
+    expect(ragdolls.isPowered("downed")).toBe(true);
+    expect(ragdolls.parts("downed")!.map(part => part.body.handle)).toEqual(handles);
+    const chest = ragdolls.parts("downed")!.find(part => part.name === "chest")!.body;
+    expect(rotate(chest.rotation(), { x: 0, y: 0, z: -1 }).y).toBeLessThan(-0.9);
+    ragdolls.kill("downed");
+    simulate(physics, T.downedRagdollDuration + T.downedRecoveryDuration, ragdolls);
+    expect(ragdolls.isPowered("downed")).toBe(false);
+    ragdolls.clear();
+    physics.free();
+  });
+
+  it("allows early revive but never recovers after death interrupts the initial collapse", () => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    for (const id of ["revived", "dead"]) {
+      ragdolls.spawn(id, { position: { x: id === "dead" ? 3 : 0, y: 0, z: 0 }, powered: true });
+      ragdolls.setMovement(id, { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, downed: true }, 1 / 60);
+    }
+    simulate(physics, 0.5, ragdolls);
+    ragdolls.setMovement("revived", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, downed: false }, 1 / 60);
+    ragdolls.kill("dead", { x: 0, y: 2, z: 8 });
+    simulate(physics, T.downedRecoveryDuration + 0.5, ragdolls);
+    expect(ragdolls.isPowered("revived")).toBe(true);
+    expect(ragdolls.movementState("revived")).toBe("idle");
+    simulate(physics, T.downedRagdollDuration, ragdolls);
+    expect(ragdolls.isPowered("dead")).toBe(false);
+    ragdolls.clear();
+    physics.free();
   });
 
   it("defines joint anchors that meet at the same rest-pose point", () => {

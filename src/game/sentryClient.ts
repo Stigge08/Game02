@@ -51,7 +51,7 @@ export class SentryClient {
   private previousHeld?: string;
   private noticeRemaining = 0;
 
-  constructor(private readonly camera: THREE.Camera, scene: THREE.Scene, private readonly options: Options,
+  constructor(private readonly interactionCamera: () => THREE.Camera, scene: THREE.Scene, private readonly options: Options,
     blockers: THREE.Object3D[] = []) {
     this.visuals = new SentryVisuals(scene, blockers);
   }
@@ -96,7 +96,8 @@ export class SentryClient {
     if (!this.mode && !this.held()) return false;
     if (!this.mode) { this.togglePreview(); return true; }
     if (!this.physics) return true;
-    const placement = this.physics.findPlacement(this.camera.position, this.camera.getWorldDirection(this.camera.position.clone()),
+    const camera = this.interactionCamera();
+    const placement = this.physics.findPlacement(camera.position, camera.getWorldDirection(camera.position.clone()),
       this.options.yaw(), this.held(), this.options.actorId());
     if (placement.reason) { this.options.notice("PLACEMENT BLOCKED", reasonText(placement.reason)); return true; }
     this.request({ requestId: this.requestId(), action: "place", variant: this.mode,
@@ -105,7 +106,7 @@ export class SentryClient {
   }
   interact(action: "toggle" | "grab"): boolean {
     if (!this.physics) return false;
-    const id = this.visuals.pick(this.camera, GRAB_REACH);
+    const id = this.visuals.pick(this.interactionCamera(), GRAB_REACH);
     if (!id) return false;
     this.request({ requestId: this.requestId(), action, id });
     return true;
@@ -134,14 +135,16 @@ export class SentryClient {
     if (!interactive) { this.cancel(); return; }
     if (this.options.status() !== "online") this.visuals.sync(this.snapshots());
     if (this.mode && this.physics) {
-      const placement = this.physics.findPlacement(this.camera.position, this.camera.getWorldDirection(this.camera.position.clone()),
+      const camera = this.interactionCamera();
+      const placement = this.physics.findPlacement(camera.position, camera.getWorldDirection(camera.position.clone()),
         this.options.yaw(), held, this.options.actorId());
       this.visuals.showPreview(this.mode, placement.point, this.options.yaw(), !placement.reason);
       if (this.noticeRemaining === 0) this.options.notice(placement.reason ? "PLACEMENT BLOCKED" : "SENTRY PLACEMENT",
         placement.reason ? reasonText(placement.reason) : "LEFT CLICK PLACE / Q OR RIGHT CLICK CANCEL");
     } else {
-      const id = this.visuals.pick(this.camera, GRAB_REACH);
-      const item = this.snapshots().find((snapshot) => snapshot.id === id);
+      const snapshots = this.snapshots();
+      const id = snapshots.length ? this.visuals.pick(this.interactionCamera(), GRAB_REACH) : undefined;
+      const item = snapshots.find((snapshot) => snapshot.id === id);
       if (item && this.noticeRemaining === 0) this.options.notice(`${item.variant.toUpperCase()} SENTRY / ${item.state.toUpperCase()}`,
         `${Math.ceil(item.health)} HP / ${item.rounds} ROUNDS / ${item.ownerId === this.options.actorId() ? "F TOGGLE / " : "OWNER TOGGLES / "}E MOVE WHEN INACTIVE`);
     }
@@ -162,14 +165,15 @@ export class SentryClient {
       return;
     }
     const actor = this.options.actorId();
+    const eye = this.interactionCamera().position;
     let result: SentryResult;
     if (request.action === "place") {
-      result = this.physics.place(actor, request.variant, this.camera.position, request.point, request.yaw, request.id);
+      result = this.physics.place(actor, request.variant, eye, request.point, request.yaw, request.id);
       if (result.ok) this.cancel();
     } else if (request.action === "grab") {
-      result = this.physics.grab(request.id, actor, this.camera.position);
+      result = this.physics.grab(request.id, actor, eye);
     } else {
-      result = this.physics.toggle(request.id, actor, this.camera.position);
+      result = this.physics.toggle(request.id, actor, eye);
     }
     this.displayResult(result, request.action);
     this.visuals.sync(this.snapshots());

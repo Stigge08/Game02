@@ -5,6 +5,10 @@ import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
 import { BRICK_DESTROYED } from "../shared/fracture.js";
+import { EYE_HEIGHT } from "../shared/protocol.js";
+import { WEAPON_CATALOGUE } from "../shared/weapons.js";
+import * as THREE from "three";
+import { PlayerView } from "../src/presentation/playerView.js";
 import type { WeaponEffectMessage } from "../shared/protocol.js";
 
 const PORT = 2598;
@@ -37,6 +41,46 @@ describe("network client", () => {
     await server.gracefullyShutdown(false);
   });
 
+  it("accepts third-person converged eye-origin shots but not camera-origin shots", async () => {
+    const shooter = new NetworkClient(URL);
+    let firearmEffects = 0;
+    const victim = new NetworkClient(URL, {
+      onWeaponEffect: (effect) => {
+        if (effect.kind === "firearm" && effect.shooterId === shooter.localId) firearmEffects++;
+      },
+    });
+    const target = new THREE.Mesh(new THREE.BoxGeometry(1, 3, 0.3), new THREE.MeshBasicMaterial());
+    target.position.set(-5, 1.5, 5);
+    try {
+      await shooter.connect();
+      await victim.connect();
+      const feet = new THREE.Vector3(-10, 0, 4.35);
+      shooter.update(0.1, { ...pose, x: feet.x, z: feet.z, yaw: Math.PI / 2, pitch: -0.08 });
+      victim.update(0.1, { ...pose, x: -5, z: 5 });
+      await wait(200);
+      const camera = new THREE.PerspectiveCamera();
+      const view = new PlayerView(camera);
+      view.setMode("third-person");
+      view.update(feet, Math.PI / 2, -0.08, EYE_HEIGHT, false, 1 / 60, []);
+      const aim = view.aimDirection(view.eye, [target]);
+      const direction = { x: aim.x, y: aim.y, z: aim.z };
+      shooter.sendShot({ weapon: 0, origin: { x: view.eye.x, y: view.eye.y, z: view.eye.z }, direction });
+      await wait(200);
+      expect(victim.localState.health).toBe(100 - WEAPON_CATALOGUE[0].damage);
+      expect(firearmEffects).toBe(1);
+      await wait(1000 / WEAPON_CATALOGUE[1].fireRate);
+      shooter.sendShot({ weapon: 1, origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, direction });
+      await wait(200);
+      expect(victim.localState).toMatchObject({ health: 25, alive: true, downed: false });
+      expect(firearmEffects).toBe(1);
+    } finally {
+      await shooter.disconnect();
+      await victim.disconnect();
+      target.geometry.dispose();
+      target.material.dispose();
+    }
+  });
+
   it("reports remote joins, throttled pose updates and leaves", async () => {
     const log: string[] = [];
     const poses: { id: string; x: number }[] = [];
@@ -47,6 +91,7 @@ describe("network client", () => {
       onRemoteLeave: (id) => log.push(`leave:${id}`),
       onRemotePose: (id, remote) => poses.push({ id, x: remote.x }),
     });
+
     const second = new NetworkClient(URL);
     await first.connect();
     await second.connect();

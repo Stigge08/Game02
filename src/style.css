@@ -1108,6 +1108,16 @@ button {
   accent-color: var(--lime);
 }
 
+.settings-panel select {
+  width: 100%;
+  margin-bottom: 20px;
+  padding: 10px;
+  border: 1px solid #e8eee82b;
+  background: #19251f;
+  color: #dce6df;
+  font: inherit;
+}
+
 .dev-diagnostics {
   display: flex;
   width: min(100%, 980px);
