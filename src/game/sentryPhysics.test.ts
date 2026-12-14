@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { SENTRY, type SentryTarget } from "../../shared/sentry.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
@@ -202,6 +202,32 @@ describe("SentryPhysics", () => {
     expect(fired).toBe(0);
   });
 
+  it("repairs only eligible sentries without replenishing rounds or extending lifetime", () => {
+    const { sentries } = createWorld();
+    const id = sentries.place("owner", "standard", EYE, { x: 0, y: 0, z: -1 }, 0).id!;
+    sentries.step(2, [], () => false);
+    sentries.damage(id, 10);
+    const [damaged] = sentries.snapshots();
+    expect(sentries.repair(id, 20, () => false)).toBe(false);
+    expect(sentries.repair(id, 20, (owner) => owner === "owner")).toBe(true);
+    expect(sentries.snapshots()[0]).toEqual({ ...damaged, health: SENTRY.health });
+    expect(sentries.repair(id, 20, () => true)).toBe(false);
+  });
+
+  it("lets only the owner pick up an enabled sentry and rearms on placement", () => {
+    const { sentries } = createWorld();
+    const id = sentries.place("owner", "standard", EYE, { x: 0, y: 0, z: -1 }, 0).id!;
+    sentries.step(SENTRY.activationDelay, [], () => false);
+    expect(sentries.grab(id, "other", EYE).reason).toBe("active");
+    expect(sentries.grab(id, "owner", EYE).ok).toBe(true);
+    expect(sentries.snapshots()[0]).toMatchObject({ holder: "owner", state: "held" });
+    expect(sentries.place("owner", "standard", EYE, { x: 0, y: 0, z: -1 }, 0, id).ok).toBe(true);
+    sentries.step(SENTRY.activationDelay / 2, [], () => false);
+    expect(sentries.snapshots()[0].state).toBe("arming");
+    sentries.step(SENTRY.activationDelay / 2, [], () => false);
+    expect(sentries.snapshots()[0].state).toBe("active");
+  });
+
   it("preserves owner, variant, health, rounds, and age through carried re-placement", () => {
     const { world, sentries } = createWorld();
     addTargetCollider(world, -1);
@@ -246,29 +272,28 @@ describe("SentryPhysics", () => {
     expect(world.getCollider(sentries.colliderHandle(id)!).parent()?.bodyType()).toBe(RAPIER.RigidBodyType.Dynamic);
   });
 
-  it("deactivates empty sentries and removes damaged, owned, and replicated bodies", () => {
+  it("removes depleted sentries with a cosmetic callback and cleans up damaged, owned, and replicated bodies", () => {
     const { world, sentries } = createWorld();
     const placed = sentries.place("owner", "standard", EYE, { x: 0, y: 0, z: 0 }, 0);
-    const id = placed.id!;
+    let id = placed.id!;
     let fired = 0;
     sentries.step(SENTRY.activationDelay / 2, [TARGET], () => {
       fired += 1;
       return true;
     });
     expect(fired).toBe(0);
+    const depleted = vi.fn();
     for (let i = 0; i < 100 && sentries.snapshots()[0]?.rounds > 0; i += 1) {
       sentries.step(0.25, [TARGET], () => {
         fired += 1;
         return true;
-      });
+      }, depleted);
     }
-    expect(fired).toBe(80);
-    expect(sentries.snapshots()[0]).toMatchObject({ rounds: 0, state: "empty" });
-    expect(sentries.toggle(id, "owner", EYE).reason).toBe("empty");
-    expect(sentries.grab(id, "carrier", EYE).ok).toBe(true);
-    expect(sentries.place("carrier", "standard", EYE, { x: 2, y: 0, z: 0 }, 0, id).ok).toBe(true);
-    expect(sentries.snapshots()[0]).toMatchObject({ state: "empty", holder: "", rounds: 0 });
-    expect(sentries.toggle(id, "owner", EYE).reason).toBe("empty");
+    expect(fired).toBe(SENTRY.variants.standard.rounds);
+    expect(sentries.snapshots()).toHaveLength(0);
+    expect(depleted).toHaveBeenCalledOnce();
+    expect(sentries.colliderHandle(id)).toBeUndefined();
+    id = sentries.place("owner", "standard", EYE, { x: 2, y: 0, z: 0 }, 0).id!;
     sentries.damage(id, 40);
     expect(sentries.snapshots()[0].health).toBe(60);
 

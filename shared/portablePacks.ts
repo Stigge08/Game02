@@ -8,6 +8,7 @@ export const PORTABLE_PACK = {
 export type PackVariant = "standard" | "upgraded";
 export type PackPickupResult = "picked-up" | "unavailable" | "hands-occupied" | "out-of-range" | "blocked";
 export type PackStock = {
+  /** Resource units: HP for medical packs, full-loadout equivalents for ammunition. */
   readonly remainingCharges: number;
   readonly capacity: number;
   readonly supplyFraction: number;

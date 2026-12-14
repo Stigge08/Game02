@@ -126,6 +126,20 @@ describe("WeaponSystem", () => {
     expect(system.cycleWeapon(0)).toBe(false);
   });
 
+  it("excludes the Q gadget from weapon cycling and exits it in either direction", () => {
+    const system = new WeaponSystem([...testWeapons, testWeapons[0]]);
+    expect(system.cycleWeapon(-1, testWeapons.length)).toBe(true);
+    expect(system.getActiveIndex()).toBe(1);
+    expect(system.cycleWeapon(1, testWeapons.length)).toBe(true);
+    expect(system.getActiveIndex()).toBe(0);
+    system.switchWeapon(testWeapons.length);
+    system.cycleWeapon(1, testWeapons.length);
+    expect(system.getActiveIndex()).toBe(0);
+    system.switchWeapon(testWeapons.length);
+    system.cycleWeapon(-1, testWeapons.length);
+    expect(system.getActiveIndex()).toBe(1);
+  });
+
   it("prevents switching to same weapon", () => {
     const system = new WeaponSystem(testWeapons);
     const switched = system.switchWeapon(0);

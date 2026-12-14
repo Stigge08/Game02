@@ -1,7 +1,6 @@
 import { getWeaponDefinition } from "../../shared/weapons.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
-import { sentryVariantForTool } from "../../shared/sentry.js";
 
 const STORAGE_KEY = "blockout.soldier-class";
 const categoryNames: Record<string, string> = {
@@ -36,9 +35,9 @@ function categoryLabel(category: string): string {
 export class SoldierClassSelection {
   private selectedId = readSavedClass();
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
-  private medicKit: "medical-kit" | "medical-kit-upgraded" = "medical-kit";
-  private ammoKit: "ammo-supply-kit" | "ammo-supply-kit-upgraded" = "ammo-supply-kit";
-  private sentryKit: "sentry-gun-kit" | "sentry-gun-kit-light" | "sentry-gun-kit-heavy" = "sentry-gun-kit";
+  private readonly toolChoices = new Map<SoldierClassId, string>();
+  private readonly builtInChoices = new Map<SoldierClassId, string>();
+  private confirmedLoadout?: { classId: SoldierClassId; toolOptionIds: readonly string[] };
 
   constructor(
     private readonly optionsElement: HTMLElement,
@@ -53,14 +52,45 @@ export class SoldierClassSelection {
     return this.selectedId;
   }
 
+  get activeClassId(): SoldierClassId {
+    return this.confirmedLoadout?.classId ?? this.selectedId;
+  }
+
+  get activeToolOptionIds(): readonly string[] {
+    return this.confirmedLoadout?.toolOptionIds ?? this.selectedToolOptionIds;
+  }
+
+  get activeLoadout() {
+    return getDefaultSoldierLoadout(this.activeClassId);
+  }
+
+  setActiveLoadout(loadout: { classId: SoldierClassId; toolOptionIds: readonly string[] } | undefined): boolean {
+    if (this.confirmedLoadout?.classId === loadout?.classId &&
+      (!loadout || (this.confirmedLoadout?.toolOptionIds.length === loadout.toolOptionIds.length &&
+        loadout.toolOptionIds.every((id) => this.confirmedLoadout?.toolOptionIds.includes(id))))) return false;
+    const previousClass = this.activeClassId, previousTools = this.activeToolOptionIds;
+    this.confirmedLoadout = loadout ? { classId: loadout.classId, toolOptionIds: [...loadout.toolOptionIds] } : undefined;
+    this.updateSelection();
+    return previousClass !== this.activeClassId || previousTools.length !== this.activeToolOptionIds.length ||
+      previousTools.some((id) => !this.activeToolOptionIds.includes(id));
+  }
+
   get selectedLoadout() {
     return getDefaultSoldierLoadout(this.selectedId);
   }
 
   get selectedToolOptionIds(): readonly string[] {
-    return this.selectedId === "medic" ? [this.medicKit]
-      : this.selectedId === "support" ? [this.ammoKit]
-      : this.selectedId === "engineer" ? [this.sentryKit] : this.selectedLoadout.defaultToolOptionIds;
+    return this.toolOptionIdsFor(this.selectedId);
+  }
+
+  private toolOptionIdsFor(id: SoldierClassId): readonly string[] {
+    const loadout = getDefaultSoldierLoadout(id);
+    const choice = this.toolChoices.get(id);
+    const builtIn = this.builtInChoices.get(id) ?? loadout.builtInToolOptionIds[0];
+    const deployables = choice === undefined
+      ? loadout.defaultToolOptionIds.filter((tool) => !loadout.builtInToolOptionIds.some((item) => item === tool))
+      : [choice];
+    return builtIn ? [...deployables, builtIn] : deployables;
   }
 
   private render(): void {
@@ -124,34 +154,28 @@ export class SoldierClassSelection {
         choices.append(chip);
       }
       for (const option of loadout.toolOptions) {
-        if (definition.id === "medic" || (definition.id === "support" && option.id !== "compact-artillery") ||
-            (definition.id === "engineer" && sentryVariantForTool(option.id))) {
+        const builtIn = loadout.builtInToolOptionIds.some((id) => id === option.id);
+        const choicesInGroup = builtIn ? loadout.builtInToolOptionIds.length
+          : loadout.availableToolOptionIds.filter((id) => !loadout.builtInToolOptionIds.some((item) => item === id)).length;
+        if (choicesInGroup > 1 && loadout.availableToolOptionIds.includes(option.id)) {
           const choice = document.createElement("button");
           choice.type = "button";
           choice.className = "class-tool-choice";
           choice.dataset.toolOptionId = option.id;
-          choice.textContent = `${option.name} — ${option.summary}`;
+          choice.textContent = `${builtIn ? "HOLD E" : "Q"} · ${option.name} — ${option.summary}`;
           choice.addEventListener("click", () => {
-            if (option.id === "medical-kit" || option.id === "medical-kit-upgraded") {
-              this.medicKit = option.id;
-              this.select("medic");
-            } else if (option.id === "ammo-supply-kit" || option.id === "ammo-supply-kit-upgraded") {
-              this.ammoKit = option.id;
-              this.select("support");
-            } else if (option.id === "sentry-gun-kit" || option.id === "sentry-gun-kit-light" || option.id === "sentry-gun-kit-heavy") {
-              this.sentryKit = option.id;
-              this.select("engineer");
-            }
+            (builtIn ? this.builtInChoices : this.toolChoices).set(definition.id, option.id);
+            this.select(definition.id);
           });
           choices.append(choice);
           continue;
         }
         const chip = document.createElement("span");
-        const status = loadout.defaultToolOptionIds.includes(option.id)
+        const status = builtIn ? "BUILT-IN · HOLD E" : loadout.defaultToolOptionIds.includes(option.id)
           ? "EQUIPPED"
           : loadout.availableToolOptionIds.includes(option.id) ? "AVAILABLE" : "LOCKED";
         const capabilities = option.capabilities.length ? ` · ${option.capabilities.join("; ")}` : "";
-        chip.textContent = `${status} · ${option.name} — ${option.summary}${capabilities}`;
+        chip.textContent = `${builtIn ? status : `${status} · Q`} · ${option.name} — ${option.summary}${capabilities}`;
         choices.append(chip);
       }
 
@@ -159,8 +183,19 @@ export class SoldierClassSelection {
       categories.className = "class-option-categories";
       const preferred = definition.primaryWeaponCategories.map(categoryLabel).join(", ");
       const alternatives = definition.alternativeWeaponCategories.map(categoryLabel).join(", ") || "none";
-      categories.textContent = `PREFERRED · ${preferred}  /  ALTERNATIVES · ${alternatives}  /  EQUIPMENT SLOTS · ${loadout.maxEquippedToolOptions}`;
+      categories.textContent = `PREFERRED · ${preferred}  /  ALTERNATIVES · ${alternatives}  /  DEPLOYABLE SLOTS · ${loadout.maxEquippedToolOptions}`;
       copy.append(name, role, style, choices, categories);
+      const status = document.createElement("p");
+      status.className = "class-option-categories";
+      status.dataset.loadoutStatus = "";
+      status.setAttribute("role", "status");
+      copy.append(status);
+      if (definition.id === "engineer") {
+        const repair = document.createElement("p");
+        repair.className = "class-option-categories";
+        repair.textContent = "BUILT-IN REPAIR · HOLD E ON DAMAGED COVER OR A FRIENDLY SENTRY";
+        copy.append(repair);
+      }
       details.append(copy);
 
       button.append(title, weapons, tools);
@@ -191,16 +226,25 @@ export class SoldierClassSelection {
       button.setAttribute("aria-pressed", String(selected));
       button.setAttribute("aria-expanded", String(selected));
       const summary = button.querySelector<HTMLElement>("[data-tool-summary]");
-      const selectedTool = id === "support" ? this.ammoKit : id === "engineer" ? this.sentryKit : this.medicKit;
-      if (summary && (id === "medic" || id === "support" || id === "engineer")) {
-        summary.textContent = getDefaultSoldierLoadout(id).toolOptions.find((option) => option.id === selectedTool)?.name ?? selectedTool;
+      const selectedTools = this.toolOptionIdsFor(id);
+      if (summary) {
+        const { toolOptions } = getDefaultSoldierLoadout(id);
+        summary.textContent = selectedTools.map((tool) => toolOptions.find((option) => option.id === tool)?.name ?? tool).join(" + ");
       }
       const card = button.closest<HTMLElement>(".class-option");
       if (card) card.dataset.selected = String(selected);
+      const status = card?.querySelector<HTMLElement>("[data-loadout-status]");
+      if (status) {
+        const queued = selected && this.confirmedLoadout !== undefined && (id !== this.activeClassId ||
+          selectedTools.length !== this.activeToolOptionIds.length ||
+          selectedTools.some((tool) => !this.activeToolOptionIds.includes(tool)));
+        status.hidden = !queued;
+        status.textContent = queued ? `NEXT RESPAWN / ACTIVE CLASS: ${this.activeClassId.toUpperCase()}` : "";
+      }
       const details = card?.querySelector<HTMLElement>(".class-option-details");
       if (details) details.hidden = !selected;
       card?.querySelectorAll<HTMLButtonElement>(".class-tool-choice").forEach((choice) => {
-        choice.setAttribute("aria-pressed", String(choice.dataset.toolOptionId === selectedTool));
+        choice.setAttribute("aria-pressed", String(selectedTools.some((tool) => tool === choice.dataset.toolOptionId)));
       });
       const preview = button.querySelector<HTMLElement>(".class-preview");
       if (preview) preview.dataset.classId = id;

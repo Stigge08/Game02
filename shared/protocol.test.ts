@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage, isStickyGrabMessage, isSentryRequest } from "./protocol.js";
+import { isArtilleryRequest, isBotDifficultyMessage, isExplosiveMessage, isPoseMessage, isShotMessage, isStickyGrabMessage, isSentryRequest } from "./protocol.js";
+
+describe("artillery requests", () => {
+  it("accepts direct pickup intent rather than the removed operate action", () => {
+    const request = { requestId: "pickup", owner: "owner", action: "move" };
+    expect(isArtilleryRequest(request)).toBe(true);
+    expect(isArtilleryRequest({ ...request, action: "mount" })).toBe(false);
+  });
+});
 
 describe("sentry requests", () => {
   it("accepts bounded placement/interaction intents, not malformed positions or variants", () => {
@@ -56,6 +64,7 @@ describe("sticky explosive message", () => {
   it("accepts sticky bombs and rejects malformed requests", () => {
     const message = { kind: "stickyBomb", origin: { x: 0, y: 1.7, z: 0 }, direction: { x: 0, y: 0, z: -1 } };
     expect(isExplosiveMessage(message)).toBe(true);
+    expect(isExplosiveMessage({ ...message, kind: "proximityBomb" })).toBe(true);
     expect(isExplosiveMessage({ ...message, kind: "unknown" })).toBe(false);
     expect(isExplosiveMessage({ ...message, direction: { x: 0, y: Infinity, z: 0 } })).toBe(false);
   });

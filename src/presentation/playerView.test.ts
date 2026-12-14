@@ -5,6 +5,8 @@ import { PLAYER_VIEW_TUNING as T } from "./playerViewTuning.js";
 import { findPickupTarget } from "../game/pickupTarget.js";
 import { SupplyPackVisuals } from "../adapters/rendering/three/supplyPackVisuals.js";
 import { EYE_HEIGHT } from "../../shared/protocol.js";
+import { BINOCULARS } from "../../shared/binoculars.js";
+import { RepairToolView } from "./repairToolView.js";
 
 function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 3, 0.3), new THREE.MeshBasicMaterial());
@@ -13,6 +15,42 @@ function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
 }
 
 describe("player camera perspectives", () => {
+  it("animates the repair tool only during visible repair and resets between uses", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const tool = new RepairToolView(camera);
+    const model = camera.getObjectByName("engineer-repair-tool")!;
+    tool.update(0.1, true);
+    expect(model.visible).toBe(false);
+    tool.active = true;
+    tool.working = true;
+    tool.update(0.1, true);
+    const initialPose = model.position.clone();
+    expect(model.visible).toBe(true);
+    tool.update(0.04, true);
+    expect(model.position.distanceTo(initialPose)).toBeGreaterThan(0.001);
+    tool.update(0.1, false);
+    expect(model.visible).toBe(false);
+    tool.update(0.1, true);
+    expect(model.position.distanceTo(initialPose)).toBeLessThan(1e-8);
+    tool.active = false;
+    tool.update(0.1, true);
+    expect(model.visible).toBe(false);
+  });
+
+  it("uses eye-origin binocular zoom even from shoulder view, then restores the shoulder view", () => {
+    const camera = new THREE.PerspectiveCamera(T.normalFov);
+    const view = new PlayerView(camera);
+    view.setMode("third-person");
+    const feet = new THREE.Vector3(2, 0, 4);
+    view.update(feet, 0, 0, EYE_HEIGHT, false, 1, [], 0, BINOCULARS.fieldOfView);
+    expect(camera.position.toArray()).toEqual([2, EYE_HEIGHT, 4]);
+    expect(camera.fov).toBe(BINOCULARS.fieldOfView);
+    expect(view.bodyVisible).toBe(false);
+    view.update(feet, 0, 0, EYE_HEIGHT, false, 1, []);
+    expect(camera.position.z).toBeGreaterThan(feet.z);
+    expect(camera.fov).toBe(T.normalFov);
+  });
+
   it.each(["medical", "ammo"] as const)("keeps %s pack pickup anchored to the player eye in third person", (kind) => {
     const camera = new THREE.PerspectiveCamera(T.normalFov);
     const view = new PlayerView(camera);

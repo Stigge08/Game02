@@ -12,6 +12,14 @@ External sources reviewed while building the prototype:
 
 The repository includes Kenney Blaster Kit GLB models and a colormap texture, but no external model or texture is currently loaded by the game. Procedural placeholder geometry is generated in `src/main.ts`. The imported GLB files and license should remain unmodified and should be tested for size, loading behavior and visual consistency before replacing any procedural placeholder.
 
+## Bomb model provenance
+
+The breach-charge and proximity-bomb assets in [bombModel.ts](../../src/presentation/bombModel.ts) are original procedural geometry, shared by first-person equipment and deployed world visuals. Both use an olive armored case, dark reinforcing rails, brass fasteners and hazard markings; breach charges have red wiring and proximity bombs have cyan sensor optics with replicated armed-status feedback. Geometry and materials are reused between instances. No external model, image-generation service, texture or dependency was added.
+
+## Artillery model provenance
+
+The compact artillery in [artilleryModel.ts](../../src/presentation/artilleryModel.ts) is original procedural geometry matching the existing sentries' armored palette, metallic trim and articulated mounts. No external model, image-generation service, texture or dependency was added. Shell presentation reuses the existing grenade-style primitive without fuse presentation.
+
 ## Character animation provenance
 
 The movement keys and poses in [characterAnimationClips.ts](../../src/game/characterAnimationClips.ts) are original repository-authored numeric animation data for the existing 15-part blockout rig. Directional blending, foot planting and IK are implemented in code. No external animation pack, motion-capture data, replacement character model or purchased asset was added for this locomotion implementation.

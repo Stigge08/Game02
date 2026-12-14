@@ -39,6 +39,18 @@ describe("brick fracture grid", () => {
 });
 
 describe("brick integrity", () => {
+  it("caps repairs at pristine integrity and does not rebuild detached bricks", () => {
+    const bricks = fractureStructure([{ ...wall, size: [0.5, 2, 0.2], position: [0, 1, 0] }]);
+    const integrity = new BrickIntegrity(bricks);
+    integrity.applyDamages([{ index: 0, damage: 10 }]);
+    expect(integrity.repair(0, 20)?.value).toBe(bricks[0].maxIntegrity);
+    expect(integrity.repair(0, 20)).toBeUndefined();
+    integrity.applyDamages([{ index: 0, damage: bricks[0].maxIntegrity }]);
+    expect(integrity.repair(0, 20)).toBeUndefined();
+    expect(integrity.repair(1, 20)).toBeUndefined();
+    expect(integrity.value(1)).toBe(BRICK_DETACHED);
+  });
+
   it("accumulates damage, destroys bricks and keeps neighbours that still reach the ground", () => {
     const bricks = fractureStructure([wall]);
     const integrity = new BrickIntegrity(bricks);

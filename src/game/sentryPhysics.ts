@@ -595,10 +595,15 @@ export class SentryPhysics {
     if (sentry.replicated) return { ok: false, reason: "replicated", id };
     if (!actorId || this.heldBy(actorId)) return { ok: false, reason: "hands-occupied", id };
     this.refreshSupport(id, sentry);
-    if (sentry.runtime.enabled || sentry.portable.lifecycle === "active") {
-      return { ok: false, reason: "active", id };
-    }
     if (!this.withinInteraction(id, sentry, eye, actorId)) return { ok: false, reason: "blocked-or-out-of-range", id };
+    if (sentry.runtime.enabled || sentry.portable.lifecycle === "active") {
+      if (sentry.portable.ownerId !== actorId) return { ok: false, reason: "active", id };
+      const inactive = transitionPortableDeployable(sentry.portable, { type: "deactivate", actorId });
+      if (!inactive) return { ok: false, reason: "invalid-lifecycle", id };
+      sentry.portable = inactive;
+      sentry.runtime.enabled = false;
+      sentry.runtime.arming = 0;
+    }
     const held = transitionPortableDeployable(sentry.portable, { type: "pick-up", actorId });
     if (!held) return { ok: false, reason: "invalid-lifecycle", id };
     sentry.portable = held;
@@ -673,7 +678,8 @@ export class SentryPhysics {
     sentry.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
-  step(dt: number, targets: readonly SentryTarget[], fire: (shot: SentryShot) => boolean): void {
+  step(dt: number, targets: readonly SentryTarget[], fire: (shot: SentryShot) => boolean,
+    depleted: (point: SentryVector) => void = () => {}): void {
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError("Invalid sentry timestep");
     this.refreshSpatialIndex();
     for (const [id, sentry] of [...this.sentries]) {
@@ -703,14 +709,10 @@ export class SentryPhysics {
           impulse: SENTRY.variants[sentry.runtimeVariant].impulse,
         }),
       );
-      if (sentry.runtime.rounds <= 0 && sentry.runtime.enabled) {
-        const inactive = transitionPortableDeployable(sentry.portable, {
-          type: "deactivate",
-          actorId: sentry.portable.ownerId,
-        });
-        if (inactive) sentry.portable = inactive;
-        sentry.runtime.enabled = false;
-        sentry.runtime.arming = 0;
+      if (sentry.runtime.rounds <= 0) {
+        this.remove(id);
+        depleted(position);
+        continue;
       }
       if (sentry.runtime.age >= SENTRY.lifetime) this.remove(id);
     }
@@ -766,6 +768,22 @@ export class SentryPhysics {
     if (!hit) return undefined;
     const id = this.sentryIdForCollider(hit.collider.handle);
     return id ? { id, distance: hit.distance } : undefined;
+  }
+
+  castToolRay(actorId: string, eye: SentryVector, direction: SentryVector, reach: number) {
+    this.refreshSpatialIndex();
+    const hit = this.firstRayHit(eye, direction, reach, { actorId, excludeProjectiles: true });
+    if (!hit) return undefined;
+    const handle = hit.collider.handle;
+    return { handle, sentryId: this.sentryIdForCollider(handle), distance: hit.distance, normal: hit.normal };
+  }
+
+  repair(id: string, amount: number, canRepairOwner: (ownerId: string) => boolean): boolean {
+    const sentry = this.sentries.get(id);
+    if (!sentry || sentry.replicated || sentry.portable.holderId || !canRepairOwner(sentry.portable.ownerId) ||
+      !Number.isInteger(amount) || amount <= 0 || sentry.runtime.health >= SENTRY.health) return false;
+    sentry.runtime.health = Math.min(SENTRY.health, sentry.runtime.health + amount);
+    return true;
   }
 
   damage(id: string, amount: number): void {

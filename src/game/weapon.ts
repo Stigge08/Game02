@@ -98,13 +98,16 @@ export class WeaponSystem {
     return true;
   }
 
-  /** Cycles forward/backward through the loadout and wraps at either end. */
-  cycleWeapon(direction: number): boolean {
-    if (!Number.isFinite(direction) || direction === 0 || this.weapons.length < 2) {
+  /** Cycles regular weapon slots, optionally excluding later gadget slots. */
+  cycleWeapon(direction: number, weaponCount = this.weapons.length): boolean {
+    if (!Number.isFinite(direction) || direction === 0 || !Number.isInteger(weaponCount) ||
+      weaponCount < 1 || weaponCount > this.weapons.length) {
       return false;
     }
     const offset = direction > 0 ? 1 : -1;
-    const next = (this.activeIndex + offset + this.weapons.length) % this.weapons.length;
+    const next = this.activeIndex >= weaponCount
+      ? direction > 0 ? 0 : weaponCount - 1
+      : (this.activeIndex + offset + weaponCount) % weaponCount;
     return this.switchWeapon(next);
   }
 

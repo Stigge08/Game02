@@ -22,7 +22,7 @@ export class MedicalKitPhysics extends PortablePackPhysics<MedicalKitHealing> {
       const result = healing.step(delta, position, candidates);
       for (const player of candidates) {
         const distance = Math.hypot(player.x - position.x, player.y - position.y, player.z - position.z);
-        if (distance > MEDICAL_KIT.radius && portable.ownerId !== player.id && !healing.served.has(player.id)) continue;
+        if (distance > MEDICAL_KIT.radius && portable.ownerId !== player.id && !healing.recipients.has(player.id)) continue;
         const status = healing.feedback(player, distance);
         const before = previousHealth.get(player.id);
         if (before !== undefined && player.health > before) status.state = player.health >= PLAYER_MAX_HEALTH ? "full" : "healing";

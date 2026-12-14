@@ -2,6 +2,8 @@ import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
 import type { BotTeamChoice } from "../../../shared/playSession.js";
 import type { SentryRequest } from "../../../shared/sentry.js";
+import type { RepairTarget } from "../../../shared/repairTool.js";
+import type { ArtilleryRequest } from "../../../shared/artillery.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -34,7 +36,6 @@ export interface NetworkPort {
   sendStickyGrab(stickyId: string): void;
   sendMedicalKitGrab(id: string): string | undefined;
   sendAmmoCrateGrab(id: string): string | undefined;
-  sendAmmoCrateUse(id: string): void;
   sendWeaponReload(weapon: number): void;
   sendWeaponSelection(weapon: number): void;
   sendStickyReload(): void;
@@ -44,13 +45,14 @@ export interface NetworkPort {
   setSparringDebug(enabled: boolean): void;
   startCheckpoint(): void;
   restartCheckpoint(): void;
-  startRevive(victimId: string): void;
-  cancelRevive(): void;
   requestEarlyRespawn(): void;
   sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): string | undefined;
   sendSentryAction(request: SentryRequest): void;
+  sendArtilleryAction(request: ArtilleryRequest): void;
+  sendRepairIntent(target: RepairTarget | null): void;
+  teamOf(id: string): number;
   sendGrab(boxId: string): void;
   sendRelease(): void;
   sendThrow(direction: ThrowMessage["direction"]): void;

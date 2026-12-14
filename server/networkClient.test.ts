@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listen } from "colyseus";
-import { NetworkClient, onlineSettings, type NetworkStatus } from "../src/net/networkClient.js";
+import { NetworkClient, onlineSettings, type NetworkStatus, type PlayerClassLoadoutSnapshot } from "../src/net/networkClient.js";
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
@@ -39,6 +39,31 @@ describe("network client", () => {
   });
   afterAll(async () => {
     await server.gracefullyShutdown(false);
+  });
+
+  it("keeps queued classes out of active loadout events and lets the current class cancel the queue", async () => {
+    const active: PlayerClassLoadoutSnapshot[] = [], confirmed: PlayerClassLoadoutSnapshot[] = [], queued: PlayerClassLoadoutSnapshot[] = [];
+    const client = new NetworkClient(URL, {
+      onLocalClassLoadout: (loadout) => active.push(loadout),
+      onClassLoadoutConfirmed: (loadout) => confirmed.push(loadout),
+      onClassLoadoutQueued: (loadout) => queued.push(loadout),
+    });
+    try {
+      await client.connect();
+      client.sendClassLoadout("recon", ["proximity-bomb-kit"]);
+      await expect.poll(() => confirmed.at(-1)?.classId).toBe("recon");
+      await expect.poll(() => active.at(-1)?.classId).toBe("recon");
+      client.lockClassLoadout();
+      client.sendClassLoadout("assault", ["breach-kit"]);
+      await expect.poll(() => queued.at(-1)).toEqual({ classId: "assault", toolOptionIds: ["breach-kit"] });
+      expect(confirmed.at(-1)?.classId).toBe("recon");
+      expect(active.at(-1)?.classId).toBe("recon");
+      const count = confirmed.length;
+      client.sendClassLoadout("recon", ["proximity-bomb-kit"]);
+      await expect.poll(() => confirmed.length).toBe(count + 1);
+      expect(confirmed.at(-1)).toEqual({ classId: "recon", toolOptionIds: ["proximity-bomb-kit"] });
+      expect(queued).toHaveLength(1);
+    } finally { await client.disconnect(); }
   });
 
   it("accepts third-person converged eye-origin shots but not camera-origin shots", async () => {

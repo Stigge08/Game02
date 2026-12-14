@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { PHYSICS_ASSET_TUNING } from "../../../../shared/physicsAssetTuning.js";
+import { MEDICAL_KIT } from "../../../../shared/medicalKit.js";
 
 const PACK_COLORS = {
   medical: { full: 0xffffff, empty: 0x454a4e, frame: 0x87939d, marking: 0xd12f31, light: 0x7dff8d, lightOff: 0x39463d },
@@ -64,18 +65,19 @@ export function createSupplyPackModel(capacity: number, kind: "medical" | "ammo"
     }
   }
   const indicators: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[] = [];
-  for (let index = 0; index < capacity; index += 1) {
+  const indicatorCount = Math.max(1, Math.ceil(kind === "medical" ? capacity / MEDICAL_KIT.capacity.standard : capacity));
+  for (let index = 0; index < indicatorCount; index += 1) {
     const light = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.025, 0.01), new THREE.MeshBasicMaterial({ color: colors.light }));
-    light.position.set((index - (capacity - 1) / 2) * 0.075, 0, z + 0.006);
+    light.position.set((index - (indicatorCount - 1) / 2) * 0.075, 0, z + 0.006);
     root.add(light);
     indicators.push(light);
   }
   return {
     root, body,
-    setRemaining: (remaining, supplyFraction) => {
+    setRemaining: (_remaining, supplyFraction) => {
       body.material.color.copy(emptyColor).lerp(fullColor, THREE.MathUtils.clamp(supplyFraction, 0, 1));
       indicators.forEach((light, index) => {
-        light.material.color.setHex(index < remaining ? colors.light : colors.lightOff);
+        light.material.color.setHex(index < supplyFraction * indicatorCount ? colors.light : colors.lightOff);
       });
     },
     dispose: () => {

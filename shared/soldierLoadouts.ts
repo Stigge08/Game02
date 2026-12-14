@@ -1,5 +1,9 @@
-import { getSoldierClassDefinition, type SoldierClassId } from "./soldierClasses.js";
+import {
+  getSoldierClassDefinition,
+  type SoldierClassId,
+} from "./soldierClasses.js";
 import { WEAPON_CATALOGUE, type WeaponId } from "./weapons.js";
+import type { AdhesiveBombKind } from "./explosives.js";
 
 export type SoldierToolOptionId =
   | "breach-kit"
@@ -11,8 +15,7 @@ export type SoldierToolOptionId =
   | "sentry-gun-kit"
   | "sentry-gun-kit-light"
   | "sentry-gun-kit-heavy"
-  | "repair-tool"
-  | "proximity-mine-kit"
+  | "proximity-bomb-kit"
   | "binoculars";
 
 export type SoldierToolOption = {
@@ -22,10 +25,20 @@ export type SoldierToolOption = {
   capabilities: readonly string[];
 };
 
+export type BuiltInSoldierToolOptionId = Extract<
+  SoldierToolOptionId,
+  | "medical-kit"
+  | "medical-kit-upgraded"
+  | "ammo-supply-kit"
+  | "ammo-supply-kit-upgraded"
+  | "binoculars"
+>;
+
 export type SoldierToolConfiguration = {
   toolOptions: readonly SoldierToolOption[];
   availableToolOptionIds: readonly SoldierToolOptionId[];
   defaultToolOptionIds: readonly SoldierToolOptionId[];
+  builtInToolOptionIds: readonly BuiltInSoldierToolOptionId[];
   maxEquippedToolOptions: number;
 };
 
@@ -35,12 +48,17 @@ const TOOL_CONFIGURATIONS = {
       {
         id: "breach-kit",
         name: "Breach Kit",
-        summary: "A frontline utility kit for opening and pressuring enemy positions.",
-        capabilities: ["Breach and entry utility"],
+        summary:
+          "Q equips Assault breach charges; right-click switches charge/detonator mode.",
+        capabilities: [
+          "Throw adhesive breach charges",
+          "Owner-only remote detonation",
+        ],
       },
     ],
     availableToolOptionIds: ["breach-kit"],
     defaultToolOptionIds: ["breach-kit"],
+    builtInToolOptionIds: [],
     maxEquippedToolOptions: 1,
   },
   medic: {
@@ -48,18 +66,26 @@ const TOOL_CONFIGURATIONS = {
       {
         id: "medical-kit",
         name: "Medical Kit (Standard)",
-        summary: "Keep teammates alive and bring downed squad members back into the fight.",
-        capabilities: ["Revive downed teammates", "Throw medical packs to restore health"],
+        summary:
+          "Keep teammates alive and bring downed squad members back into the fight.",
+        capabilities: [
+          "Revive downed teammates",
+          "Throw medical packs to restore health",
+        ],
       },
       {
         id: "medical-kit-upgraded",
         name: "Medical Kit (Upgraded)",
-        summary: "A medical kit with three unique-player healing charges.",
-        capabilities: ["Revive downed teammates", "Throw medical packs to restore health"],
+        summary: "A larger shared HP pool for repeated healing and small top-ups.",
+        capabilities: [
+          "Revive downed teammates",
+          "Throw medical packs to restore health",
+        ],
       },
     ],
     availableToolOptionIds: ["medical-kit", "medical-kit-upgraded"],
     defaultToolOptionIds: ["medical-kit"],
+    builtInToolOptionIds: ["medical-kit", "medical-kit-upgraded"],
     maxEquippedToolOptions: 1,
   },
   support: {
@@ -67,14 +93,21 @@ const TOOL_CONFIGURATIONS = {
       {
         id: "ammo-supply-kit",
         name: "Ammo Supply Kit (Standard)",
-        summary: "One player can refill firearm reserves and explosive ammunition.",
-        capabilities: ["Deploy a portable ammunition crate", "Interact to resupply"],
+        summary:
+          "Shared ammunition stock; top-ups spend only the rounds restored.",
+        capabilities: [
+          "Deploy a portable ammunition crate",
+          "Stay nearby to resupply repeatedly while stock remains",
+        ],
       },
       {
         id: "ammo-supply-kit-upgraded",
         name: "Ammo Supply Kit (Upgraded)",
-        summary: "Three different players can refill ammunition once each.",
-        capabilities: ["Deploy a portable ammunition crate", "Interact to resupply"],
+        summary: "An expanded shared ammunition pool for repeated resupply.",
+        capabilities: [
+          "Deploy a portable ammunition crate",
+          "Stay nearby to resupply repeatedly while stock remains",
+        ],
       },
       {
         id: "compact-artillery",
@@ -82,9 +115,27 @@ const TOOL_CONFIGURATIONS = {
         summary: "A compact deployable system for controlled indirect fire.",
         capabilities: ["Deploy and operate a compact indirect-fire system"],
       },
+      {
+        id: "sentry-gun-kit-heavy",
+        name: "Sentry Gun Kit (Heavy)",
+        summary:
+          "Slow impact shells with a longer detection range. Blasts can hurt nearby players.",
+        capabilities: [
+          "Explosive impact shells",
+          "Ground placement",
+          "Owner activation",
+          "Portable while inactive",
+        ],
+      },
     ],
-    availableToolOptionIds: ["ammo-supply-kit", "ammo-supply-kit-upgraded", "compact-artillery"],
-    defaultToolOptionIds: ["ammo-supply-kit"],
+    availableToolOptionIds: [
+      "ammo-supply-kit",
+      "ammo-supply-kit-upgraded",
+      "compact-artillery",
+      "sentry-gun-kit-heavy",
+    ],
+    defaultToolOptionIds: ["ammo-supply-kit", "compact-artillery"],
+    builtInToolOptionIds: ["ammo-supply-kit", "ammo-supply-kit-upgraded"],
     maxEquippedToolOptions: 1,
   },
   engineer: {
@@ -93,38 +144,36 @@ const TOOL_CONFIGURATIONS = {
         id: "sentry-gun-kit",
         name: "Sentry Gun Kit (Standard)",
         summary: "A balanced automated training-target turret.",
-        capabilities: ["Ground placement", "Owner activation", "Portable while inactive"],
+        capabilities: [
+          "Ground placement",
+          "Owner activation",
+          "Portable while inactive",
+        ],
       },
       {
         id: "sentry-gun-kit-light",
         name: "Sentry Gun Kit (Light)",
         summary: "Rapid small-caliber fire with a larger ammunition supply.",
-        capabilities: ["Ground placement", "Owner activation", "Portable while inactive"],
-      },
-      {
-        id: "sentry-gun-kit-heavy",
-        name: "Sentry Gun Kit (Heavy)",
-        summary: "Slow impact shells with a longer detection range. Blasts can hurt nearby players.",
-        capabilities: ["Explosive impact shells", "Ground placement", "Owner activation", "Portable while inactive"],
-      },
-      {
-        id: "repair-tool",
-        name: "Repair Tool",
-        summary: "Restore eligible friendly structures, equipment and deployables.",
-        capabilities: ["Repair friendly structures, equipment and deployables"],
+        capabilities: [
+          "Ground placement",
+          "Owner activation",
+          "Portable while inactive",
+        ],
       },
     ],
-    availableToolOptionIds: ["sentry-gun-kit", "sentry-gun-kit-light", "sentry-gun-kit-heavy", "repair-tool"],
+    availableToolOptionIds: ["sentry-gun-kit", "sentry-gun-kit-light"],
     defaultToolOptionIds: ["sentry-gun-kit"],
+    builtInToolOptionIds: [],
     maxEquippedToolOptions: 1,
   },
   recon: {
     toolOptions: [
       {
-        id: "proximity-mine-kit",
-        name: "Proximity Mine Kit",
-        summary: "Control approaches and protect flanks with proximity-triggered mines.",
-        capabilities: ["Place proximity mines"],
+        id: "proximity-bomb-kit",
+        name: "Proximity Bomb Kit",
+        summary:
+          "Q equips throwable adhesive bombs that arm on surfaces and detect enemies.",
+        capabilities: ["Throw adhesive proximity bombs", "Automatic enemy proximity detonation"],
       },
       {
         id: "binoculars",
@@ -133,20 +182,26 @@ const TOOL_CONFIGURATIONS = {
         capabilities: ["Long-range observation and target information"],
       },
     ],
-    availableToolOptionIds: ["proximity-mine-kit", "binoculars"],
-    defaultToolOptionIds: ["proximity-mine-kit"],
+    availableToolOptionIds: ["proximity-bomb-kit", "binoculars"],
+    defaultToolOptionIds: ["proximity-bomb-kit", "binoculars"],
+    builtInToolOptionIds: ["binoculars"],
     maxEquippedToolOptions: 1,
   },
 } as const satisfies Record<SoldierClassId, SoldierToolConfiguration>;
+
+export function equippedBombKind(classId: string, optionIds: readonly string[]): AdhesiveBombKind | undefined {
+  if (hasSoldierToolOption(classId, optionIds, "breach-kit")) return "stickyBomb";
+  if (hasSoldierToolOption(classId, optionIds, "proximity-bomb-kit")) return "proximityBomb";
+  return undefined;
+}
 
 /**
  * Stage 4 default weapon loadout plus the configurable class-tool option pool.
  *
  * Weapon access remains shared: the primary is a starting recommendation, not
  * a class lock. Every role receives the Sidekick. All currently listed tool
- * options are available in the prototype; each class starts with its first
- * option and currently has one equipped slot. The configuration supports
- * multi-option loadouts without changing the player selection contract.
+ * options are available in the prototype. Built-in equipment is independent
+ * of the deployable slots; variant selection uses the same loadout contract.
  *
  * The current weapon catalogue only contains the Arc Carbine and Sidekick, so
  * the Arc Carbine is the temporary primary fallback until role-fitting
@@ -159,17 +214,21 @@ export type SoldierLoadout = {
   toolOptions: SoldierToolConfiguration["toolOptions"];
   availableToolOptionIds: SoldierToolConfiguration["availableToolOptionIds"];
   defaultToolOptionIds: SoldierToolConfiguration["defaultToolOptionIds"];
+  builtInToolOptionIds: SoldierToolConfiguration["builtInToolOptionIds"];
   maxEquippedToolOptions: number;
   weaponAccess: "shared";
 };
 
-export function getDefaultSoldierLoadout(classId: SoldierClassId): SoldierLoadout {
+export function getDefaultSoldierLoadout(
+  classId: SoldierClassId,
+): SoldierLoadout {
   const definition = getSoldierClassDefinition(classId);
   if (!definition) throw new Error(`Unknown soldier class: ${classId}`);
 
-  const primary = WEAPON_CATALOGUE.find((weapon) =>
-    definition.primaryWeaponCategories.includes(weapon.category),
-  )?.id ?? "arc-carbine";
+  const primary =
+    WEAPON_CATALOGUE.find((weapon) =>
+      definition.primaryWeaponCategories.includes(weapon.category),
+    )?.id ?? "arc-carbine";
   const tools = TOOL_CONFIGURATIONS[classId];
 
   return {
@@ -179,26 +238,74 @@ export function getDefaultSoldierLoadout(classId: SoldierClassId): SoldierLoadou
     toolOptions: tools.toolOptions,
     availableToolOptionIds: tools.availableToolOptionIds,
     defaultToolOptionIds: tools.defaultToolOptionIds,
+    builtInToolOptionIds: tools.builtInToolOptionIds,
     maxEquippedToolOptions: tools.maxEquippedToolOptions,
     weaponAccess: "shared",
   };
 }
 
-export function getSoldierToolConfiguration(classId: SoldierClassId): SoldierToolConfiguration {
+export function getSoldierToolConfiguration(
+  classId: SoldierClassId,
+): SoldierToolConfiguration {
   return TOOL_CONFIGURATIONS[classId];
 }
 
+export function getBuiltInSoldierToolOption(
+  classId: string,
+  selected: readonly string[],
+): BuiltInSoldierToolOptionId | undefined {
+  const definition = getSoldierClassDefinition(classId);
+  if (!definition) return;
+  const configuration: SoldierToolConfiguration =
+    TOOL_CONFIGURATIONS[definition.id];
+  return (
+    configuration.builtInToolOptionIds.find((id) => selected.includes(id)) ??
+    configuration.builtInToolOptionIds[0]
+  );
+}
+
+export function hasSoldierToolOption(
+  classId: string,
+  selected: readonly string[],
+  toolId: string,
+): boolean {
+  const definition = getSoldierClassDefinition(classId);
+  if (!definition) return false;
+  const configuration: SoldierToolConfiguration =
+    TOOL_CONFIGURATIONS[definition.id];
+  return (
+    toolId === getBuiltInSoldierToolOption(classId, selected) ||
+    (configuration.availableToolOptionIds.some((id) => id === toolId) &&
+      selected.includes(toolId) &&
+      !configuration.builtInToolOptionIds.some((id) => id === toolId))
+  );
+}
+
 /** Validates a client-selected tool list against the server-owned class configuration. */
-export function isValidSoldierToolSelection(classId: unknown, toolOptionIds: unknown): boolean {
-  if (typeof classId !== "string" || !getSoldierClassDefinition(classId)) return false;
+export function isValidSoldierToolSelection(
+  classId: unknown,
+  toolOptionIds: unknown,
+): boolean {
+  if (typeof classId !== "string" || !getSoldierClassDefinition(classId))
+    return false;
   if (!Array.isArray(toolOptionIds)) return false;
 
-  const configuration = TOOL_CONFIGURATIONS[classId as SoldierClassId];
-  if (toolOptionIds.length > configuration.maxEquippedToolOptions) return false;
+  const configuration: SoldierToolConfiguration =
+    TOOL_CONFIGURATIONS[classId as SoldierClassId];
   if (!toolOptionIds.every((id) => typeof id === "string")) return false;
   if (new Set(toolOptionIds).size !== toolOptionIds.length) return false;
+  const builtInCount = toolOptionIds.filter((id) =>
+    configuration.builtInToolOptionIds.some((builtIn) => builtIn === id),
+  ).length;
+  if (
+    builtInCount > 1 ||
+    toolOptionIds.length - builtInCount > configuration.maxEquippedToolOptions
+  )
+    return false;
 
   return toolOptionIds.every((id) =>
-    configuration.availableToolOptionIds.some((availableId) => availableId === id),
+    configuration.availableToolOptionIds.some(
+      (availableId) => availableId === id,
+    ),
   );
 }

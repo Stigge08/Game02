@@ -9,6 +9,7 @@ export type PortableDeployableKind =
   | "medical-pack"
   | "ammo-crate"
   | "proximity-mine"
+  | "proximity-bomb"
   | "breach-charge"
   | "sentry-gun"
   | "compact-artillery";
@@ -39,6 +40,7 @@ export type PortableDeployableState = {
 
 export type PortableDeployableAction =
   | { type: "place" }
+  | { type: "detach" }
   | { type: "pick-up"; actorId: string }
   | { type: "drop"; actorId: string }
   | { type: "activate"; actorId: string }
@@ -51,7 +53,7 @@ export function isPortableDeployableState(value: unknown): value is PortableDepl
   const state = value as Record<string, unknown>;
   return typeof state.id === "string" && state.id.length > 0 &&
     typeof state.ownerId === "string" && state.ownerId.length > 0 &&
-    ["sticky-bomb", "medical-pack", "ammo-crate", "proximity-mine", "breach-charge", "sentry-gun", "compact-artillery"].includes(String(state.kind)) &&
+    ["sticky-bomb", "medical-pack", "ammo-crate", "proximity-mine", "proximity-bomb", "breach-charge", "sentry-gun", "compact-artillery"].includes(String(state.kind)) &&
     ["surface-attached", "physical", "anchored"].includes(String(state.placementMode)) &&
     ["in-flight", "placed", "held", "active", "consumed", "destroyed"].includes(String(state.lifecycle)) &&
     (state.holderId === undefined || (typeof state.holderId === "string" && state.holderId.length > 0)) &&
@@ -73,6 +75,9 @@ export function transitionPortableDeployable(
     case "place":
       if (state.lifecycle !== "in-flight") return undefined;
       return { ...state, lifecycle: "placed" };
+    case "detach":
+      if (state.lifecycle !== "placed") return undefined;
+      return { ...state, lifecycle: "in-flight" };
     case "pick-up":
       if (state.lifecycle !== "placed" || !action.actorId) return undefined;
       return { ...state, lifecycle: "held", holderId: action.actorId };

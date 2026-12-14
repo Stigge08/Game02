@@ -2,12 +2,16 @@ import type { ExplosiveKind } from "./explosives.js";
 import { WEAPON_CATALOGUE } from "./weapons.js";
 import { isSentryVariant, type SentryRequest } from "./sentry.js";
 import type { PackPickupResult } from "./portablePacks.js";
+import { validArtilleryAim, type ArtilleryRequest } from "./artillery.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
 export const DEFAULT_SERVER_PORT = 2567;
 
 export const MESSAGES = {
+  artilleryAction: "artillery-action",
+  artilleryFeedback: "artillery-feedback",
+  deployableDepleted: "deployable-depleted",
   damageBearing: "damage-bearing",
   spawnSparringBot: "spawn-sparring-bot",
   removeSparringBot: "remove-sparring-bot",
@@ -24,8 +28,6 @@ export const MESSAGES = {
   hit: "hit",
   died: "died",
   respawned: "respawned",
-  startRevive: "startRevive",
-  cancelRevive: "cancelRevive",
   earlyRespawn: "earlyRespawn",
   downed: "downed",
   revived: "revived",
@@ -47,7 +49,6 @@ export const MESSAGES = {
   medicalKitFeedback: "medicalKitFeedback",
   grabAmmoCrate: "grabAmmoCrate",
   packPickupFeedback: "packPickupFeedback",
-  useAmmoCrate: "useAmmoCrate",
   ammoSupply: "ammoSupply",
   ammoCrateDepleted: "ammoCrateDepleted",
   reloadWeapon: "reloadWeapon",
@@ -60,6 +61,9 @@ export const MESSAGES = {
   useClassTool: "useClassTool",
   classToolValidated: "classToolValidated",
   classToolRejected: "classToolRejected",
+  binocularSpot: "binocularSpot",
+  repairIntent: "repairIntent",
+  repairStatus: "repairStatus",
 } as const;
 
 export const PLAYER_MAX_HEALTH = 100;
@@ -232,9 +236,20 @@ export function isBotDifficultyMessage(message: unknown): message is BotDifficul
   return typeof percent === "number" && Number.isInteger(percent) && percent >= 0 && percent <= 100;
 }
 export type ClassLoadoutMessage = { classId: string; toolOptionIds: string[] };
-export type ClassLoadoutConfirmedMessage = { classId: string; toolOptionIds: string[] };
+export type ClassLoadoutConfirmedMessage = { classId: string; toolOptionIds: string[]; pendingRespawn?: boolean };
 export type ClassLoadoutRejectedMessage = { reason: "INVALID_REQUEST" | "INVALID_LOADOUT" | "LOADOUT_LOCKED" };
 export type ClassToolActionMessage = { requestId: string; toolOptionId: string };
+export function isArtilleryRequest(value: unknown): value is ArtilleryRequest {
+  if (!value || typeof value !== "object") return false;
+  const request = value as Record<string, unknown>;
+  if (typeof request.requestId !== "string" || !request.requestId.length || request.requestId.length > 64 ||
+    typeof request.owner !== "string" || !request.owner.length || request.owner.length > 64) return false;
+  if (request.action === "aim" || request.action === "target") {
+    return typeof request.yaw === "number" && typeof request.pitch === "number" &&
+      validArtilleryAim({ yaw: request.yaw, pitch: request.pitch });
+  }
+  return request.action === "exit" || request.action === "move" || request.action === "place";
+}
 export type PackPickupMessage = { id: string; requestId?: string };
 export type PackPickupFeedback = {
   requestId: string;
@@ -243,7 +258,9 @@ export type PackPickupFeedback = {
 export type ClassToolActionValidatedMessage = { requestId: string; toolOptionId: string };
 export type ClassToolActionRejectedMessage = {
   requestId: string;
-  reason: "INVALID_REQUEST" | "PLAYER_NOT_ALIVE" | "TOOL_NOT_EQUIPPED" | "DEPLOYMENT_UNAVAILABLE" | "HANDS_OCCUPIED" | "KIT_ALREADY_DEPLOYED";
+  reason: "INVALID_REQUEST" | "PLAYER_NOT_ALIVE" | "TOOL_NOT_EQUIPPED" | "DEPLOYMENT_UNAVAILABLE" | "HANDS_OCCUPIED" | "KIT_ALREADY_DEPLOYED" |
+    "SPOT_COOLDOWN" | "NO_SPOT_TARGET" |
+    "INVALID_PLACEMENT" | "FIELD_TOOL_NOT_READY";
 };
 
 export function isClassLoadoutMessage(message: unknown): message is ClassLoadoutMessage {
@@ -298,6 +315,6 @@ export function isThrowMessage(message: unknown): message is ThrowMessage {
 export function isExplosiveMessage(message: unknown): message is ExplosiveMessage {
   if (typeof message !== "object" || message === null) return false;
   const explosive = message as Record<string, unknown>;
-  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade" || explosive.kind === "stickyBomb") &&
+  return (explosive.kind === "grenade" || explosive.kind === "impactGrenade" || explosive.kind === "stickyBomb" || explosive.kind === "proximityBomb") &&
     isVector(explosive.origin) && isVector(explosive.direction);
 }
