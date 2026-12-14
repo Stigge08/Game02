@@ -30,6 +30,10 @@ Use this page to find the one document that owns a topic. Read only the document
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
 
+## Active architecture proposal
+
+- [Unified local and online gameplay migration plan](plans/unified-local-online-gameplay.md) — proposed move to one always-networked gameplay path, with local and remote server hosting. This is a plan only; current code still supports offline Training Range and `?online=1`.
+
 ## Archive
 
 Unimplemented concepts and superseded planning documents are retained in [documentation/archive/](archive/README.md). Archive documents are historical references, not active requirements.
@@ -40,4 +44,4 @@ Unimplemented concepts and superseded planning documents are retained in [docume
 - Update the owning document, not every document that mentions the feature.
 - Keep current status and verification evidence in `IMPLEMENTATION.md`; do not duplicate status checklists in the roadmap or feature specs.
 - Never mark tests as passing unless the exact command was run and its result recorded.
-- Move uncertain or superseded concepts to the archive rather than deleting them.
+- Move uncertain or superseded material to the archive rather than deleting it.
