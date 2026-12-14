@@ -31,44 +31,20 @@ Both adhesive bomb variants align their local -Z backing plate against the actua
 
 Recon throws proximity bombs through the existing sticky-charge bodies, collision/sticking rules, E pickup/drop/rethrow and normal blast paths. They arm 1.5 seconds after surface contact and require an exposed hostile within 1.5 m of its character center. Pickup disarms them; a subsequent surface contact restarts arming. Original-owner credit and cleanup do not transfer. The sensor never arms in flight or while held, and the 60-second lifetime is not reset by moving. Expiry is harmless, and remote charge detonation excludes proximity bombs. Online sensing/arming, physics, stock and explosion outcomes remain server-owned; clients render replicated arming status. Ground mines are deferred rather than equipped by Recon.
 
-## Explosive barrel chain-reaction requirements
+## Explosive barrel chain reactions
 
-Explosive barrels should behave like **Half-Life 2 barrels**: explosions impart motion and ignite nearby barrels, which then detonate at staggered times. Avoid near-simultaneous in-place detonations that collapse a chain into one explosion cluster.
+The barrel lifecycle is implemented in [shared/barrels.ts](../../shared/barrels.ts) and driven by the offline combat system or the authoritative online [BoxSim](../../server/rooms/boxSim.ts).
 
-### Chain reactions and critical state
+- Wooden barrels are ordinary physics props and cannot be damaged or detonated. Explosive barrels have 150 health and use the shared 4 m blast falloff.
+- A non-lethal firearm hit or blast ignites an explosive barrel with an 8-second burn. Further damage shortens the remaining burn by 0.04 seconds per damage point; it never resets or lengthens the timer.
+- A firearm hit that reduces health to zero uses the firearm path's zero-second fuse and detonates on the next simulation step. A blast that would reduce health to zero instead leaves the barrel at 1 health and starts a randomized 0.5–1.5-second critical fuse, allowing the blast impulse to move it before detonation.
+- Further damage to a critical barrel shortens its existing fuse by 0.04 seconds per damage point; it does not restart the fuse. If the remaining fuse reaches zero, detonation occurs on the next simulation step.
+- Barrel-originated explosions apply the configured 10× impulse multiplier to every affected physics box, not only other barrels. Impulses are applied to all affected bodies before blast damage/ignition is evaluated. Off-centre application also produces rotation.
+- The barrel blast applies 210 centre damage with the shared 4 m linear falloff. It affects exposed players, targets, boxes, barrels and structural bricks; cover/exposure checks remain active.
+- The barrel stays active through blast resolution and is disabled only after its explosion has been triggered. Online, the server owns health, fuse, attribution, explosion and inactive-state replication.
+- Throws and ordinary collision impacts are physical only; they do not themselves damage or ignite barrels.
 
-- A blast whose damage would reduce an explosive barrel to 0 health or below must **not detonate it immediately**.
-- Instead, enter a **critical burning state**: clamp health to 1, enable burning, and start a short randomized fuse of **0.5–1.5 seconds**.
-- The barrel remains a live physics object during this fuse. It can be launched, roll, tumble and travel before its secondary explosion.
-- This critical fuse is distinct from the ordinary burning fuse. Repeated qualifying blast damage must not reset it or cause immediate detonation.
-
-### Explosion impulse ordering and strength
-
-- Apply the explosion's physical impulse to affected objects **before evaluating/applying blast damage**.
-- A barrel-originated explosion applies the configured **10× blast-impulse multiplier to every affected physics object** (boxes, barrels and other dynamic bodies), relative to a normal explosive blast. The multiplier is selected from the explosion source; a normal grenade, launcher round or sticky bomb remains at 1×. Barrel blast damage is configured centrally as `EXPLOSIVE_BARREL.blastDamage` (currently 210 at the centre, with the shared 4 m linear falloff), enough to put the nearby sandbox cluster into the critical fuse state.
-- Impulses should produce clearly visible airborne movement of nearby barrels, enabling the chain reaction to spread spatially.
-- Preserve the normal blast falloff, cover/exposure rules and applicable physics limits; the multiplier is specifically for explosive barrels.
-
-### Ignition and ordinary burning fuse
-
-- Any firearm or blast damage that leaves an explosive barrel alive ignites it.
-- A normally ignited barrel uses the existing **8-second fuse**.
-- Every additional point of damage reduces its remaining fuse by **1/25 second (0.04 s)**. Do not lengthen or reset the fuse when taking further damage.
-- Throws and collision impacts are purely physical: they must never deal damage or ignite a barrel.
-
-### Detonation lifecycle
-
-- When either the critical fuse or ordinary burning fuse expires, trigger the existing sticky-bomb explosion behavior.
-- The blast must affect players, targets, ragdolls, boxes, explosive barrels and structural bricks.
-- Keep the barrel visible and physically present until its explosion has actually been triggered. Only then hide/disable/remove it from active simulation and replicate the inactive state. Avoid a pre-explosion visual pop-out.
-- Preserve server authority for online barrel health, ignition/fuse transitions, impulse/damage ordering, detonation and inactive-state replication; clients must not independently decide authoritative outcomes.
-
-### Desired chain-reaction sequence
-
-1. An initial barrel explosion launches all nearby physics objects with the source-specific impulse multiplier, including explosive barrels that can continue the chain.
-2. The blast ignites surviving barrels; lethal blast damage leaves them at 1 health in critical burning state.
-3. Their short randomized fuses allow them to move and spread the reaction before detonating.
-4. Secondary explosions occur at distinct positions and times, producing a visible cascading chain rather than one simultaneous cluster.
+The staggered critical fuses and strong source-specific impulse let nearby barrels move before their own explosions. The server integration tests cover the chain and the multiplier applied to non-barrel physics boxes in [boxSim.test.ts](../../server/rooms/boxSim.test.ts).
 
 ## Decision: falling pieces are client-local presentation
 
