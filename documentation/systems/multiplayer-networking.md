@@ -22,15 +22,16 @@
 
 Never trust client-declared damage, victim IDs or final physical state. Validate origin/reach, rate, ownership, line of sight and action preconditions server-side.
 
-## Existing module responsibilities
+## Source ownership
 
-- `shared/protocol.ts`: wire messages/shared protocol and spawn definitions.
-- `shared/gameState.ts`: shared state types.
-- `src/net/networkClient.ts`: browser connection integration.
-- `server/rooms/GameRoom.ts`: room orchestration.
-- `server/rooms/poseValidation.ts`, `hitscan.ts`, `targetSim.ts`, `boxSim.ts`: validation and authoritative simulation boundaries.
+- `server/app.config.ts` registers the `game`, `practice` and `checkpoint` rooms.
+- `server/rooms/GameRoom.ts` owns shared room orchestration; `PracticeRoom` and `CheckpointRoom` specialize capacity and mode.
+- `shared/playSession.ts` and `shared/checkpoint.ts` define mode identifiers and checkpoint rules/map data.
+- `shared/protocol.ts` owns message names, request/response types and validation helpers; `shared/gameState.ts` owns the Colyseus schema.
+- `src/net/networkClient.ts` connects, sends client intent and translates state patches/messages into presentation callbacks.
+- `server/rooms/poseValidation.ts`, `hitscan.ts`, `targetSim.ts` and `boxSim.ts` implement server-side validation and simulation boundaries. `GameRoom.ts` applies authoritative brick damage and broadcasts resulting changes.
 
-Keep shared contracts browser/Node compatible and avoid leaking server-only state.
+Keep shared contracts browser/Node compatible and avoid leaking server-only state. A schema field is persistent replicated state; a room message is an event/request. Do not add a second representation of the same authoritative fact without a concrete late-join or lifecycle requirement.
 
 ## Replication principles
 
@@ -88,6 +89,15 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Supported re-placement retains ownership, HP, rounds and age and automatically returns the carrier to aiming. Preview cancellation/menu changes are client presentation only and retain the carried gun. Lifecycle release restores its last grounded anchor without restarting a salvo; moving guns are excluded from support-loss checks.
 - Replicated devices include chassis heading, barrel aim, HP, rounds, operator, moving state and locked warning point. Artillery shells join existing projectile replication; first impact reuses the ordinary authoritative explosion/structural paths. Late joiners receive current state, not old shot/removal effects.
 - `deployable-depleted` is cosmetic-only for sentries/artillery. Depletion removes the body/device/operator but not in-flight rounds; artillery's one-active-device allowance becomes available again. Expiry, damage, support loss, owner respawn/disconnect and room disposal clean up the appropriate state.
+
+## Automated test boundaries
+
+- `server/rooms/GameRoom.test.ts`: in-process Colyseus room integration, state changes, authority and replication.
+- `server/rooms/poseValidation.test.ts` and `hitscan.test.ts`: server input and hit validation.
+- `server/rooms/boxSim.test.ts`: authoritative physical objects, explosives and blast outcomes.
+- `src/net/netConditions.test.ts` and `networkStatus.test.ts`: client network-condition simulation and connection-status presentation.
+
+Run the relevant focused suite, then the full checks when appropriate. A test file existing does not establish that it currently passes; executed results belong in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
 
 ## Known gaps
 
