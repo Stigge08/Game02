@@ -283,7 +283,7 @@ describe("game room", () => {
       room.onMessage(MESSAGES.sparringNotice, () => {});
       room.onMessage(MESSAGES.downed, () => {});
       room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => {
-        if (effect.kind === "firearm") shots.push(performance.now());
+        if (effect.kind === "firearm-launch") shots.push(performance.now());
       });
       room.onMessage(MESSAGES.damageBearing, (bearing: number) => bearings.push(bearing));
       room.send(MESSAGES.spawnSparringBot, "enemy");
@@ -1010,8 +1010,12 @@ describe("game room", () => {
     expect(shooter.state.players.get(victim.sessionId)).toMatchObject({ helmetEquipped: false, downed: false });
     expect(knockoffs).toEqual([expect.objectContaining({
       kind: "helmet-knockoff", shooterId: shooter.sessionId, target: victim.sessionId, classId: "assault",
-      point: expect.objectContaining({ y: EYE_HEIGHT, z: 5 }), direction: { x: 1, y: 0, z: 0 },
+      point: expect.objectContaining({ z: 5 }), direction: expect.objectContaining({ z: 0 }),
     })]);
+    const knockoff = knockoffs[0];
+    if (knockoff.kind !== "helmet-knockoff") throw new Error("Missing helmet knockoff");
+    expect(knockoff.point.y).toBeLessThan(EYE_HEIGHT);
+    expect(knockoff.direction.x).toBeCloseTo(1);
 
     // A shot fired from a fake origin is ignored.
     shooter.send(MESSAGES.shot, { ...shot(1), origin: { x: -6, y: EYE_HEIGHT, z: 5 } });
@@ -1262,11 +1266,12 @@ describe("game room", () => {
       const healthAfterHit = victim.state.players.get(victim.sessionId)!.health;
       expect(healthAfterHit).toBeLessThan(PLAYER_MAX_HEALTH);
       expect(victim.state.bricks.size).toBe(0);
-      expect(effects[0].kind).toBe("firearm");
-      if (effects[0].kind !== "firearm") throw new Error("Missing firearm effect");
-      expect(effects[0].end.z).toBeCloseTo(2.55);
-      expect(effects[1]).toMatchObject({
-        kind: "firearm-impact", target: victim.sessionId, origin: shot.origin, direction: shot.direction,
+      expect(effects[0]).toMatchObject({ kind: "firearm-launch", slot: 0 });
+      expect(effects[1].kind).toBe("firearm");
+      if (effects[1].kind !== "firearm") throw new Error("Missing firearm effect");
+      expect(effects[1].end.z).toBeCloseTo(2.55);
+      expect(effects[2]).toMatchObject({
+        kind: "firearm-impact", target: victim.sessionId, origin: shot.origin,
       });
       victim.send(MESSAGES.pose, { ...pose, x: 8.5, z: 0 });
       await wait(200);
@@ -1279,11 +1284,12 @@ describe("game room", () => {
       expect(victim.state.bricks.size).toBe(1);
       expect(fractures).toHaveLength(1);
       expect(fractures[0].z).toBeCloseTo(1.2);
-      expect(effects).toHaveLength(4);
-      expect(effects[2].kind).toBe("helmet-knockoff");
-      expect(effects[3].kind).toBe("firearm");
-      if (effects[3].kind !== "firearm") throw new Error("Missing firearm effect");
-      expect(effects[3].end.z).toBeCloseTo(1.2);
+      expect(effects).toHaveLength(6);
+      expect(effects[3].kind).toBe("helmet-knockoff");
+      expect(effects[4]).toMatchObject({ kind: "firearm-launch", slot: 1 });
+      expect(effects[5].kind).toBe("firearm");
+      if (effects[5].kind !== "firearm") throw new Error("Missing firearm effect");
+      expect(effects[5].end.z).toBeCloseTo(1.2);
       expect(ownEffects).toEqual(effects);
     } finally {
       await shooter.leave();
@@ -1291,7 +1297,7 @@ describe("game room", () => {
     }
   });
 
-  it("lets a firearm ray pass through a downed actor without damaging them or shortening bleedout", async () => {
+  it("waits for the bullet to travel, passing through a downed actor without shortening bleedout", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create<GameState>(GAME_ROOM);
     const downed = await client.joinById<GameState>(shooter.roomId);
@@ -1312,7 +1318,13 @@ describe("game room", () => {
       shooter.send(MESSAGES.shot, {
         weapon: 0, origin: { x: -10, y: 1, z: 12 }, direction: { x: 0, y: 0, z: -1 },
       });
+      await expect.poll(() => effects).toMatchObject([{ kind: "firearm-launch", slot: 0 }]);
+      expect(victim.health).toBe(PLAYER_MAX_HEALTH);
+      local["stepFirearmProjectiles"](0.005);
+      expect(victim.health).toBe(PLAYER_MAX_HEALTH);
+      local["stepFirearmProjectiles"](0.01);
       await expect.poll(() => effects).toMatchObject([
+        { kind: "firearm-launch" },
         { kind: "firearm" },
         { kind: "firearm-impact", target: standing.sessionId },
       ]);
@@ -2310,7 +2322,7 @@ describe("game room", () => {
         const range = 1.8;
         const distance = 1 - SUPPLY_STATION_SIZE[0] / 2;
         const trace = (start: typeof origin) => local["resolveFirearmRay"](start, direction, range,
-          { damage: 0, boxImpulse: 0 }, room.sessionId, undefined, undefined, false).distance;
+          { damage: 0, boxImpulse: 0 }, room.sessionId).distance;
         expect(trace(origin)).toBeCloseTo(distance);
         await expect.poll(() => world.castRay(new RAPIER.Ray(origin, direction), range, true)?.timeOfImpact)
           .toBeCloseTo(distance);
@@ -2383,7 +2395,7 @@ describe("game room", () => {
       const direction = { x: 0, y: 0, z: -1 };
       for (const melee of [true, false]) {
         expect(local["resolveFirearmRay"](origin, direction, PUNCH.reach, { damage: TARGET_RULES.health * 2, boxImpulse: 0 },
-          room.sessionId, peer, undefined, false, melee).hit).toBe(true);
+          room.sessionId, peer, undefined, undefined, melee).hit).toBe(true);
       }
       await expect.poll(() => effects).toMatchObject([
         { kind: "punch-impact", contact: "actor", target: dummy.def.id },
@@ -2495,7 +2507,7 @@ describe("game room", () => {
       const origin = { x: dummy.x + 0.42, y: 0.6, z: dummy.z + 1 };
       const direction = { x: 0, y: 0, z: -1 };
       const punch = (start = origin) => local["resolveFirearmRay"](start, direction, PUNCH.reach,
-        { damage: PUNCH.damage, boxImpulse: 0 }, room.sessionId, undefined, undefined, false, true);
+        { damage: PUNCH.damage, boxImpulse: 0 }, room.sessionId, undefined, undefined, undefined, true);
       punch({ ...origin, x: dummy.x + 0.6 });
       punch();
       local["shotBlockers"].push({

@@ -160,7 +160,9 @@ export type ShotMessage = {
 };
 
 export type WeaponEffectMessage =
-  | { kind: "firearm" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
+  | { kind: "firearm-launch"; id: string; shooterId: string; slot: 0 | 1; launch: import("./firearmBallistics.js").BulletLaunch }
+  | { kind: "firearm"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"]; bulletId: string; flightTime: number }
+  | { kind: "sentry-bullet" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
   | { kind: "launcher" | "punch"; shooterId: string }
   | { kind: "firearm-impact"; shooterId: string; target: string; origin: ShotMessage["origin"]; point: ShotMessage["origin"]; direction: ShotMessage["direction"] }
   | { kind: "helmet-knockoff"; shooterId: string; target: string; classId: SoldierClassId; point: ShotMessage["origin"]; direction: ShotMessage["direction"] }

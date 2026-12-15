@@ -598,40 +598,46 @@ describe("network client", () => {
       shooter.sendShot(shot);
       shooter.sendShot(shot);
       await wait(250);
-      expect(remoteEffects).toHaveLength(3);
+      expect(remoteEffects).toHaveLength(4);
       expect(ownEffects).toEqual(remoteEffects);
-      const effect = remoteEffects[0];
+      const departure = remoteEffects[0];
+      expect(departure).toMatchObject({ kind: "firearm-launch", shooterId: shooter.localId, slot: 0,
+        launch: { origin: shot.origin } });
+      if (departure.kind !== "firearm-launch") throw new Error("Missing firearm launch");
+      const effect = remoteEffects[1];
       expect(effect.kind).toBe("firearm");
       if (effect.kind !== "firearm") throw new Error("Missing firearm effect");
       expect(effect.shooterId).toBe(shooter.localId);
+      expect(effect.bulletId).toBe(departure.id);
+      expect(effect.flightTime).toBeGreaterThan(0);
       expect(effect.origin).toEqual(shot.origin);
       expect(effect.end.x).toBeCloseTo(-5.35);
       expect(effect.end.y).toBeCloseTo(1.72);
       expect(effect.end.z).toBeCloseTo(5);
-      expect(remoteEffects[1]).toMatchObject({
+      expect(remoteEffects[2]).toMatchObject({
         kind: "firearm-impact", shooterId: shooter.localId, target: observer.localId, origin: shot.origin,
-        direction: { x: 1, y: 0, z: 0 }, point: effect.end,
+        point: effect.end,
       });
-      expect(remoteEffects[2]).toMatchObject({ kind: "helmet-knockoff", target: observer.localId });
+      expect(remoteEffects[3]).toMatchObject({ kind: "helmet-knockoff", target: observer.localId });
 
       shooter.sendShot({ ...shot, origin: { x: -5, y: 1.72, z: 5 } });
       await wait(200);
-      expect(remoteEffects).toHaveLength(3);
+      expect(remoteEffects).toHaveLength(4);
       shooter.sendExplosive({ kind: "impactGrenade", origin: shot.origin, direction: shot.direction });
       await wait(250);
-      expect(remoteEffects[3]).toEqual({ kind: "launcher", shooterId: shooter.localId });
+      expect(remoteEffects[4]).toEqual({ kind: "launcher", shooterId: shooter.localId });
       shooter.sendExplosive({ kind: "impactGrenade", origin: shot.origin, direction: shot.direction });
       shooter.sendExplosive({ kind: "grenade", origin: shot.origin, direction: shot.direction });
       await wait(200);
-      expect(remoteEffects).toHaveLength(4);
-      expect(ownEffects).toEqual(remoteEffects.slice(0, 3));
+      expect(remoteEffects).toHaveLength(5);
+      expect(ownEffects).toEqual(remoteEffects.slice(0, 4));
     } finally {
       await observer.disconnect();
       await shooter.disconnect();
     }
   });
 
-  it("ends a remote tracer at a dynamic box", async () => {
+  it("ends an authoritative bullet at a dynamic box", async () => {
     const effects: WeaponEffectMessage[] = [];
     const boxHits: string[] = [];
     const shooter = new NetworkClient(URL, { onBoxHit: (hit) => boxHits.push(hit.id) });
@@ -647,9 +653,8 @@ describe("network client", () => {
       });
       await wait(250);
       expect(boxHits).toHaveLength(1);
-      const effect = effects[0];
-      expect(effect.kind).toBe("firearm");
-      if (effect.kind !== "firearm") throw new Error("Missing firearm effect");
+      const effect = effects.find(({ kind }) => kind === "firearm");
+      if (effect?.kind !== "firearm") throw new Error("Missing firearm endpoint");
       expect(effect.end.x).toBeGreaterThan(-5.5);
       expect(effect.end.x).toBeLessThan(-4);
     } finally {

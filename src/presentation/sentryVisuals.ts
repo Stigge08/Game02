@@ -212,10 +212,8 @@ export class SentryVisuals {
     model.flash.visible = true;
     model.recoil.position.z = FINISH[snapshot.variant].kick;
     model.authored.step(0);
-    if (snapshot.variant === "heavy") {
-      // The sentry may despawn after firing its last round, before that round's snapshot arrives.
-      this.roundMuzzles.set(id, { position: this.muzzlePosition(model), remaining: 0.5 });
-    }
+    // The sentry may despawn after firing its last round, before that round's snapshot arrives.
+    this.roundMuzzles.set(id, { position: this.muzzlePosition(model), remaining: 0.5 });
   }
   private muzzlePosition(model: Model): THREE.Vector3 {
     const muzzle = model.authored.model?.getObjectByName("muzzle_socket") ?? model.muzzle;
@@ -228,7 +226,7 @@ export class SentryVisuals {
       return cached.position;
     }
     const entry = this.models.get(id);
-    return entry?.snapshot.variant === "heavy" ? this.muzzlePosition(entry.model) : undefined;
+    return entry ? this.muzzlePosition(entry.model) : undefined;
   }
   step(delta: number): void {
     for (const [id, shot] of this.roundMuzzles) {

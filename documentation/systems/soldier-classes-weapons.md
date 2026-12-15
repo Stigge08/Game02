@@ -27,7 +27,7 @@ These are starting values, not balance targets. Deploy displays the selected wea
 | DMR | 80 | 3.5 | 12 + 48 | 1.75 | 105 |
 | Bolt-Action Rifle | 95 | 1.1 | 5 + 25 | 2.15 | 130 |
 
-Firearms still use server-authoritative hitscan. The DMR and Bolt-Action Rifle fire once per trigger press; bolt cycling is visual. The rocket launches at 38 m/s with 30% of normal projectile gravity. The grenade launcher launches at 25 m/s with 80% of normal projectile gravity. Ammunition, impact and blast rules are unchanged.
+Rifles and sidearms fire server-simulated bullets with travel time and drop. The visible round starts at the equipped weapon's muzzle in first and third person; collision follows the server-validated aim origin rather than the animated model. The DMR and Bolt-Action Rifle fire once per trigger press; bolt cycling is visual. The rocket launches at 38 m/s with 30% of normal projectile gravity. The grenade launcher launches at 25 m/s with 80% of normal projectile gravity. Ammunition, damage and explosive blast rules are unchanged.
 
 ## Current loadout configuration
 

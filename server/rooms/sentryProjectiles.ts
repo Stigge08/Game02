@@ -37,8 +37,9 @@ export class SentryProjectiles {
 
   snapshots() {
     return [...this.projectiles.values()].map(({ id, shot, position }) => {
-      if (SENTRY.variants[shot.variant].projectile !== "impactGrenade") return { id, kind: "bullet" as const, ...position };
-      return { id, ...launcherRoundSnapshot(shot.id, position, shot.direction) };
+      const snapshot = launcherRoundSnapshot(shot.id, position, shot.direction);
+      if (SENTRY.variants[shot.variant].projectile !== "impactGrenade") return { id, ...snapshot, kind: "bullet" as const };
+      return { id, ...snapshot };
     });
   }
   removeOwned(ownerId: string): void {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { muzzleTracerStart, PlayerView } from "./playerView.js";
+import { PlayerView } from "./playerView.js";
 import { PLAYER_VIEW_TUNING as T } from "./playerViewTuning.js";
 import { findPickupTarget } from "../game/pickupTarget.js";
 import { SupplyPackVisuals } from "../adapters/rendering/three/supplyPackVisuals.js";
@@ -17,28 +17,6 @@ function box(x: number, y: number, z: number, width = 1): THREE.Mesh {
 }
 
 describe("player camera perspectives", () => {
-  it("draws a first-person tracer across the screen rather than down a single projected point", () => {
-    const camera = new THREE.PerspectiveCamera(T.normalFov, 16 / 9, 0.05, 100);
-    camera.updateMatrixWorld();
-    const origin = new THREE.Vector3();
-    const end = new THREE.Vector3(0, 0, -20);
-    const muzzle = new THREE.Vector3(0.42, -0.24, -1.4);
-    const start = muzzleTracerStart(origin, end, muzzle).project(camera);
-    const screenEnd = end.clone().project(camera);
-    expect(Math.abs(start.x - screenEnd.x)).toBeGreaterThan(0.1);
-    expect(Math.abs(start.y - screenEnd.y)).toBeGreaterThan(0.1);
-    expect(Math.abs(start.x)).toBeLessThan(1);
-    expect(Math.abs(start.y)).toBeLessThan(1);
-  });
-
-  it("keeps a tracer muzzle on the near side of a point-blank impact", () => {
-    const origin = new THREE.Vector3();
-    const end = new THREE.Vector3(0, 0, -0.2);
-    const start = muzzleTracerStart(origin, end, new THREE.Vector3(0.42, -0.24, -1.4));
-    expect(start.z).toBeGreaterThan(end.z);
-    expect(start.z).toBeLessThan(origin.z);
-    expect(start.x).toBeGreaterThan(0);
-  });
   it("orbits the attacker without restarting on duplicate events and returns to the player on command", () => {
     const camera = new THREE.PerspectiveCamera(T.normalFov);
     const view = new LifecycleCamera(camera);

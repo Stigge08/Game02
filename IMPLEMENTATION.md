@@ -258,6 +258,11 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Shaped the shared visible chest and pelvis without changing rig anchors, colliders, hitboxes, local raycast volumes or weapon poses. Re-exported the Recon light and Support heavy carriers with closer plates and fitted straps and side bands; their chest socket and protection rules are unchanged. Other armor sets were not re-fitted.
 - The focused run passed 86 tests across torso geometry, ragdoll presentation, physics and animation, including contact checks on both real armor GLBs. The full suite passed 695 tests across 93 files; the production build passed with the existing chunk-size warning. Owner visual review remains for both carriers in idle, aim, crouch and downed poses; no browser playtest was run.
 
+### Physical firearm projectiles
+
+- Every player and sparring-bot rifle or sidearm uses the server's swept bullet flight, with shared speed and drop tuning. Impacts reuse the existing armor, damage, props and structural rules. Removed the instant tracer lines. Visible rounds start at the held muzzle in first and third person; range targets and sentries also use their muzzle for the already-traveling bullet visuals. Explosive trajectory and blast rules are unchanged.
+- `npm test -- --maxWorkers=2 --silent` passed all 698 tests across 96 files, and `npm run build` passed with the existing chunk-size warning. Checks cover deferred damage, a thin obstacle intercepting after launch, range expiry, a visual round beginning at the muzzle, and point-blank clipping. Owner playtest: check third-person muzzle departure for a primary and sidearm, moving-target lead and drop at range, and cover at point-blank range. No browser playtest was run.
+
 ### Soldier class gameplay integration
 
 - Deploy now offers each class's recommended primary, all alternative primaries, both launchers, and weapon stats. The server applies active or queued loadouts in the existing fixed slots and restores both on reconnect. Regular firearms remain hitscan; both launchers use the same impact projectile rules, with higher launch speed for the rocket.

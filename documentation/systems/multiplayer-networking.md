@@ -7,7 +7,7 @@
 - Client joins the `game` room; prototype capacity is up to 8 players.
 - `practice` is a one-human room with manually spawned bots. `checkpoint` and `base-destruction` share an authoritative 2v2 roster: a new human replaces a bot without taking over its actor state, and final host leave transfers leadership. Bots replicate through the existing soldier pose and lifecycle bridge; private intent is not included in normal replication. The Sparring Range developer diagnostic can be requested only for bots belonging to that room's human occupant.
 - `server/rooms/GameRoom.ts` orchestrates room lifecycle, state and messages.
-- Server modules separate pose validation, hitscan, target simulation and box simulation.
+- Server modules separate pose validation, firearm flight and ray queries, target simulation and box simulation.
 - Client pose updates are sent at up to 20 Hz and only when changed; remote players are smoothed/interpolated.
 - Local camera look updates every render frame; camera position interpolates between fixed movement steps without changing the gameplay pose. Health patches synchronize health directly. Incapacitation gates movement without discarding held movement keys; menu/focus/connection loss still clears input. Human spawn/teleport cylinders retain the controller's 1 cm contact gap to avoid intermittent ground-sweep stalls.
 - Server validates pose/movement and weapon requests; owns damage, target state, physical boxes/explosives, structural brick state and ragdoll triggers in every mode.
@@ -45,8 +45,8 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Cosmetic effects may be client-local when nonblocking and nonauthoritative.
 - Player pose metadata includes crouching, grounded state, vertical velocity, aiming and equipped weapon (`-1` unarmed, `0..2` weapon slots). Optional fields preserve legacy fallbacks. The server validates field shapes/ranges and uses crouching to choose the punch origin; the other fields do not decide damage, ammunition, weapon ownership or movement legality. Targets publish server-owned yaw/pitch/aiming and their existing weapon slot.
 - For confirmed player damage, the server sends only the horizontal attack bearing to the victim. The HUD rotates the cue relative to current view yaw; it does not receive an attacker position.
-- Rifle and pistol tracers use the server-confirmed endpoint for both the shooter and observers. The shooter's first-person view offsets only the visual start to the muzzle, shortened for point-blank hits; this does not change hit validation or cover. The muzzle flash still plays immediately.
-- Confirmed firearm actor contacts publish the accepted actor ID, ray and impact point. Clients use that event to select a cosmetic limb reaction and tint rather than guessing from a later health update. The limb does not affect damage, cover, or the tracer endpoint.
+- Player and sparring-bot firearms use one bounded server simulation. Every step sweeps the curved trajectory through current cover and actors instead of resolving the hit at trigger time. The server validates intent, aim origin, fire rate and ammunition before launch; the rendered muzzle is not trusted for collision. Cosmetic launch and stop messages share a bullet ID. Clients start a visible round at the held weapon socket and converge to the server's trajectory, suppressing departures already past a point-blank stop. These short-lived visuals are not replayed for late joiners. Existing explosive flight is unchanged.
+- Confirmed firearm actor contacts publish the accepted actor ID, local flight segment and impact point. Clients use that event to select a cosmetic limb reaction and tint rather than guessing from a later health update. The limb does not affect damage, cover, or the bullet endpoint.
 - Remote intent and target presentation update before the existing fixed physics step; rendering interpolates the resulting rig poses. Online presentation continues while the deploy menu is open without enabling local movement/fire input. Server-owned downed/revive and death/respawn events change presentation ownership; death bodies remain client-local.
 - Introduce sequence/reconciliation/compatibility mechanisms only with concrete needs and documented semantics.
 
@@ -87,7 +87,7 @@ Keep shared contracts browser/Node compatible and avoid leaking server-only stat
 - Pickup immediately opens the carrier's ground-placement preview and hides their carried model. Other clients still see the held device. Preview cancellation does not drop it or restore its resources.
 - A bounded per-client result cache makes repeated request IDs idempotent; `sentryFeedback` reports accepted/rejected outcomes. Client-incarnation prefixes avoid request collisions after reload. `state.sentries` replicates variant, original owner/holder, body transform, base-relative yaw/pitch joint angles, HP, rounds, age and lifecycle presentation state. Clients smooth these joint angles for display only.
 - The server acquires living visible training targets and hostile non-downed soldiers (bots or humans) within the placement arc at 10 Hz. It excludes the original owner and their teammates, respects friendly/physical blockers, slews the joints, confirms sustained alignment and emits finite, bounded travelling shots along the authoritative bore direction. Each swept segment reuses the authoritative firearm first-impact resolver, damaging hostile soldiers, structures, boxes/barrels and sentries. Friendly soldier impacts block bullets without friendly damage.
-- Heavy shells use a server-owned swept launcher-radius collider and normal explosion resolution at the first impact, with no separate direct damage. They replicate as `impactGrenade` projectiles, use a `sentry-shell` firing effect rather than a bullet tracer, and broadcast the existing explosion event.
+- Heavy shells use a server-owned swept launcher-radius collider and normal explosion resolution at the first impact, with no separate direct damage. They replicate as launcher rounds, use a `sentry-shell` firing effect, and broadcast the existing explosion event.
 - Sentry shot positions share projectile replication; firing effects identify the sentry, not the owner's first-person weapon. Late joiners receive current devices/projectiles, never old firing events. Removal covers expiry, destruction, final owner leave/respawn and room disposal; carrier downing/drop releases the device.
 
 ## Artillery authority
@@ -124,7 +124,7 @@ Run the relevant focused suite, then the full checks when appropriate. A test fi
 ## Known gaps
 
 - Owner browser/two-client verification of automatic recovery, same-tab reload and visual resynchronization.
-- Lag compensation/rewind for hitscan.
+- Lag compensation for firearm launch and projectile interactions.
 - Complete native-input visual verification of player animation, including impaired transport and extreme support/aim cases.
 - Production authentication, abuse prevention, monitoring and deployment hardening.
 - Real network/load tests beyond in-process tests and temporary tunnel smoke testing.

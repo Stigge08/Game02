@@ -80,8 +80,10 @@ import { GameHud } from "./presentation/hud";
 import { GameMenu, handleRespawnShortcut } from "./presentation/menu";
 import { RoundTransitions } from "./presentation/roundTransitions";
 import { DownedPresentation } from "./presentation/downedPresentation";
-import { muzzleTracerStart, PlayerView } from "./presentation/playerView";
+import { PlayerView } from "./presentation/playerView";
 import { advanceProjectileFlight, beginProjectileFlight, type ProjectileFlight } from "./presentation/projectileFlight";
+import { FirearmFlight } from "./presentation/firearmFlight";
+import { bulletPosition, FIREARM_BALLISTICS } from "../shared/firearmBallistics";
 import { CarbineView } from "./presentation/carbineView";
 import { SidekickView } from "./presentation/sidekickView";
 import { AuthoredWeaponView, type AuthoredWeaponSlug } from "./presentation/authoredWeaponView";
@@ -363,6 +365,7 @@ network = serverUrl
         serverBoxes.clear();
         localLauncherDeparture = undefined;
         for (const id of [...serverProjectiles.keys()]) removeServerProjectile(id);
+        firearmFlight.clear();
         for (const projectile of serverExplosives.values()) {
           disposeFieldProjectile(projectile.mesh);
           scene.remove(projectile.mesh);
@@ -425,6 +428,7 @@ network = serverUrl
       onDamageBearing: (bearing) => damageIndicator.show(bearing, performance.now()),
       onSparringDebug: import.meta.env.DEV ? (message) => sessionMenu.showDebug(message) : undefined,
       onCheckpointReset: () => {
+        firearmFlight.clear();
         punchAt = undefined;
         sessionMenu.resetResults();
         spotMarkers.clear();
@@ -512,35 +516,32 @@ network = serverUrl
           }
           return;
         }
-        remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
-        if (effect.kind === "firearm" || effect.kind === "sentry-shell") {
-          const origin = new THREE.Vector3().copy(effect.origin);
-          const end = new THREE.Vector3().copy(effect.end);
-          const direction = end.clone().sub(origin);
-          sentryClient.visuals.fire(effect.shooterId, direction);
-          if (effect.kind === "sentry-shell") return;
-          const own = effect.shooterId === network?.localId;
-          if (detachedHelmets.length && direction.lengthSq() > 0) {
-            const ray = new THREE.Raycaster(origin, direction.clone().normalize(), 0, direction.length());
-            let nearest: { helmet: (typeof detachedHelmets)[number]["visual"]; point: THREE.Vector3 } | undefined;
-            for (const { visual } of detachedHelmets) {
-              const hit = visual.shotContact(ray);
-              if (!hit) continue;
-              nearest = { helmet: visual, point: hit.point };
-              ray.far = hit.distance;
-            }
-            if (nearest) {
-              nearest.helmet.kick(ray.ray.direction);
-              showImpactPuff(nearest.point, 0xffdc9d, 0.12, 0.10);
-            }
-          }
-          ragdollSystem?.downedImpactAlong(effect.origin, effect.end, own ? LOCAL_RAGDOLL_ID : effect.shooterId, "firearm");
-          const fromMuzzle = own && playerView.mode === "first-person" && weaponHolder.visible && !lifecycleCamera.active;
-          const authoredView = localWeaponView(flashWeaponIndex);
-          const muzzle = authoredView?.root.visible ? authoredView.muzzle : flashes[flashWeaponIndex];
-          const start = fromMuzzle ? muzzleTracerStart(origin, end, muzzle.getWorldPosition(new THREE.Vector3())) : origin;
-          createTracer(start, end, own ? 0.11 : 0.075);
+        if (effect.kind === "firearm-launch") {
+          remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
+          firearmFlight.start(effect.id, effect.launch, firearmMuzzle(effect.shooterId, effect.slot));
+          return;
         }
+        if (effect.kind === "sentry-bullet" || effect.kind === "sentry-shell") {
+          sentryClient.visuals.fire(effect.shooterId, new THREE.Vector3().copy(effect.end).sub(effect.origin));
+          return;
+        }
+        if (effect.kind === "firearm") {
+          const own = effect.shooterId === network?.localId;
+          const launch = firearmFlight.finish(effect.bulletId, effect.end, effect.flightTime);
+          if (!launch) return;
+          const segments = Math.max(1, Math.ceil(effect.flightTime / FIREARM_BALLISTICS.maxSweepSeconds));
+          let from = effect.origin;
+          let helmetContact = false, downedContact = false;
+          for (let i = 1; i <= segments; i++) {
+            const to = i < segments ? bulletPosition(launch, effect.flightTime * i / segments) : effect.end;
+            if (!helmetContact) helmetContact = kickHelmetAlong(from, to);
+            if (!downedContact) downedContact = Boolean(ragdollSystem?.downedImpactAlong(from, to,
+              own ? LOCAL_RAGDOLL_ID : effect.shooterId, "firearm"));
+            from = to;
+          }
+          return;
+        }
+        remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
       },
       onPunchRejected: (reason) => setToast(reason),
       onTarget: (id, snapshot) => {
@@ -560,18 +561,25 @@ network = serverUrl
             projectileGeometry,
             position.kind === "bullet" ? projectileMaterials.bullet : projectileMaterials.impactGrenade,
           );
-          mesh.scale.setScalar(position.kind === "bullet" ? 0.045 : 0.16);
-          const muzzle = !replaying && position.kind === "launcher-round"
-            ? sentryClient.visuals.takeRoundMuzzle(position.sourceId) ?? launcherMuzzle(position.sourceId)
-            : undefined;
+          if (position.kind === "bullet") mesh.scale.set(0.022, 0.022, 0.085);
+          else mesh.scale.setScalar(0.16);
+          let muzzle: THREE.Vector3 | undefined;
+          if (!replaying && position.sourceId) {
+            muzzle = sentryClient.visuals.takeRoundMuzzle(position.sourceId);
+            if (!muzzle && position.kind === "launcher-round") muzzle = launcherMuzzle(position.sourceId);
+            if (!muzzle && position.kind === "bullet") {
+              const slot = serverTargets.get(position.sourceId)?.weaponSlot;
+              if (slot === 0 || slot === 1) muzzle = firearmMuzzle(position.sourceId, slot);
+            }
+          }
           scene.add(mesh);
           projectile = beginProjectileFlight(mesh, position, muzzle);
           serverProjectiles.set(id, projectile);
         }
         if (position.kind === "launcher-round") {
           attachLauncherRound(projectile.mesh);
-          projectile.mesh.quaternion.set(position.qx, position.qy, position.qz, position.qw);
         }
+        projectile.mesh.quaternion.set(position.qx, position.qy, position.qz, position.qw);
         projectile.goal.set(position.x, position.y, position.z);
       },
       onProjectileRemove: (id) => removeServerProjectile(id),
@@ -1287,11 +1295,6 @@ const sentryClient = new SentryClient(playerInteractionCamera, scene, {
   send: (request) => network?.sendSentryAction(request),
 }, shotBlockers);
 const targets: TargetState[] = [];
-const tracers: {
-  line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
-  timer: number;
-  duration: number;
-}[] = [];
 const projectileGeometry = new THREE.SphereGeometry(1, 10, 8);
 const projectileMaterials = {
   bullet: new THREE.MeshBasicMaterial({ color: 0xffe6a3 }),
@@ -1299,6 +1302,7 @@ const projectileMaterials = {
   grenade: new THREE.MeshBasicMaterial({ color: 0xb2cb54 }),
   stickyBomb: new THREE.MeshBasicMaterial({ color: 0xbc823e }),
 };
+const firearmFlight = new FirearmFlight(scene, projectileGeometry, projectileMaterials.bullet);
 const explosions: {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   timer: number;
@@ -1771,6 +1775,21 @@ function localWeaponView(slot: number) {
   return characterWeaponView(slot, LOCAL_RAGDOLL_ID);
 }
 
+function firearmMuzzle(shooterId: string, slot: 0 | 1): THREE.Vector3 | undefined {
+  const own = shooterId === network?.localId;
+  if (own && playerView.mode === "first-person" && weaponHolder.visible && !lifecycleCamera.active) {
+    const authored = localWeaponView(slot);
+    const muzzle = authored?.root.visible ? authored.muzzle : weaponModels[slot].getObjectByName("socket_muzzle");
+    return muzzle?.getWorldPosition(new THREE.Vector3());
+  }
+  const actor = own ? LOCAL_RAGDOLL_ID : shooterId;
+  if (!ragdollSystem?.has(actor)) return;
+  const muzzle = ragdollSystem.weaponMuzzle(actor, slot);
+  if (muzzle) return muzzle;
+  ragdollSystem.setHeldWeapon(actor, slot);
+  return ragdollSystem.weaponMuzzle(actor, slot);
+}
+
 function launcherMuzzle(shooterId: string, takeLocalDeparture = false): THREE.Vector3 | undefined {
   const slot = GRENADE_LAUNCHER_INDEX;
   if (shooterId !== network?.localId) return ragdollSystem?.weaponMuzzle(shooterId, slot);
@@ -2033,19 +2052,24 @@ function syncWeaponPresentation() {
   updateHud();
 }
 
-function createTracer(start: THREE.Vector3, end: THREE.Vector3, duration: number) {
-  if (start.distanceToSquared(end) < 1e-8) return;
-  const geometry = new THREE.BufferGeometry().setFromPoints([start, end]);
-  const line = new THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>(
-    geometry,
-    new THREE.LineBasicMaterial({
-      color: 0xfff0b4,
-      transparent: true,
-      opacity: 0.95,
-    }),
-  );
-  scene.add(line);
-  tracers.push({ line, timer: duration, duration });
+function kickHelmetAlong(from: { x: number; y: number; z: number }, to: typeof from): boolean {
+  if (!detachedHelmets.length) return false;
+  const origin = new THREE.Vector3().copy(from);
+  const direction = new THREE.Vector3().copy(to).sub(origin);
+  const distance = direction.length();
+  if (distance <= 0) return false;
+  const ray = new THREE.Raycaster(origin, direction.divideScalar(distance), 0, distance);
+  let nearest: { helmet: (typeof detachedHelmets)[number]["visual"]; point: THREE.Vector3 } | undefined;
+  for (const { visual } of detachedHelmets) {
+    const hit = visual.shotContact(ray);
+    if (!hit) continue;
+    nearest = { helmet: visual, point: hit.point };
+    ray.far = hit.distance;
+  }
+  if (!nearest) return false;
+  nearest.helmet.kick(direction);
+  showImpactPuff(nearest.point, 0xffdc9d, 0.12, 0.10);
+  return true;
 }
 
 function showEquipmentDepletionPuff(position: { x: number; y: number; z: number }) {
@@ -2663,6 +2687,7 @@ function reviveTarget(target: TargetState) {
 
 function updateTransientEffects(delta: number) {
   explosionEffects.update(delta);
+  firearmFlight.step(delta);
   for (let i = detachedHelmets.length - 1; i >= 0; i--) {
     const entry = detachedHelmets[i];
     entry.lifetime -= delta;
@@ -2702,17 +2727,6 @@ function updateTransientEffects(delta: number) {
     });
   }
 
-  for (let i = tracers.length - 1; i >= 0; i -= 1) {
-    const tracer = tracers[i];
-    tracer.timer -= delta;
-    tracer.line.material.opacity = Math.max(0, tracer.timer / tracer.duration);
-    if (tracer.timer <= 0) {
-      scene.remove(tracer.line);
-      tracer.line.geometry.dispose();
-      tracer.line.material.dispose();
-      tracers.splice(i, 1);
-    }
-  }
   for (let i = explosions.length - 1; i >= 0; i -= 1) {
     const explosion = explosions[i];
     explosion.timer -= delta;

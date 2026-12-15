@@ -89,6 +89,7 @@ import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
+import { FirearmProjectiles } from "./firearmProjectiles.js";
 import { launcherRoundSnapshot } from "./projectilePresentation.js";
 import { SENTRY, sentryVariantForTool, type SentryFeedback, type SentryResult } from "../../shared/sentry.js";
 import { needsAmmunition, refillAmmunition, stationSupplyPoint, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage, type ResupplyStation } from "../../shared/ammoCrate.js";
@@ -97,6 +98,7 @@ import {
   getLauncher, getWeaponDefinition, GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, SHOT_RAGDOLL_IMPULSE, STICKY_BOMB_INDEX,
 } from "../../shared/weapons.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
+import { GROUND_HALF_EXTENT } from "../../shared/physicsBoxes.js";
 import { TARGET_YAW, TARGET_HITBOXES, targetBounds } from "../../shared/targets.js";
 import { equippedBombKind, getDefaultSoldierLoadout, hasSoldierToolOption, isValidSoldierToolSelection, resolveSoldierWeapons } from "../../shared/soldierLoadouts.js";
 import { scaleBotDamage } from "../../shared/targets.js";
@@ -153,6 +155,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private ammoCrates?: AmmoCratePhysics;
   private sentries?: SentryPhysics;
   private readonly sentryProjectiles = new SentryProjectiles();
+  private readonly firearmProjectiles = new FirearmProjectiles();
   private readonly sentryRequests = new Map<string, Map<string, SentryFeedback>>();
   private readonly firearmAmmo = new Map<string, WeaponSystem>();
   private readonly selectedWeapon = new Map<string, number>();
@@ -766,7 +769,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           const { origin, direction } = this.toolRay(player);
           if (player.crouching) origin.y = player.y + CROUCH_EYE_HEIGHT;
           this.resolveFirearmRay(origin, direction, PUNCH.reach, { damage: PUNCH.damage, boxImpulse: 0 },
-            id, this.clients.find((client) => client.sessionId === id), undefined, false, true);
+            id, this.clients.find((client) => client.sessionId === id), undefined, undefined, true);
         }
       }
       if (attack.elapsed >= PUNCH.durationSeconds) this.punches.delete(id);
@@ -842,14 +845,15 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private handleShot(client: Client, message: ShotMessage) {
-    this.fireShot(client.sessionId, message, client);
+    this.fireShot(client.sessionId, message);
     this.sendInventory(client.sessionId);
   }
 
-  private fireShot(id: string, message: ShotMessage, client?: Client) {
+  private fireShot(id: string, message: ShotMessage) {
     const shooter = this.state.players.get(id);
     if (!shooter || !shooter.alive || shooter.downed || !this.canFight() || this.punches.has(id) ||
-      this.fieldTools.controlledBy(id) !== undefined || this.sentries?.heldBy(id) || !isShotMessage(message)) return;
+      this.fieldTools.controlledBy(id) !== undefined || this.sentries?.heldBy(id) || !isShotMessage(message) ||
+      this.firearmProjectiles.full) return;
     const rule = getWeaponDefinition(message.weapon === 0 ? shooter.primaryWeaponId : "sidekick");
     if (!rule) throw new Error("Missing authoritative firearm definition");
     const now = Date.now();
@@ -866,12 +870,15 @@ export class GameRoom extends Room<{ state: GameState }> {
     inventory.getActive().fireCooldown = 0;
     if (!inventory.fire()) return;
     this.lastShotAt.set(id, now);
-    this.resolveFirearmRay(ray.origin, ray.direction, rule.effectiveRange, rule, shooter.id, client);
+    this.broadcast(MESSAGES.weaponEffect, {
+      kind: "firearm-launch", shooterId: id, slot: message.weapon === 0 ? 0 : 1,
+      ...this.firearmProjectiles.launch(id, ray.origin, ray.direction, rule),
+    } satisfies WeaponEffectMessage);
   }
 
   private resolveFirearmRay(
     origin: Vec3, direction: Vec3, range: number, rule: { damage: number; boxImpulse: number },
-    ownerId: string, client?: Client, sentryId?: string, effects = true, melee = false,
+    ownerId: string, client?: Client, sentryId?: string, finish?: (distance: number) => void, melee = false,
   ): { hit: boolean; distance: number } {
     const candidates: ShotTarget[] = [];
     for (const player of this.state.players.values()) {
@@ -917,12 +924,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.broadcastPunchImpact(ownerId, origin, direction, distance, { contact });
       return { hit: contact === "surface", distance };
     }
-    if (effects) this.broadcast(MESSAGES.weaponEffect, {
-      kind: "firearm",
-      shooterId: sentryId ?? ownerId,
-      origin,
-      end: rayPoint(origin, direction, distance),
-    } satisfies WeaponEffectMessage);
+    if (hit || blocked) finish?.(distance);
     if (!melee && artillery && artillery.distance <= Math.min(boxHit?.distance ?? reach, device?.distance ?? reach)) {
       this.fieldTools.damage(artillery.owner, rule.damage);
       return { hit: true, distance };
@@ -1454,6 +1456,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
     }
     const players = [...this.state.players.values()];
+    if (this.canFight()) this.stepFirearmProjectiles(deltaMs / 1000);
+    else this.firearmProjectiles.clear();
     this.tickSparring(deltaMs / 1000, players);
     this.tickFieldTools(deltaMs / 1000, players);
     const boxes = this.boxes;
@@ -1515,7 +1519,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const { x, y, z, dx, dy, dz, kind } = projectile;
       Object.assign(synced, kind === "impactGrenade"
         ? launcherRoundSnapshot(projectile.shooter, projectile, { x: dx, y: dy, z: dz })
-        : { kind, x, y, z });
+        : { ...launcherRoundSnapshot(projectile.shooter, projectile, { x: dx, y: dy, z: dz }), kind });
     }
     for (const id of [...this.state.projectiles.keys()]) {
       if (!live.has(id)) this.state.projectiles.delete(id);
@@ -1580,6 +1584,20 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH * impulseMultiplier);
   }
 
+  private stepFirearmProjectiles(delta: number): void {
+    this.firearmProjectiles.step(delta, (bullet, origin, direction, reach, finish) => {
+      const ground = direction.y < 0 && origin.y >= 0 ? -origin.y / direction.y : Infinity;
+      const floorHit = ground <= reach &&
+        Math.abs(origin.x + direction.x * ground) <= GROUND_HALF_EXTENT &&
+        Math.abs(origin.z + direction.z * ground) <= GROUND_HALF_EXTENT;
+      const result = this.resolveFirearmRay(origin, direction, floorHit ? ground : reach, bullet, bullet.shooterId,
+        this.clients.find(client => client.sessionId === bullet.shooterId), undefined, finish);
+      if (floorHit && !result.hit) finish(ground);
+    }, (bullet, end, flightTime) => this.broadcast(MESSAGES.weaponEffect, {
+      kind: "firearm", shooterId: bullet.shooterId, origin: bullet.launch.origin, end, bulletId: bullet.id, flightTime,
+    } satisfies WeaponEffectMessage));
+  }
+
   private tickBoxes(delta: number) {
     const boxes = this.boxes;
     if (!boxes) return;
@@ -1627,7 +1645,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentryProjectiles.step(delta, (shot, origin, reach) => {
       if (SENTRY.variants[shot.variant].projectile === "bullet") {
         return this.resolveFirearmRay(origin, shot.direction, reach,
-          { damage: shot.damage, boxImpulse: shot.impulse }, shot.ownerId, undefined, shot.id, false);
+          { damage: shot.damage, boxImpulse: shot.impulse }, shot.ownerId, undefined, shot.id);
       }
       const distance = boxes.castSentryShell(origin, shot.direction, reach, this.sentries?.colliderHandle(shot.id));
       if (distance === undefined) return { hit: false, distance: reach };
@@ -1649,7 +1667,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentries?.step(delta, sentryTargets, (shot) => {
       if (!this.sentryProjectiles.emit(shot)) return false;
       this.broadcast(MESSAGES.weaponEffect, {
-        kind: SENTRY.variants[shot.variant].projectile === "impactGrenade" ? "sentry-shell" : "firearm",
+        kind: SENTRY.variants[shot.variant].projectile === "impactGrenade" ? "sentry-shell" : "sentry-bullet",
         shooterId: shot.id, origin: shot.origin,
         end: { x: shot.origin.x + shot.direction.x * 0.2, y: shot.origin.y + shot.direction.y * 0.2,
           z: shot.origin.z + shot.direction.z * 0.2 } } satisfies WeaponEffectMessage);
@@ -1923,6 +1941,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentries?.release(id);
     this.sentries?.removeOwned(id);
     this.sentryProjectiles.removeOwned(id);
+    this.firearmProjectiles.removeOwned(id);
     this.stickyAmmo.set(id, STICKY_BOMB_CAPACITY);
     this.grenades.set(id, GRENADE_CAPACITY);
     this.clients.find((client) => client.sessionId === id)?.send(MESSAGES.stickyAmmo, { ammo: STICKY_BOMB_CAPACITY });
@@ -1947,6 +1966,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private resetObjectiveWorld(): void {
     this.punches.clear();
+    this.firearmProjectiles.clear();
     this.checkpointResult = undefined;
     this.spots.clear();
     if (this.mode === "checkpoint") this.round = new CheckpointRound();
@@ -2098,6 +2118,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.clear();
     this.sentries?.clear();
     this.sentryProjectiles.clear();
+    this.firearmProjectiles.clear();
     this.boxes?.dispose();
   }
 
@@ -2142,6 +2163,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentries?.release(id);
     this.sentries?.removeOwned(id);
     this.sentryProjectiles.removeOwned(id);
+    this.firearmProjectiles.removeOwned(id);
     this.sentryRequests.delete(id);
     this.firearmAmmo.delete(id);
     this.selectedWeapon.delete(id);

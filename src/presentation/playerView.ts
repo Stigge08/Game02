@@ -5,16 +5,6 @@ import { PLAYER_VIEW_TUNING as T } from "./playerViewTuning.js";
 
 export type PlayerViewMode = "first-person" | "third-person";
 
-export function muzzleTracerStart(origin: THREE.Vector3, end: THREE.Vector3, muzzle: THREE.Vector3): THREE.Vector3 {
-  const ray = new THREE.Vector3().subVectors(end, origin);
-  const length = ray.length();
-  if (length < 1e-6) return origin;
-  const forwardOffset = muzzle.clone().sub(origin).dot(ray) / length;
-  if (forwardOffset <= 0) return origin;
-  // Keep the visual muzzle behind a nearby hit surface even if the viewmodel clips into it.
-  return origin.clone().lerp(muzzle, Math.min(1, length * 0.75 / forwardOffset));
-}
-
 export class PlayerView {
   mode: PlayerViewMode = "first-person";
   readonly eye = new THREE.Vector3();
