@@ -1,6 +1,7 @@
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession";
-import { BASE_BRICK_IDS, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction";
-import { CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint";
+import { BASE_BRICK_IDS, BASE_DESTRUCTION_MAP, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction";
+import { CHECKPOINT_MAP, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint";
+import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import type { GameState } from "../../shared/gameState";
 
 type ElementOf = <T extends Element>(selector: string) => T;
@@ -8,6 +9,29 @@ type ElementOf = <T extends Element>(selector: string) => T;
 export function getPlayMode(search: string): string | undefined {
   const mode = new URLSearchParams(search).get("mode");
   return mode === CHECKPOINT_ROOM || mode === BASE_DESTRUCTION_ROOM ? mode : undefined;
+}
+
+export type PlayMap = typeof TRAINING_RANGE_MAP | typeof CHECKPOINT_MAP | typeof BASE_DESTRUCTION_MAP;
+
+export function getMapsForMode(mode: string | undefined): readonly PlayMap[] {
+  if (mode === CHECKPOINT_ROOM) return [CHECKPOINT_MAP];
+  if (mode === BASE_DESTRUCTION_ROOM) return [BASE_DESTRUCTION_MAP];
+  return [TRAINING_RANGE_MAP];
+}
+
+export function getMapForMode(mode: string | undefined, preferredMapId?: string): PlayMap {
+  const maps = getMapsForMode(mode);
+  return maps.find((map) => map.id === preferredMapId) ?? maps[0];
+}
+
+function getModeId(mode: string | undefined): string {
+  return mode ?? "training";
+}
+
+function getModeLabel(mode: string | undefined): string {
+  if (mode === CHECKPOINT_ROOM) return "Checkpoint";
+  if (mode === BASE_DESTRUCTION_ROOM) return "Base Destruction";
+  return "Training Range";
 }
 
 export class PlaySessionMenu {
@@ -24,6 +48,16 @@ export class PlaySessionMenu {
   private readonly baseBars;
   private readonly baseValues;
   private readonly baseStatus;
+  private readonly mapSelection;
+  private readonly mapSelectionTitle;
+  private readonly mapSelectionCount;
+  private readonly mapCard;
+  private readonly mapName;
+  private readonly mapDescription;
+  private readonly mapSummary;
+  private readonly mapModeLabel;
+  private readonly mapAvailabilityNote;
+  private readonly mapPreview;
   private baseRound?: GameState["round"];
   private checkpointHost = false;
   private shownResult?: number;
@@ -51,6 +85,43 @@ export class PlaySessionMenu {
     this.baseBars = { 1: get<HTMLProgressElement>("#base-blue-bar"), 2: get<HTMLProgressElement>("#base-red-bar") };
     this.baseValues = { 1: get<HTMLElement>("#base-blue-value"), 2: get<HTMLElement>("#base-red-value") };
     this.baseStatus = get<HTMLElement>("#base-round-status");
+    this.mapSelection = get<HTMLElement>("#map-selection");
+    this.mapSelectionTitle = get<HTMLElement>("#map-selection-title");
+    this.mapSelectionCount = get<HTMLElement>("#map-selection-count");
+    this.mapCard = get<HTMLElement>("#map-card");
+    this.mapName = get<HTMLElement>("#map-name");
+    this.mapDescription = get<HTMLElement>("#map-description");
+    this.mapSummary = get<HTMLElement>("#map-summary");
+    this.mapModeLabel = get<HTMLElement>("#map-mode-label");
+    this.mapAvailabilityNote = get<HTMLElement>("#map-availability-note");
+    this.mapPreview = get<SVGSVGElement>("#map-preview");
+    const modeLabel = getModeLabel(mode);
+    const modeId = getModeId(mode);
+    const maps = getMapsForMode(mode);
+    let lastPlayed: string | undefined;
+    let lastPlayedMap: string | undefined;
+    try {
+      lastPlayed = window.localStorage.getItem("blockout.last-play-mode") ?? undefined;
+      lastPlayedMap = window.localStorage.getItem("blockout.last-play-map") ?? undefined;
+    } catch {
+      // Map selection remains available when browser storage is disabled.
+    }
+    const selectedMap = getMapForMode(mode, lastPlayed === modeId ? lastPlayedMap : undefined);
+    this.mapSelectionTitle.textContent = `${modeLabel} map`;
+    this.mapSelectionCount.textContent = `${maps.length} MAP AVAILABLE`;
+    this.mapName.textContent = selectedMap.name;
+    this.mapDescription.textContent = selectedMap.description;
+    this.mapSummary.textContent = selectedMap.summary;
+    this.mapModeLabel.textContent = modeLabel.toUpperCase();
+    this.mapAvailabilityNote.textContent = maps.length === 1
+      ? "Only map currently available for this mode."
+      : `${maps.length} maps available for this mode.`;
+    this.mapCard.setAttribute("aria-label", `${selectedMap.name}. ${selectedMap.description} Selected map.`);
+    this.mapPreview.setAttribute("aria-label", `${selectedMap.name} top-down schematic`);
+    for (const preview of this.mapPreview.querySelectorAll<SVGGElement>("[data-map-preview]")) {
+      preview.hidden = preview.dataset.mapPreview !== selectedMap.preview;
+    }
+    this.mapSelection.hidden = maps.length === 0;
     if (mode === BASE_DESTRUCTION_ROOM) get<HTMLElement>("#checkpoint-results-title").textContent = "Base Destruction results";
     get<HTMLButtonElement>("#dismiss-results").onclick = () => {
       this.results.close();
@@ -77,9 +148,10 @@ export class PlaySessionMenu {
       if (lastPlayedLabel) lastPlayedLabel.hidden = (view ?? "training") !== lastPlayed;
       link.addEventListener("click", () => {
         try {
-          window.localStorage.setItem("blockout.last-play-mode", view ?? "training");
+          window.localStorage.setItem("blockout.last-play-mode", getModeId(view));
+          window.localStorage.setItem("blockout.last-play-map", getMapForMode(view).id);
         } catch {
-          // The mode can still be changed without persistent preferences.
+          // The mode and its sole current map remain selectable without persistent preferences.
         }
       });
     }
