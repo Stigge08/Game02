@@ -938,7 +938,11 @@ network = serverUrl
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
 sessionMenu = new PlaySessionMenu(getElement, playMode,
-  () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart());
+  () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), (selected) => {
+    playButtonLabel.textContent = selected ? "DEPLOY" : "SELECT A MAP";
+    playButton.setAttribute("aria-label", selected ? "Deploy to selected map" : "Select a map before deploying");
+    updateConnectionControls();
+  });
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
@@ -1174,7 +1178,9 @@ const confirmationDialog = new ConfirmationDialog(
 function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
 function updateConnectionControls(): void {
   const status = network?.status ?? "error";
-  playButton.disabled = !gameplayReady();
+  playButton.disabled = !gameplayReady() || !sessionMenu.mapSelected;
+  playButtonLabel.textContent = sessionMenu.mapSelected ? "DEPLOY" : "SELECT A MAP";
+  playButton.setAttribute("aria-label", sessionMenu.mapSelected ? "Deploy to selected map" : "Select a map before deploying");
   resetSceneButton.disabled = !physicsReady || !network;
   retryConnection.hidden = !network || (status !== "error" && status !== "disconnected");
   newSession.hidden = !network || status !== "ended";
