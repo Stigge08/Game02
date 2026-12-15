@@ -256,10 +256,34 @@
               SETTINGS
             </button>
           </nav>
-          <section id="session-actions" class="session-actions" aria-label="Play modes">
-            <a id="session-range" href="/">Training Range</a>
-            <a id="session-checkpoint" href="/?mode=checkpoint">Checkpoint</a>
-            <a id="session-base-destruction" href="/?mode=base-destruction">Base Destruction</a>
+          <section id="session-actions" class="session-actions" aria-label="Choose a game mode">
+            <div class="mode-selection-heading">
+              <div>
+                <span class="eyebrow">SELECT YOUR EXPERIENCE</span>
+                <h2>Choose a mode</h2>
+              </div>
+              <span class="mode-selection-note">Your current session stays active until you choose another mode.</span>
+            </div>
+            <nav class="mode-selection-grid" aria-label="Available game modes">
+              <a id="session-range" class="mode-card" href="/" aria-label="Training Range — open sandbox mode">
+                <span class="mode-card-index">01 / SANDBOX</span>
+                <strong>Training Range</strong>
+                <span class="mode-card-description">Practice weapons, test equipment and experiment with physics.</span>
+                <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
+              </a>
+              <a id="session-checkpoint" class="mode-card" href="/?mode=checkpoint" aria-label="Checkpoint — open objective mode">
+                <span class="mode-card-index">02 / OBJECTIVE</span>
+                <strong>Checkpoint</strong>
+                <span class="mode-card-description">Fight for control of the central point in a team-based round.</span>
+                <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
+              </a>
+              <a id="session-base-destruction" class="mode-card" href="/?mode=base-destruction" aria-label="Base Destruction — open destruction mode">
+                <span class="mode-card-index">03 / DESTRUCTION</span>
+                <strong>Base Destruction</strong>
+                <span class="mode-card-description">Destroy the opposing base, lock its respawns and eliminate the remaining team.</span>
+                <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
+              </a>
+            </nav>
             <output id="connection-status" role="status">Connecting to game server...</output>
             <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
             <button id="new-session" type="button" hidden>START NEW SESSION</button>
