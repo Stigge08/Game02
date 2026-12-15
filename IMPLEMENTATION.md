@@ -363,6 +363,6 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 ### Production UI — Phase 4 Settings and Controls
 
 - Reorganized Settings into Controls, Gameplay and Tools. Existing camera view, mouse sensitivity and bot difficulty remain functional under Gameplay; unsupported Video, Audio and Interface controls were not added.
-- Added a grouped controls reference directly in Deploy and under Settings > Controls. Keyboard and mouse labels are derived from canonical binding constants shared with gameplay input routing and the browser input adapter.
+- Added a grouped, read-only controls reference directly in Deploy and under Settings > Controls. Keyboard and mouse labels are derived from canonical binding constants shared with gameplay input routing and the browser input adapter; remapping is not implemented.
 - Kept the Training Range Tab panel unchanged for this phase; resolving its conflict with the future hold-Tab scoreboard remains Phase 6 work.
 - Added focused tests for canonical binding coverage and settings/controls navigation. Tests, type-check, production build and browser/mobile review have not yet been run.
