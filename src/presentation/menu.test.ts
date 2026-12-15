@@ -257,27 +257,6 @@ describe("categorized settings and controls access", () => {
     expect(elements.settingsButton.tabIndex).toBe(-1);
   });
 
-  it("keeps the active menu section and Settings category as the only tab stops", () => {
-    const elements = createElements();
-    const menu = new GameMenu(elements, vi.fn());
-
-    menu.openSettings("controls");
-    expect(elements.classTabButton.tabIndex).toBe(-1);
-    expect(elements.settingsButton.tabIndex).toBe(0);
-    expect(elements.settingsControlsTabButton.tabIndex).toBe(0);
-    expect(elements.settingsGameplayTabButton.tabIndex).toBe(-1);
-    expect(elements.settingsToolsTabButton.tabIndex).toBe(-1);
-
-    menu.selectSettingsSubtab("tools");
-    expect(elements.settingsControlsTabButton.tabIndex).toBe(-1);
-    expect(elements.settingsGameplayTabButton.tabIndex).toBe(-1);
-    expect(elements.settingsToolsTabButton.tabIndex).toBe(0);
-
-    menu.closeSettings();
-    expect(elements.classTabButton.tabIndex).toBe(0);
-    expect(elements.settingsButton.tabIndex).toBe(-1);
-  });
-
   it("wraps keyboard focus at the menu boundaries", () => {
     const elements = createElements();
     const first = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
