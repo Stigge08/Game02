@@ -36,6 +36,7 @@ describe("canonical control bindings", () => {
     expect(mouseButtons).toContain(CONTROL_MOUSE_BUTTONS.fire);
     expect(mouseButtons).toContain(CONTROL_MOUSE_BUTTONS.aim);
     expect(mouseButtons).toContain(CONTROL_MOUSE_BUTTONS.switchCamera);
+    expect(CONTROL_MOUSE_ACTIONS.mouseMoveEvent).toBe("mousemove");
     expect(CONTROL_MOUSE_ACTIONS.wheelEvent).toBe("wheel");
   });
 });
