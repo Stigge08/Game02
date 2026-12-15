@@ -375,6 +375,6 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 ### Production UI — Phase 5 overlay and modal consistency
 
 - The Deploy / Settings surface now exposes modal dialog semantics while open, keeps keyboard focus inside its interactive controls, focuses the primary Deploy action on entry, and uses Escape as back navigation from Settings to Deploy. Deploy remains open until the player explicitly resumes.
-- Added a shared native confirmation dialog for leaving an active or recoverable session when switching modes and for creating a fresh session after expiry. Escape and Cancel abort the action; mode preferences are persisted only after confirmation; network disconnect/navigation occurs only after acceptance.
+- Added a shared native confirmation dialog for leaving an active or recoverable session when switching modes and for creating a fresh session (including the Tools reset action). Escape and Cancel abort the action; mode preferences are persisted only after confirmation; network disconnect/navigation occurs only after acceptance.
 - Applied shared responsive surface, focus and touch-target styling to confirmation and round-results dialogs. Confirmation keyboard input is isolated from gameplay handlers.
 - Added focused tests for confirmation resolution and menu focus/back state. Test execution, type-check, production build and browser review have not yet been run. Owner review remains for keyboard-only navigation, Escape cancellation, mode switching, fresh-session confirmation, results dismissal and mobile dialog sizing.
