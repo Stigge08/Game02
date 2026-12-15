@@ -175,14 +175,18 @@ export class AssetBrowser {
     classFilter.addEventListener("change",filter,{signal:this.abort.signal});
     this.animationSelect.addEventListener("change",()=>this.playSelectedClip(),{signal:this.abort.signal});
     this.playButton.addEventListener("click",()=>{
-      const rec=this.records.get(this.selectedId);this.playing=!this.playing;
+      const rec=this.records.get(this.selectedId);
       if(rec?.entry.category==="effects"){
+        this.playing=!this.playing;
         if(this.playing)this.startEffectPreview(this.selectedId);
         else{this.explosionEffects?.clear();this.fireEffect?.update(0,0);}
         this.playButton.textContent=this.playing?"PAUSE FX":"PLAY FX";return;
       }
-      if(rec?.action)rec.action.paused=!this.playing;
-      this.playButton.textContent=this.playing?"PAUSE":"PLAY";
+      if(rec?.gltf?.animations.length){
+        if(!rec.action){this.playSelectedClip();return;}
+        this.playing=!this.playing;rec.action.paused=!this.playing;
+        this.playButton.textContent=this.playing?"PAUSE":"PLAY";
+      }
     },{signal:this.abort.signal});
     this.loopInput.addEventListener("change",()=>this.playSelectedClip(),{signal:this.abort.signal});
     this.speedSelect.addEventListener("change",()=>{const rec=this.records.get(this.selectedId);if(rec?.mixer)rec.mixer.timeScale=Number(this.speedSelect.value);},{signal:this.abort.signal});
@@ -202,7 +206,8 @@ export class AssetBrowser {
 
   private selectAsset(id:string):void {
     const rec=this.records.get(id); if(!rec)return;
-    const previous=this.records.get(this.selectedId);previous?.mixer?.stopAllAction();rec.mixer?.stopAllAction();
+    const previous=this.records.get(this.selectedId);previous?.mixer?.stopAllAction();if(previous)previous.action=undefined;
+    rec.mixer?.stopAllAction();rec.action=undefined;
     this.selectedId=id;
     for(const [assetId,button] of this.cards)button.setAttribute("aria-pressed",String(assetId===id));
     this.detailPreview.dataset.previewAsset=id; this.detailName.textContent=rec.entry.name;
