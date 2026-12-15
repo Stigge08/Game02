@@ -144,6 +144,22 @@ describe("GameMenu", () => {
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
   });
 
+  it("keeps developer tools inside Settings and returns to Player settings when Developer Mode is disabled", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+
+    menu.setDevDiagnosticsVisible(true);
+    expect(elements.settingsToolsTabButton.hidden).toBe(false);
+    menu.selectSettingsSubtab("tools");
+    expect(elements.settingsPlayerPanel.hidden).toBe(true);
+    expect(elements.devDiagnostics.hidden).toBe(false);
+
+    menu.setDevDiagnosticsVisible(false);
+    expect(elements.settingsToolsTabButton.hidden).toBe(true);
+    expect(elements.settingsPlayerPanel.hidden).toBe(false);
+    expect(elements.devDiagnostics.hidden).toBe(true);
+  });
+
   it("opens the single menu on Deploy when gameplay pauses", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
