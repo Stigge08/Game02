@@ -336,3 +336,10 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 ### Production UI — mode-specific map selection plan
 
 - Extended the approved responsive UI milestone with a mode-scoped map-selection step between mode selection and class/loadout. Each current mode has one authored map, so the first UI must show that map as a selected preview rather than fabricate alternatives. The plan requires canonical map identifiers/metadata, remembered and validated mode/map/class choices, responsive touch interaction, and explicit safe session transitions. This is planning only; no gameplay or UI implementation changed and no tests were run.
+
+
+### Production UI — Phase 3 mode-specific map selection
+
+- Added stable map IDs and display metadata beside each mode's existing shared map definition: Training Range in `shared/arena.ts`, Checkpoint in `shared/checkpoint.ts`, and Base Destruction in `shared/baseDestruction.ts`. No new mode registry or duplicate gameplay geometry/rules were introduced.
+- Deploy now presents a mode-scoped map selection panel before class/loadout. It displays the selected map name, grounded description, mode-specific facts, and a top-down schematic preview. The current one-map-per-mode constraint is explicit; no placeholder alternatives or fake carousel were added. Existing mode navigation and server URL preservation remain unchanged, and the last selected mode/map are persisted when browser storage is available.
+- Added focused tests for mode-to-map compatibility, stable map IDs, invalid remembered-map fallback, and the existing mode URL contract. Tests, type checks, production build and browser viewport review have not yet been run. Owner review remains for all target viewports and switching modes from an active session.
