@@ -323,6 +323,8 @@
             aria-labelledby="class-tab"
           >
             <p>Select a profile, then deploy to the selected mode.</p>
+            <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
+            <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
             <section
               class="class-selection"
               id="class-selection"
@@ -428,10 +430,15 @@
           >
             <div class="settings-heading"><span>SETTINGS</span></div>
             <nav class="settings-subtabs" role="tablist" aria-label="Settings sections">
-              <button id="settings-player-tab" type="button" role="tab" aria-controls="settings-player-panel" aria-selected="true">PLAYER</button>
+              <button id="settings-controls-tab" type="button" role="tab" aria-controls="settings-controls-panel" aria-selected="false">CONTROLS</button>
+              <button id="settings-gameplay-tab" type="button" role="tab" aria-controls="settings-gameplay-panel" aria-selected="true">GAMEPLAY</button>
               <button id="settings-tools-tab" type="button" role="tab" aria-controls="dev-diagnostics" aria-selected="false">TOOLS</button>
             </nav>
-            <section id="settings-player-panel" class="settings-subpanel" role="tabpanel" aria-labelledby="settings-player-tab">
+            <section id="settings-controls-panel" class="settings-subpanel controls-legend" role="tabpanel" aria-labelledby="settings-controls-tab" hidden>
+              <p>Current gameplay bindings. This reference is shared with the input definitions.</p>
+              <div id="settings-controls-host"></div>
+            </section>
+            <section id="settings-gameplay-panel" class="settings-subpanel" role="tabpanel" aria-labelledby="settings-gameplay-tab">
             <label for="player-view">Camera view</label>
             <select id="player-view">
               <option value="first-person">First person</option>
