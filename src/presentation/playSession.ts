@@ -130,6 +130,7 @@ export class PlaySessionMenu {
     this.classSelection.hidden = true;
     this.mapSelection.classList.remove("has-selection");
     this.selectMapButton.hidden = false;
+    this.selectMapButton.setAttribute("aria-expanded", "false");
     this.changeMapButton.hidden = true;
     this.selectMapButton.addEventListener("click", () => this.selectMap(selectedMap.id));
     this.changeMapButton.addEventListener("click", () => this.changeMap());
@@ -172,6 +173,7 @@ export class PlaySessionMenu {
     this.mapSelectionTitle.textContent = "Selected map";
     this.mapSelectionCount.hidden = true;
     this.selectMapButton.hidden = true;
+    this.selectMapButton.setAttribute("aria-expanded", "true");
     this.changeMapButton.hidden = false;
     this.classSelection.hidden = false;
     this.classSelection.querySelector<HTMLButtonElement>(".class-option-toggle")?.focus();
