@@ -218,6 +218,8 @@ The result should feel like one designed product, not a collection of unrelated 
 
 ### Phase 4 — Settings and controls legend
 
+**Implementation branch:** `feature/settings-controls-legend` (in review; automated and browser verification pending).
+
 - Introduce the categorized Settings navigation, including always-visible Tools.
 - Build the controls legend from canonical bindings and expose it in Settings and pause/deploy.
 - Keep unsupported/future settings out of the active UI.
