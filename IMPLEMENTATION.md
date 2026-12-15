@@ -33,10 +33,10 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 
 ### Unified Training Range verification
 
-- The retired Sparring room is no longer registered. The standard range starts with three bots and three spawned barrels; the host controls placement, freeze and clear. The panel toggles with Tab and has a Close button.
+- The retired Sparring room is no longer registered. The standard range starts with three bots and three spawned barrels; the host controls placement, freeze and clear. The panel used Tab at the time of this verification; it now uses T, with Tab reserved for the live scoreboard.
 - Targeted tests passed for the startup roster, host authority and transfer, direct and explicit placement, barrel cleanup and reuse, bot freeze/thaw, mirror collision and reconnect replay. The production build passed with the existing chunk-size warning.
 - After adding repeated Spawn Ahead and the full Deploy picker with immediate ammo refills, all 702 tests across 96 files passed (`npm test -- --maxWorkers=2 --silent=true`), and the production build passed. Automated coverage includes repeat placement of six wooden barrels and an immediate guest loadout change without respawning.
-- Owner playtest: check Tab, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
+- Owner playtest: check T, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
 
 ## Production UI — Launch / Deploy phase
 
@@ -368,7 +368,7 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 - Reorganized Settings into Controls, Gameplay and Tools. Existing camera view, mouse sensitivity and bot difficulty remain functional under Gameplay; unsupported Video, Audio and Interface controls were not added.
 - Added a grouped, read-only controls reference directly in Deploy and under Settings > Controls. Keyboard and mouse labels are derived from canonical binding constants shared with gameplay input routing and the browser input adapter; remapping is not implemented.
-- Kept the Training Range Tab panel unchanged for this phase; resolving its conflict with the future hold-Tab scoreboard remains Phase 6 work.
+- At the time of Phase 4, the Training Range panel still used Tab; Phase 6 reassigns it to T and reserves Tab for the live scoreboard.
 - Added focused tests for canonical binding coverage and settings/controls navigation. Tests, type-check, production build and browser/mobile review have not yet been run.
 
 
