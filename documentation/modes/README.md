@@ -24,6 +24,7 @@ There is no single mode-definition file. The current implementation is intention
 | Base Destruction map, structural ownership, spawn points and collapse threshold | `shared/baseDestruction.ts` |
 | Mode-specific map display metadata | `shared/arena.ts` (`TRAINING_RANGE_MAP`), `shared/checkpoint.ts` (`CHECKPOINT_MAP`), and `shared/baseDestruction.ts` (`BASE_DESTRUCTION_MAP`) — each stays beside its map definition |
 | URL parsing, Deploy-menu navigation and map-selection presentation | `src/presentation/playSession.ts` |
+| Isolated 3D map preview built from shared map geometry | `src/presentation/mapPreview.ts` |
 | Room registration and room lifecycle | `server/app.config.ts` |
 | Authoritative mode behavior, bots, teams and round lifecycle | `server/rooms/GameRoom.ts` |
 | Client scene/network composition | `src/main.ts` |
