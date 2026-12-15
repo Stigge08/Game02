@@ -6,7 +6,7 @@ This page describes the current in-game interface. The UI presents gameplay stat
 
 The Nebulizer menu is shared by initial deployment and pausing. It has:
 
-- **Deploy:** class/loadout selection and entry back into gameplay.
+- **Deploy:** a mode-aware quick action (Deploy before first entry, Resume after first entry), three responsive mode cards for Training Range, Checkpoint and Base Destruction, and class/loadout selection. The current mode is highlighted. The last mode explicitly selected from the cards is remembered locally and marked on the next launch. Changing modes remains an explicit navigation that disconnects the current client session before loading the selected mode. Class, equipment, weapon and launcher preferences are already persisted by the class picker.
 - **Settings:** player-facing preferences, including first-/third-person camera selection and target-damage difficulty, plus an always-visible **Tools** subsection with Options, Asset Browser and Character Rig subtabs. There is no Developer Mode toggle or visibility gate. Server-side development scenario authorization remains enforced independently.
 
 Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
