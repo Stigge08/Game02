@@ -42,7 +42,7 @@ The animation gallery creates an isolated preview world and is excluded from pro
 
 ## Source ownership
 
-- Menu and settings composition: `src/presentation/menu.ts` and `src/main.ts`.
+- Menu and settings composition: `src/presentation/menu.ts` and `src/main.ts`. Canonical input codes/buttons: `src/application/controlBindings.ts`; controls reference data and rendering: `src/presentation/controlBindings.ts`.
 - Mode-specific map metadata and geometry: `shared/arena.ts`, `shared/checkpoint.ts`, `shared/baseDestruction.ts`; 3D preview composition: `src/presentation/mapPreview.ts`; selector and selected-map presentation: `src/presentation/playSession.ts`.
 - Client Deploy, restart request routing and post-reset respawn presentation: [`roundTransitions.ts`](../../src/presentation/roundTransitions.ts). The server still authorizes starts, restarts and respawns.
 - Shared downed prompt, countdown and early-respawn requests: [`downedPresentation.ts`](../../src/presentation/downedPresentation.ts). It uses the same timing constants as the server and displays the mode's authoritative respawn lockout.
