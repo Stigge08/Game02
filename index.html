@@ -210,12 +210,29 @@
           >
           <span><b>I</b> INSPECT (HOLD)</span>
           <span><b>B</b> BENCHMARK</span>
-          <span id="training-controls-hint" hidden><b>TAB</b> TOGGLE TRAINING CONTROLS</span>
+          <span><b>TAB</b> HOLD FOR SCOREBOARD</span>
+          <span id="training-controls-hint" hidden><b>T</b> TRAINING CONTROLS</span>
           <span><b>ESC</b> OPEN DEPLOY MENU</span>
         </div>
 
         <div class="toast" id="toast" role="status"></div>
         <div class="toast-detail" id="toast-detail" aria-hidden="true"></div>
+        <button id="scoreboard-hold" class="scoreboard-hold" type="button" aria-label="Hold to view scoreboard">HOLD SCOREBOARD</button>
+      </section>
+
+      <section id="match-scoreboard" class="match-scoreboard" aria-hidden="true" aria-label="Live match scoreboard" hidden>
+        <div class="scoreboard-panel">
+          <header class="scoreboard-header">
+            <div>
+              <p class="eyebrow">LIVE MATCH</p>
+              <h2 id="scoreboard-title">MATCH SCOREBOARD</h2>
+              <p id="scoreboard-summary" class="scoreboard-summary"></p>
+            </div>
+            <button id="scoreboard-close" type="button">CLOSE</button>
+          </header>
+          <div id="scoreboard-content" class="scoreboard-content"></div>
+          <p id="scoreboard-note" class="scoreboard-note"></p>
+        </div>
       </section>
 
       <dialog id="checkpoint-results" aria-labelledby="checkpoint-results-score" aria-describedby="checkpoint-results-next">
@@ -335,6 +352,7 @@
           >
             <p>Select a profile, then deploy to the selected mode.</p>
             <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
+            <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
             <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
             <section
               class="class-selection"
