@@ -142,20 +142,21 @@ export class PlaySessionMenu {
       if (view === mode) link.setAttribute("aria-current", "page");
       const lastPlayedLabel = link.querySelector<HTMLElement>(".mode-last-played");
       if (lastPlayedLabel) lastPlayedLabel.hidden = (view ?? "training") !== lastPlayed;
-      link.addEventListener("click", () => {
-        try {
-          window.localStorage.setItem("blockout.last-play-mode", getModeId(view));
-          window.localStorage.setItem("blockout.last-play-map", getMapForMode(view).id);
-        } catch {
-          // The mode and its sole current map remain selectable without persistent preferences.
-        }
-      });
     }
     this.score.hidden = mode !== CHECKPOINT_ROOM;
     this.restart.onclick = restartRound;
   }
 
   dispose(): void { this.mapPreview?.dispose(); }
+
+  rememberMode(mode: string | undefined): void {
+    try {
+      window.localStorage.setItem("blockout.last-play-mode", getModeId(mode));
+      window.localStorage.setItem("blockout.last-play-map", getMapForMode(mode).id);
+    } catch {
+      // Mode navigation remains available when browser storage is disabled.
+    }
+  }
 
   showNotice(message: string): void { this.notice.textContent = message; }
 
