@@ -2730,3 +2730,24 @@ button {
   font: 7px/1.3 var(--mono);
   letter-spacing: .08em;
 }
+
+
+/* The Deploy preview renders the authored gameplay geometry in an isolated Three.js scene. */
+.map-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.map-preview-canvas:active { cursor: grabbing; }
+.map-preview-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 720px) {
+  .map-preview-canvas { min-height: clamp(150px, 48vw, 220px); }
+}
