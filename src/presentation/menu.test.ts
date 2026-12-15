@@ -154,7 +154,7 @@ describe("GameMenu", () => {
     expect(elements.playButtonLabel.textContent).toBe("ENTER RANGE");
     menu.setPlayButtonMode(false, "checkpoint");
     expect(elements.playButtonLabel.textContent).toBe("DEPLOY TO CHECKPOINT");
-    expect(elements.playButton.getAttribute("aria-label")).toBe("Deploy to checkpoint");
+    expect(elements.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Deploy to checkpoint");
     menu.setPlayButtonMode(true, "base destruction");
     expect(elements.playButtonLabel.textContent).toBe("RESUME BASE DESTRUCTION");
   });
