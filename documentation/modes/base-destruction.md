@@ -22,6 +22,6 @@ Each side has a central shelter, a second destructible shelter on its flank clos
 
 ## Code ownership
 
-- Arena, base membership, spawns and threshold helpers: [`shared/baseDestruction.ts`](../../shared/baseDestruction.ts).
+- Arena, `BASE_DESTRUCTION_MAP` display descriptor, base membership, spawns and threshold helpers: [`shared/baseDestruction.ts`](../../shared/baseDestruction.ts).
 - Authoritative roster, collapse, lockout and result: [`server/rooms/GameRoom.ts`](../../server/rooms/GameRoom.ts).
 - Balance board, navigation and result UI: [`src/presentation/playSession.ts`](../../src/presentation/playSession.ts).
