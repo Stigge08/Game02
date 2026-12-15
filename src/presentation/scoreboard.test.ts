@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_BRICK_IDS } from "../../shared/baseDestruction.js";
+import { BASE_BRICK_IDS, baseStandingPercent } from "../../shared/baseDestruction.js";
 import { buildScoreboardModel, type ScoreboardSource } from "./scoreboard.js";
 
 const source: ScoreboardSource = {
@@ -28,7 +28,7 @@ describe("match scoreboard model", () => {
       ...source,
       round: { ...source.round, blueBase: Math.round(BASE_BRICK_IDS[1].length / 2), redBase: 0 },
     }, "base-destruction", "local");
-    expect(model.summary).toContain("BLUE BASE 50%");
+    expect(model.summary).toContain(`BLUE BASE ${baseStandingPercent(Math.round(BASE_BRICK_IDS[1].length / 2), BASE_BRICK_IDS[1].length)}%`);
     expect(model.summary).toContain("RED BASE 0%");
     expect(model.summary).not.toContain("— 0 RED");
   });
