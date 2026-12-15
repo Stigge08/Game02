@@ -33,7 +33,7 @@ export type MenuElements = {
   botDifficultyInput: HTMLInputElement;
   botDifficultyOutput: HTMLOutputElement;
   playerViewSelect: HTMLSelectElement;
-  devDiagnostics: HTMLElement;
+  devDiagnostics: HTMLElement & { hidden: boolean };
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
 };
