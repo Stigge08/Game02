@@ -104,6 +104,7 @@ import {
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "./application/controlBindings";
+import { moveTabFocus } from "./presentation/tabNavigation";
 import { renderControlsLegend } from "./presentation/controlBindings";
 import { MatchScoreboard } from "./presentation/scoreboard";
 import { ConfirmationDialog } from "./presentation/confirmationDialog";
@@ -1093,21 +1094,23 @@ const developerTabs = [
   { button: getElement<HTMLButtonElement>("#dev-asset-tab"), panel: getElement<HTMLElement>("#dev-asset-panel"), id: "assets" },
   { button: getElement<HTMLButtonElement>("#dev-rig-tab"), panel: getElement<HTMLElement>("#dev-rig-panel"), id: "rig" },
 ] as const;
-for (const tab of developerTabs) {
-  tab.button.addEventListener("click", () => {
-    for (const entry of developerTabs) {
-      entry.panel.hidden = entry !== tab;
-      entry.button.setAttribute("aria-selected", String(entry === tab));
-    }
-  });
-}
 function selectDeveloperSubtab(id: "overview" | "assets" | "rig"): void {
   const selected = developerTabs.find(tab => tab.id === id);
   if (!selected) return;
   for (const tab of developerTabs) {
-    tab.panel.hidden = tab !== selected;
-    tab.button.setAttribute("aria-selected", String(tab === selected));
+    const active = tab === selected;
+    tab.panel.hidden = !active;
+    tab.button.setAttribute("aria-selected", String(active));
+    tab.button.tabIndex = active ? 0 : -1;
   }
+}
+for (const tab of developerTabs) {
+  tab.button.addEventListener("click", () => selectDeveloperSubtab(tab.id));
+  tab.button.addEventListener("keydown", event => {
+    const current = developerTabs.findIndex(entry => entry.id === tab.id);
+    const nextIndex = moveTabFocus(event, developerTabs.map(entry => entry.button), current);
+    if (nextIndex !== undefined) selectDeveloperSubtab(developerTabs[nextIndex].id);
+  });
 }
 const assetPanel = getElement<HTMLElement>("#dev-asset-panel");
 const assetBrowserHost = getElement<HTMLElement>("#asset-browser-host");
