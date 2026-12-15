@@ -461,6 +461,10 @@
                 aria-controls="dev-animation-panel" aria-selected="false">
                 ANIMATIONS
               </button>
+              <button id="dev-asset-tab" type="button" role="tab"
+                aria-controls="dev-asset-panel" aria-selected="false">
+                ASSET BROWSER
+              </button>
             </nav>
             <section id="dev-overview-panel" class="dev-subpanel" role="tabpanel"
               aria-labelledby="dev-overview-tab">
@@ -490,6 +494,11 @@
               </div>
               <p id="animation-status" role="status">Open Animations to load the gallery.</p>
               <div id="animation-gallery" class="animation-gallery"></div>
+            </section>
+            <section id="dev-asset-panel" class="dev-subpanel" role="tabpanel"
+              aria-labelledby="dev-asset-tab" hidden>
+              <p>Inspect registered authored models in an isolated preview. Class filtering is derived from each role's canonical default loadout.</p>
+              <div id="asset-browser-host"></div>
             </section>
           </section>
           <div class="start-footer">

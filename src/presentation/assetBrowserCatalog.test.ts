@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { ASSET_CATALOG, getAssetCategory, getAssetClassIds, getDefaultClassAssetIds, searchAssets } from "./assetBrowserCatalog";
+
+describe("unified asset browser catalog", () => {
+  it("discovers authored GLB files and includes the procedural soldier rig", () => {
+    expect(ASSET_CATALOG.some((asset) => asset.id === "assault-rifle" && asset.url)).toBe(true);
+    expect(ASSET_CATALOG.some((asset) => asset.id === "helmet-recon" && asset.url)).toBe(true);
+    expect(ASSET_CATALOG.some((asset) => asset.id === "procedural-soldier-rig" && !asset.url)).toBe(true);
+    expect(new Set(ASSET_CATALOG.map((asset) => asset.id)).size).toBe(ASSET_CATALOG.length);
+  });
+  it("classifies authored model families from canonical ids and paths", () => {
+    expect(getAssetCategory("assault-rifle")).toBe("weapons");
+    expect(getAssetCategory("helmet-assault")).toBe("protection");
+    expect(getAssetCategory("barrel-explosive")).toBe("props");
+    expect(getAssetCategory("compact-artillery", "../../art/equipment/compact-artillery/compact-artillery.glb")).toBe("equipment");
+    expect(getAssetCategory("impact-effect", "../../art/effects/impact-effect.glb")).toBe("effects");
+  });
+  it("resolves class filtering from canonical default loadouts and fixed protection profiles", () => {
+    expect(getDefaultClassAssetIds("assault")).toEqual(expect.arrayContaining([
+      "assault-rifle", "sidekick", "grenade-launcher", "helmet-assault", "armor-assault-medium",
+      "breach-charge", "breach-detonator", "procedural-soldier-rig",
+    ]));
+    expect(getDefaultClassAssetIds("support")).toEqual(expect.arrayContaining([
+      "light-machine-gun", "helmet-support", "armor-support-heavy", "ammo-crate-standard", "compact-artillery",
+    ]));
+    expect(getAssetClassIds("armor-recon-light")).toContain("recon");
+    expect(getAssetClassIds("rocket-launcher")).toEqual([]);
+  });
+  it("searches ids, names and sources and respects category/class filters", () => {
+    expect(searchAssets("armor-recon", "protection").map((asset) => asset.id)).toContain("armor-recon-light");
+    expect(searchAssets("", "all", "medic").every((asset) => getDefaultClassAssetIds("medic").includes(asset.id))).toBe(true);
+    expect(searchAssets("not-a-real-asset")).toHaveLength(0);
+  });
+});

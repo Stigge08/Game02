@@ -30,6 +30,7 @@ Always read `AGENTS.md`, `README.md`, this file and [Documentation Index](INDEX.
 | Bots or AI | [AI system](systems/ai-system.md), `server/rooms/sparringBrain.ts`, `shared/playSession.ts` and relevant room tests |
 | Character animation, foot planting or ragdolls | [Character animation and ragdolls](systems/character-animation-ragdolls.md), `shared/ragdolls.ts`, affected `src/game/` modules and colocated tests |
 | Menu, HUD or developer tools | [Menu/UI/developer tools](systems/menu-ui-development-mode.md), relevant `src/presentation/` modules, `src/main.ts` and tests |
+| Asset browser/catalog, preview or class-loadout filter | [Asset Browser plan](plans/unified-asset-browser.md), `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts`, canonical class/loadout/protection modules and tests |
 | Architecture/refactor | [Technical Architecture](TECHNICAL_ARCHITECTURE.md), affected module imports and tests |
 | Roadmap/status-only update | [Implementation status](../IMPLEMENTATION.md) and [Project Roadmap](PROJECT_ROADMAP.md) |
 

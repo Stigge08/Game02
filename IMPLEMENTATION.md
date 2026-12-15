@@ -25,7 +25,7 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 | Class/loadouts | Five class roles, configurable primary and launcher, class armor and helmets; immediate changes and full ammo in the standard Training Range, queued changes in objective modes | Initial weapon tuning and animated fit still need owner playtesting |
 | Class equipment | Medical/ammo packs, breach/proximity bombs, binoculars, sentries, artillery and Engineer repair interactions | Medic's separate Q deployable and additional class options are not all defined |
 | Bots | Basic server-owned Training Range, Checkpoint and Base Destruction bots | No advanced tactical navigation, dynamic cover or squad AI |
-| Developer tools | Authorized server-owned fixture scenarios, legacy-preset export and isolated animation inspection | Old range targets are developer fixtures only; arbitrary live map editing/tuning remains retired |
+| Developer tools | Authorized server-owned fixtures, legacy-preset export, isolated animation rig showcase and unified authored-asset browser | Asset Browser is being introduced alongside the unchanged legacy Animations tab for parity/owner validation; arbitrary live map editing/tuning remains retired |
 
 ### Unified Training Range verification
 
@@ -33,6 +33,14 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 - Targeted tests passed for the startup roster, host authority and transfer, direct and explicit placement, barrel cleanup and reuse, bot freeze/thaw, mirror collision and reconnect replay. The production build passed with the existing chunk-size warning.
 - After adding repeated Spawn Ahead and the full Deploy picker with immediate ammo refills, all 702 tests across 96 files passed (`npm test -- --maxWorkers=2 --silent=true`), and the production build passed. Automated coverage includes repeat placement of six wooden barrels and an immediate guest loadout change without respawning.
 - Owner playtest: check Tab, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
+
+## Unified Asset Browser (feature branch)
+
+- Added a Vite-discovered catalog for authored GLB files, a procedural-soldier placeholder entry, category/search filters, a shared scissored WebGL renderer for rotating visible gallery tiles and a selected-asset inspector.
+- Class filtering derives from canonical `getDefaultSoldierLoadout` and fixed armor profiles; alternative-only gear is not mislabeled as default. The current character body is procedural and is explicitly not represented as a standalone GLB.
+- Authored clip dropdowns are populated from selected GLB animation tracks, with play/pause, loop and speed. First-/third-person modes currently change inspection framing and disclose that a shared export may be reused; they do not claim separate mesh assets.
+- The original Animations tab/gallery remains intact in parallel until parity and owner review. No standalone effect GLBs were present in the current art catalog; effect preview registration remains a follow-up when effects are exposed as authored assets.
+- Catalog tests were added for discovery, categories, default class associations and filtering. Execution evidence is pending; this workspace could not run local npm commands. No browser/gameplay/two-client playtest was performed.
 
 ## Planned or not implemented
 
