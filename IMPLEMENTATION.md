@@ -397,10 +397,10 @@ Verification not yet run on this branch: focused Vitest tests, `npm run check`, 
 
 ### Production UI — Phase 7 accessibility and responsive regression review
 
-Implemented on `feature/ui-accessibility-regression-review` (pending review/merge).
+Implemented on `feature/ui-accessibility-regression-review-v3` (pending review/merge).
 
 - Changed the Deploy/Settings navigation from an invalid tablist containing a primary action into a labelled button group with explicit pressed state. Only the active menu section remains in the sequential tab order.
-- Added roving `tabIndex` to Settings categories while retaining arrow-key navigation; only the selected category is in the sequential tab order.
+- Added roving `tabIndex` to Settings categories and Tools subtabs, with shared arrow/Home/End navigation; only the selected tab in each group is in the sequential tab order.
 - Added semantic team/range regions and table, row, column-header and cell roles to the live scoreboard. The scoreboard root is labelled by its visible title and explanatory note.
 - Increased scoreboard column, player, name and class labels on phone layouts to improve readability while retaining the compact responsive grid.
 - Added regression coverage for menu roving focus and accessible class-emblem labels/fallbacks.
