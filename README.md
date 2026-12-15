@@ -36,7 +36,7 @@ The Deploy menu lets you choose a mode, review a rotating 3D preview of that mod
 
 The three playable modes are:
 
-- **Training Range** — the default server-backed sandbox. Press Tab to choose a loadout or, as host, add, freeze, and clear bots and props.
+- **Training Range** — the default server-backed sandbox. Press T to open the controls panel and choose a loadout or, as host, add, freeze, and clear bots and props.
 - **Checkpoint** — a 2v2 capture round for one to four humans, with bots filling empty slots. Capture the central point; first team to 60 wins. Open with `?mode=checkpoint`.
 - **Base Destruction** — a 2v2 test map with bots that humans can replace. Destroy 75% of the opposing base to collapse it and lock that team's respawns, then eliminate its standing players. Open with `?mode=base-destruction`.
 
