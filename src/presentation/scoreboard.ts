@@ -132,8 +132,8 @@ export function buildScoreboardModel(
     title: "BASE DESTRUCTION",
     summary: `BLUE BASE ${bluePercent}%  —  RED BASE ${redPercent}%${outcome}`,
     groups: [
-      { id: "blue", label: "Blue team", score: `${bluePercent}% standing`, rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 1) },
-      { id: "red", label: "Red team", score: `${redPercent}% standing`, rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 2) },
+      { id: "blue", label: "Blue team", score: `${bluePercent}% standing`, rows: rows.filter(row => row.team === 1) },
+      { id: "red", label: "Red team", score: `${redPercent}% standing`, rows: rows.filter(row => row.team === 2) },
     ],
     note: "Base standing, kills and deaths are server-authoritative. PTS* is simulated.",
   };
