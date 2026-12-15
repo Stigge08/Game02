@@ -59,6 +59,12 @@ export class PlaySessionMenu {
     this.results.addEventListener("cancel", () => returnToDeploy());
     const url = new URL(window.location.href);
     const server = url.searchParams.get("server");
+    let lastPlayed: string | undefined;
+    try {
+      lastPlayed = window.localStorage.getItem("blockout.last-play-mode") ?? undefined;
+    } catch {
+      // Mode navigation remains available when browser storage is disabled.
+    }
     for (const [view, selector] of [[undefined, "#session-range"],
       [CHECKPOINT_ROOM, "#session-checkpoint"], [BASE_DESTRUCTION_ROOM, "#session-base-destruction"]] as const) {
       const link = get<HTMLAnchorElement>(selector);
@@ -67,6 +73,15 @@ export class PlaySessionMenu {
       if (server) query.set("server", server);
       link.href = url.pathname + (query.size > 0 ? `?${query}` : "");
       if (view === mode) link.setAttribute("aria-current", "page");
+      const lastPlayedLabel = link.querySelector<HTMLElement>(".mode-last-played");
+      if (lastPlayedLabel) lastPlayedLabel.hidden = (view ?? "training") !== lastPlayed;
+      link.addEventListener("click", () => {
+        try {
+          window.localStorage.setItem("blockout.last-play-mode", view ?? "training");
+        } catch {
+          // The mode can still be changed without persistent preferences.
+        }
+      });
     }
     this.score.hidden = mode !== CHECKPOINT_ROOM;
     this.restart.onclick = restartRound;
