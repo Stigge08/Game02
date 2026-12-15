@@ -7,7 +7,7 @@ export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "
 export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string };
 
 const glbUrls = import.meta.glob<string>("../../art/**/*.glb", { eager: true, import: "default", query: "?url" });
-const weaponIds = new Set([...WEAPON_CATALOGUE, ...LAUNCHER_CATALOGUE].map((weapon) => weapon.id));
+const weaponIds = new Set<string>([...WEAPON_CATALOGUE, ...LAUNCHER_CATALOGUE].map((weapon) => weapon.id));
 const toolAssetIds: Record<string, readonly string[]> = {
   "breach-kit": ["breach-charge", "breach-detonator"],
   "medical-kit": ["medical-pack-standard"], "medical-kit-upgraded": ["medical-pack-upgraded"],
