@@ -50,6 +50,14 @@ The barrel lifecycle is implemented in [shared/barrels.ts](../../shared/barrels.
 
 The staggered critical fuses and strong source-specific impulse let nearby barrels move before their own explosions. The server integration tests cover the chain and the multiplier applied to non-barrel physics boxes in [boxSim.test.ts](../../server/rooms/boxSim.test.ts).
 
+### Burning prop presentation
+
+The reusable [FireEffect](../../src/adapters/rendering/three/fireEffect.ts) renders a flickering flame, a subtle shimmer above it, and rising embers. The shimmer is local to the emitter; it does not warp the background or render the scene a second time. Explosive barrels and the development explosive box use the effect only while active and burning. As the server's remaining fuse counts down, the flame grows taller, the shimmer strengthens, and more embers rise, even without another hit. Short critical fuses start with a stronger flame. The visuals follow the moving prop but rise vertically even when it tips. They do not affect the fuse, collision, or explosion outcome.
+
+## Shared explosion presentation
+
+The existing server detonation event drives [one client effect](../../src/adapters/rendering/three/explosionEffects.ts): a short flash, fire, sparks, and a thick white cloud that gives way to darker smoke. Hand grenades and other ordinary blasts use the standard burst. Launcher impacts (including practice targets and Heavy Sentry shells) use the same opening burst as barrels: a larger flash, more fire and sparks, and more white smoke. Barrels add a fire-and-smoke burst at three times that visual scale after 0.18 seconds, in the same pooled effect. The second stage is cosmetic, not another detonation. The server selects the preset from the source, not the impulse strength or what the projectile hit. The pool reuses the oldest visual when all eight burst slots are full. Particles do not affect collision, visibility checks, or blast outcomes. Bullet impacts and equipment-depletion puffs remain separate.
+
 ## Decision: falling pieces are client-local presentation
 
 Chosen by the project owner on 2026-12-11 in place of server-simulated gameplay debris. The server owns which bricks exist (collision, cover, line of sight, routes); falling chips and islands are simulated per client and never block players, shots, grenades or blast exposure. This keeps bandwidth bounded (one `int16` per changed brick) and allows hundreds of small pieces. Piece positions may differ slightly between clients.

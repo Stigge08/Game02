@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { AMMO_CRATE, SUPPLY_STATION_SIZE } from "../../../../shared/ammoCrate.js";
 import { PHYSICS_ASSET_TUNING } from "../../../../shared/physicsAssetTuning.js";
 import { createSupplyPackModel } from "./supplyPackModel.js";
+import { FieldAsset, hideFieldSurface } from "../../../presentation/fieldAssets.js";
 
-export function createSupplyStationDetails(): THREE.Group {
+export function createSupplyStationDetails(surface: THREE.Mesh): THREE.Group {
   const root = new THREE.Group();
   const [width, height, depth] = SUPPLY_STATION_SIZE;
   const steel = new THREE.MeshStandardMaterial({ color: 0x303a3e, roughness: 0.65, metalness: 0.4 });
@@ -33,5 +34,14 @@ export function createSupplyStationDetails(): THREE.Group {
   ring.position.y = -height / 2 + 0.025;
   ring.rotation.x = -Math.PI / 2;
   root.add(ring);
+  const fallback = root.children.filter((child) => child !== ring);
+  const surfaceDetails = [...surface.children];
+  const asset = new FieldAsset("supply-locker", root, (model) => {
+    model.position.y = -height / 2;
+    for (const child of fallback) child.visible = false;
+    for (const child of surfaceDetails) child.visible = false;
+    hideFieldSurface(surface);
+  });
+  asset.load();
   return root;
 }

@@ -12,7 +12,7 @@ import { RECONNECT_SECONDS, SESSION_MESSAGES, type SessionSnapshot, type Invento
 import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { getDevelopmentScenario } from "../../shared/developmentScenarios.js";
-import { GRENADE_LAUNCHER_INDEX } from "../../shared/weapons.js";
+import { getLauncher, GRENADE_LAUNCHER_INDEX } from "../../shared/weapons.js";
 
 const PORT = 2607;
 const endpoint = `http://localhost:${PORT}`;
@@ -104,21 +104,28 @@ describe("authoritative session recovery", () => {
     const token = room.reconnectionToken;
     let recovered: typeof room | undefined;
     const reconnection = vi.spyOn(local, "allowReconnection");
+    const launch = vi.spyOn(local.boxes!, "launchExplosive");
     try {
       room.send(MESSAGES.pose, pose);
       room.send(MESSAGES.spawnSparringBot, "teammate");
+      room.send(MESSAGES.setClassLoadout, { classId: "assault", toolOptionIds: ["breach-kit"],
+        primaryWeaponId: "short-barrel-rifle", launcherId: "rocket-launcher" });
       room.send(MESSAGES.lockClassLoadout, {});
       const queued = getDefaultSoldierLoadout("engineer");
-      room.send(MESSAGES.setClassLoadout, { classId: queued.classId, toolOptionIds: queued.defaultToolOptionIds });
+      room.send(MESSAGES.setClassLoadout, { classId: queued.classId, toolOptionIds: queued.defaultToolOptionIds,
+        primaryWeaponId: "designated-marksman-rifle", launcherId: "grenade-launcher" });
       room.send(MESSAGES.botDifficulty, { percent: 35 });
       await expect.poll(() => local.state.players.size).toBe(2);
       const before = await snapshot(room);
-      expect(before.pendingLoadout?.classId).toBe("engineer");
+      expect(before.loadout).toMatchObject({ primaryWeaponId: "short-barrel-rifle", launcherId: "rocket-launcher" });
+      expect(before.pendingLoadout).toMatchObject({ classId: "engineer", primaryWeaponId: "designated-marksman-rifle", launcherId: "grenade-launcher" });
       room.onMessage(SESSION_MESSAGES.inventory, () => {});
       const explosive = { origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } };
       room.send(MESSAGES.explosive, { ...explosive, kind: "grenade" });
       room.send(MESSAGES.explosive, { ...explosive, kind: "impactGrenade" });
       await expect.poll(() => local["firearmAmmo"].get(owner)!.getAll()[GRENADE_LAUNCHER_INDEX].ammo).toBe(0);
+      expect(launch).toHaveBeenCalledWith(owner, "impactGrenade", expect.any(Object), expect.any(Object),
+        expect.objectContaining({ id: "rocket-launcher", projectileSpeed: getLauncher("rocket-launcher")!.projectileSpeed }));
       room.send(MESSAGES.shot, { weapon: 0, origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } });
       await expect.poll(() => local["firearmAmmo"].get(owner)!.getAll()[0].ammo)
         .toBe(before.inventory.weapons[0].ammo - 1);
@@ -143,7 +150,7 @@ describe("authoritative session recovery", () => {
       expect(recovered.sessionId).toBe(owner);
       expect(after).toMatchObject({
         pose: before.pose, health: 73, botDifficulty: 35,
-        pendingLoadout: { classId: "engineer" },
+        loadout: before.loadout, pendingLoadout: before.pendingLoadout,
       });
       expect(after.inventory.weapons[0].ammo).toBe(before.inventory.weapons[0].ammo);
       expect(after.inventory.weapons[0].reserveAmmo).toBe(before.inventory.weapons[0].reserveAmmo - 1);
@@ -158,6 +165,7 @@ describe("authoritative session recovery", () => {
       await expect(new Client(endpoint).reconnect<GameState>(token)).rejects.toThrow();
     } finally {
       reconnection.mockRestore();
+      launch.mockRestore();
       await recovered?.leave();
     }
   });

@@ -17,9 +17,7 @@ import {
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
-  SHOT_RANGE,
   SPAWN_POINTS,
-  WEAPON_RULES,
   type BoxHitMessage,
   type DiedMessage,
   type DownedMessage,
@@ -91,15 +89,19 @@ import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
+import { launcherRoundSnapshot } from "./projectilePresentation.js";
 import { SENTRY, sentryVariantForTool, type SentryFeedback, type SentryResult } from "../../shared/sentry.js";
 import { needsAmmunition, refillAmmunition, stationSupplyPoint, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage, type ResupplyStation } from "../../shared/ammoCrate.js";
 import { WeaponSystem } from "../../src/game/weapon.js";
-import { GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, SHOT_RAGDOLL_IMPULSE, STICKY_BOMB_INDEX } from "../../shared/weapons.js";
+import {
+  getLauncher, getWeaponDefinition, GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, SHOT_RAGDOLL_IMPULSE, STICKY_BOMB_INDEX,
+} from "../../shared/weapons.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
 import { TARGET_YAW, TARGET_HITBOXES, targetBounds } from "../../shared/targets.js";
-import { equippedBombKind, getDefaultSoldierLoadout, hasSoldierToolOption, isValidSoldierToolSelection } from "../../shared/soldierLoadouts.js";
+import { equippedBombKind, getDefaultSoldierLoadout, hasSoldierToolOption, isValidSoldierToolSelection, resolveSoldierWeapons } from "../../shared/soldierLoadouts.js";
 import { scaleBotDamage } from "../../shared/targets.js";
 import { TargetSim } from "./targetSim.js";
+import { SoldierProtection, type FirearmContact } from "./soldierProtection.js";
 import {
   BLEEDOUT_DURATION_SECONDS,
   REVIVE_DURATION_SECONDS,
@@ -117,8 +119,8 @@ import {
   acceptFireRequest,
 } from "../application/combatRules.js";
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
-import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
-import { getSoldierClassDefinition, type SoldierClassId } from "../../shared/soldierClasses.js";
+import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
+import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -169,13 +171,14 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly lastExplosiveAt = new Map<string, Partial<Record<ExplosiveMessage["kind"], number>>>();
   private readonly botDifficulty = new Map<string, number>();
   private readonly classLoadoutLocked = new Set<string>();
-  private readonly pendingClassLoadouts = new Map<string, ClassLoadoutMessage>();
+  private readonly pendingClassLoadouts = new Map<string, SessionLoadout>();
   private readonly stickyAmmo = new Map<string, number>();
   private readonly grenades = new Map<string, number>();
   private readonly reviveTargets = new Map<string, string>();
   private readonly punches = new Map<string, { elapsed: number; resolved: boolean }>();
   private readonly reviveProgress = new Map<string, number>();
   private readonly downedKillers = new Map<string, string>();
+  private readonly protection = new SoldierProtection();
   private scenario = getDevelopmentScenario(DEFAULT_DEVELOPMENT_SCENARIO)!;
   private readonly dropped = new Set<string>();
   // Shots closer together than this share of the weapon's interval are dropped.
@@ -439,26 +442,46 @@ export class GameRoom extends Room<{ state: GameState }> {
       client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_REQUEST" });
       return;
     }
-    if (!isValidSoldierToolSelection(message.classId, message.toolOptionIds)) {
+    const definition = getSoldierClassDefinition(message.classId);
+    const weapons = definition && resolveSoldierWeapons(definition.id, message.primaryWeaponId, message.launcherId);
+    if (!definition || !weapons || !isValidSoldierToolSelection(message.classId, message.toolOptionIds)) {
       client.send(MESSAGES.classLoadoutRejected, { reason: "INVALID_LOADOUT" });
       return;
     }
+    const loadout = { classId: definition.id, toolOptionIds: [...message.toolOptionIds], ...weapons };
     if (this.classLoadoutLocked.has(client.sessionId)) {
-      const changed = player.classId !== message.classId || player.toolOptionIds.length !== message.toolOptionIds.length ||
-        message.toolOptionIds.some((id) => !player.toolOptionIds.includes(id));
-      if (changed) this.pendingClassLoadouts.set(player.id, { classId: message.classId, toolOptionIds: [...message.toolOptionIds] });
+      const changed = player.classId !== loadout.classId || player.primaryWeaponId !== loadout.primaryWeaponId ||
+        player.launcherId !== loadout.launcherId || player.toolOptionIds.length !== loadout.toolOptionIds.length ||
+        loadout.toolOptionIds.some((id) => !player.toolOptionIds.includes(id));
+      if (changed) this.pendingClassLoadouts.set(player.id, loadout);
       else this.pendingClassLoadouts.delete(player.id);
-      client.send(MESSAGES.classLoadoutConfirmed, { ...message, pendingRespawn: changed });
+      client.send(MESSAGES.classLoadoutConfirmed, { ...loadout, pendingRespawn: changed });
       return;
     }
 
-    player.classId = message.classId;
-    player.toolOptionIds.splice(0, player.toolOptionIds.length, ...message.toolOptionIds);
-    client.send(MESSAGES.classLoadoutConfirmed, {
-      classId: player.classId,
-      toolOptionIds: [...player.toolOptionIds],
-    });
+    this.applyLoadout(player, loadout);
+    client.send(MESSAGES.classLoadoutConfirmed, this.classLoadoutOf(player));
     this.sendInventory(player.id);
+  }
+
+  private applyLoadout(player: PlayerState, loadout: SessionLoadout): void {
+    const primary = getWeaponDefinition(loadout.primaryWeaponId ?? getDefaultSoldierLoadout(loadout.classId).primaryWeaponId);
+    const launcher = getLauncher(loadout.launcherId ?? "grenade-launcher");
+    const inventory = this.firearmAmmo.get(player.id);
+    if (!inventory || !primary || !launcher) throw new Error("Missing authoritative loadout configuration");
+    player.classId = loadout.classId;
+    player.primaryWeaponId = primary.id;
+    player.launcherId = launcher.id;
+    player.toolOptionIds.splice(0, player.toolOptionIds.length, ...loadout.toolOptionIds);
+    inventory.equip(0, primary);
+    inventory.equip(GRENADE_LAUNCHER_INDEX, launcher);
+  }
+
+  private classLoadoutOf(player: PlayerState): SessionLoadout {
+    const definition = getSoldierClassDefinition(player.classId);
+    const weapons = definition && resolveSoldierWeapons(definition.id, player.primaryWeaponId, player.launcherId);
+    if (!definition || !weapons) throw new Error("Invalid authoritative soldier loadout");
+    return { classId: definition.id, toolOptionIds: [...player.toolOptionIds], ...weapons };
   }
 
   private handleClassToolAction(client: Client, message: ClassToolActionMessage) {
@@ -795,7 +818,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       client.send(MESSAGES.explosiveRejected, "EXPLOSIVE REQUEST REJECTED");
       return;
     }
-    if (!this.boxes.launchExplosive(client.sessionId, message.kind, ray.origin, ray.direction)) {
+    const launcherDefinition = message.kind === "impactGrenade" ? getLauncher(shooter.launcherId) : undefined;
+    if (message.kind === "impactGrenade" && !launcherDefinition) throw new Error("Missing authoritative launcher definition");
+    if (!this.boxes.launchExplosive(client.sessionId, message.kind, ray.origin, ray.direction, launcherDefinition)) {
       client.send(MESSAGES.explosiveRejected, "PROJECTILE LIMIT REACHED");
       return;
     }
@@ -825,11 +850,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     const shooter = this.state.players.get(id);
     if (!shooter || !shooter.alive || shooter.downed || !this.canFight() || this.punches.has(id) ||
       this.fieldTools.controlledBy(id) !== undefined || this.sentries?.heldBy(id) || !isShotMessage(message)) return;
-    const rule = WEAPON_RULES[message.weapon];
+    const rule = getWeaponDefinition(message.weapon === 0 ? shooter.primaryWeaponId : "sidekick");
+    if (!rule) throw new Error("Missing authoritative firearm definition");
     const now = Date.now();
     const last = this.lastShotAt.get(id);
-    if (!acceptFireRequest(last, now, rule.shotsPerSecond, this.fireRateTolerance)) return;
-    this.lastShotAt.set(id, now);
+    if (!acceptFireRequest(last, now, rule.fireRate, this.fireRateTolerance)) return;
 
     const ray = prepareShot(message, shooter);
     if (!ray) return;
@@ -840,7 +865,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     // The existing server gate above owns cadence, including its network tolerance.
     inventory.getActive().fireCooldown = 0;
     if (!inventory.fire()) return;
-    this.resolveFirearmRay(ray.origin, ray.direction, SHOT_RANGE, rule, shooter.id, client);
+    this.lastShotAt.set(id, now);
+    this.resolveFirearmRay(ray.origin, ray.direction, rule.effectiveRange, rule, shooter.id, client);
   }
 
   private resolveFirearmRay(
@@ -949,13 +975,18 @@ export class GameRoom extends Room<{ state: GameState }> {
     const victim = this.state.players.get(hit.id);
     if (!victim || victim.id === ownerId) return { hit: true, distance };
     const allied = areAllies(victim.team, this.state.players.get(ownerId)?.team ?? 0);
-    if (!allied) this.damagePlayer(victim, rule.damage, ownerId, damageBearing(-direction.x, -direction.z));
-    if (!allied) client?.send(MESSAGES.hit, {
-      victim: victim.id,
-      damage: rule.damage,
-      health: victim.health,
-      killed: false,
-    } satisfies HitMessage);
+    if (!allied) {
+      const firearm = melee ? undefined : {
+        point: rayPoint(origin, direction, hit.distance), direction, shooterId: sentryId ?? ownerId,
+      };
+      const damage = this.damagePlayer(victim, rule.damage, ownerId, damageBearing(-direction.x, -direction.z), firearm);
+      client?.send(MESSAGES.hit, {
+        victim: victim.id,
+        damage: damage ?? rule.damage,
+        health: victim.health,
+        killed: false,
+      } satisfies HitMessage);
+    }
     return { hit: true, distance };
   }
 
@@ -1065,12 +1096,22 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   /** Lethal damage incapacitates the player; bleed-out or early respawn completes death. */
-  private damagePlayer(victim: PlayerState, damage: number, killerId: string, bearing?: number): void {
+  private damagePlayer(victim: PlayerState, damage: number, killerId: string, bearing?: number, firearm?: FirearmContact): number | undefined {
     const source = this.state.players.get(killerId);
     if ((!victim.bot && this.scenario.invincible) || !victim.alive || !this.canFight() || !Number.isFinite(damage) || damage <= 0 ||
       (source && source.id !== victim.id && areAllies(source.team, victim.team))) return;
     this.cancelRevivesFor(victim.id, "damaged");
     if (victim.downed) return;
+    if (firearm) {
+      const result = this.protection.resolve(victim, damage, firearm);
+      damage = result.damage;
+      if (result.knockoff) {
+        this.broadcast(MESSAGES.weaponEffect, {
+          kind: "helmet-knockoff", shooterId: firearm.shooterId, target: victim.id,
+          direction: firearm.direction, ...result.knockoff,
+        } satisfies WeaponEffectMessage);
+      }
+    }
     const wasDowned = damagePlayerState(victim, damage);
     if (bearing !== undefined && !victim.bot) {
       this.clients.find((client) => client.sessionId === victim.id)?.send(MESSAGES.damageBearing, bearing);
@@ -1085,8 +1126,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.broadcast(MESSAGES.downed, {
         victim: victim.id, killer: killerId, bleedoutSeconds: BLEEDOUT_DURATION_SECONDS,
       } satisfies DownedMessage);
-      return;
     }
+    return damage;
   }
 
   private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
@@ -1234,6 +1275,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(actor, spawn, { id, team, bot: true, yaw });
     this.addActor(actor);
+    const loadout = getDefaultSoldierLoadout("assault");
+    this.applyLoadout(actor, { ...loadout, toolOptionIds: [...loadout.defaultToolOptionIds] });
     this.actorSpawns.set(id, spawn);
     const reactionOffset = ((this.botSequence - 1) % BOT.maxBots) * BOT.reactionStaggerSeconds;
     this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, owner, debug: false });
@@ -1434,7 +1477,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.shotBlockers,
       (position, owner) => {
         boxes?.applyBlastImpulse(position, owner);
-        this.applyExplosion(position, owner);
+        this.applyExplosion(position, owner, undefined, undefined, "launcher");
       },
     );
     this.tickBoxes(deltaMs / 1000);
@@ -1469,10 +1512,10 @@ export class GameRoom extends Room<{ state: GameState }> {
         synced.id = projectile.id;
         this.state.projectiles.set(projectile.id, synced);
       }
-      synced.x = projectile.x;
-      synced.y = projectile.y;
-      synced.z = projectile.z;
-      synced.kind = projectile.kind;
+      const { x, y, z, dx, dy, dz, kind } = projectile;
+      Object.assign(synced, kind === "impactGrenade"
+        ? launcherRoundSnapshot(projectile.shooter, projectile, { x: dx, y: dy, z: dz })
+        : { kind, x, y, z });
     }
     for (const id of [...this.state.projectiles.keys()]) {
       if (!live.has(id)) this.state.projectiles.delete(id);
@@ -1480,11 +1523,16 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   /** Shared blast outcome for player explosives and target-carried impact grenades. */
-  private applyExplosion(position: Vec3, owner: string, sourceCollider?: number, impulseMultiplier = 1): void {
+  private applyExplosion(
+    position: Vec3, owner: string, sourceCollider?: number, impulseMultiplier = 1,
+    visualPreset?: ExplosionMessage["visualPreset"],
+  ): void {
     const boxes = this.boxes;
     if (!boxes) throw new Error("Cannot apply an explosion before physics initialization");
 
-      this.broadcast(MESSAGES.explosion, { ...position, impulseMultiplier } satisfies ExplosionMessage);
+      this.broadcast(MESSAGES.explosion, {
+        ...position, impulseMultiplier, ...(visualPreset ? { visualPreset } : {}),
+      } satisfies ExplosionMessage);
       const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point, sourceCollider));
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
       const blastImpulse = (point: Vec3, strength: number): Vec3 => {
@@ -1560,8 +1608,8 @@ export class GameRoom extends Room<{ state: GameState }> {
           killed: result.killed,
         } satisfies HitMessage);
       }
-    }, ({ position, owner, sourceCollider, impulseMultiplier }) =>
-      this.applyExplosion(position, owner, sourceCollider, impulseMultiplier));
+    }, ({ position, owner, sourceCollider, impulseMultiplier, visualPreset }) =>
+      this.applyExplosion(position, owner, sourceCollider, impulseMultiplier, visualPreset));
     if (this.canFight()) boxes.detonateProximityBombs((owner, point) => {
       const source = this.state.players.get(owner);
       if (!source) return false;
@@ -1589,7 +1637,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         z: origin.z + shot.direction.z * distance,
       };
       boxes.applyBlastImpulse(position, shot.ownerId);
-      this.applyExplosion(position, shot.ownerId);
+      this.applyExplosion(position, shot.ownerId, undefined, undefined, "launcher");
       return { hit: true, distance };
     });
     const sentryTargets = this.sim.targets.map((target) => ({
@@ -1851,12 +1899,12 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private finishRespawn(player: PlayerState, spawn: Vec3) {
+    this.protection.equipHelmet(player);
     this.punches.delete(player.id);
     this.downedKillers.delete(player.id);
     const pending = this.pendingClassLoadouts.get(player.id);
     if (pending) {
-      player.classId = pending.classId;
-      player.toolOptionIds.splice(0, player.toolOptionIds.length, ...pending.toolOptionIds);
+      this.applyLoadout(player, pending);
       this.pendingClassLoadouts.delete(player.id);
       this.clients.find((client) => client.sessionId === player.id)?.send(MESSAGES.classLoadoutConfirmed, pending);
     }
@@ -1891,10 +1939,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.pitch = 0;
       player.aiming = false;
     }
-    const definition = getSoldierClassDefinition(player.classId);
-    if (!definition) throw new Error(`Unknown respawn class: ${player.classId}`);
     this.broadcast(MESSAGES.respawned, {
-      id, ...spawn, loadout: { classId: definition.id, toolOptionIds: [...player.toolOptionIds] },
+      id, ...spawn, loadout: this.classLoadoutOf(player),
     } satisfies RespawnedMessage);
     this.sendInventory(id);
   }
@@ -1964,14 +2010,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.botDifficulty.set(client.sessionId, 10);
     this.stickyAmmo.set(client.sessionId, STICKY_BOMB_CAPACITY);
     client.send(MESSAGES.stickyAmmo, { ammo: STICKY_BOMB_CAPACITY });
-    client.send(MESSAGES.classLoadoutConfirmed, {
-      classId: player.classId,
-      toolOptionIds: [...player.toolOptionIds],
-    });
+    client.send(MESSAGES.classLoadoutConfirmed, this.classLoadoutOf(player));
     this.sendInventory(player.id);
   }
 
   private addActor(player: PlayerState): void {
+    this.protection.equipHelmet(player);
     this.state.players.set(player.id, player);
     this.boxes?.addPlayer(player.id, player);
     this.firearmAmmo.set(player.id, new WeaponSystem(PERSONAL_WEAPONS));
@@ -2013,8 +2057,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       health: player.health, alive: player.alive, downed: player.downed,
       bleedoutRemaining: player.bleedoutRemaining, kills: player.kills, deaths: player.deaths,
       attacker: this.downedKillers.get(player.id),
-      loadout: { classId: player.classId as SoldierClassId, toolOptionIds: [...player.toolOptionIds] },
-      pendingLoadout: pending && { classId: pending.classId as SoldierClassId, toolOptionIds: [...pending.toolOptionIds] },
+      loadout: this.classLoadoutOf(player),
+      pendingLoadout: pending,
       inventory, botDifficulty: this.botDifficulty.get(player.id) ?? 10,
       bricks: this.bricks.snapshot(), scenario: this.scenario.id,
       spots: [...this.spots.values()].flatMap((record) => visibleSpot(record, player, Date.now()) ?? []),

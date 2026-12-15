@@ -1,8 +1,9 @@
 import type { ExplosiveKind } from "./explosives.js";
-import { WEAPON_CATALOGUE } from "./weapons.js";
+import { GRENADE_LAUNCHER_INDEX, WEAPON_CATALOGUE } from "./weapons.js";
 import { isSentryVariant, type SentryRequest } from "./sentry.js";
 import type { PackPickupResult } from "./portablePacks.js";
 import { validArtilleryAim, type ArtilleryRequest } from "./artillery.js";
+import type { SessionLoadout } from "./session.js";
 import type { SoldierClassId } from "./soldierClasses.js";
 
 export const GAME_ROOM = "game";
@@ -78,8 +79,7 @@ export const RESPAWN_DELAY_SECONDS = 2.5;
 export const BLEEDOUT_DURATION_SECONDS = 15;
 export const EARLY_RESPAWN_DELAY_SECONDS = 3;
 
-// Server-side weapon rules, indexed by the weapon slot the client reports. The
-// client never sends damage; the server looks it up here.
+// Catalogue projections for tools and tests; player shots use the server's equipped loadout.
 export const WEAPON_RULES = WEAPON_CATALOGUE.map((weapon) => ({
   name: weapon.name,
   damage: weapon.damage,
@@ -163,6 +163,7 @@ export type WeaponEffectMessage =
   | { kind: "firearm" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
   | { kind: "launcher" | "punch"; shooterId: string }
   | { kind: "firearm-impact"; shooterId: string; target: string; origin: ShotMessage["origin"]; point: ShotMessage["origin"]; direction: ShotMessage["direction"] }
+  | { kind: "helmet-knockoff"; shooterId: string; target: string; classId: SoldierClassId; point: ShotMessage["origin"]; direction: ShotMessage["direction"] }
   | ({ kind: "punch-impact"; shooterId: string; origin: ShotMessage["origin"]; point: ShotMessage["origin"] } &
     ({ contact: "actor"; target: string; direction: ShotMessage["direction"]; reach: number } | { contact: "surface" | "miss" }));
 
@@ -191,7 +192,7 @@ export function isShotMessage(message: unknown): message is ShotMessage {
   return (
     Number.isInteger(shot.weapon) &&
     (shot.weapon as number) >= 0 &&
-    (shot.weapon as number) < WEAPON_RULES.length &&
+    (shot.weapon as number) < GRENADE_LAUNCHER_INDEX &&
     isVector(shot.origin) &&
     isVector(shot.direction)
   );
@@ -226,7 +227,7 @@ export type ReviveStatusMessage = {
 /** Sent to everyone when a player respawns. */
 export type RespawnedMessage = {
   id: string; x: number; y: number; z: number;
-  loadout: { classId: SoldierClassId; toolOptionIds: string[] };
+  loadout: SessionLoadout;
 };
 
 /** Farthest a box centre may be from the player's eye when grabbing it. */
@@ -253,8 +254,8 @@ export function isBotDifficultyMessage(message: unknown): message is BotDifficul
   const percent = (message as Record<string, unknown>).percent;
   return typeof percent === "number" && Number.isInteger(percent) && percent >= 0 && percent <= 100;
 }
-export type ClassLoadoutMessage = { classId: string; toolOptionIds: string[] };
-export type ClassLoadoutConfirmedMessage = { classId: string; toolOptionIds: string[]; pendingRespawn?: boolean };
+export type ClassLoadoutMessage = { classId: string; toolOptionIds: string[]; primaryWeaponId?: string; launcherId?: string };
+export type ClassLoadoutConfirmedMessage = SessionLoadout & { pendingRespawn?: boolean };
 export type ClassLoadoutRejectedMessage = { reason: "INVALID_REQUEST" | "INVALID_LOADOUT" | "LOADOUT_LOCKED" };
 export type ClassToolActionMessage = { requestId: string; toolOptionId: string };
 export function isArtilleryRequest(value: unknown): value is ArtilleryRequest {
@@ -287,6 +288,8 @@ export function isClassLoadoutMessage(message: unknown): message is ClassLoadout
   return typeof loadout.classId === "string" &&
     loadout.classId.length > 0 &&
     loadout.classId.length <= 32 &&
+    [loadout.primaryWeaponId, loadout.launcherId].every((id) =>
+      id === undefined || (typeof id === "string" && id.length > 0 && id.length <= 64)) &&
     Array.isArray(loadout.toolOptionIds) &&
     loadout.toolOptionIds.length <= 5 &&
     loadout.toolOptionIds.every((id) =>
@@ -305,7 +308,7 @@ export function isClassToolActionMessage(message: unknown): message is ClassTool
     request.toolOptionId.length <= 64;
 }
 
-export type ExplosionMessage = { x: number; y: number; z: number; impulseMultiplier?: number };
+export type ExplosionMessage = { x: number; y: number; z: number; impulseMultiplier?: number; visualPreset?: "barrel" | "launcher" };
 /**
  * Broadcast when bricks take authoritative damage, so clients can throw their local fracture
  * pieces away from the impact. `strength` is a launch speed in m/s.

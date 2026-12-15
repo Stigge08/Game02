@@ -24,7 +24,7 @@ export class SupplyPackVisuals {
     const wasHeld = visual?.snapshot.holder === this.actorId();
     const blend = smoothMotion && visual !== undefined;
     if (!visual) {
-      const model = createSupplyPackModel(snapshot.capacity, this.kind);
+      const model = createSupplyPackModel(snapshot.capacity, this.kind, "world");
       this.scene.add(model.root);
       this.blockers.push(model.body);
       visual = { model, snapshot, fromPosition: new Vector3(), fromRotation: new Quaternion(), progress: 1 };

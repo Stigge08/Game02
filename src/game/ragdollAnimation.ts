@@ -29,7 +29,9 @@ export type RagdollMovementInput = {
   pitch?: number;
   aiming?: boolean;
   armed?: boolean;
+  supportGrip?: Vector;
   grounded: boolean;
+  inPlace?: boolean;
   crouching?: boolean;
   downed?: boolean;
   punchElapsed?: number;
@@ -191,14 +193,15 @@ export class RagdollAnimationController {
       this.plantedYaw = requestedYaw;
       this.turnRemaining = 0;
     }
-    const distance = discontinuity ? 0 : input.position
+    const usesRootTravel = input.position !== undefined && !input.inPlace;
+    const distance = discontinuity ? 0 : usesRootTravel
       ? Math.hypot(relativeDisplacement.x, relativeDisplacement.z)
       : Math.hypot(input.velocity.x, input.velocity.z) * dt;
     const speed = dt > 0 ? distance / dt : 0;
     this.previousPosition = { ...position };
     this.clock += dt;
-    const vx = input.position && dt > 0 ? relativeDisplacement.x / dt : input.velocity.x;
-    const vz = input.position && dt > 0 ? relativeDisplacement.z / dt : input.velocity.z;
+    const vx = usesRootTravel && dt > 0 ? relativeDisplacement.x / dt : input.velocity.x;
+    const vz = usesRootTravel && dt > 0 ? relativeDisplacement.z / dt : input.velocity.z;
     const safeSpeed = Math.max(Math.hypot(vx, vz), 1e-5);
     const forward = (vx * Math.sin(input.yaw) - vz * Math.cos(input.yaw)) / safeSpeed;
     const right = (vx * Math.cos(input.yaw) + vz * Math.sin(input.yaw)) / safeSpeed;
@@ -295,8 +298,11 @@ export class RagdollAnimationController {
     this.aimWeight += ((armed && !loweredSprint ? 1 : 0) - this.aimWeight) * blend;
     this.adsWeight += ((armed && input.aiming ? 1 : 0) - this.adsWeight) * blend;
     this.sprintWeight += ((loweredSprint ? 1 : 0) - this.sprintWeight) * blend;
+    const lowReady = input.supportGrip ? Math.max(0, this.aimWeight - this.adsWeight) : 0;
+    const aimPitchWeight = input.supportGrip ? this.adsWeight : 1;
+    const weaponPitch = (input.pitch ?? 0) * aimPitchWeight;
     if (this.aimWeight > 0.001) {
-      const pitch = clamp(input.pitch ?? 0, -1.5, 1.5);
+      const pitch = clamp(input.pitch ?? 0, -1.5, 1.5) * aimPitchWeight;
       const aimPose = blendJointPoses(READY_POSE, AIM_POSE, this.adsWeight);
       aimPose["upper-arm-right"] = { ...aimPose["upper-arm-right"]!, x: aimPose["upper-arm-right"]!.x + pitch * 0.6 };
       Object.assign(pose, blendJointPoses(pose, { ...pose, ...aimPose }, this.aimWeight));
@@ -304,6 +310,21 @@ export class RagdollAnimationController {
         pitch * 0.25 * this.aimWeight - T.aimTorsoLean * this.adsWeight, -0.4, 0.7) };
       pose.head = { ...(pose.head ?? ZERO), x: clamp((input.pitch ?? 0) * 0.5 - pose.chest.x * this.adsWeight, -0.6, 0.7),
         z: T.aimHeadTilt * this.adsWeight };
+    }
+    const sprintCarry = input.supportGrip ? this.sprintWeight : 0;
+    if (armed && input.supportGrip && pose["lower-arm-right"] && pose["upper-arm-right"]) {
+      // Bring the primary grip inward and back so both hands can reach the rifle across the chest.
+      const upper = pose["upper-arm-right"], lower = pose["lower-arm-right"];
+      const carry = Math.min(1, this.aimWeight + sprintCarry);
+      pose["upper-arm-right"] = {
+        x: upper.x + 0.15 * sprintCarry - 0.43 * lowReady,
+        y: upper.y + 0.36 * carry,
+        z: upper.z + 0.04 * this.adsWeight,
+      };
+      pose["lower-arm-right"] = {
+        ...lower,
+        x: lower.x + (0.38 - 0.25 * this.adsWeight) * this.aimWeight + 0.99 * sprintCarry + 0.10 * lowReady,
+      };
     }
     if (punching && input.punchElapsed !== undefined) {
       const { guard, coil, drive } = samplePunch(input.punchElapsed);
@@ -324,13 +345,15 @@ export class RagdollAnimationController {
     }
 
     let transforms = forwardKinematics(position, input.yaw, this.pelvisOffset, pose, this.pelvisBack, this.pelvisPitch);
-    const weaponRotation = armed ? multiply(quaternion({ x: 0, y: -requestedYaw, z: 0 }),
-      quaternion({ x: (input.pitch ?? 0) - T.sprintWeaponLowerAngle * this.sprintWeight, y: 0, z: 0 })) : undefined;
+    const weaponRotation = armed ? multiply(quaternion({ x: 0, y: -requestedYaw + 0.78 * sprintCarry + 0.45 * lowReady, z: 0 }),
+      quaternion({ x: weaponPitch - T.sprintWeaponLowerAngle * this.sprintWeight - 0.26 * lowReady, y: 0, z: 0 })) : undefined;
     if (armed) {
       const shoulder = add(transforms.chest.position, rotate(transforms.chest.rotation, { x: -0.25, y: 0.17, z: 0 }));
-      const grip = add(transforms["hand-right"].position, rotate(weaponRotation!, { x: -0.02, y: 0, z: -0.05 }));
+      const grip = add(transforms["hand-right"].position, rotate(weaponRotation!, input.supportGrip ?? { x: -0.02, y: 0, z: -0.05 }));
       const d = rotate(conjugate(transforms.chest.rotation), subtract(grip, shoulder));
-      const upper = 1.44 - 1.15, lower = 1.15 - 0.862;
+      const upper = 1.44 - 1.15;
+      // The authored socket targets the palm center; the fallback offsets target the wrist.
+      const lower = 1.15 - (input.supportGrip ? 0.8 : 0.862);
       const distance = clamp(length(d), 0.05, upper + lower - 0.001);
       const bend = Math.acos(clamp((upper ** 2 + distance ** 2 - lower ** 2) / (2 * upper * distance), -1, 1));
       pose["upper-arm-left"] = limitAngles("upper-arm-left", {
@@ -340,6 +363,10 @@ export class RagdollAnimationController {
       pose["lower-arm-left"] = { x: Math.acos(clamp((distance ** 2 - upper ** 2 - lower ** 2) / (2 * upper * lower), -1, 1)), y: 0, z: 0 };
     }
     if (input.grounded && !input.downed) {
+      // Planted world contacts would pin the planted foot in a treadmill pose.
+      const steppingInPlace = input.inPlace && moving;
+      const footQueries = steppingInPlace ? undefined : queries;
+      if (steppingInPlace) this.clearContacts();
       const footMotion = input.crouching && !moving && this.crouchTravel ? this.crouchTravel : { forward, right, stride };
       const movingFeet = moving || input.crouching && this.toeWeight > 0.001;
       const footBlend = input.crouching ? this.toeWeight : 1;
@@ -399,7 +426,7 @@ export class RagdollAnimationController {
             y: previous.y + (desired.y - previous.y) * swingBlend,
             z: previous.z + (desired.z - previous.z) * swingBlend };
         }
-        const sole = queries ? updateFootContact(contact, desired, stance, input.yaw, dt, queries) : desired;
+        const sole = footQueries ? updateFootContact(contact, desired, stance, input.yaw, dt, footQueries) : desired;
         let solved = solveLeg(side, transforms, sole, contact.support?.normal ?? { x: 0, y: 1, z: 0 }, contact.support ? contact.yaw : input.yaw, contact.soleForward, contact.soleSide);
         if (solved.error > T.reachTolerance && contact.support) {
           releaseContact(contact);

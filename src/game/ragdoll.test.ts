@@ -95,9 +95,10 @@ describe("client ragdoll presentation", () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     const scene = new THREE.Scene();
+    let revision = 0;
     const ragdolls = new RagdollSystem(world, scene, (slot) => {
       const weapon = new THREE.Group();
-      weapon.name = `player-weapon-${slot}`;
+      weapon.name = `player-weapon-${slot}-${revision}`;
       weapon.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
       return weapon;
     });
@@ -105,13 +106,19 @@ describe("client ragdoll presentation", () => {
     ragdolls.spawn("target", "target", { position: { x: 0, y: 0, z: 0 }, powered: true }, 0);
     const bodyCount = world.bodies.len();
 
+    revision = 1;
+    ragdolls.refreshHeldWeapons(2);
+    expect(scene.getObjectByName("player-weapon-0-0")).toBeDefined();
+    ragdolls.refreshHeldWeapons(0);
+    expect(scene.getObjectByName("player-weapon-0-0")).toBeUndefined();
+    expect(scene.getObjectByName("player-weapon-0-1")).toBeDefined();
     ragdolls.setHeldWeapon("target", 2);
 
     expect(world.bodies.len()).toBe(bodyCount);
     expect(ragdolls.meshes("target").some((mesh) =>
-      mesh.children.some((child) => child.name === "player-weapon-2"))).toBe(true);
+      mesh.children.some((child) => child.name === "player-weapon-2-1"))).toBe(true);
     expect(ragdolls.meshes("target").every((mesh) =>
-      mesh.children.every((child) => child.name !== "player-weapon-0"))).toBe(true);
+      mesh.children.every((child) => child.name !== "player-weapon-0-1"))).toBe(true);
   });
 
   it.each(["death", "downed"])("keeps the muzzle aligned while aiming and transfers the interpolated visible pose on %s", async (handoff) => {

@@ -43,6 +43,53 @@ button {
   cursor: crosshair;
 }
 
+#bolt-scope {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scope-aperture {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 76vmin;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 3px solid #131916;
+  border-radius: 50%;
+  box-shadow: 0 0 0 100vmax #060806, inset 0 0 2vmin #102018b3;
+}
+
+.scope-aperture::before,
+.scope-aperture::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #101711;
+  box-shadow: 0 0 2px #e8f2d5;
+}
+
+.scope-aperture::before { width: 75%; height: 1px; }
+.scope-aperture::after { width: 1px; height: 75%; }
+
+#bolt-scope-zoom {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #eff5dd;
+  font: 600 0.9rem monospace;
+  text-shadow: 0 1px 3px #101711;
+}
+
+#game.is-bolt-scoped .aim-reticle {
+  visibility: hidden;
+}
+
 #hud {
   position: absolute;
   inset: 0;
@@ -1050,7 +1097,8 @@ button {
   margin-top: 9px;
 }
 
-.class-choice-list span {
+.class-choice-list span,
+.class-choice-list select {
   max-width: 100%;
   padding: 6px 8px;
   border: 1px solid #d8f5a733;
@@ -1058,6 +1106,11 @@ button {
   font: 8px/1.45 var(--mono);
   letter-spacing: 0.05em;
   white-space: normal;
+}
+
+.class-choice-list select {
+  background: #101b1b;
+  cursor: pointer;
 }
 
 .class-tool-choice {

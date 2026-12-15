@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ARTILLERY } from "../../shared/artillery";
 import { FIELD_TOOLS } from "../../shared/fieldTools";
+import { MountedFieldAsset } from "./mountedFieldAsset";
 
 export function createArtilleryModel(preview = false) {
   const root = new THREE.Group(), traverse = new THREE.Group(), elevation = new THREE.Group(), recoil = new THREE.Group();
@@ -35,7 +36,13 @@ export function createArtilleryModel(preview = false) {
   box(traverse, [0.18, 0.29, 0.28], [-0.39, -0.15, 0.1], dark);
   const lights = Array.from({ length: FIELD_TOOLS.artillery.rounds }, (_, index) =>
     box(traverse, [0.03, 0.045, 0.055], [-0.49, -0.06 - index * 0.07, 0.1], paint(0xecc66d)));
-  return { root, traverse, elevation, recoil, lights };
+  const authored = new MountedFieldAsset("compact-artillery", { root, traverse, elevation, recoil }, "artillery", preview, () => {
+    root.traverse((node) => {
+      if (node instanceof THREE.Mesh && !Array.isArray(node.material)) node.material.visible = false;
+    });
+  });
+  if (!preview) authored.load();
+  return { root, traverse, elevation, recoil, lights, authored };
 }
 
 export function disposeArtilleryModel(root: THREE.Object3D): void {

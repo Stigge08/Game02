@@ -2,7 +2,7 @@ import {
   getSoldierClassDefinition,
   type SoldierClassId,
 } from "./soldierClasses.js";
-import { WEAPON_CATALOGUE, type WeaponId } from "./weapons.js";
+import { getLauncher, getPrimaryWeapon, type LauncherId, type PrimaryWeaponId } from "./weapons.js";
 import type { AdhesiveBombKind } from "./explosives.js";
 
 export type SoldierToolOptionId =
@@ -203,14 +203,12 @@ export function equippedBombKind(classId: string, optionIds: readonly string[]):
  * options are available in the prototype. Built-in equipment is independent
  * of the deployable slots; variant selection uses the same loadout contract.
  *
- * The current weapon catalogue only contains the Arc Carbine and Sidekick, so
- * the Arc Carbine is the temporary primary fallback until role-fitting
- * primaries (SMGs, LMGs and precision rifles) are added.
  */
 export type SoldierLoadout = {
   classId: SoldierClassId;
-  primaryWeaponId: WeaponId;
+  primaryWeaponId: PrimaryWeaponId;
   sidearmWeaponId: "sidekick";
+  launcherId: LauncherId;
   toolOptions: SoldierToolConfiguration["toolOptions"];
   availableToolOptionIds: SoldierToolConfiguration["availableToolOptionIds"];
   defaultToolOptionIds: SoldierToolConfiguration["defaultToolOptionIds"];
@@ -219,22 +217,33 @@ export type SoldierLoadout = {
   weaponAccess: "shared";
 };
 
+const DEFAULT_PRIMARIES = {
+  assault: "assault-rifle",
+  medic: "submachine-gun",
+  support: "light-machine-gun",
+  engineer: "short-barrel-rifle",
+  recon: "bolt-action-rifle",
+} as const satisfies Record<SoldierClassId, PrimaryWeaponId>;
+
+export function resolveSoldierWeapons(classId: SoldierClassId, primaryWeaponId?: unknown, launcherId?: unknown) {
+  const primary = primaryWeaponId === undefined ? DEFAULT_PRIMARIES[classId] : getPrimaryWeapon(primaryWeaponId)?.id;
+  const launcher = launcherId === undefined ? "grenade-launcher" : getLauncher(launcherId)?.id;
+  return primary && launcher ? { primaryWeaponId: primary, launcherId: launcher } : undefined;
+}
+
 export function getDefaultSoldierLoadout(
   classId: SoldierClassId,
 ): SoldierLoadout {
   const definition = getSoldierClassDefinition(classId);
   if (!definition) throw new Error(`Unknown soldier class: ${classId}`);
 
-  const primary =
-    WEAPON_CATALOGUE.find((weapon) =>
-      definition.primaryWeaponCategories.includes(weapon.category),
-    )?.id ?? "arc-carbine";
   const tools = TOOL_CONFIGURATIONS[classId];
 
   return {
     classId,
-    primaryWeaponId: primary,
+    primaryWeaponId: DEFAULT_PRIMARIES[classId],
     sidearmWeaponId: "sidekick",
+    launcherId: "grenade-launcher",
     toolOptions: tools.toolOptions,
     availableToolOptionIds: tools.availableToolOptionIds,
     defaultToolOptionIds: tools.defaultToolOptionIds,

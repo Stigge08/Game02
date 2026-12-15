@@ -45,7 +45,11 @@ describe("sentry travelling shots", () => {
     const flight = EXPLOSIVE_RULES.impactGrenade.speed * 0.1;
     const miss = (_shot: SentryShot, _origin: SentryShot["origin"], reach: number) => ({ hit: false, distance: reach });
     rounds.step(0.1, miss);
-    expect(rounds.snapshots()[0]).toMatchObject({ kind: "impactGrenade", x: flight });
+    const snapshot = rounds.snapshots()[0];
+    if (snapshot?.kind !== "launcher-round") throw new Error("Missing launcher round snapshot");
+    expect(snapshot).toMatchObject({ kind: "launcher-round", sourceId: shot.id, x: flight, qx: 0, qz: 0 });
+    expect(snapshot.qy).toBeCloseTo(-Math.SQRT1_2);
+    expect(snapshot.qw).toBeCloseTo(Math.SQRT1_2);
     rounds.step(1, (shell, origin, reach) => {
       expect(shell.damage).toBe(0);
       expect(origin.x).toBe(flight);

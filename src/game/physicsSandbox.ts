@@ -114,6 +114,15 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     return !this.disabledColliders.has(handle);
   }
 
+  fixedSurfaceBelow(origin: RAPIER.Vector, distance: number): number | undefined {
+    const hit = this.world.castRayAndGetNormal(
+      new RAPIER.Ray(origin, { x: 0, y: -1, z: 0 }), distance, false,
+      RAPIER.QueryFilterFlags.ONLY_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined, undefined, undefined, collider => this.isColliderEnabled(collider.handle),
+    );
+    if (hit && hit.normal.y > 0) return origin.y - hit.timeOfImpact;
+  }
+
   /** Removes a box from simulation and queries, e.g. a detonated explosive barrel, or restores it. */
   setBoxEnabled(index: number, enabled: boolean): void {
     const body = this.bodies[index];

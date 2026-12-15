@@ -6,6 +6,8 @@ export const PlayerState = schema({
   bot: t.boolean().default(false),
   classId: t.string().default("assault"),
   toolOptionIds: t.array("string"),
+  primaryWeaponId: t.string().default("arc-carbine"),
+  launcherId: t.string().default("grenade-launcher"),
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
@@ -22,6 +24,7 @@ export const PlayerState = schema({
   bleedoutRemaining: t.number().default(0),
   kills: t.number().default(0),
   deaths: t.number().default(0),
+  helmetEquipped: t.boolean().default(true),
 });
 export type PlayerState = SchemaType<typeof PlayerState>;
 
@@ -42,15 +45,18 @@ export type TargetNetState = SchemaType<typeof TargetNetState>;
 export const ProjectileNetState = schema({
   id: t.string(),
   kind: t.string().default("bullet"),
+  sourceId: t.string().default(""),
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
+  qx: t.number().default(0), qy: t.number().default(0), qz: t.number().default(0), qw: t.number().default(1),
 });
 export type ProjectileNetState = SchemaType<typeof ProjectileNetState>;
 
 export const ExplosiveNetState = schema({
   id: t.string(),
   kind: t.string(),
+  launcherId: t.string().default(""),
   x: t.number().default(0),
   y: t.number().default(0),
   z: t.number().default(0),
@@ -95,6 +101,8 @@ export const BoxNetState = schema({
   active: t.boolean().default(true),
   /** An explosive barrel that was hit is burning and will explode when its timer runs out. */
   burning: t.boolean().default(false),
+  /** Remaining visible burn time, rounded up to tenths of a second; zero when not burning. */
+  burnFuseTenths: t.uint8().default(0),
 });
 export type BoxNetState = SchemaType<typeof BoxNetState>;
 

@@ -53,7 +53,7 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | Right mouse | Aim; class-tool-specific secondary action |
 | Middle mouse (wheel press) | Switch between first- and third-person while playing |
 | R | Reload from carried reserve |
-| 1 / 2 / 3 or mouse wheel | Select regular weapons |
+| 1 / 2 / 3 or mouse wheel | Select regular weapons; scroll to adjust zoom while aiming with a magnifying Bolt-Action Rifle scope |
 | E | Interact, pick up/move objects, use built-in class equipment; hold for repair or Medic teammate revive |
 | Q | Equip or preview the current class deployable |
 | G | Throw a carried hand grenade |

@@ -45,7 +45,11 @@ export class FieldToolVisuals {
 
   aim(owner: string, yaw: number, pitch: number): void {
     const object = this.objects.get(owner);
-    if (object?.gun) { object.gun.traverse.rotation.y = object.baseYaw - yaw; object.gun.elevation.rotation.x = pitch; }
+    if (object?.gun) {
+      object.gun.traverse.rotation.y = object.baseYaw - yaw;
+      object.gun.elevation.rotation.x = pitch;
+      object.gun.authored.step(0);
+    }
   }
 
   showPreview(value?: { kind: FieldToolView["kind"]; point: FieldToolView["warning"]; valid: boolean; yaw?: number; heldOwner?: string }): void {
@@ -60,10 +64,11 @@ export class FieldToolVisuals {
       this.artilleryPreview.root.position.set(value.point.x, value.point.y, value.point.z);
       this.artilleryPreview.root.rotation.y = -(value.yaw ?? 0);
       this.artilleryPreview.elevation.rotation.x = ARTILLERY.initialPitch;
-      this.artilleryPreview.root.traverse((object) => {
-        if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
-          object.material.color.setHex(value.valid ? 0x67e7a3 : 0xf26259);
-        }
+      const color = value.valid ? 0x67e7a3 : 0xf26259;
+      this.artilleryPreview.authored.load();
+      this.artilleryPreview.authored.sync({ moving: false, health: 1, rounds: 1, supply: 1, color });
+      for (const child of this.artilleryPreview.root.children) if (child !== this.artilleryPreview.authored.model) child.traverse((object) => {
+        if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) object.material.color.setHex(color);
       });
     }
   }
@@ -92,6 +97,8 @@ export class FieldToolVisuals {
         this.aim(owner, device.aimYaw, device.aimPitch);
         object.gun.lights.forEach((light, index) => { light.visible = index < device.rounds; });
         if (device.rounds < object.rounds) object.kick = ARTILLERY.recoil.distance;
+        object.gun.authored.sync({ moving: device.moving, deploying: true, health: device.health / ARTILLERY.health,
+          rounds: device.rounds, supply: FIELD_TOOLS.artillery.rounds, color: device.armed ? 0x70ed9f : 0xeea43b });
       }
       object.rounds = device.rounds;
       object.warning.visible = device.warning !== undefined;
@@ -103,13 +110,17 @@ export class FieldToolVisuals {
     for (const object of this.objects.values()) if (object.gun) {
       if (object.moving) object.body.position.lerp(object.position, 1 - Math.exp(-delta * ARTILLERY.carry.followRate));
       object.kick *= Math.exp(-delta * ARTILLERY.recoil.recovery); object.gun.recoil.position.z = object.kick;
+      object.gun.authored.step(delta);
     }
   }
   private remove(owner: string): void {
     const object = this.objects.get(owner);
     if (!object) return;
     this.scene.remove(object.body, object.warning);
-    if (object.gun) disposeArtilleryModel(object.body);
+    if (object.gun) {
+      object.gun.authored.dispose();
+      disposeArtilleryModel(object.body);
+    }
     this.objects.delete(owner);
   }
 }

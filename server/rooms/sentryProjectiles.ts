@@ -1,5 +1,6 @@
 import { SENTRY, type SentryShot, type SentryVector } from "../../shared/sentry.js";
 import { EXPLOSIVE_RULES } from "../../shared/explosives.js";
+import { launcherRoundSnapshot } from "./projectilePresentation.js";
 
 type Projectile = { id: string; shot: SentryShot; position: SentryVector; remaining: number };
 
@@ -34,9 +35,11 @@ export class SentryProjectiles {
     }
   }
 
-  snapshots(): { id: string; kind: string; x: number; y: number; z: number }[] {
-    return [...this.projectiles.values()].map(({ id, shot, position }) =>
-      ({ id, kind: SENTRY.variants[shot.variant].projectile, ...position }));
+  snapshots() {
+    return [...this.projectiles.values()].map(({ id, shot, position }) => {
+      if (SENTRY.variants[shot.variant].projectile !== "impactGrenade") return { id, kind: "bullet" as const, ...position };
+      return { id, ...launcherRoundSnapshot(shot.id, position, shot.direction) };
+    });
   }
   removeOwned(ownerId: string): void {
     for (const [id, projectile] of this.projectiles) if (projectile.shot.ownerId === ownerId) this.projectiles.delete(id);

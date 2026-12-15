@@ -10,6 +10,7 @@ Archived material is retained so the project owner can review, restore, revise o
 | `implementation-history-2026-12-14.md` | Previous status ledger and historical verification notes, retained before creating the current concise status page. |
 | `restructure-blueprint-history.md` | Previous broad architecture/documentation migration plan; its current useful rules now live in AGENTS and the guidelines. |
 | `soldier-classes-weapons-pre-cleanup.md` | Previous long-form class/tool plan, retained while the active document was aligned with current loadout data. |
+| [class-protection-proposal.md](class-protection-proposal.md) | Superseded helmet and armor behavior before revivable headshot downs and cosmetic debris were selected. |
 | `base-destruction-pre-current-mode-audit.md` | Unimplemented Base Destruction mode proposal. |
 | `potion-brawler-concept.md` | Optional third-person mode concept, not part of the current playable game. |
 | `vehicle-roster-concept.md` | Future vehicle roster proposal; no vehicle gameplay exists in the current prototype. |

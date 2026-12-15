@@ -99,6 +99,11 @@ describe("sentry presentation", () => {
     visuals.fire(base.id, direction);
     expect(localForward().applyQuaternion(root.quaternion).distanceTo(direction)).toBeLessThan(1e-8);
     expect(root.quaternion.angleTo(rotation)).toBeCloseTo(0);
+    const pivot = bore.getWorldPosition(new THREE.Vector3());
+    visuals.remove(base.id);
+    const muzzle = visuals.takeRoundMuzzle(base.id);
+    expect(muzzle?.distanceTo(pivot.clone().addScaledVector(direction, 0.83 - 0.11))).toBeLessThan(1e-8);
+    expect(visuals.takeRoundMuzzle(base.id)).toBeUndefined();
     visuals.clear();
   });
 });

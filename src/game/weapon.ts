@@ -32,13 +32,25 @@ export class WeaponSystem {
   private activeIndex: number = 0;
 
   constructor(configs: readonly WeaponConfig[]) {
-    this.weapons = configs.map((config) => ({
+    this.weapons = configs.map((config) => this.freshWeapon(config));
+  }
+
+  private freshWeapon(config: WeaponConfig): WeaponState {
+    return {
       ...config,
       ammo: config.magazineSize,
       reserveAmmo: config.reserve,
       fireCooldown: 0,
       reloadTimer: 0,
-    }));
+    };
+  }
+
+  equip(index: number, config: WeaponConfig): boolean {
+    const previous = this.weapons[index];
+    if (!previous) throw new RangeError(`Unknown weapon slot ${index}`);
+    if (previous.name === config.name) return false;
+    this.weapons[index] = this.freshWeapon(config);
+    return true;
   }
 
   /**

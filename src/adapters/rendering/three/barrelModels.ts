@@ -1,5 +1,23 @@
 import * as THREE from "three";
 import { BARREL_HEIGHT, BARREL_RADIUS, type BarrelKind } from "../../../../shared/barrels.js";
+import { FieldAsset, hideFieldSurface } from "../../../presentation/fieldAssets.js";
+
+const authoredBarrels = new WeakMap<THREE.Mesh, FieldAsset>();
+
+export function attachAuthoredBarrel(body: THREE.Mesh, kind: BarrelKind): void {
+  const fallback = [...body.children];
+  const asset = new FieldAsset(`barrel-${kind}`, body, (_, barrel) => {
+    for (const child of fallback) child.visible = false;
+    hideFieldSurface(body);
+    barrel.pose("damage", 0);
+  });
+  authoredBarrels.set(body, asset);
+  asset.load();
+}
+
+export function showAuthoredBarrelDamage(body: THREE.Mesh, burning: boolean): void {
+  authoredBarrels.get(body)?.pose("damage", burning ? 1 : 0);
+}
 
 const COLORS = {
   wooden: { body: 0x8a5a34, hoop: 0x2f3534, accent: 0x6b4327 },
@@ -63,18 +81,6 @@ export function createBarrelMesh(
   const bung = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8), material(colors.accent));
   bung.position.set(END_RADIUS * 0.5, BARREL_HEIGHT / 2 + 0.015, 0);
   body.add(bung);
-
-  if (kind === "explosive") {
-    // Hidden until the barrel burns; the caller shows and flickers it.
-    const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.45, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85 }),
-    );
-    flame.position.y = BARREL_HEIGHT / 2 + 0.22;
-    flame.visible = false;
-    body.add(flame);
-    body.userData.flame = flame;
-  }
 
   body.userData.barrelKind = kind;
   return body;

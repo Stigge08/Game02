@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BARRELS, EXPLOSIVE_BARREL, ExplosiveBarrels } from "./barrels.js";
-import { WEAPON_RULES } from "./protocol.js";
+import { WEAPON_CATALOGUE } from "./weapons.js";
 
 describe("explosive barrels", () => {
   const boxes = [{}, { barrel: "wooden" as const }, { barrel: "explosive" as const }];
@@ -26,12 +26,15 @@ describe("explosive barrels", () => {
   });
 
   it("survives one firearm hit and detonates once when its threshold is reached", () => {
-    for (const rule of WEAPON_RULES) {
+    for (const rule of WEAPON_CATALOGUE) {
       const barrels = new ExplosiveBarrels(boxes);
       const afterOne = barrels.damage(2, rule.damage)!;
       expect(afterOne).toBeGreaterThan(0);
       expect(barrels.step(1 / 60)).toEqual([]);
-      expect(barrels.damage(2, rule.damage)).toBe(0);
+      const lethalShot = Math.ceil(EXPLOSIVE_BARREL.maxHealth / rule.damage);
+      for (let shot = 2; shot <= lethalShot; shot++) {
+        expect(barrels.damage(2, rule.damage)).toBe(Math.max(0, EXPLOSIVE_BARREL.maxHealth - shot * rule.damage));
+      }
       expect(barrels.step(1 / 60)).toEqual([2]);
       expect(barrels.damage(2, rule.damage)).toBe(0);
       expect(barrels.step(1)).toEqual([]);
@@ -41,9 +44,12 @@ describe("explosive barrels", () => {
   it("starts burning on a surviving hit and explodes when the burn runs out", () => {
     const barrels = new ExplosiveBarrels(boxes);
     expect(barrels.isBurning(2)).toBe(false);
+    expect(barrels.remainingBurnSeconds(2)).toBe(0);
     barrels.damage(2, 10);
     expect(barrels.isBurning(2)).toBe(true);
+    expect(barrels.remainingBurnSeconds(2)).toBe(EXPLOSIVE_BARREL.burnSeconds);
     expect(barrels.step(EXPLOSIVE_BARREL.burnSeconds - 0.1)).toEqual([]);
+    expect(barrels.remainingBurnSeconds(2)).toBeCloseTo(0.1);
     expect(barrels.step(0.2)).toEqual([2]);
     expect(barrels.isBurning(2)).toBe(false);
     expect(barrels.damage(2, 10)).toBe(0);
@@ -73,7 +79,9 @@ describe("explosive barrels", () => {
       const barrels = new ExplosiveBarrels(boxes);
       barrels.damage(2, EXPLOSIVE_BARREL.maxHealth, 0, true);
       expect(barrels.step(0.5)).toEqual([]);
+      expect(barrels.remainingBurnSeconds(2)).toBeCloseTo(0.5);
       barrels.damage(2, 25);
+      expect(barrels.remainingBurnSeconds(2)).toBe(0);
       expect(barrels.step(1 / 60)).toEqual([2]);
     } finally {
       random.mockRestore();

@@ -7,13 +7,15 @@ import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physic
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type ExplosiveKind } from "../../shared/explosives.js";
 import { attachBomb, followBombAttachment, releaseBombAttachment, type BombAttachment } from "../../src/game/bombAttachment.js";
-import { EYE_HEIGHT, GRAB_REACH } from "../../shared/protocol.js";
+import { EYE_HEIGHT, GRAB_REACH, type ExplosionMessage } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
 import { transitionPortableDeployable, type PortableDeployableState } from "../../shared/portableDeployables.js";
 import { PLAYER_QUERY_GROUP } from "../../src/game/physicsGroups.js";
+import type { LAUNCHER_CATALOGUE, LauncherId } from "../../shared/weapons.js";
+import { roundFlightRotation } from "./projectilePresentation.js";
 
 export const PLAYER_BODY_RADIUS = 0.34;
 export const PLAYER_BODY_HEIGHT = 1.72;
@@ -40,11 +42,16 @@ export type BoxSnapshot = {
   holder: string;
   active: boolean;
   burning: boolean;
+  burnFuseTenths: number;
 };
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
-export type Explosion = { position: Vec3; owner: string; sourceCollider?: number; impulseMultiplier: number };
+export type Explosion = {
+  position: Vec3; owner: string; sourceCollider?: number; impulseMultiplier: number;
+  visualPreset?: ExplosionMessage["visualPreset"];
+};
 export type ExplosiveSnapshot = {
   id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
+  launcherId: LauncherId | "";
   qx: number; qy: number; qz: number; qw: number;
   ownerId: string; lifecycle: string; placementMode: string; armed: boolean;
 };
@@ -73,6 +80,7 @@ export class BoxSim {
     id: string;
     owner: string;
     kind: ExplosiveKind;
+    launcherId?: LauncherId;
     body: RAPIER.RigidBody;
     remaining: number;
     stuck?: boolean;
@@ -428,16 +436,18 @@ export class BoxSim {
     return health;
   }
 
-  launchExplosive(owner: string, kind: ExplosiveKind, origin: Vec3, direction: Vec3): boolean {
+  launchExplosive(owner: string, kind: ExplosiveKind, origin: Vec3, direction: Vec3, launcher?: (typeof LAUNCHER_CATALOGUE)[number]): boolean {
     if (this.explosives.size >= 48) return false;
     const config = EXPLOSIVE_RULES[kind];
+    const speed = launcher?.projectileSpeed ?? config.speed;
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (!Number.isFinite(length) || length < 1e-6) return false;
-    const velocity = { x: direction.x * config.speed / length, y: direction.y * config.speed / length, z: direction.z * config.speed / length };
+    const velocity = { x: direction.x * speed / length, y: direction.y * speed / length, z: direction.z * speed / length };
     const body = this.sandbox.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(origin.x, origin.y, origin.z)
         .setLinvel(velocity.x, velocity.y, velocity.z)
+        .setGravityScale(launcher?.projectileGravityScale ?? 1)
         .setCcdEnabled(true)
         .setCanSleep(false),
     );
@@ -457,6 +467,7 @@ export class BoxSim {
       id,
       owner,
       kind,
+      launcherId: launcher?.id,
       body,
       remaining: config.lifetime,
       armRemaining: kind === "proximityBomb" ? PROXIMITY_BOMB.armSeconds : undefined,
@@ -518,9 +529,9 @@ export class BoxSim {
 
   explosiveSnapshots(): ExplosiveSnapshot[] {
     return [...this.explosives.values()].map((bomb) => {
-      const { id, kind, owner, body, holder, portableState } = bomb;
-      const rotation = body.rotation();
-      return { id, kind, ...body.translation(), holder: holder ?? "", armed: proximityBombArmed(bomb),
+      const { id, kind, owner, body, holder, portableState, launcherId } = bomb;
+      const rotation = launcherId ? roundFlightRotation(body.linvel()) : body.rotation();
+      return { id, kind, launcherId: launcherId ?? "", ...body.translation(), holder: holder ?? "", armed: proximityBombArmed(bomb),
       qx: rotation.x, qy: rotation.y, qz: rotation.z, qw: rotation.w,
       ...(portableState ? {
         ownerId: portableState.ownerId,
@@ -591,14 +602,19 @@ export class BoxSim {
     this.sandbox.setBoxEnabled(index, false);
   }
 
-  private explode(position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void, sourceBody?: RAPIER.RigidBody): void {
+  private explode(
+    position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void,
+    sourceBody?: RAPIER.RigidBody, projectilePreset?: "launcher",
+  ): void {
     this.applyBlastImpulse(position, owner, sourceBody);
+    const fromBarrel = sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive";
+    const visualPreset = fromBarrel ? "barrel" : projectilePreset;
     onExplosion({
       position,
       owner,
       ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}),
-      impulseMultiplier: sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive"
-        ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1,
+      impulseMultiplier: fromBarrel ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1,
+      ...(visualPreset ? { visualPreset } : {}),
     });
   }
 
@@ -656,6 +672,7 @@ export class BoxSim {
       holder: this.holderOf(index),
       active: body.isEnabled(),
       burning: this.barrels.isBurning(index),
+      burnFuseTenths: Math.ceil(this.barrels.remainingBurnSeconds(index) * 10),
     };
   }
 
@@ -789,7 +806,11 @@ export class BoxSim {
       this.clearStickyHolder(handle, explosive);
       this.explosives.delete(handle);
       this.sandbox.world.removeRigidBody(explosive.body);
-      if ((hit && explosive.kind === "impactGrenade") || explosive.kind === "grenade") this.explode(position, explosive.owner, onExplosion);
+      if (hit && explosive.kind === "impactGrenade") {
+        this.explode(position, explosive.owner, onExplosion, undefined, "launcher");
+      } else if (explosive.kind === "grenade") {
+        this.explode(position, explosive.owner, onExplosion);
+      }
     }
     for (const index of this.barrels.step(timestep)) this.detonateBarrel(index, onExplosion);
     this.speeds = this.sandbox.bodies.map((body) => {

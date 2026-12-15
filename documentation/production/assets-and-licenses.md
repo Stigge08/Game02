@@ -21,13 +21,69 @@ Before distribution, verify the license and notice requirements for every runtim
 
 ## Original repository-authored procedural content
 
-- Weapons, targets, arena structures, props and most blockout geometry are created in `src/main.ts` and related presentation modules; no external model loader is used by the current client.
+- Targets, arena structures and fallback meshes are created in `src/main.ts` and related presentation modules. Soldier equipment uses the authored assets described below.
 - Breach and proximity-bomb models are original procedural geometry in [bombModel.ts](../../src/presentation/bombModel.ts).
 - The artillery model is original procedural geometry in [artilleryModel.ts](../../src/presentation/artilleryModel.ts).
 - The character rig, authored movement keys, poses and foot planting are repository-authored code/data in [shared/ragdolls.ts](../../shared/ragdolls.ts), [characterAnimationClips.ts](../../src/game/characterAnimationClips.ts) and [characterFootPlant.ts](../../src/game/characterFootPlant.ts).
 - Structural fracture chips are generated from brick data at runtime by [fractureDebris.ts](../../src/game/fractureDebris.ts).
 
 No external model, image-generation service, texture pack, motion-capture data or purchased animation pack is used by these procedural systems.
+
+## Arc Carbine Blender prototype
+
+The equipment art direction is conventional modern firearms with cel shading, not futuristic weapon silhouettes or glowing energy parts. The original [editable Blender scene](../../art/equipment/arc-carbine/arc-carbine.blend) is authoring-only; the same [GLB export](../../art/equipment/arc-carbine/arc-carbine.glb) serves both first and third person. It uses authored geometry and materials, with no imported models, textures or animations. The export contains `fire`, `reload`, `empty` and `aim` clips and sockets for the muzzle, optic, hands and detachable magazine. Blender's forward axis is +Y, which exports as glTF −Z.
+
+Open the Blender scene in Material Preview to see the three-band cel shader. The GLB carries the base colors without the Blender-only shader. [CarbineView](../../src/presentation/carbineView.ts) applies the game's existing toon palette, fits the first-person hands and optic to the sockets, and samples the reload clip from the current gameplay reload timer. Third person uses a rig-scaled copy in the rest pose, anchored at the primary grip, with the character rig reaching for the handguard and turning the rifle across the chest at a sprint. It does not play the first-person clips. The procedural model remains the fallback if loading fails. These visual poses do not change scoped zoom, hit detection, or the shot origin.
+
+Both gloves are built in the first-person view, not baked into the export. The blue sleeves use the same base color as the local ragdoll. The thicker left glove cradles the handguard with a slight elbow bend, then turns toward the magazine socket during reload. The right glove wraps the pistol grip with its index finger alongside the trigger guard. During reload the rifle lifts slightly and turns farther inward than the Sidekick, presenting the magazine with only a small forward push and no movement of the shoulder anchor or extra chambering gesture.
+
+Idle breathing and walking sway are also procedural. Grounded movement drives the step rhythm and direction relative to the player's facing. As speed rises above walking pace, the weapon tucks diagonally across the chest. Crouching instead draws it slightly closer without the sprint tilt. Aiming, firing, and reloading take priority over the carry poses. The motion fades as the player aims, keeping the optic centered at full aim without changing the camera or gameplay aim.
+
+## Sidekick
+
+The [editable scene](../../art/equipment/sidekick/sidekick.blend) and [animated GLB](../../art/equipment/sidekick/sidekick.glb) use near-black charcoal and muted dark olive to match the Arc Carbine. The pistol has iron sights, front and rear slide serrations, subtle markings, grip texture, and a ribbed magazine baseplate.
+
+[SidekickView](../../src/presentation/sidekickView.ts) holds the pistol farther forward at idle and draws it closer with bent arms at full aim, turning it slightly inward while keeping the front sight centered. The left fingers curl around the magazine baseplate in the first-person ready and aim poses, with the palm supporting it from below. The last shot locks the slide open. Both reloads lift and turn the pistol inward like the Arc Carbine to present the magazine and slide, using the existing gameplay timer. A partial reload only swaps the magazine, while an empty reload moves the support hand from the seated magazine to the slide before returning under the magazine. Third person uses the resting mesh with the existing pistol pose. The procedural model remains the fallback if the GLB fails to load.
+
+Build both files with `blender --background --python-exit-code 1 --python scripts/blender/build_sidekick.py` (append `-- /path/to/preview` to use another output directory). To inspect a clip in Blender, open Material Preview and unmute that clip's matching NLA tracks on `weapon_pose`, `magazine` and `slide` where present.
+
+The scene's NLA tracks are muted so it opens in the resting pose. To preview one clip, unmute the matching tracks on the weapon and any animated child, leaving the other tracks muted.
+
+To rebuild both files from the [generator](../../scripts/blender/build_arc_carbine.py), run from the repository root with Blender 5.3:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --python-exit-code 1 --python scripts/blender/build_arc_carbine.py
+```
+
+The command regenerates both files. Append `-- /path/to/preview` to write elsewhere if you want to keep manual edits.
+
+## Equipment art previews
+
+The original assets in [art/equipment](../../art/equipment) use a dark charcoal and muted olive palette. Each model lives in a folder with an editable `.blend` and its matching runtime `.glb`; the Blender lineup is for review only. Blender files open in a rest pose; use Material Preview for the toon shader and unmute the matching NLA tracks to review an animation. GLBs export base colors, named sockets and clips, not the Blender-only toon shader.
+
+| Collection | Asset folders | Review notes |
+|---|---|---|
+| Helmets | `helmet-{assault,medic,support,engineer,recon}` | Silhouettes distinguish the Assault covered shell, Medic open-face rescue shell with red-on-charcoal cross patches, Support cheek and neck guards, Engineer raised visor and work light, and Recon high-cut shell with an offset mount. Each helmet mounts at `socket_head`; `helmet_detachable` has a `socket_debris_origin` and `knock_off` preview. |
+| Armor | `armor-assault-medium`, `armor-medic-light`, `armor-support-heavy`, `armor-engineer-medium`, `armor-recon-light` | Three plate carrier profiles with class-specific kit and replaceable team-panel materials. Mount at `socket_chest`; the single-item Blender sources include editor-only head/chest fit references. Compare all five sets in the [protection lineup](../../art/equipment/soldier-protection-lineup.blend). |
+| Weapons | `assault-rifle`, `short-barrel-rifle`, `submachine-gun`, `light-machine-gun`, `bolt-action-rifle`, `designated-marksman-rifle`, `grenade-launcher`, `rocket-launcher`, `hand-grenade` | The grenade launcher has iron sights, a conventional stock and a ribbed fore-end; the rocket launcher has a shoulder saddle and a left-side Arc Optic. Long guns and launchers have ready, aim, recoil and reload previews. Rifles have an alternate empty reload, the bolt-action also has a cycle clip, and the grenade has draw/deploy previews. The Arc Carbine and Sidekick are reused without new exports. |
+| Deployable mounts | `sentry-light`, `sentry-standard`, `sentry-heavy`, `compact-artillery` | Unfold, traverse, elevation, recoil, and `damage` previews. Damage swaps visible intact and damaged panels. |
+| Tools and supply props | `breach-charge`, `breach-detonator`, `proximity-charge`, `binoculars`, `powered-repair-tool`, `medical-pack-standard`, `medical-pack-upgraded`, `ammo-crate-standard`, `ammo-crate-upgraded`, `supply-locker` | Carried props have draw and use or deploy previews. The supply locker is static. |
+| Barrels | `barrel-wooden`, `barrel-explosive` | Both start intact. The explosive drum has satin oxide-red paint and bare rolled steel. While burning it stays opaque and sealed, with a dented side, scorched paint, and a fitted lid and bung. The hidden explosive-barrel variant uses a small nonzero scale to preserve child transforms in the Blender glTF export. The wooden barrel's damage clip is available for art review only; wooden barrels remain undamageable. |
+
+Regenerate each batch with Blender 5.3 from the repository root:
+
+```sh
+blender --background --python-exit-code 1 --python scripts/blender/build_soldier_protection.py
+blender --background --python-exit-code 1 --python scripts/blender/build_weapon_collection.py
+blender --background --python-exit-code 1 --python scripts/blender/build_field_equipment.py
+```
+
+The Assault Rifle, Short-Barrel Rifle, DMR, Bolt-Action Rifle and Rocket Launcher export a `factory_sight` group and a `socket_optic_mount` on the animated weapon rig. The game mounts a copy of the actual Arc Carbine optic meshes and aim socket there, so no additional optic GLB is needed. The four rifles can select the factory sight in Deploy; the Rocket Launcher's offset optic is fixed. The Bolt-Action Rifle uses the Arc Carbine's charcoal and olive palette and defaults to its own hollow factory scope, with the aim socket at the rear aperture.
+
+The Rocket Launcher GLB is the only asset that contains the `rocket_round` mesh. The Grenade Launcher exports a matching reload carrier for a runtime clone. Both launchers and the Heavy Sentry reuse the mesh in flight; artillery shells keep their existing visual. The hand-grenade draw/deploy clips remain in the asset for preview only; gameplay displays the thrown grenade without playing the clips.
+
+Append `-- /path/to/preview` to export into a different directory.
+For the in-repository armor fit pass, append `-- art/equipment recon support` to the soldier-protection command to regenerate just those armor sets and the lineup. The editor references still show the rig volumes; the shipped armor is checked against the visible chest in the runtime geometry tests.
 
 ## Adding or replacing an asset
 

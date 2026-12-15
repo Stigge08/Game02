@@ -100,10 +100,14 @@ describe("network client", () => {
 
   it("applies full state and private session before enabling gameplay, then recovers the same room", async () => {
     const order: string[] = [], snapshots: SessionSnapshot[] = [], inventories: number[] = [];
+    const helmets = new Map<string, boolean>();
+    let knockoffs = 0;
     const storage = memoryStorage();
     const client = new NetworkClient(URL, {
       onStatus: (status) => order.push(status),
-      onWorldReset: () => order.push("reset"),
+      onWorldReset: () => { order.push("reset"); helmets.clear(); },
+      onPlayerHelmet: (id, equipped) => { helmets.set(id, equipped); },
+      onWeaponEffect: (effect) => { if (effect.kind === "helmet-knockoff") knockoffs++; },
       onBox: () => order.push("box"),
       onSession: (snapshot, resumed) => {
         expect(client.status).toBe("synchronizing");
@@ -121,6 +125,8 @@ describe("network client", () => {
       expect(order.indexOf("session")).toBeLessThan(order.indexOf("online"));
       const room = transport(client), id = client.localId;
       const local = matchMaker.getLocalRoomById(room.roomId)! as GameRoom;
+      expect(helmets.get(id!)).toBe(true);
+      await expect.poll(() => helmets.get(observer.localId!)).toBe(true);
       const token = [...storage.values.values()][0];
       client.lockClassLoadout();
       client.sendClassLoadout("recon", ["proximity-bomb-kit"]);
@@ -128,6 +134,13 @@ describe("network client", () => {
       await expect.poll(() => room.state.players.get(id!)?.x).toBe(-10);
       client.sendShot({ weapon: 0, origin: { x: -10, y: EYE_HEIGHT, z: 5 }, direction: { x: 0, y: 0, z: -1 } });
       await expect.poll(() => inventories.at(-1)).toBe(snapshots[0].inventory.weapons[0].ammo - 1);
+      const player = local.state.players.get(id!)!;
+      local["damagePlayer"](player, 10, observer.localId!, undefined, {
+        shooterId: observer.localId!, point: { x: player.x, y: player.y + EYE_HEIGHT, z: player.z + 0.35 },
+        direction: { x: 0, y: 0, z: -1 },
+      });
+      await expect.poll(() => helmets.get(id!)).toBe(false);
+      expect(knockoffs).toBe(1);
       room.connection.close();
       await expect.poll(() => client.status).toBe("reconnecting");
       client.update(1, { ...pose, x: 20 });
@@ -142,6 +155,8 @@ describe("network client", () => {
       expect(transport(client)).toBe(room);
       expect(client.localId).toBe(id);
       expect(client.resumed).toBe(true);
+      expect(helmets.get(id!)).toBe(false);
+      expect(knockoffs).toBe(1);
       expect(client.snapshot).toMatchObject({
         health: 37, pose: { x: -10, z: 5 }, pendingLoadout: { classId: "recon" },
       });
@@ -212,6 +227,9 @@ describe("network client", () => {
     type Kind = typeof kinds[number];
     const displayed = new Map<Kind, Set<string>>(kinds.map((kind) => [kind, new Set<string>()]));
     const replayCounts = new Map<string, number>();
+    let replayedRound: { sourceId: string; kind: string; qy: number; qw: number } | undefined;
+    let sawLiveRound = false;
+    let replayedExplosiveLauncher: string | undefined;
     let rebuilding = false;
     const add = (kind: Kind, id: string) => {
       displayed.get(kind)!.add(id);
@@ -230,8 +248,19 @@ describe("network client", () => {
       onSession: () => { rebuilding = false; },
       onRemoteJoin: (id) => add("players", id), onRemoteLeave: (id) => remove("players", id),
       onTarget: (id) => add("targets", id), onBox: (id) => add("boxes", id),
-      onProjectile: (id) => add("projectiles", id), onProjectileRemove: (id) => remove("projectiles", id),
-      onExplosive: (id) => add("explosives", id), onExplosiveRemove: (id) => remove("explosives", id),
+      onProjectile: (id, projectile, replaying) => {
+        add("projectiles", id);
+        if (id === "kept") {
+          if (replaying) replayedRound = projectile;
+          else sawLiveRound = true;
+        }
+      },
+      onProjectileRemove: (id) => remove("projectiles", id),
+      onExplosive: (id, explosive, replaying) => {
+        add("explosives", id);
+        if (id === "kept" && replaying) replayedExplosiveLauncher = explosive.launcherId;
+      },
+      onExplosiveRemove: (id) => remove("explosives", id),
       onMedicalKit: ({ id }) => add("medicalKits", id), onMedicalKitRemove: (id) => remove("medicalKits", id),
       onAmmoCrate: ({ id }) => add("ammoCrates", id), onAmmoCrateRemove: (id) => remove("ammoCrates", id),
       onSentry: ({ id }) => add("sentries", id), onSentryRemove: (id) => remove("sentries", id),
@@ -253,8 +282,12 @@ describe("network client", () => {
         local.state.players.set(id, new PlayerState({ id }));
         local.state.targets.set(id, new TargetNetState({ id }));
         local.state.boxes.set(id, new BoxNetState({ id }));
-        local.state.projectiles.set(id, new ProjectileNetState({ id }));
-        local.state.explosives.set(id, new ExplosiveNetState({ id, kind: "grenade" }));
+        local.state.projectiles.set(id, new ProjectileNetState(id === "kept"
+          ? { id, kind: "launcher-round", sourceId: "heavy-sentry", qy: -0.5, qw: Math.sqrt(0.75) }
+          : { id }));
+        local.state.explosives.set(id, new ExplosiveNetState(id === "kept"
+          ? { id, kind: "impactGrenade", launcherId: "grenade-launcher" }
+          : { id, kind: "grenade" }));
         local.state.medicalKits.set(id, new MedicalKitNetState(pack));
         local.state.ammoCrates.set(id, new AmmoCrateNetState(pack));
         local.state.sentries.set(id, new SentryNetState({
@@ -270,6 +303,7 @@ describe("network client", () => {
       seed("gone");
       seed("kept");
       await expect.poll(() => kinds.every((kind) => displayed.get(kind)!.has("gone"))).toBe(true);
+      await expect.poll(() => sawLiveRound).toBe(true);
       room.connection.close();
       await expect.poll(() => client.status).toBe("reconnecting");
       for (const kind of kinds) {
@@ -286,6 +320,9 @@ describe("network client", () => {
         expect(displayed.get(kind)!.has("new"), kind).toBe(true);
       }
       expect([...replayCounts.values()].every((count) => count === 1)).toBe(true);
+      expect(replayedRound).toMatchObject({ sourceId: "heavy-sentry", kind: "launcher-round", qy: -0.5 });
+      expect(replayedRound?.qw).toBeCloseTo(Math.sqrt(0.75));
+      expect(replayedExplosiveLauncher).toBe("grenade-launcher");
     } finally { await client.disconnect(); }
   });
 
@@ -391,13 +428,15 @@ describe("network client", () => {
       await expect.poll(() => active.at(-1)?.classId).toBe("recon");
       client.lockClassLoadout();
       client.sendClassLoadout("assault", ["breach-kit"]);
-      await expect.poll(() => queued.at(-1)).toEqual({ classId: "assault", toolOptionIds: ["breach-kit"] });
+      await expect.poll(() => queued.at(-1)).toEqual({ classId: "assault", toolOptionIds: ["breach-kit"],
+        primaryWeaponId: "assault-rifle", launcherId: "grenade-launcher" });
       expect(confirmed.at(-1)?.classId).toBe("recon");
       expect(active.at(-1)?.classId).toBe("recon");
       const count = confirmed.length;
       client.sendClassLoadout("recon", ["proximity-bomb-kit"]);
       await expect.poll(() => confirmed.length).toBe(count + 1);
-      expect(confirmed.at(-1)).toEqual({ classId: "recon", toolOptionIds: ["proximity-bomb-kit"] });
+      expect(confirmed.at(-1)).toEqual({ classId: "recon", toolOptionIds: ["proximity-bomb-kit"],
+        primaryWeaponId: "bolt-action-rifle", launcherId: "grenade-launcher" });
       expect(queued).toHaveLength(1);
     } finally { await client.disconnect(); }
   });
@@ -427,12 +466,14 @@ describe("network client", () => {
       const direction = { x: aim.x, y: aim.y, z: aim.z };
       shooter.sendShot({ weapon: 0, origin: { x: view.eye.x, y: view.eye.y, z: view.eye.z }, direction });
       await wait(200);
-      expect(victim.localState.health).toBe(100 - WEAPON_CATALOGUE[0].damage);
+      const healthAfterHeadHit = victim.localState.health;
+      expect(healthAfterHeadHit).toBeGreaterThanOrEqual(100 - WEAPON_CATALOGUE[0].damage * 0.35);
+      expect(healthAfterHeadHit).toBeLessThanOrEqual(100 - WEAPON_CATALOGUE[0].damage * 0.15);
       expect(firearmEffects).toBe(1);
       await wait(1000 / WEAPON_CATALOGUE[1].fireRate);
       shooter.sendShot({ weapon: 1, origin: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, direction });
       await wait(200);
-      expect(victim.localState).toMatchObject({ health: 25, alive: true, downed: false });
+      expect(victim.localState).toMatchObject({ health: healthAfterHeadHit, alive: true, downed: false });
       expect(firearmEffects).toBe(1);
     } finally {
       await shooter.disconnect();
@@ -514,8 +555,9 @@ describe("network client", () => {
       direction: { x: 1, y: 0, z: 0 },
     });
     await wait(200);
-    expect(hits).toEqual([expect.objectContaining({ damage: 75, killed: false })]);
-    expect(victim.localState).toMatchObject({ health: 25, alive: true });
+    expect(hits).toEqual([expect.objectContaining({ damage: expect.any(Number), killed: false })]);
+    expect(hits[0].damage).toBeCloseTo(100 - victim.localState.health);
+    expect(victim.localState).toMatchObject({ alive: true, downed: false });
 
     await wait(250);
     shooter.sendShot({
@@ -556,7 +598,7 @@ describe("network client", () => {
       shooter.sendShot(shot);
       shooter.sendShot(shot);
       await wait(250);
-      expect(remoteEffects).toHaveLength(2);
+      expect(remoteEffects).toHaveLength(3);
       expect(ownEffects).toEqual(remoteEffects);
       const effect = remoteEffects[0];
       expect(effect.kind).toBe("firearm");
@@ -570,18 +612,19 @@ describe("network client", () => {
         kind: "firearm-impact", shooterId: shooter.localId, target: observer.localId, origin: shot.origin,
         direction: { x: 1, y: 0, z: 0 }, point: effect.end,
       });
+      expect(remoteEffects[2]).toMatchObject({ kind: "helmet-knockoff", target: observer.localId });
 
       shooter.sendShot({ ...shot, origin: { x: -5, y: 1.72, z: 5 } });
       await wait(200);
-      expect(remoteEffects).toHaveLength(2);
+      expect(remoteEffects).toHaveLength(3);
       shooter.sendExplosive({ kind: "impactGrenade", origin: shot.origin, direction: shot.direction });
       await wait(250);
-      expect(remoteEffects[2]).toEqual({ kind: "launcher", shooterId: shooter.localId });
+      expect(remoteEffects[3]).toEqual({ kind: "launcher", shooterId: shooter.localId });
       shooter.sendExplosive({ kind: "impactGrenade", origin: shot.origin, direction: shot.direction });
       shooter.sendExplosive({ kind: "grenade", origin: shot.origin, direction: shot.direction });
       await wait(200);
-      expect(remoteEffects).toHaveLength(3);
-      expect(ownEffects).toEqual(remoteEffects.slice(0, 2));
+      expect(remoteEffects).toHaveLength(4);
+      expect(ownEffects).toEqual(remoteEffects.slice(0, 3));
     } finally {
       await observer.disconnect();
       await shooter.disconnect();

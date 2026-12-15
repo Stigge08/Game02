@@ -3,10 +3,12 @@ import type { BuiltInSoldierToolOptionId } from "../../shared/soldierLoadouts";
 import { MEDICAL_KIT } from "../../shared/medicalKit";
 import { AMMO_CRATE } from "../../shared/ammoCrate";
 import { createSupplyPackModel } from "../adapters/rendering/three/supplyPackModel";
+import { HeldFieldAsset } from "./fieldAssets";
 
 export class ClassEquipmentView {
   private readonly root = new THREE.Group();
   private readonly models = new Map<BuiltInSoldierToolOptionId, THREE.Group>();
+  private readonly authored = new Map<BuiltInSoldierToolOptionId, HeldFieldAsset>();
 
   constructor(camera: THREE.Camera) {
     this.root.name = "held-class-equipment";
@@ -17,7 +19,8 @@ export class ClassEquipmentView {
       ["ammo-supply-kit", "ammo", AMMO_CRATE.capacity.standard],
       ["ammo-supply-kit-upgraded", "ammo", AMMO_CRATE.capacity.upgraded],
     ] as const) {
-      const { root } = createSupplyPackModel(capacity, kind);
+      const { root, held } = createSupplyPackModel(capacity, kind, "held");
+      if (held) this.authored.set(tool, held);
       root.rotation.x = 0.3;
       this.models.set(tool, root);
       this.root.add(root);
@@ -35,14 +38,23 @@ export class ClassEquipmentView {
     }
     binoculars.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.055, 0.08), body));
     this.models.set("binoculars", binoculars);
+    const fallback = [...binoculars.children];
+    this.authored.set("binoculars", new HeldFieldAsset("binoculars", binoculars, () => {
+      for (const child of fallback) child.visible = false;
+    }));
     this.root.add(binoculars);
     camera.add(this.root);
   }
 
-  update(tool: BuiltInSoldierToolOptionId | undefined, aiming: boolean, visible: boolean): void {
+  update(tool: BuiltInSoldierToolOptionId | undefined, aiming: boolean, visible: boolean, delta: number): void {
     this.root.visible = !!tool && visible && !aiming;
     for (const [id, model] of this.models) model.visible = id === tool;
+    for (const [id, asset] of this.authored) asset.update(this.root.visible && id === tool, delta);
     this.root.position.set(0.25, -0.3, -0.65);
     this.root.rotation.set(0, -0.18, -0.08);
+  }
+
+  deploy(tool: BuiltInSoldierToolOptionId): void {
+    if (tool !== "binoculars") this.authored.get(tool)?.play("deploy");
   }
 }

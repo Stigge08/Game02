@@ -1,6 +1,10 @@
-import { getWeaponDefinition } from "../../shared/weapons.js";
+import { getLauncher, getPrimaryWeapon, LAUNCHER_CATALOGUE, PRIMARY_WEAPONS, type LauncherId, type PrimaryWeaponId } from "../../shared/weapons.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
+import type { SessionLoadout } from "../../shared/session.js";
+import { getSoldierArmorProfile, HELMET_REDUCTION } from "../../shared/soldierProtection.js";
+import { readLoadoutPreference, writeLoadoutPreference } from "./loadoutPreferences";
+import { defaultRifleOptic, isOpticRifle, isRifleOptic, OPTIC_RIFLES, readRifleOptic, writeRifleOptic, type OpticRifle, type RifleOptic } from "./rifleOptics";
 
 const STORAGE_KEY = "blockout.soldier-class";
 const categoryNames: Record<string, string> = {
@@ -37,19 +41,37 @@ export class SoldierClassSelection {
   private readonly buttons = new Map<SoldierClassId, HTMLButtonElement>();
   private readonly toolChoices = new Map<SoldierClassId, string>();
   private readonly builtInChoices = new Map<SoldierClassId, string>();
-  private confirmedLoadout?: { classId: SoldierClassId; toolOptionIds: readonly string[] };
+  private readonly primaryChoices = new Map<SoldierClassId, PrimaryWeaponId>();
+  private readonly launcherChoices = new Map<SoldierClassId, LauncherId>();
+  private readonly opticChoices = new Map<OpticRifle, RifleOptic>();
+  private confirmedLoadout?: SessionLoadout;
 
   constructor(
     private readonly optionsElement: HTMLElement,
     private readonly previewTemplate: HTMLTemplateElement,
-    private readonly onSelectionChange?: (classId: SoldierClassId, toolOptionIds: readonly string[]) => void,
+    private readonly onSelectionChange?: (classId: SoldierClassId, toolOptionIds: readonly string[], primaryWeaponId: PrimaryWeaponId, launcherId: LauncherId) => void,
+    private readonly onOpticChange?: (rifle: OpticRifle, optic: RifleOptic) => void,
   ) {
+    try {
+      const storage = window.localStorage;
+      for (const { id } of SOLDIER_CLASSES) {
+        const saved = readLoadoutPreference(storage, id);
+        if (saved) this.applyEquipmentChoices(saved);
+      }
+      for (const id of OPTIC_RIFLES) this.opticChoices.set(id, readRifleOptic(storage, id));
+    } catch (error) {
+      console.warn("Could not load Deploy equipment preferences", error);
+    }
     this.render();
     this.updateSelection();
   }
 
   get selectedClassId(): SoldierClassId {
     return this.selectedId;
+  }
+
+  rifleOptic(id: OpticRifle): RifleOptic {
+    return this.opticChoices.get(id) ?? defaultRifleOptic(id);
   }
 
   get activeClassId(): SoldierClassId {
@@ -61,32 +83,50 @@ export class SoldierClassSelection {
   }
 
   get activeLoadout() {
-    return getDefaultSoldierLoadout(this.activeClassId);
+    const defaults = getDefaultSoldierLoadout(this.activeClassId);
+    return {
+      ...defaults,
+      primaryWeaponId: this.confirmedLoadout?.primaryWeaponId ?? this.primaryFor(this.activeClassId),
+      launcherId: this.confirmedLoadout?.launcherId ?? this.launcherFor(this.activeClassId),
+    };
   }
 
-  setActiveLoadout(loadout: { classId: SoldierClassId; toolOptionIds: readonly string[] } | undefined): boolean {
+  setActiveLoadout(loadout: SessionLoadout | undefined): boolean {
     if (this.confirmedLoadout?.classId === loadout?.classId &&
+      this.confirmedLoadout?.primaryWeaponId === loadout?.primaryWeaponId &&
+      this.confirmedLoadout?.launcherId === loadout?.launcherId &&
       (!loadout || (this.confirmedLoadout?.toolOptionIds.length === loadout.toolOptionIds.length &&
         loadout.toolOptionIds.every((id) => this.confirmedLoadout?.toolOptionIds.includes(id))))) return false;
-    const previousClass = this.activeClassId, previousTools = this.activeToolOptionIds;
-    this.confirmedLoadout = loadout ? { classId: loadout.classId, toolOptionIds: [...loadout.toolOptionIds] } : undefined;
+    const previous = this.activeLoadout, previousTools = this.activeToolOptionIds;
+    this.confirmedLoadout = loadout ? { ...loadout, toolOptionIds: [...loadout.toolOptionIds] } : undefined;
     this.updateSelection();
-    return previousClass !== this.activeClassId || previousTools.length !== this.activeToolOptionIds.length ||
+    return previous.classId !== this.activeClassId || previous.primaryWeaponId !== this.activeLoadout.primaryWeaponId ||
+      previous.launcherId !== this.activeLoadout.launcherId || previousTools.length !== this.activeToolOptionIds.length ||
       previousTools.some((id) => !this.activeToolOptionIds.includes(id));
   }
 
   get selectedLoadout() {
-    return getDefaultSoldierLoadout(this.selectedId);
+    return { ...getDefaultSoldierLoadout(this.selectedId), primaryWeaponId: this.primaryFor(this.selectedId), launcherId: this.launcherFor(this.selectedId) };
   }
 
-  restoreSelection(loadout: { classId: SoldierClassId; toolOptionIds: readonly string[] }): void {
+  restoreSelection(loadout: SessionLoadout): void {
     this.selectedId = loadout.classId;
+    this.applyEquipmentChoices(loadout);
+    this.updateSelection();
+  }
+
+  private applyEquipmentChoices(loadout: SessionLoadout): void {
     const definition = getDefaultSoldierLoadout(loadout.classId);
+    this.builtInChoices.delete(loadout.classId);
+    this.toolChoices.delete(loadout.classId);
+    this.primaryChoices.delete(loadout.classId);
+    this.launcherChoices.delete(loadout.classId);
     for (const id of loadout.toolOptionIds) {
       if (definition.builtInToolOptionIds.some((item) => item === id)) this.builtInChoices.set(loadout.classId, id);
       else this.toolChoices.set(loadout.classId, id);
     }
-    this.updateSelection();
+    if (loadout.primaryWeaponId) this.primaryChoices.set(loadout.classId, loadout.primaryWeaponId);
+    if (loadout.launcherId) this.launcherChoices.set(loadout.classId, loadout.launcherId);
   }
 
   get selectedToolOptionIds(): readonly string[] {
@@ -101,6 +141,14 @@ export class SoldierClassSelection {
       ? loadout.defaultToolOptionIds.filter((tool) => !loadout.builtInToolOptionIds.some((item) => item === tool))
       : [choice];
     return builtIn ? [...deployables, builtIn] : deployables;
+  }
+
+  private primaryFor(id: SoldierClassId): PrimaryWeaponId {
+    return this.primaryChoices.get(id) ?? getDefaultSoldierLoadout(id).primaryWeaponId;
+  }
+
+  private launcherFor(id: SoldierClassId): LauncherId {
+    return this.launcherChoices.get(id) ?? getDefaultSoldierLoadout(id).launcherId;
   }
 
   private render(): void {
@@ -122,11 +170,9 @@ export class SoldierClassSelection {
       const title = document.createElement("strong");
       title.textContent = definition.name.toUpperCase();
       const loadout = getDefaultSoldierLoadout(definition.id);
-      const primary = getWeaponDefinition(loadout.primaryWeaponId);
-      const sidearm = getWeaponDefinition(loadout.sidearmWeaponId);
       const weapons = document.createElement("span");
       weapons.className = "class-option-summary";
-      weapons.textContent = `${primary?.name ?? "Primary"} + ${sidearm?.name ?? "Sidearm"}`;
+      weapons.dataset.weaponSummary = "";
       const tools = document.createElement("span");
       tools.className = "class-option-summary";
       tools.dataset.toolSummary = definition.id;
@@ -154,15 +200,62 @@ export class SoldierClassSelection {
 
       const choices = document.createElement("div");
       choices.className = "class-choice-list";
-      const choiceLabels = [
-        `PRIMARY · ${primary?.name ?? "UNASSIGNED"}`,
-        `SIDEARM · ${sidearm?.name ?? "UNASSIGNED"}`,
-      ];
-      for (const label of choiceLabels) {
-        const chip = document.createElement("span");
-        chip.textContent = label;
-        choices.append(chip);
+      const primaryPicker = document.createElement("select");
+      primaryPicker.dataset.primaryPicker = "";
+      primaryPicker.setAttribute("aria-label", `${definition.name} primary weapon`);
+      const recommended = [...definition.primaryWeaponCategories, ...definition.alternativeWeaponCategories];
+      const optionOrder = (weapon: (typeof PRIMARY_WEAPONS)[number]) => {
+        if (weapon.id === loadout.primaryWeaponId) return -1;
+        const index = recommended.findIndex((category) => category === weapon.category);
+        return index === -1 ? recommended.length : index;
+      };
+      for (const weapon of [...PRIMARY_WEAPONS].sort((a, b) => optionOrder(a) - optionOrder(b))) {
+        const option = new Option(weapon.name, weapon.id);
+        primaryPicker.add(option);
       }
+      primaryPicker.addEventListener("change", () => {
+        const weapon = getPrimaryWeapon(primaryPicker.value);
+        if (!weapon) throw new Error("Missing primary weapon choice");
+        this.primaryChoices.set(definition.id, weapon.id);
+        this.select(definition.id, true);
+      });
+      const opticPicker = document.createElement("select");
+      opticPicker.dataset.opticPicker = "";
+      opticPicker.setAttribute("aria-label", `${definition.name} primary scope`);
+      opticPicker.add(new Option("SCOPE · ARC OPTIC", "arc-optic"));
+      opticPicker.add(new Option("SCOPE · FACTORY SIGHT", "factory"));
+      opticPicker.add(new Option("SCOPE · LONG RANGE 6–14×", "long-range"));
+      opticPicker.addEventListener("change", () => {
+        const rifle = this.primaryFor(definition.id);
+        const optic = opticPicker.value;
+        if (!isOpticRifle(rifle) || !isRifleOptic(optic, rifle)) throw new Error("Invalid rifle optic choice");
+        this.opticChoices.set(rifle, optic);
+        try {
+          writeRifleOptic(window.localStorage, rifle, optic);
+        } catch (error) {
+          console.warn("Could not save rifle optic preference", error);
+        }
+        this.updateSelection();
+        this.onOpticChange?.(rifle, optic);
+      });
+      const launcherPicker = document.createElement("select");
+      launcherPicker.dataset.launcherPicker = "";
+      launcherPicker.setAttribute("aria-label", `${definition.name} launcher`);
+      for (const launcher of LAUNCHER_CATALOGUE) launcherPicker.add(new Option(launcher.name, launcher.id));
+      launcherPicker.addEventListener("change", () => {
+        const launcher = getLauncher(launcherPicker.value);
+        if (!launcher) throw new Error("Missing launcher choice");
+        this.launcherChoices.set(definition.id, launcher.id);
+        this.select(definition.id, true);
+      });
+      const primaryStats = document.createElement("span");
+      primaryStats.dataset.primaryStats = "";
+      const launcherStats = document.createElement("span");
+      launcherStats.dataset.launcherStats = "";
+      const protection = document.createElement("span");
+      const armor = getSoldierArmorProfile(definition.id);
+      protection.textContent = `${armor.tier.toUpperCase()} ARMOR · ${armor.torsoReduction * 100}% TORSO · HELMET ${HELMET_REDUCTION.min * 100}–${HELMET_REDUCTION.max * 100}% ON FIRST HEAD HIT`;
+      choices.append(primaryPicker, opticPicker, primaryStats, launcherPicker, launcherStats, protection);
       for (const option of loadout.toolOptions) {
         const builtIn = loadout.builtInToolOptionIds.some((id) => id === option.id);
         const choicesInGroup = builtIn ? loadout.builtInToolOptionIds.length
@@ -175,7 +268,7 @@ export class SoldierClassSelection {
           choice.textContent = `${builtIn ? "HOLD E" : "Q"} · ${option.name} — ${option.summary}`;
           choice.addEventListener("click", () => {
             (builtIn ? this.builtInChoices : this.toolChoices).set(definition.id, option.id);
-            this.select(definition.id);
+            this.select(definition.id, true);
           });
           choices.append(choice);
           continue;
@@ -216,15 +309,20 @@ export class SoldierClassSelection {
     }
   }
 
-  private select(id: SoldierClassId): void {
+  private select(id: SoldierClassId, equipmentChanged = false): void {
     this.selectedId = id;
+    const toolOptionIds = this.selectedToolOptionIds;
+    const primaryWeaponId = this.primaryFor(id);
+    const launcherId = this.launcherFor(id);
     try {
-      window.localStorage.setItem(STORAGE_KEY, id);
-    } catch {
-      // Keep selection live even when browser storage is unavailable.
+      const storage = window.localStorage;
+      if (equipmentChanged) writeLoadoutPreference(storage, { classId: id, toolOptionIds: [...toolOptionIds], primaryWeaponId, launcherId });
+      storage.setItem(STORAGE_KEY, id);
+    } catch (error) {
+      console.warn("Could not save Deploy preferences", error);
     }
     this.updateSelection();
-    this.onSelectionChange?.(this.selectedId, this.selectedToolOptionIds);
+    this.onSelectionChange?.(id, toolOptionIds, primaryWeaponId, launcherId);
   }
 
   private updateSelection(): void {
@@ -243,9 +341,30 @@ export class SoldierClassSelection {
       }
       const card = button.closest<HTMLElement>(".class-option");
       if (card) card.dataset.selected = String(selected);
+      const primary = getPrimaryWeapon(this.primaryFor(id));
+      const launcher = getLauncher(this.launcherFor(id));
+      if (!primary || !launcher) throw new Error("Missing selected loadout definitions");
+      button.querySelector<HTMLElement>("[data-weapon-summary]")!.textContent = `${primary.name} + SIDEKICK`;
+      if (card) {
+        card.querySelector<HTMLSelectElement>("[data-primary-picker]")!.value = primary.id;
+        const optics = card.querySelector<HTMLSelectElement>("[data-optic-picker]")!;
+        optics.hidden = !isOpticRifle(primary.id);
+        if (isOpticRifle(primary.id)) {
+          const boltAction = primary.id === "bolt-action-rifle";
+          optics.options[1].textContent = boltAction ? "SCOPE · FACTORY 2–6×" : "SCOPE · FACTORY SIGHT";
+          optics.options[2].hidden = optics.options[2].disabled = !boltAction;
+          optics.value = this.rifleOptic(primary.id);
+        }
+        card.querySelector<HTMLSelectElement>("[data-launcher-picker]")!.value = launcher.id;
+        card.querySelector<HTMLElement>("[data-primary-stats]")!.textContent =
+          `${primary.damage} DMG · ${primary.fireRate} RPS · ${primary.magazineSize}+${primary.reserve} · ${primary.reloadTime}s RELOAD · ${primary.effectiveRange}m RANGE`;
+        card.querySelector<HTMLElement>("[data-launcher-stats]")!.textContent =
+          `${launcher.magazineSize}+${launcher.reserve} · ${launcher.reloadTime}s RELOAD · ${launcher.projectileSpeed}m/s`;
+      }
       const status = card?.querySelector<HTMLElement>("[data-loadout-status]");
       if (status) {
         const queued = selected && this.confirmedLoadout !== undefined && (id !== this.activeClassId ||
+          primary.id !== this.activeLoadout.primaryWeaponId || launcher.id !== this.activeLoadout.launcherId ||
           selectedTools.length !== this.activeToolOptionIds.length ||
           selectedTools.some((tool) => !this.activeToolOptionIds.includes(tool)));
         status.hidden = !queued;

@@ -6,6 +6,7 @@ import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TargetSim } from "./targetSim.js";
 import { BOMB_BODY, PROXIMITY_BOMB } from "../../shared/explosives.js";
+import { getLauncher } from "../../shared/weapons.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { rotate } from "../../src/game/characterPose.js";
 
@@ -16,6 +17,31 @@ const run = (sim: BoxSim, seconds: number, onImpact: (impact: TargetImpact) => v
 const position = (sim: BoxSim, id: string) => sim.sandbox.bodies[sim.indexOf(id)].translation();
 
 describe("server box simulation", () => {
+  it("keeps launch speeds while reducing drop only for equipped launcher rounds", async () => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      const rocket = getLauncher("rocket-launcher")!, grenade = getLauncher("grenade-launcher")!;
+      const height = 10;
+      const direction = { x: 1, y: 0, z: 0 };
+      expect(sim.launchExplosive("rocket", "impactGrenade", { x: 0, y: height, z: 2 }, direction, rocket)).toBe(true);
+      expect(sim.launchExplosive("grenade", "impactGrenade", { x: 0, y: height, z: -2 }, direction, grenade)).toBe(true);
+      expect(sim.launchExplosive("baseline", "impactGrenade", { x: 0, y: height, z: -5 }, direction)).toBe(true);
+      run(sim, 1);
+      const round = (id: string) => {
+        const snapshot = sim.explosiveSnapshots().find(({ launcherId }) => launcherId === id);
+        if (!snapshot) throw new Error(`Missing in-flight ${id} round`);
+        return snapshot;
+      };
+      const firedRocket = round(rocket.id), firedGrenade = round(grenade.id);
+      expect(firedRocket.x).toBeCloseTo(38, 1);
+      expect(firedGrenade.x).toBeCloseTo(25, 1);
+      const normalDrop = height - round("").y;
+      expect(normalDrop).toBeGreaterThan(4.5);
+      expect((height - firedGrenade.y) / normalDrop).toBeCloseTo(0.80, 2);
+      expect((height - firedRocket.y) / normalDrop).toBeCloseTo(0.30, 2);
+    } finally { sim.dispose(); }
+  });
+
   it.each((["breach", "unarmed proximity", "armed proximity"] as const).flatMap((state) =>
     (["removed", "disabled"] as const).map((method) => ({ state, method }))))("tracks attachment rotation and $method support for $state bombs", async ({ state, method }) => {
     const sim = await BoxSim.create([], [], [], []);

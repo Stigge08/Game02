@@ -17,6 +17,7 @@ export type TargetDef = {
 };
 
 export const TARGET_WEAPON_SLOTS = [0, 1, 2] as const;
+export const PRACTICE_TARGET_ID = "target-practice";
 
 export function randomTargetWeapon(random: () => number = Math.random): 0 | 1 | 2 {
   const roll = random();
@@ -46,7 +47,7 @@ export const TARGET_DEFS: readonly TargetDef[] = [
     fires: true,
   })),
   {
-    id: "target-practice", x: 5, z: 8, weaponSlot: 2,
+    id: PRACTICE_TARGET_ID, x: 5, z: 8, weaponSlot: 2,
     motionAxis: "x", motionRange: 0, motionSpeed: 0, motionPhase: 0, fires: false, invincible: true,
   },
 ];

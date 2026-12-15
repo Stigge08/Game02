@@ -1,5 +1,5 @@
 import { Callbacks, Client, type Room } from "@colyseus/sdk";
-import type { GameState, RagdollNetState } from "../../shared/gameState.js";
+import type { ExplosiveNetState, GameState, PlayerState, ProjectileNetState, RagdollNetState } from "../../shared/gameState.js";
 import {
   DEFAULT_SERVER_PORT,
   GAME_ROOM,
@@ -41,7 +41,8 @@ import type { RepairTarget, RepairStatus } from "../../shared/repairTool.js";
 import type { FieldToolView } from "../../shared/fieldTools.js";
 import type { ArtilleryRequest, ArtilleryFeedback } from "../../shared/artillery.js";
 import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySnapshot } from "../../shared/sentry.js";
-import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
+import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
+import { getLauncher, getPrimaryWeapon, type LauncherId, type PrimaryWeaponId } from "../../shared/weapons.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -55,7 +56,16 @@ export function clearStoredSession(storage: SessionStorage): void {
 }
 
 export type LocalPlayerState = { health: number; alive: boolean; downed: boolean; bleedoutRemaining: number; kills: number; deaths: number };
-export type PlayerClassLoadoutSnapshot = { classId: SoldierClassId; toolOptionIds: string[] };
+export type PlayerClassLoadoutSnapshot = SessionLoadout;
+
+function classLoadoutOf(player: PlayerState): PlayerClassLoadoutSnapshot {
+  return {
+    classId: player.classId as SoldierClassId,
+    toolOptionIds: [...player.toolOptionIds],
+    primaryWeaponId: getPrimaryWeapon(player.primaryWeaponId)?.id,
+    launcherId: getLauncher(player.launcherId)?.id,
+  };
+}
 
 export type TargetSnapshot = { x: number; z: number; health: number; alive: boolean; weaponSlot: RagdollWeaponSlot; yaw: number; pitch: number; aiming: boolean };
 
@@ -71,6 +81,7 @@ export type BoxSnapshot = {
   /** False once an explosive barrel has detonated. */
   active: boolean;
   burning: boolean;
+  burnFuseTenths: number;
 };
 
 export type NetworkEvents = {
@@ -102,7 +113,7 @@ export type NetworkEvents = {
   onMedicalKitRemove?: (id: string) => void;
   onMedicalKitDepleted?: (position: { x: number; y: number; z: number }) => void;
   onMedicalKitFeedback?: (feedback: MedicalKitFeedback | undefined) => void;
-  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"]; holder: string; ownerId: string; lifecycle: string; placementMode: string; armed: boolean; qx: number; qy: number; qz: number; qw: number }) => void;
+  onExplosive?: (id: string, explosive: ExplosiveMessage["origin"] & { kind: ExplosiveMessage["kind"]; launcherId: string; holder: string; ownerId: string; lifecycle: string; placementMode: string; armed: boolean; qx: number; qy: number; qz: number; qw: number }, replaying: boolean) => void;
   onExplosiveRemove?: (id: string) => void;
   onExplosion?: (position: ExplosionMessage) => void;
   onExplosiveRejected?: (reason: string) => void;
@@ -122,7 +133,7 @@ export type NetworkEvents = {
   onFracture?: (impact: FractureMessage) => void;
   onWeaponEffect?: (effect: WeaponEffectMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
-  onProjectile?: (id: string, position: { kind: "bullet" | "impactGrenade"; x: number; y: number; z: number }) => void;
+  onProjectile?: (id: string, position: Pick<ProjectileNetState, "x" | "y" | "z" | "qx" | "qy" | "qz" | "qw" | "sourceId"> & { kind: "bullet" | "impactGrenade" | "launcher-round" }, replaying: boolean) => void;
   onProjectileRemove?: (id: string) => void;
   onHit?: (hit: HitMessage) => void;
   onDied?: (died: DiedMessage) => void;
@@ -133,6 +144,8 @@ export type NetworkEvents = {
   onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
+  /** Current helmet visibility for local and remote soldiers, replayed on world sync. */
+  onPlayerHelmet?: (id: string, equipped: boolean) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
   onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
@@ -298,8 +311,8 @@ export class NetworkClient implements NetworkPort {
   requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }
   sendReviveIntent(victimId: string | null): void { this.sendReliable(MESSAGES.reviveIntent, { victimId }); }
 
-  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void {
-    this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds] });
+  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[], primaryWeaponId?: PrimaryWeaponId, launcherId?: LauncherId): void {
+    this.sendReliable(MESSAGES.setClassLoadout, { classId, toolOptionIds: [...toolOptionIds], primaryWeaponId, launcherId });
   }
 
   lockClassLoadout(): void {
@@ -579,15 +592,15 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.sparringDebug, (message) => this.events.onSparringDebug?.(message));
     callbacks.onAdd("players", (player, id) => {
       const emitClassLoadout = () => {
-        const snapshot: PlayerClassLoadoutSnapshot = {
-          classId: player.classId as SoldierClassId,
-          toolOptionIds: [...player.toolOptionIds],
-        };
+        const snapshot = classLoadoutOf(player);
         if (id === room.sessionId) this.events.onLocalClassLoadout?.(snapshot);
         else this.events.onRemoteClassLoadout?.(id, snapshot);
       };
       emitClassLoadout();
+      const emitHelmet = (equipped: boolean) => this.events.onPlayerHelmet?.(id, equipped);
+      callbacks.listen(player, "helmetEquipped", emitHelmet, false);
       if (id === room.sessionId) {
+        emitHelmet(player.helmetEquipped);
         callbacks.onChange(player, () => {
           this.local = {
             health: player.health,
@@ -606,6 +619,7 @@ export class NetworkClient implements NetworkPort {
       this.remoteAlive.set(id, player.alive);
       this.remoteDowned.set(id, player.downed);
       this.events.onRemoteJoin?.(id, poseOf(player), { team: player.team, bot: player.bot });
+      emitHelmet(player.helmetEquipped);
       this.events.onRemoteDowned?.(id, player.downed);
       if (!player.alive) this.events.onRemoteAlive?.(id, false);
       callbacks.onChange(player, () => {
@@ -691,30 +705,32 @@ export class NetworkClient implements NetworkPort {
     });
     room.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => this.events.onWeaponEffect?.(effect));
     room.onMessage(MESSAGES.punchRejected, (reason: string) => this.events.onPunchRejected?.(reason));
-    const emitProjectile = (id: string, projectile: { kind: string; x: number; y: number; z: number }) => {
+    const emitProjectile = (id: string, projectile: ProjectileNetState) => {
+      const { kind, sourceId, x, y, z, qx, qy, qz, qw } = projectile;
+      if (kind !== "bullet" && kind !== "impactGrenade" && kind !== "launcher-round") {
+        console.error(`Unknown server projectile kind: ${kind}`);
+        return;
+      }
       this.events.onProjectile?.(id, {
-        kind: projectile.kind === "impactGrenade" ? "impactGrenade" : "bullet",
-        x: projectile.x,
-        y: projectile.y,
-        z: projectile.z,
-      });
+        kind, sourceId, x, y, z, qx, qy, qz, qw,
+      }, this.replaying);
     };
     callbacks.onAdd("projectiles", (projectile, id) => {
       emitProjectile(id, projectile);
       callbacks.onChange(projectile, () => emitProjectile(id, projectile));
     });
     callbacks.onRemove("projectiles", (_projectile, id) => this.events.onProjectileRemove?.(id));
-    const emitExplosive = (id: string, explosive: { kind: string; x: number; y: number; z: number; holder: string; ownerId: string; lifecycle: string; placementMode: string; armed: boolean; qx: number; qy: number; qz: number; qw: number }) => {
+    const emitExplosive = (id: string, explosive: ExplosiveNetState) => {
       if (explosive.kind !== "grenade" && explosive.kind !== "impactGrenade" && explosive.kind !== "stickyBomb" && explosive.kind !== "proximityBomb") {
         console.error(`Unknown server explosive kind: ${explosive.kind}`);
         return;
       }
       this.events.onExplosive?.(id, {
-        kind: explosive.kind, x: explosive.x, y: explosive.y, z: explosive.z, holder: explosive.holder ?? "",
+        kind: explosive.kind, launcherId: explosive.launcherId, x: explosive.x, y: explosive.y, z: explosive.z, holder: explosive.holder ?? "",
         ownerId: explosive.ownerId ?? "", lifecycle: explosive.lifecycle ?? "in-flight", placementMode: explosive.placementMode ?? "physical",
         armed: explosive.armed,
         qx: explosive.qx, qy: explosive.qy, qz: explosive.qz, qw: explosive.qw,
-      });
+      }, this.replaying);
     };
     callbacks.onAdd("explosives", (explosive, id) => {
       emitExplosive(id, explosive);
@@ -770,8 +786,10 @@ export class NetworkClient implements NetworkPort {
     });
     room.onMessage(MESSAGES.classLoadoutConfirmed, (message: ClassLoadoutConfirmedMessage) => {
       const loadout = {
-        classId: message.classId as SoldierClassId,
+        classId: message.classId,
         toolOptionIds: [...message.toolOptionIds],
+        primaryWeaponId: message.primaryWeaponId,
+        launcherId: message.launcherId,
       };
       if (message.pendingRespawn) this.events.onClassLoadoutQueued?.(loadout);
       else this.events.onClassLoadoutConfirmed?.(loadout);
@@ -798,6 +816,7 @@ export class NetworkClient implements NetworkPort {
         holder: box.holder,
         active: box.active,
         burning: box.burning,
+        burnFuseTenths: box.burnFuseTenths,
       });
     callbacks.onAdd("boxes", (box, id) => {
       emitBox(id, box);
@@ -808,9 +827,10 @@ export class NetworkClient implements NetworkPort {
       this.remoteAlive.clear();
       this.remoteDowned.clear();
       for (const [id, player] of room.state.players) {
-        const loadout = { classId: player.classId as SoldierClassId, toolOptionIds: [...player.toolOptionIds] };
+        const loadout = classLoadoutOf(player);
         if (id === room.sessionId) {
           this.events.onLocalClassLoadout?.(loadout);
+          this.events.onPlayerHelmet?.(id, player.helmetEquipped);
           continue;
         }
         this.remoteIds.add(id);
@@ -818,6 +838,7 @@ export class NetworkClient implements NetworkPort {
         this.remoteDowned.set(id, player.downed);
         this.events.onRemoteJoin?.(id, poseOf(player), { team: player.team, bot: player.bot });
         this.events.onRemoteClassLoadout?.(id, loadout);
+        this.events.onPlayerHelmet?.(id, player.helmetEquipped);
         this.events.onRemoteAlive?.(id, player.alive);
         this.events.onRemoteDowned?.(id, player.downed);
       }

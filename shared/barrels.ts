@@ -91,6 +91,11 @@ export class ExplosiveBarrels {
     return this.health.has(index);
   }
 
+  remainingBurnSeconds(index: number): number {
+    const remaining = this.critical.has(index) ? this.fuses.get(index) : this.burns.get(index);
+    return Math.max(0, remaining ?? 0);
+  }
+
   isBurning(index: number): boolean {
     return this.burns.has(index) || this.critical.has(index);
   }

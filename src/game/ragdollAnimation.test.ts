@@ -19,6 +19,28 @@ const flatSupport = {
 };
 
 describe("ragdoll locomotion animation", () => {
+  it("plays directional strides at a fixed inspection station without changing ordinary grounded idle", () => {
+    const position = { x: 5, y: 0, z: 8 };
+    const motion = { ...grounded, position, yaw: Math.PI, velocity: { x: 0, y: 0, z: M.sprintSpeed } };
+    const normal = new RagdollAnimationController();
+    const mirror = new RagdollAnimationController();
+    const dt = 1 / 60;
+    const initial = mirror.update({ ...motion, velocity: grounded.velocity, inPlace: true }, dt, flatSupport);
+    let footTravel = 0;
+    for (let i = 0; i < 60; i++) {
+      const frame = mirror.update({ ...motion, inPlace: true }, dt, flatSupport);
+      footTravel = Math.max(footTravel, Math.abs(frame.transforms["foot-left"].position.z - initial.transforms["foot-left"].position.z));
+      expect(Math.abs(frame.transforms.pelvis.position.z - position.z)).toBeLessThan(0.35);
+      expect(normal.update(motion, dt, flatSupport).state).toBe("idle");
+    }
+    const running = mirror.update({ ...motion, inPlace: true }, dt, flatSupport);
+    expect(running.state).toBe("run");
+    expect(running.forward).toBeCloseTo(1);
+    expect(footTravel).toBeGreaterThan(0.15);
+    const jumping = mirror.update({ ...motion, inPlace: true, grounded: false, velocity: { ...motion.velocity, y: 3 } }, dt, flatSupport);
+    expect(jumping.state).toBe("jump");
+  });
+
   it("loads the shoulder back, drives the hand forward at impact and returns to idle", () => {
     const controller = new RagdollAnimationController();
     const input = { ...grounded, armed: false };

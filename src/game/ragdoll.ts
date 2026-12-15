@@ -9,16 +9,23 @@ import {
 } from "../../shared/ragdolls.js";
 import { RagdollPhysics, type RagdollStart } from "./ragdollPhysics.js";
 import type { RagdollMovementInput, RagdollAnimationState } from "./ragdollAnimation.js";
+import { DEFAULT_SOLDIER_COLOR } from "../presentation/soldierPalette";
+import { SoldierProtectionView } from "../presentation/soldierProtectionView";
+import { SoldierTorsoMesh } from "./soldierBodyGeometry.js";
+import type { SoldierClassId } from "../../shared/soldierClasses.js";
 
 type Vector = { x: number; y: number; z: number };
 type Visual = {
   meshes: Map<RagdollPartName, THREE.Mesh>;
   weapon?: THREE.Group;
+  weaponSlot: RagdollWeaponSlot;
+  supportGrip?: Vector;
   materials: THREE.Material[];
   tinted: Map<RagdollPartName, { material: THREE.MeshToonMaterial; base: THREE.Color }>;
   flash: number;
   struckPart?: RagdollPartName;
   previous: Map<RagdollPartName, { position: THREE.Vector3; rotation: THREE.Quaternion }>;
+  protection: SoldierProtectionView;
 };
 const FLASH_COLOR = new THREE.Color(0xf3e596);
 
@@ -37,7 +44,8 @@ export class RagdollSystem {
   constructor(
     world: RAPIER.World,
     private readonly scene: THREE.Scene,
-    private readonly createHeldWeapon = (slot: RagdollWeaponSlot) => this.buildHeldWeapon(slot),
+    private readonly createHeldWeapon: (slot: RagdollWeaponSlot, id: string) => THREE.Group = (slot) => this.buildHeldWeapon(slot),
+    private readonly protectionFor?: (id: string) => { classId: SoldierClassId; helmetEquipped: boolean } | undefined,
   ) {
     this.physics = new RagdollPhysics(world);
   }
@@ -55,7 +63,7 @@ export class RagdollSystem {
     kind: RagdollKind,
     start: RagdollStart,
     weaponSlot: RagdollWeaponSlot = 0,
-    bodyColor: THREE.ColorRepresentation = kind === "target" ? 0xcf7955 : 0x4aa3df,
+    bodyColor: THREE.ColorRepresentation = kind === "target" ? 0xcf7955 : DEFAULT_SOLDIER_COLOR,
   ): boolean {
     if (this.physics.has(id)) return true;
     for (const evicted of this.physics.spawn(id, start)) this.removeVisual(evicted);
@@ -65,13 +73,16 @@ export class RagdollSystem {
     for (const part of RAGDOLL_PARTS) {
       const color = part.name === "head" ? (kind === "target" ? 0xe4c695 : 0xf0c9a0) : bodyColor;
       const material = new THREE.MeshToonMaterial({ color });
-      const mesh = new THREE.Mesh(geometryFor(part.shape), material);
+      const geometry = geometryFor(part.shape);
+      const mesh = part.name === "chest" || part.name === "pelvis"
+        ? new SoldierTorsoMesh(part.name, geometry, material)
+        : new THREE.Mesh(geometry, material);
       this.scene.add(mesh);
       meshes.set(part.name, mesh);
       materials.push(material);
       tinted.set(part.name, { material, base: material.color.clone() });
     }
-    const weapon = this.createHeldWeapon(weaponSlot);
+    const weapon = this.createHeldWeapon(weaponSlot, id);
     if (weaponSlot !== -1) meshes.get("hand-right")!.add(weapon);
     weapon.traverse((child) => {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
@@ -81,13 +92,27 @@ export class RagdollSystem {
       const p = part.body.translation(), q = part.body.rotation();
       previous.set(part.name, { position: new THREE.Vector3(p.x, p.y, p.z), rotation: new THREE.Quaternion(q.x, q.y, q.z, q.w) });
     }
-    this.visuals.set(id, { meshes, weapon, materials, tinted, flash: 0, previous });
+    const supportGrip = weapon.getObjectByName("weapon_support_grip")?.position;
+    const protection = new SoldierProtectionView(meshes.get("head")!, meshes.get("chest")!);
+    this.visuals.set(id, { meshes, weapon, weaponSlot, supportGrip, materials, tinted, flash: 0, previous, protection });
+    this.refreshProtection(id);
     this.sync(id);
     return true;
   }
 
   meshes(id: string): readonly THREE.Mesh[] {
     return [...(this.visuals.get(id)?.meshes.values() ?? [])];
+  }
+
+  weaponMuzzle(id: string, slot: RagdollWeaponSlot): THREE.Vector3 | undefined {
+    const visual = this.visuals.get(id);
+    if (visual?.weaponSlot !== slot) return undefined;
+    return visual.weapon?.getObjectByName("socket_muzzle")?.getWorldPosition(new THREE.Vector3());
+  }
+
+  refreshProtection(id: string): void {
+    const loadout = this.protectionFor?.(id);
+    this.visuals.get(id)?.protection.set(loadout?.classId, loadout?.helmetEquipped ?? false);
   }
 
   setHeldWeapon(id: string, slot: RagdollWeaponSlot): void {
@@ -108,7 +133,9 @@ export class RagdollSystem {
       });
       visual.materials = visual.materials.filter(material => !disposed.has(material));
     }
-    visual.weapon = this.createHeldWeapon(slot);
+    visual.weapon = this.createHeldWeapon(slot, id);
+    visual.weaponSlot = slot;
+    visual.supportGrip = visual.weapon.getObjectByName("weapon_support_grip")?.position;
     visual.weapon.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         const materials = Array.isArray(child.material) ? child.material : [child.material];
@@ -116,6 +143,15 @@ export class RagdollSystem {
       }
     });
     if (slot !== -1) visual.meshes.get("hand-right")!.add(visual.weapon);
+  }
+
+  refreshHeldWeapons(slot: RagdollWeaponSlot, actorId?: string): void {
+    for (const [id, visual] of this.visuals) {
+      if (visual.weaponSlot !== slot || (actorId !== undefined && actorId !== id)) continue;
+      const rotation = visual.weapon?.quaternion;
+      this.setHeldWeapon(id, slot);
+      if (rotation) visual.weapon?.quaternion.copy(rotation);
+    }
   }
 
   isPowered(id: string): boolean {
@@ -130,7 +166,8 @@ export class RagdollSystem {
     if (input.downed && this.physics.isPowered(id) && this.physics.movementState(id) !== "downed") {
       this.transferVisiblePose(id);
     }
-    this.physics.setMovement(id, input, delta);
+    const supportGrip = this.visuals.get(id)?.supportGrip;
+    this.physics.setMovement(id, supportGrip ? { ...input, supportGrip } : input, delta);
   }
 
   prepareStep(delta: number): void {
@@ -261,7 +298,9 @@ export class RagdollSystem {
   private removeVisual(id: string): void {
     const visual = this.visuals.get(id);
     if (!visual) return;
+    visual.protection.dispose();
     for (const mesh of visual.meshes.values()) {
+      if (mesh instanceof SoldierTorsoMesh) mesh.disposeRaycastProxy();
       mesh.traverse((child) => {
         if (child instanceof THREE.Mesh) child.geometry.dispose();
       });

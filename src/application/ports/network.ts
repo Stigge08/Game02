@@ -1,5 +1,6 @@
 import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
+import type { LauncherId, PrimaryWeaponId } from "../../../shared/weapons.js";
 import type { BotTeamChoice } from "../../../shared/playSession.js";
 import type { SentryRequest } from "../../../shared/sentry.js";
 import type { RepairTarget } from "../../../shared/repairTool.js";
@@ -52,7 +53,7 @@ export interface NetworkPort {
   restartBaseDestruction(): void;
   requestEarlyRespawn(): void;
   sendReviveIntent(victimId: string | null): void;
-  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[]): void;
+  sendClassLoadout(classId: SoldierClassId, toolOptionIds: readonly string[], primaryWeaponId?: PrimaryWeaponId, launcherId?: LauncherId): void;
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): string | undefined;
   sendSentryAction(request: SentryRequest): void;

@@ -2,10 +2,13 @@ import * as THREE from "three";
 import { SENTRY, type SentrySnapshot, type SentryVariant, type SentryVector } from "../../shared/sentry.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
 import { isVisibleObject } from "../game/pickupTarget.js";
+import { MountedFieldAsset } from "./mountedFieldAsset";
 
 type Model = {
   root: THREE.Group; traverse: THREE.Group; elevation: THREE.Group; recoil: THREE.Group;
   lamp: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; flash: THREE.Mesh; timer: number;
+  muzzle: THREE.Object3D;
+  authored: MountedFieldAsset;
 };
 
 const FINISH = {
@@ -119,7 +122,16 @@ function makeModel(variant: SentryVariant, preview = false): Model {
   flash.visible = false;
   flash.raycast = () => {};
   recoil.add(flash);
-  return { root, traverse, elevation, recoil, lamp, flash, timer: 0 };
+  const muzzlePoint = new THREE.Object3D();
+  muzzlePoint.position.z = muzzle;
+  recoil.add(muzzlePoint);
+  const authored = new MountedFieldAsset(`sentry-${variant}`, { root, traverse, elevation, recoil }, "sentry", preview, () => {
+    root.traverse((node) => {
+      if (node instanceof THREE.Mesh && node !== flash && !Array.isArray(node.material)) node.material.visible = false;
+    });
+  });
+  authored.load();
+  return { root, traverse, elevation, recoil, lamp, flash, muzzle: muzzlePoint, timer: 0, authored };
 }
 
 function dispose(root: THREE.Object3D): void {
@@ -134,6 +146,7 @@ function dispose(root: THREE.Object3D): void {
 
 export class SentryVisuals {
   private readonly models = new Map<string, { model: Model; snapshot: SentrySnapshot }>();
+  private readonly roundMuzzles = new Map<string, { position: THREE.Vector3; remaining: number }>();
   private preview?: { model: Model; variant: SentryVariant };
   constructor(private readonly scene: THREE.Scene, private readonly blockers: THREE.Object3D[] = []) {}
   pick(camera: THREE.Camera, reach: number): string | undefined {
@@ -178,7 +191,10 @@ export class SentryVisuals {
       model.root.visible = !localHolder || snapshot.holder !== localHolder;
       model.root.position.set(snapshot.x, snapshot.y, snapshot.z);
       model.root.quaternion.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw);
-      model.lamp.material.color.setHex(snapshot.rounds <= 0 || snapshot.state === "arming" ? 0xeea43b : snapshot.state === "active" ? 0x70ed9f : 0xe75d4a);
+      const color = snapshot.rounds <= 0 || snapshot.state === "arming" ? 0xeea43b : snapshot.state === "active" ? 0x70ed9f : 0xe75d4a;
+      model.lamp.material.color.setHex(color);
+      model.authored.sync({ moving: snapshot.state === "held", deploying: snapshot.state === "arming", health: snapshot.health / SENTRY.health,
+        rounds: snapshot.rounds, supply: SENTRY.variants[snapshot.variant].rounds, color });
     }
     for (const id of this.models.keys()) if (!live.has(id)) this.remove(id);
   }
@@ -195,8 +211,30 @@ export class SentryVisuals {
     model.timer = FINISH[snapshot.variant].recovery;
     model.flash.visible = true;
     model.recoil.position.z = FINISH[snapshot.variant].kick;
+    model.authored.step(0);
+    if (snapshot.variant === "heavy") {
+      // The sentry may despawn after firing its last round, before that round's snapshot arrives.
+      this.roundMuzzles.set(id, { position: this.muzzlePosition(model), remaining: 0.5 });
+    }
+  }
+  private muzzlePosition(model: Model): THREE.Vector3 {
+    const muzzle = model.authored.model?.getObjectByName("muzzle_socket") ?? model.muzzle;
+    return muzzle.getWorldPosition(new THREE.Vector3());
+  }
+  takeRoundMuzzle(id: string): THREE.Vector3 | undefined {
+    const cached = this.roundMuzzles.get(id);
+    if (cached) {
+      this.roundMuzzles.delete(id);
+      return cached.position;
+    }
+    const entry = this.models.get(id);
+    return entry?.snapshot.variant === "heavy" ? this.muzzlePosition(entry.model) : undefined;
   }
   step(delta: number): void {
+    for (const [id, shot] of this.roundMuzzles) {
+      shot.remaining -= delta;
+      if (shot.remaining <= 0) this.roundMuzzles.delete(id);
+    }
     const blend = 1 - Math.exp(-delta / 0.035);
     for (const { model, snapshot } of this.models.values()) {
       const finish = FINISH[snapshot.variant];
@@ -205,6 +243,7 @@ export class SentryVisuals {
       model.timer = Math.max(0, model.timer - delta);
       model.flash.visible = model.timer > finish.recovery - 0.045;
       model.recoil.position.z = finish.kick * (model.timer / finish.recovery) ** 2;
+      model.authored.step(delta);
     }
   }
   showPreview(variant: SentryVariant, point: SentryVector, yaw: number, valid: boolean): void {
@@ -216,16 +255,18 @@ export class SentryVisuals {
     const root = this.preview.model.root;
     root.position.set(point.x, point.y + PHYSICS_ASSET_TUNING.sentry.halfExtents[1], point.z);
     root.rotation.y = -yaw;
-    this.preview.model.lamp.material.color.setHex(valid ? 0x73e2b2 : 0xe86a61);
-    root.traverse((object) => {
-      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
-        object.material.color.setHex(valid ? 0x73e2b2 : 0xe86a61);
-      }
+    const color = valid ? 0x73e2b2 : 0xe86a61;
+    const { model } = this.preview;
+    model.lamp.material.color.setHex(color);
+    model.authored.sync({ moving: false, health: 1, rounds: 1, supply: 1, color });
+    for (const child of root.children) if (child !== model.authored.model) child.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) object.material.color.setHex(color);
     });
   }
   hidePreview(): void {
     if (!this.preview) return;
     this.scene.remove(this.preview.model.root);
+    this.preview.model.authored.dispose();
     dispose(this.preview.model.root);
     this.preview = undefined;
   }
@@ -235,8 +276,13 @@ export class SentryVisuals {
     this.scene.remove(entry.model.root);
     const index = this.blockers.indexOf(entry.model.root);
     if (index >= 0) this.blockers.splice(index, 1);
+    entry.model.authored.dispose();
     dispose(entry.model.root);
     this.models.delete(id);
   }
-  clear(): void { for (const id of this.models.keys()) this.remove(id); this.hidePreview(); }
+  clear(): void {
+    for (const id of this.models.keys()) this.remove(id);
+    this.roundMuzzles.clear();
+    this.hidePreview();
+  }
 }

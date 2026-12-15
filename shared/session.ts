@@ -2,6 +2,7 @@ import type { PoseMessage } from "./protocol.js";
 import type { SoldierClassId } from "./soldierClasses.js";
 import type { BinocularSpot } from "./binoculars.js";
 import type { CheckpointResult } from "./checkpoint.js";
+import type { LauncherId, PrimaryWeaponId } from "./weapons.js";
 
 export const SESSION_VERSION = 2;
 export const RECONNECT_SECONDS = 30;
@@ -28,6 +29,8 @@ export type InventorySnapshot = {
 export type SessionLoadout = {
   classId: SoldierClassId;
   toolOptionIds: string[];
+  primaryWeaponId?: PrimaryWeaponId;
+  launcherId?: LauncherId;
 };
 
 export type SessionSnapshot = {
