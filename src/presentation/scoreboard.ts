@@ -164,10 +164,7 @@ export class MatchScoreboard {
     elements.closeButton.addEventListener("click", () => {
       const returnToMenu = this.openedFromMenu;
       this.setVisible(false);
-      if (returnToMenu) {
-        this.restoreMenuSurface();
-        elements.menuButton.focus();
-      }
+      if (returnToMenu && this.restoreMenuSurface()) elements.menuButton.focus();
     });
     elements.menuButton.addEventListener("click", () => {
       this.openedFromMenu = true;
@@ -210,7 +207,7 @@ export class MatchScoreboard {
     const returnToMenu = this.openedFromMenu;
     this.pointerHeld = false;
     this.setVisible(false);
-    if (returnToMenu) this.restoreMenuSurface();
+    if (returnToMenu && this.restoreMenuSurface()) this.elements.menuButton.focus();
   }
 
   update(source: ScoreboardSource | undefined, localId: string | undefined): void {
@@ -287,7 +284,7 @@ export class MatchScoreboard {
     }
   }
 
-  private restoreMenuSurface(): void {
+  private restoreMenuSurface(): boolean {
     const menuOpen = this.elements.menuSurface.parentElement?.classList.contains("menu-open") ?? false;
     this.elements.menuSurface.setAttribute("aria-hidden", String(!menuOpen));
     if (menuOpen) this.elements.menuSurface.setAttribute("aria-modal", "true");
@@ -296,6 +293,7 @@ export class MatchScoreboard {
     this.elements.root.removeAttribute("aria-modal");
     this.elements.root.classList.remove("match-scoreboard--modal");
     this.openedFromMenu = false;
+    return menuOpen;
   }
 
   private setVisible(visible: boolean): void {
