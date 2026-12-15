@@ -129,7 +129,11 @@ export class PlaySessionMenu {
       this.results.close();
       returnToDeploy();
     };
-    this.results.addEventListener("cancel", () => returnToDeploy());
+    this.results.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      this.results.close();
+      returnToDeploy();
+    });
     const url = new URL(window.location.href);
     const server = url.searchParams.get("server");
     for (const [view, selector] of [[undefined, "#session-range"],
