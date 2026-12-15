@@ -1823,6 +1823,7 @@ button {
 }
 
 @media (max-width: 600px) {
+  .menu-tabs { flex-wrap: wrap; }
   .online-player-count {
     flex: 1 1 100%;
     min-height: 28px;
