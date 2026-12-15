@@ -352,3 +352,9 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Added slow automatic camera orbit and pointer/touch drag rotation. Rendering is skipped while the document is hidden or the preview host has no visible size; no Rapier world or gameplay simulation is created.
 - Visual material treatment is a lightweight preview palette derived from existing material IDs, not a full reuse of the in-game lighting/material pipeline. External visual assets that are not represented in the shared geometry are not shown.
 - Automated tests, type-check, production build and browser/mobile rendering review have not yet been run for this revision.
+
+
+### Production UI — live map preview interaction
+
+- The 3D map preview continues rendering while the pointer or touch drag changes the camera. Automatic orbit pauses only while dragging; the preview resumes its orbit from the manually adjusted angle on release.
+- This is a presentation-only animation-loop change. Automated tests, type-check, production build and browser interaction review have not yet been run.
