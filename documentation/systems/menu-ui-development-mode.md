@@ -19,7 +19,7 @@ Press the mouse wheel during live play to switch between first- and third-person
 
 The standard [Training Range](../modes/training-range.md) also has a Tab-toggle panel for loadouts and host controls. It releases mouse capture without opening Deploy. Press Tab again or click Close, then click the range to resume mouse look.
 
-## HUD and feedback
+## Shared responsive UI foundation\n\nThe shared interface tokens and baseline responsive rules live at the end of `src/style.css`. They define semantic surface/text/accent tokens, consistent focus rings, touch-sized navigation/actions, safe-area-aware menu and dialog bounds, and responsive navigation/layout behavior.\n\nThe initial viewport review matrix for this milestone is 320×568 (narrow portrait), 390×844 (phone portrait), 844×390 (phone landscape), 768×1024 (tablet portrait), 1024×768 (tablet/compact desktop), and 1440×900 (desktop). Automated layout assertions and actual browser screenshots remain pending; this matrix is the acceptance target, not a claim of verified rendering.\n\n## HUD and feedback
 
 The HUD presents health, ammunition (including carried hand grenades), active class, crosshair/hit feedback, incoming-damage direction, objective state where applicable, and compact equipment/interaction feedback. The active-class badge follows the accepted current-life class, not the queued selection. Use existing gameplay state as the source; do not create UI-only copies of health, ammo, team or objective state.
 
