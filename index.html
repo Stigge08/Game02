@@ -284,6 +284,75 @@
                 <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
               </a>
             </nav>
+            <section id="map-selection" class="map-selection" aria-labelledby="map-selection-title">
+              <div class="map-selection-heading">
+                <div>
+                  <span class="eyebrow">MAP SELECTION</span>
+                  <h2 id="map-selection-title">Training Range map</h2>
+                </div>
+                <span id="map-selection-count" class="map-selection-count">1 MAP AVAILABLE</span>
+              </div>
+              <article id="map-card" class="map-card">
+                <div class="map-preview-frame">
+                  <svg id="map-preview" class="map-preview-svg" viewBox="0 0 640 360" role="img" aria-label="Training Range top-down schematic">
+                    <defs>
+                      <pattern id="map-preview-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                        <path d="M32 0H0V32" fill="none" stroke="#a9c5ad" stroke-opacity=".12" stroke-width="1"/>
+                      </pattern>
+                    </defs>
+                    <rect width="640" height="360" fill="#101b1b"/>
+                    <rect width="640" height="360" fill="url(#map-preview-grid)"/>
+                    <g data-map-preview="training-range">
+                      <rect class="map-boundary" x="48" y="24" width="544" height="312" rx="3"/>
+                      <path class="map-lane" d="M320 34V326M60 180H580"/>
+                      <rect class="map-cover" x="155" y="105" width="100" height="24" rx="2" transform="rotate(-8 205 117)"/>
+                      <rect class="map-cover" x="390" y="92" width="90" height="25" rx="2" transform="rotate(8 435 104)"/>
+                      <rect class="map-cover map-cover-dark" x="260" y="185" width="120" height="20" rx="2"/>
+                      <rect class="map-cover map-cover-dark" x="120" y="245" width="34" height="34" rx="2"/>
+                      <rect class="map-cover" x="455" y="245" width="54" height="38" rx="2"/>
+                      <path class="map-gate" d="M250 290H390M250 282V298M390 282V298"/>
+                      <circle class="map-marker" cx="320" cy="170" r="8"/>
+                    </g>
+                    <g data-map-preview="checkpoint" hidden>
+                      <rect class="map-boundary" x="170" y="20" width="300" height="320" rx="3"/>
+                      <path class="map-lane" d="M320 28V332"/>
+                      <rect class="map-team-blue" x="245" y="42" width="150" height="32" rx="2"/>
+                      <rect class="map-team-red" x="245" y="286" width="150" height="32" rx="2"/>
+                      <rect class="map-cover" x="205" y="110" width="74" height="22" rx="2"/>
+                      <rect class="map-cover" x="361" y="110" width="74" height="22" rx="2"/>
+                      <rect class="map-cover" x="205" y="226" width="74" height="22" rx="2"/>
+                      <rect class="map-cover" x="361" y="226" width="74" height="22" rx="2"/>
+                      <path class="map-divider" d="M190 180H275M365 180H450"/>
+                      <circle class="map-objective" cx="320" cy="180" r="30"/>
+                      <circle class="map-objective-ring" cx="320" cy="180" r="42"/>
+                    </g>
+                    <g data-map-preview="base-destruction" hidden>
+                      <rect class="map-boundary" x="170" y="20" width="300" height="320" rx="3"/>
+                      <path class="map-lane" d="M320 28V332"/>
+                      <rect class="map-team-blue" x="258" y="42" width="124" height="52" rx="2"/>
+                      <rect class="map-team-blue map-base-flank" x="190" y="112" width="64" height="36" rx="2"/>
+                      <rect class="map-team-red" x="258" y="266" width="124" height="52" rx="2"/>
+                      <rect class="map-team-red map-base-flank" x="386" y="212" width="64" height="36" rx="2"/>
+                      <rect class="map-cover" x="274" y="128" width="92" height="18" rx="2"/>
+                      <rect class="map-cover" x="274" y="214" width="92" height="18" rx="2"/>
+                      <path class="map-approach" d="M320 98V126M320 234V262"/>
+                      <circle class="map-marker" cx="320" cy="180" r="7"/>
+                    </g>
+                  </svg>
+                </div>
+                <div class="map-card-details">
+                  <div class="map-card-overline">
+                    <span id="map-mode-label">TRAINING RANGE</span>
+                    <span class="map-selected-pill">SELECTED</span>
+                  </div>
+                  <h3 id="map-name">Training Range</h3>
+                  <p id="map-description">An open sandbox for movement, weapons, physics objects and structural destruction.</p>
+                  <strong id="map-summary" class="map-summary">SANDBOX · UP TO 8 PLAYERS</strong>
+                  <p id="map-availability-note" class="map-availability-note">Only map currently available for this mode.</p>
+                </div>
+              </article>
+              <p class="map-selection-next"><span>MAP READY</span> NEXT: CHOOSE CLASS / LOADOUT BELOW</p>
+            </section>
             <output id="connection-status" role="status">Connecting to game server...</output>
             <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
             <button id="new-session" type="button" hidden>START NEW SESSION</button>
