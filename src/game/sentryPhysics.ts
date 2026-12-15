@@ -16,7 +16,7 @@ import {
   type PortableDeployableState,
 } from "../../shared/portableDeployables.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
-import { ARENA_BOXES } from "../../shared/arena.js";
+import { RANGE_PERIMETER } from "../../shared/structures.js";
 import { GRAB_REACH } from "../../shared/protocol.js";
 import {
   ENEMY_PROJECTILE_GROUP,
@@ -169,10 +169,10 @@ function isProjectileCollider(collider: RAPIER.Collider): boolean {
 }
 
 function innerArenaBounds(): { minX: number; maxX: number; minZ: number; maxZ: number } {
-  const left = ARENA_BOXES.find((box) => box.id === "arena-wall-left");
-  const right = ARENA_BOXES.find((box) => box.id === "arena-wall-right");
-  const back = ARENA_BOXES.find((box) => box.id === "arena-wall-back");
-  const front = ARENA_BOXES.find((box) => box.id === "arena-wall-front");
+  const left = RANGE_PERIMETER.find((box) => box.id === "arena-wall-left");
+  const right = RANGE_PERIMETER.find((box) => box.id === "arena-wall-right");
+  const back = RANGE_PERIMETER.find((box) => box.id === "arena-wall-back");
+  const front = RANGE_PERIMETER.find((box) => box.id === "arena-wall-front");
   if (!left || !right || !back || !front) throw new Error("Arena boundary colliders are missing");
   return {
     minX: left.position[0] + left.size[0] / 2,

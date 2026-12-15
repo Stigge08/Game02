@@ -28,7 +28,7 @@ import { RANGE_RESUPPLY_STATIONS } from "../../shared/arena.js";
 import { SESSION_MESSAGES, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
 import { PUNCH } from "../../shared/melee.js";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession.js";
-import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction.js";
+import { BASE_BARRELS, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_DRAW, BASE_HQ_STAIRS, BASE_STATIONS, baseStandingPercent } from "../../shared/baseDestruction.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
 import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js";
@@ -108,7 +108,7 @@ describe("game room", () => {
     } finally { if (host.connection.isOpen) await host.leave(); }
   });
 
-  it("counts both buildings toward 75% loss, locks replacements and respawns, and restores both buildings on restart", async () => {
+  it("counts all six buildings toward 75% loss and restores the arena, including neutral cover and barrels, on restart", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
     host.onMessage("*", () => {});
@@ -118,29 +118,35 @@ describe("game room", () => {
       host.send(MESSAGES.startBaseDestruction, {});
       await expect.poll(() => host.state.round.active).toBe(true);
       local.setSimulationInterval();
+      const barrel = BASE_BARRELS[0];
+      const barrelIndex = local.boxes.indexOf(barrel.id);
+      local.boxes.sandbox.bodies[barrelIndex].setTranslation({ x: 0, y: 1, z: 0 }, true);
+      local.boxes.sandbox.setBoxEnabled(barrelIndex, false);
       const blue = [...BASE_BRICK_IDS[1]].sort((a, b) => BASE_BRICKS[b].position[1] - BASE_BRICKS[a].position[1]);
-      const flank = blue.filter((index) => BASE_BRICKS[index].componentId.startsWith("base-1-flank-"));
-      const main = blue.filter((index) => !BASE_BRICKS[index].componentId.startsWith("base-1-flank-"));
+      const outpost = blue.filter((index) => BASE_BRICKS[index].componentId.startsWith("base-1-outpost-"));
+      const surviving = blue.filter((index) => !BASE_BRICKS[index].componentId.startsWith("base-1-outpost-"));
+      const neutral = BASE_BRICKS.find(({ componentId }) => componentId.startsWith("base-cover-"))!;
       const damage = (index: number) => ({ index, damage: BASE_BRICKS[index].maxIntegrity });
       const standingPercent = () => baseStandingPercent(host.state.round.blueBase, blue.length);
-      expect(flank).toHaveLength(main.length);
       await expect.poll(standingPercent).toBe(100);
-      local.damageBricks(main.map(damage), BASE_CENTERS[1], 3);
-      await expect.poll(standingPercent).toBe(50);
-      expect(flank.every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
+      local.damageBricks([damage(neutral.index)], { x: 0, y: 1, z: 0 }, 3);
+      expect(local.boxes.isBrickIntact(neutral.index)).toBe(false);
+      expect(local.state.round.blueBase).toBe(blue.length);
+      local.damageBricks(outpost.map(damage), BASE_CENTERS[1], 3);
+      await expect.poll(() => host.state.round.blueBase).toBe(surviving.length);
+      expect(surviving.every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
 
-      const [x, y, z] = BASE_BRICKS[flank[0]].position;
+      const [x, y, z] = BASE_BRICKS[surviving[0]].position;
       const flankImpact = { x, y, z };
-      const aboveThreshold = flank.length - Math.floor(blue.length / 4) - 1;
-      local.damageBricks(flank.slice(0, aboveThreshold).map(damage), flankImpact, 3);
-      await expect.poll(standingPercent).toBe(26);
-      expect(local.state.round.blueBase).toBe(flank.length - aboveThreshold);
-      local.damageBricks([damage(flank[aboveThreshold])], flankImpact, 3);
+      const aboveThreshold = surviving.length - Math.floor(blue.length / 4) - 1;
+      local.damageBricks(surviving.slice(0, aboveThreshold).map(damage), flankImpact, 3);
+      await expect.poll(() => host.state.round.blueBase).toBe(surviving.length - aboveThreshold);
+      local.damageBricks([damage(surviving[aboveThreshold])], flankImpact, 3);
       await expect.poll(() => host.state.round.blueBase).toBe(0);
       expect(local.state.round.redBase).toBe(BASE_BRICK_IDS[2].length);
       expect(blue.every((index) => !local.boxes!.isBrickIntact(index))).toBe(true);
       expect(BASE_BRICK_IDS[2].every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
-      expect(local.bricks.value(flank.at(-1)!)).toBe(BRICK_DETACHED);
+      expect(local.bricks.value(surviving.at(-1)!)).toBe(BRICK_DETACHED);
       local["evaluateBaseRound"]();
       expect(local.state.round.winner).toBe(0);
 
@@ -168,12 +174,113 @@ describe("game room", () => {
         expect(local.state.round).toMatchObject({ active: false, blueBase: blue.length, winner: 0 });
         expect(local.state.bricks.size).toBe(0);
         expect(blue.every((index) => local.boxes!.isBrickIntact(index))).toBe(true);
+        expect(local.boxes!.isBrickIntact(neutral.index)).toBe(true);
+        expect(local.boxes!.sandbox.bodies[barrelIndex].isEnabled()).toBe(true);
+        expect(local.boxes!.sandbox.bodies[barrelIndex].translation()).toMatchObject({
+          x: expect.closeTo(barrel.position.x), z: expect.closeTo(barrel.position.z),
+        });
         expect(blueGuest.alive).toBe(true);
         expect([...local.state.players.values()].every((actor) => actor.helmetEquipped)).toBe(true);
         host.send(MESSAGES.startBaseDestruction, {});
         await expect.poll(() => host.state.round.active).toBe(true);
         expect(host.state.round).toMatchObject({ number: 2, winner: 0 });
       } finally { for (const room of roster) await room.leave(); }
+    } finally { await host.leave(); }
+  });
+
+  it("only lets teammates use standing Base Destruction depots", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative base room");
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => host.state.round.active).toBe(true);
+      local.setSimulationInterval();
+      const player = local.state.players.get(host.sessionId)!;
+      const friendlyHealth = BASE_STATIONS.find(({ team, kind }) => team === player.team && kind === "health")!;
+      const enemyHealth = BASE_STATIONS.find(({ team, kind }) => team !== player.team && kind === "health")!;
+      const friendlyAmmo = BASE_STATIONS.find(({ team, kind }) => team === player.team && kind === "ammo")!;
+      const enemyAmmo = BASE_STATIONS.find(({ team, kind }) => team !== player.team && kind === "ammo")!;
+      const place = (station: typeof friendlyHealth) =>
+        Object.assign(player, { x: station.x, y: 0, z: station.z - Math.sign(station.z) * 1.2 });
+      player.health = 60;
+      place(enemyHealth);
+      local["tickBoxes"](0.25);
+      expect(player.health).toBe(60);
+      place(friendlyHealth);
+      local["tickBoxes"](0.25);
+      expect(player.health).toBe(60 + MEDICAL_KIT.healingPerSecond * 0.25);
+      local.damageBricks(friendlyHealth.roof.map((index) => ({ index, damage: BASE_BRICKS[index].maxIntegrity })), player, 3);
+      local["tickBoxes"](0.25);
+      expect(player.health).toBe(60 + MEDICAL_KIT.healingPerSecond * 0.25);
+
+      const weapon = local["firearmAmmo"].get(player.id)!.getAll()[0];
+      weapon.reserveAmmo = 0;
+      place(enemyAmmo);
+      local["tickBoxes"](AMMO_CRATE.chargeSeconds);
+      expect(weapon.reserveAmmo).toBe(0);
+      place(friendlyAmmo);
+      local["tickBoxes"](AMMO_CRATE.chargeSeconds);
+      expect(weapon.reserveAmmo).toBeGreaterThan(0);
+      weapon.reserveAmmo = 0;
+      local.damageBricks(friendlyAmmo.roof.map((index) => ({ index, damage: BASE_BRICKS[index].maxIntegrity })), player, 3);
+      local["tickBoxes"](AMMO_CRATE.chargeSeconds);
+      expect(weapon.reserveAmmo).toBe(0);
+    } finally { await host.leave(); }
+  });
+
+  it("breaks structural cover with a barrel blast where a launcher blast only damages it", async () => {
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative base room");
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => host.state.round.active).toBe(true);
+      local.setSimulationInterval();
+      const left = BASE_BRICKS.find(({ componentId }) => componentId === "base-cover--1")!;
+      const right = BASE_BRICKS.find(({ componentId }) => componentId === "base-cover-1")!;
+      const origin = ({ position: [x, y, z] }: typeof left) => ({ x, y, z: z + 1.5 });
+      local["applyExplosion"](origin(left), host.sessionId, undefined, 1, "launcher");
+      expect(local.bricks.value(left.index)).toBeGreaterThan(0);
+      expect(local.bricks.value(left.index)).toBeLessThan(left.maxIntegrity);
+      local["applyExplosion"](origin(right), host.sessionId, undefined, EXPLOSIVE_BARREL.blastImpulseMultiplier, "barrel");
+      expect(local.bricks.value(right.index)).toBe(BRICK_DESTROYED);
+      expect(local.boxes.isBrickIntact(right.index)).toBe(false);
+    } finally { await host.leave(); }
+  });
+
+  it("lets a bot patrol the HQ landing and switch to the ground route when the stair flight breaks", async () => {
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(BASE_DESTRUCTION_ROOM);
+    host.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative base room");
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => host.state.round.active).toBe(true);
+      local.setSimulationInterval();
+      const enemies = [...local.state.players.values()].filter((player) => player.bot && player.team === 2);
+      expect(enemies).toHaveLength(2);
+      const scout = enemies.find((bot) => bot.x > 0)!;
+      const { brickIds, landing } = BASE_HQ_STAIRS[2];
+      const delta = 1 / 60;
+      const tick = () => {
+        local["tickSparring"](delta, enemies);
+        local.boxes!.sandbox.step(delta);
+      };
+      for (let step = 0; step < 60 * 8 && scout.y < landing.y - 0.05; step++) tick();
+      expect(scout.y).toBeCloseTo(landing.y, 1);
+      const broken = brickIds.filter((index) => BASE_BRICKS[index].componentId.endsWith("-stairs-5"));
+      local.damageBricks(broken.map((index) => ({ index, damage: BASE_BRICKS[index].maxIntegrity })), scout, 3);
+      let reachedGroundApproach = false;
+      for (let step = 0; step < 60 * 12 && !reachedGroundApproach; step++) {
+        tick();
+        reachedGroundApproach = scout.x > 4 && scout.y < 0.1 && scout.z < 5;
+      }
+      expect(local["bots"].get(scout.id)?.hqRoute).toBe(false);
+      expect(reachedGroundApproach, JSON.stringify({ x: scout.x, y: scout.y, z: scout.z })).toBe(true);
     } finally { await host.leave(); }
   });
 
@@ -422,10 +529,13 @@ describe("game room", () => {
       // Put the actor at the point without waiting for a full human traversal.
       Object.assign(host, { x: CHECKPOINT_POINT.x, z: CHECKPOINT_POINT.z });
       await expect.poll(() => room.state.round.blue, { timeout: 5000 }).toBeGreaterThan(0);
-      const brick = CHECKPOINT_BRICKS[0];
-      local.damageBricks([{ index: brick.index, damage: brick.maxIntegrity }], { x: 6, y: 1, z: 0 }, 3);
-      await expect.poll(() => room.state.bricks.has(String(brick.index))).toBe(true);
-      expect(local.boxes.isBrickIntact(brick.index)).toBe(false);
+      const screen = CHECKPOINT_BRICKS.find(({ componentId }) => componentId === "checkpoint-spawn-screen-1")!;
+      const damaged = [CHECKPOINT_BRICKS[0], screen];
+      local.damageBricks(damaged.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })), { x: 6, y: 1, z: 0 }, 3);
+      for (const { index } of damaged) {
+        await expect.poll(() => room.state.bricks.get(String(index))).toBe(BRICK_DESTROYED);
+        expect(local.boxes.isBrickIntact(index)).toBe(false);
+      }
 
       const round = local["round"]!;
       round.step(CHECKPOINT_RULES.captureSeconds + CHECKPOINT_RULES.scoreLimit,
@@ -451,7 +561,7 @@ describe("game room", () => {
       await expect.poll(() => room.state.round.number).toBe(2);
       expect(room.state.round).toMatchObject({ active: false, winner: 0, blue: 0, red: 0 });
       expect(room.state.bricks.size).toBe(0);
-      expect(local.boxes.isBrickIntact(brick.index)).toBe(true);
+      for (const { index } of damaged) expect(local.boxes.isBrickIntact(index)).toBe(true);
       expect(local.state.players.get(guestId)?.alive).toBe(true);
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots.length).toBe(2);
@@ -1542,24 +1652,33 @@ describe("game room", () => {
     }
   });
 
-  it("collapses a building whose ground bricks are gone and replicates it to a late joiner", async () => {
+  it("tips a building off its last footing and replicates the collapse to a late joiner", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create(GAME_ROOM);
     const lateBricks = new Map<number, number>();
+    const lateRubble = new Set<string>();
     const late = new NetworkClient(`http://localhost:${PORT}`, {
       onBricks: (updates) => {
         for (const { index, value } of updates) lateBricks.set(index, value);
       },
+      onRubble: (id) => lateRubble.add(id),
+      onRubbleRemove: (id) => lateRubble.delete(id),
     });
-    room.onMessage(MESSAGES.fracture, () => {});
+    const fractures: FractureMessage[] = [];
+    room.onMessage(MESSAGES.fracture, (message) => fractures.push(message));
     try {
       const local = matchMaker.getLocalRoomById(room.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing local room");
       const building = ARENA_BRICKS.filter((brick) => brick.componentId.startsWith("building-left"));
       const grounded = building.filter((brick) => brick.grounded);
-      local.damageBricks(grounded.map((brick) => ({ index: brick.index, damage: 999 })), { x: -12, y: 1, z: -9 }, 7);
+      const footing = grounded.find(({ componentId }) => componentId.endsWith("support-nw"))!;
+      local.damageBricks(grounded.filter(({ index }) => index !== footing.index).map(({ index }) => ({ index, damage: 999 })),
+        { x: -12, y: 1, z: -9 }, 7);
       await wait(150);
       const roof = building.filter((brick) => brick.componentId === "building-left-roof");
+      expect(local.boxes.isBrickIntact(footing.index)).toBe(true);
+      expect(fractures[0]?.collapses).toContainEqual({ brick: expect.any(Number), x: expect.any(Number), z: expect.any(Number) });
+      expect(fractures[0].collapses?.some(({ x, z }) => x > 0 && z > 0)).toBe(true);
       expect(roof.every((brick) => brickValue(room, brick.index) === BRICK_DETACHED)).toBe(true);
       expect(roof.every((brick) => !local.boxes!.isBrickIntact(brick.index))).toBe(true);
       const otherRoof = ARENA_BRICKS.filter((brick) => brick.componentId === "building-right-roof");
@@ -1567,6 +1686,13 @@ describe("game room", () => {
       await late.connect();
       await wait(250);
       expect(roof.every((brick) => lateBricks.get(brick.index) === BRICK_DETACHED)).toBe(true);
+      await expect.poll(() => room.state.rubble.size).toBeGreaterThan(0);
+      const [id, chunk] = [...room.state.rubble][0];
+      await expect.poll(() => lateRubble.has(id)).toBe(true);
+      local["resolveFirearmRay"]({ x: chunk.x, y: chunk.y + 0.8, z: chunk.z }, { x: 0, y: -1, z: 0 },
+        1, { damage: 120, boxImpulse: 0 }, room.sessionId);
+      await expect.poll(() => lateRubble.has(id)).toBe(false);
+      expect(room.state.rubble.has(id)).toBe(false);
     } finally {
       await late.disconnect();
       await room.leave();
@@ -1642,7 +1768,7 @@ describe("game room", () => {
     room.onMessage(MESSAGES.explosion, (position) => explosions.push(position));
     try {
       room.send(MESSAGES.pose, { ...pose, x: 0, z: 11 });
-      await wait(200);
+      await expect.poll(() => room.state.players.get(room.sessionId)?.z).toBe(11);
       const localRoom = matchMaker.getLocalRoomById(room.roomId);
       if (!(localRoom instanceof GameRoom)) throw new Error("Missing local room");
       localRoom.sim.projectiles.push({
@@ -1653,12 +1779,11 @@ describe("game room", () => {
         dx: 0, dy: 0, dz: 1,
         damage: 0, speed: 25, radius: 0.16, boxImpulse: 0, remaining: 5,
       });
-      await wait(400);
-      expect(explosions).toHaveLength(1);
+      await expect.poll(() => explosions.length).toBe(1);
       expect(explosions[0].visualPreset).toBe("launcher");
-      const health = room.state.players.get(room.sessionId)!.health;
-      expect(health).toBeLessThan(PLAYER_MAX_HEALTH);
-      expect(health).toBeGreaterThanOrEqual(90);
+      const health = () => room.state.players.get(room.sessionId)!.health;
+      await expect.poll(health).toBeLessThan(PLAYER_MAX_HEALTH);
+      expect(health()).toBeGreaterThanOrEqual(90);
     } finally {
       await room.leave();
     }
@@ -1725,7 +1850,7 @@ describe("game room", () => {
     }
   });
 
-  it("detonates an explosive barrel after two server-validated shots for every client", async () => {
+  it("detonates an explosive barrel after three server-validated Sidekick shots for every client", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const shooter = await client.create(GAME_ROOM);
     const observer = await client.joinById(shooter.roomId);
@@ -1741,7 +1866,7 @@ describe("game room", () => {
       const shot = { weapon: 1, origin: eye, direction: { x: 0, y: 0.5 - EYE_HEIGHT, z: 13.5 - eye.z } };
       shooter.send(MESSAGES.shot, shot);
       await wait(300);
-      expect(hits).toEqual([expect.objectContaining({ id: "barrel-explosive-1", health: 50 })]);
+      expect(hits).toEqual([expect.objectContaining({ id: "barrel-explosive-1", health: EXPLOSIVE_BARREL.maxHealth - 100 })]);
       const burningBarrel = observer.state.boxes.get("barrel-explosive-1");
       if (!burningBarrel) throw new Error("Missing replicated barrel");
       expect(burningBarrel).toMatchObject({ active: true, burning: true });
@@ -1749,16 +1874,17 @@ describe("game room", () => {
       expect(firstFuse).toBeGreaterThan(0);
       await expect.poll(() => burningBarrel.burnFuseTenths).toBeLessThan(firstFuse);
       shooter.send(MESSAGES.shot, shot);
-      // The neighbouring barrels use staggered 0.5–1.5 s critical fuses.
-      await wait(1_800);
-      expect(hits[1]).toMatchObject({ id: "barrel-explosive-1", health: 0 });
-      // The neighbouring explosive barrels are set off in a chain.
-      expect(seen).toHaveLength(3);
+      await wait(300);
+      expect(hits[1]).toMatchObject({ id: "barrel-explosive-1", health: EXPLOSIVE_BARREL.maxHealth - 200 });
+      expect(seen).toHaveLength(0);
+      shooter.send(MESSAGES.shot, shot);
+      await expect.poll(() => seen.length, { timeout: 4500 }).toBe(3);
+      expect(hits[2]).toMatchObject({ id: "barrel-explosive-1", health: 0 });
       expect(seen.map((event) => event.visualPreset)).toEqual(["barrel", "barrel", "barrel"]);
       expect(seen.every((event) => event.impulseMultiplier === EXPLOSIVE_BARREL.blastImpulseMultiplier)).toBe(true);
       expect(seen[0].x).toBeCloseTo(7.5, 0);
       for (const id of ["barrel-explosive-1", "barrel-explosive-2", "barrel-explosive-3"]) {
-        expect(observer.state.boxes.get(id)).toMatchObject({ active: false, burning: false, burnFuseTenths: 0 });
+        await expect.poll(() => observer.state.boxes.get(id)).toMatchObject({ active: false, burning: false, burnFuseTenths: 0 });
       }
       expect(observer.state.boxes.get("barrel-wood-1")!.active).toBe(true);
     } finally {
@@ -1804,12 +1930,14 @@ describe("game room", () => {
 
   it("rejects joins beyond the player cap", async () => {
     const client = new Client(`http://localhost:${PORT}`);
-    const rooms = [];
-    for (let i = 0; i < MAX_PLAYERS; i += 1) rooms.push(await client.create(GAME_ROOM));
-    const roomId = rooms[0].roomId;
-    for (let i = 1; i < MAX_PLAYERS; i += 1) rooms.push(await client.joinById(roomId));
-    await expect(client.joinById(roomId)).rejects.toThrow();
-    await Promise.all(rooms.map((room) => room.leave()));
+    const host = await client.create(GAME_ROOM);
+    const occupants = [host];
+    try {
+      for (let i = 1; i < MAX_PLAYERS; i += 1) occupants.push(await client.joinById(host.roomId));
+      await expect(client.joinById(host.roomId)).rejects.toThrow();
+    } finally {
+      await Promise.all(occupants.map((room) => room.leave()));
+    }
   });
 
   it("syncs boxes to every client and applies grabs, throws and shot impulses", async () => {

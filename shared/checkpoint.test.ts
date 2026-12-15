@@ -3,6 +3,7 @@ import { ARENA_BOXES, boxBounds, type Aabb } from "./arena.js";
 import {
   CHECKPOINT_BOXES,
   CHECKPOINT_BRICKS,
+  CHECKPOINT_STRUCTURES,
   CHECKPOINT_POINT,
   CHECKPOINT_ROUTES,
   CHECKPOINT_RULES,
@@ -114,7 +115,7 @@ describe("Checkpoint graybox", () => {
   it("has a separate 36m play area with opposing sheltered spawns and an open center", () => {
     expect(CHECKPOINT_BOXES).not.toBe(ARENA_BOXES);
     expect(CHECKPOINT_SIZE).toBe(36);
-    const walls = CHECKPOINT_BOXES.filter((box) => box.materialId === "material-boundary").map(boxBounds);
+    const walls = CHECKPOINT_STRUCTURES.filter((box) => box.materialId === "material-boundary").map(boxBounds);
     expect(walls).toHaveLength(4);
     const edge = CHECKPOINT_SIZE / 2;
     expect(walls.some(({ maxX }) => maxX === -edge)).toBe(true);
@@ -131,7 +132,7 @@ describe("Checkpoint graybox", () => {
     expect(CHECKPOINT_SPAWNS[2]).toEqual(CHECKPOINT_SPAWNS[1].map((spawn) => ({ ...spawn, z: -spawn.z })));
     for (const team of teams) {
       for (const spawn of CHECKPOINT_SPAWNS[team]) {
-        expect(boxColliders.some((bounds) => bounds.minY > EYE_HEIGHT && intersects(spawn, spawn, bounds))).toBe(true);
+        expect(brickColliders.some((bounds) => bounds.minY > EYE_HEIGHT && intersects(spawn, spawn, bounds))).toBe(true);
         expect(groundPathBlockers.some((bounds) => intersects(spawn, spawn, bounds, 0.3))).toBe(false);
         expect(groundPathBlockers.some((bounds) =>
           bounds.minY <= EYE_HEIGHT && bounds.maxY >= EYE_HEIGHT && intersects(spawn, CHECKPOINT_POINT, bounds),
@@ -147,7 +148,7 @@ describe("Checkpoint graybox", () => {
       for (const [index, route] of routes.entries()) {
         expect(route[0]).toEqual(CHECKPOINT_SPAWNS[team][index]);
         expect(route.at(-1)).toMatchObject({ x: CHECKPOINT_POINT.x, z: CHECKPOINT_POINT.z });
-        expect(boxColliders.some((bounds) => bounds.minY > EYE_HEIGHT &&
+        expect(brickColliders.some((bounds) => bounds.minY > EYE_HEIGHT &&
           intersects(route[1], route[2], bounds))).toBe(true);
         for (let i = 1; i < route.length; i++) {
           expect(groundPathBlockers.some((bounds) => intersects(route[i - 1], route[i], bounds, 0.3))).toBe(false);
@@ -158,18 +159,18 @@ describe("Checkpoint graybox", () => {
     }
   });
 
-  it("places one coherent destructible barrier that opens a static-geometry-free shortcut", () => {
-    expect(new Set(CHECKPOINT_BRICKS.map((brick) => brick.componentId)).size).toBe(1);
+  it("uses destructible screens, roofs and boundaries, and opens the shortcut without a static blocker", () => {
+    expect(CHECKPOINT_BOXES.every((box) => box.supplyStation)).toBe(true);
+    const ids = new Set(CHECKPOINT_BRICKS.map(({ componentId }) => componentId));
+    expect(ids).toEqual(new Set([...CHECKPOINT_STRUCTURES.map(({ id }) => id), "checkpoint-shortcut"]));
     expect(CHECKPOINT_BRICKS.map((brick) => brick.index)).toEqual(CHECKPOINT_BRICKS.map((_, index) => index));
-    const x = (Math.min(...brickColliders.map((bounds) => bounds.minX)) +
-      Math.max(...brickColliders.map((bounds) => bounds.maxX))) / 2;
+    const barrier = CHECKPOINT_BRICKS.filter(({ componentId }) => componentId === "checkpoint-shortcut");
+    const x = barrier.reduce((sum, brick) => sum + brick.position[0], 0) / barrier.length;
     const north = { x, z: -3 };
     const south = { x, z: 3 };
     expect(groundPathBlockers.some((bounds) => intersects(north, south, bounds, 0.3))).toBe(true);
     const shortcut = new BrickIntegrity(CHECKPOINT_BRICKS);
-    const supportingBricks = CHECKPOINT_BRICKS.filter((brick) => brick.grounded);
-    expect(supportingBricks.length).toBeGreaterThan(0);
-    shortcut.applyDamages(supportingBricks.map((brick) => ({ index: brick.index, damage: brick.maxIntegrity })));
+    shortcut.applyDamages(barrier.map((brick) => ({ index: brick.index, damage: brick.maxIntegrity })));
     const remaining = [
       ...boxColliders,
       ...brickColliders.filter((_, index) => shortcut.isIntact(index)),

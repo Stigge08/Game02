@@ -11,6 +11,7 @@ import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS } from "../../shared/baseDest
 import { RECONNECT_SECONDS, SESSION_MESSAGES, type SessionSnapshot, type InventorySnapshot } from "../../shared/session.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
 import { getDevelopmentScenario } from "../../shared/developmentScenarios.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { getLauncher, GRENADE_LAUNCHER_INDEX } from "../../shared/weapons.js";
 
 const PORT = 2607;
@@ -304,7 +305,7 @@ describe("authoritative session recovery", () => {
         if (id === "physics") {
           const index = scenario.boxes.findIndex((box) => box.explosive);
           const explosions: { impulseMultiplier: number }[] = [];
-          local.boxes!.damageBox(index, 150, room.sessionId);
+          local.boxes!.damageBox(index, EXPLOSIVE_BARREL.maxHealth, room.sessionId);
           local.boxes!.step(1 / 30, () => {}, (explosion) => explosions.push(explosion));
           expect(explosions).toContainEqual(expect.objectContaining({ impulseMultiplier: 1 }));
           expect(local.boxes!.sandbox.bodies[index].isEnabled()).toBe(false);

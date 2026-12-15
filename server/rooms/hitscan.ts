@@ -1,4 +1,5 @@
 import type { Aabb } from "../../shared/arena.js";
+import { rotateRubbleVector } from "../../shared/rubble.js";
 import {
   EYE_HEIGHT,
   MAX_SHOT_ORIGIN_ERROR,
@@ -46,6 +47,12 @@ export function playerBounds(feet: Vec3): Aabb {
 
 /** Distance along the ray to the box (slab method), or undefined on a miss. */
 export function rayBoxDistance(origin: Vec3, direction: Vec3, box: Aabb): number | undefined {
+  if (box.oriented) {
+    const shape = box.oriented;
+    origin = rotateRubbleVector({ x: origin.x - shape.x, y: origin.y - shape.y, z: origin.z - shape.z }, shape, true);
+    direction = rotateRubbleVector(direction, shape, true);
+    box = { minX: -shape.sx / 2, maxX: shape.sx / 2, minY: -shape.sy / 2, maxY: shape.sy / 2, minZ: -shape.sz / 2, maxZ: shape.sz / 2 };
+  }
   let near = 0;
   let far = Infinity;
   const axes = [

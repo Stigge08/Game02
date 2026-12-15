@@ -1,10 +1,13 @@
 import type { Aabb } from "./arena.js";
-import { ARENA_STRUCTURE, type StructuralComponent } from "./structures.js";
+import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, type StructuralComponent } from "./structures.js";
+import { StructuralSupport, type CollapseMotion } from "./structuralSupport.js";
 
 type Vector = { x: number; y: number; z: number };
 
 /** Target edge length of one fracture brick; each component axis is split into whole bricks. */
-export const BRICK_SIZE = 0.5;
+export const BRICK_SIZE = 0.25;
+export const MAP_BRICK_SIZE = 0.45;
+const PERIMETER_BRICK_SIZE = 0.6;
 /** Structural damage dealt by a firearm hit is the weapon damage scaled by this factor. */
 export const FIREARM_BRICK_DAMAGE_FACTOR = 0.4;
 export const BRICK_BLAST_RADIUS = 2.5;
@@ -34,11 +37,14 @@ export type Brick = {
   grounded: boolean;
 };
 
-export type BrickChange = { index: number; value: number; previous: number };
+export type BrickChange = { index: number; value: number; previous: number; collapse?: CollapseMotion };
 export type BrickHit = { index: number; damage: number };
 
-export function fractureComponent(component: StructuralComponent, firstIndex = 0): Brick[] {
-  const counts = component.size.map((extent) => Math.max(1, Math.round(extent / BRICK_SIZE))) as [number, number, number];
+export function fractureComponent(component: StructuralComponent, firstIndex = 0,
+    brickSize: number | readonly [number, number, number] = BRICK_SIZE,
+    maxIntegrity = BRICK_INTEGRITY[component.kind]): Brick[] {
+  const counts = component.size.map((extent, axis) =>
+    Math.max(1, Math.round(extent / (typeof brickSize === "number" ? brickSize : brickSize[axis])))) as [number, number, number];
   const size = component.size.map((extent, axis) => extent / counts[axis]) as [number, number, number];
   const min = component.position.map((center, axis) => center - component.size[axis] / 2);
   const bricks: Brick[] = [];
@@ -58,7 +64,7 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
           materialId: component.materialId,
           position,
           size,
-          maxIntegrity: BRICK_INTEGRITY[component.kind],
+          maxIntegrity,
           grounded: position[1] - size[1] / 2 <= GROUND_TOLERANCE,
         });
       }
@@ -79,26 +85,37 @@ export function brickBounds(brick: Pick<Brick, "position" | "size">): Aabb {
   return { minX: x - sx / 2, maxX: x + sx / 2, minY: y - sy / 2, maxY: y + sy / 2, minZ: z - sz / 2, maxZ: z + sz / 2 };
 }
 
+export function brickColliderBounds(brick: Brick): Aabb {
+  const { minX, maxX, minY, maxY, minZ, maxZ } = brickBounds(brick);
+  // Rapier's float32 cuboids can leave ray-sized gaps between mathematically flush bricks.
+  const seam = 0.00005;
+  return { minX: minX - seam, maxX: maxX + seam, minY: minY - seam, maxY: maxY + seam, minZ: minZ - seam, maxZ: maxZ + seam };
+}
+
 /** Bricks are connected when they share a face: touching on one axis and overlapping on the other two. */
 export function brickAdjacency(bricks: readonly Brick[]): number[][] {
   const bounds = bricks.map(brickBounds);
   const neighbors = bricks.map((): number[] => []);
-  for (let a = 0; a < bricks.length; a += 1) {
+  const sortedByX = bounds.map((_, index) => index).sort((a, b) => bounds[a].minX - bounds[b].minX);
+  for (let i = 0; i < sortedByX.length; i += 1) {
+    const a = sortedByX[i];
     const ba = bounds[a];
-    for (let b = a + 1; b < bricks.length; b += 1) {
+    for (let j = i + 1; j < sortedByX.length; j += 1) {
+      const b = sortedByX[j];
       const bb = bounds[b];
-      const overlaps = [
-        Math.min(ba.maxX, bb.maxX) - Math.max(ba.minX, bb.minX),
-        Math.min(ba.maxY, bb.maxY) - Math.max(ba.minY, bb.minY),
-        Math.min(ba.maxZ, bb.maxZ) - Math.max(ba.minZ, bb.minZ),
-      ];
-      if (overlaps.some((overlap) => overlap < -CONTACT_TOLERANCE)) continue;
-      const sorted = [...overlaps].sort((p, q) => p - q);
-      if (sorted[0] > CONTACT_TOLERANCE || sorted[1] <= CONTACT_TOLERANCE) continue;
+      if (bb.minX - ba.maxX > CONTACT_TOLERANCE) break;
+      const x = Math.min(ba.maxX, bb.maxX) - bb.minX;
+      const y = Math.min(ba.maxY, bb.maxY) - Math.max(ba.minY, bb.minY);
+      if (y < -CONTACT_TOLERANCE) continue;
+      const z = Math.min(ba.maxZ, bb.maxZ) - Math.max(ba.minZ, bb.minZ);
+      if (z < -CONTACT_TOLERANCE) continue;
+      const faceAxes = Number(x <= CONTACT_TOLERANCE) + Number(y <= CONTACT_TOLERANCE) + Number(z <= CONTACT_TOLERANCE);
+      if (faceAxes !== 1) continue;
       neighbors[a].push(b);
       neighbors[b].push(a);
     }
   }
+  for (const list of neighbors) list.sort((a, b) => a - b);
   return neighbors;
 }
 
@@ -122,7 +139,23 @@ export function connectedGroups(indexes: Iterable<number>, adjacency: readonly n
   return groups;
 }
 
-export const ARENA_BRICKS: readonly Brick[] = fractureStructure(ARENA_STRUCTURE.components);
+export function fractureMapStructures(components: readonly StructuralComponent[], firstIndex = 0): Brick[] {
+  const bricks: Brick[] = [];
+  for (const part of components) {
+    const [width, , depth] = part.size;
+    const brickSize: Parameters<typeof fractureComponent>[2] = part.materialId !== "material-boundary" ? MAP_BRICK_SIZE
+      : [width < depth ? width : PERIMETER_BRICK_SIZE, PERIMETER_BRICK_SIZE, depth < width ? depth : PERIMETER_BRICK_SIZE];
+    bricks.push(...fractureComponent(part, firstIndex + bricks.length, brickSize, part.maxIntegrity));
+  }
+  return bricks;
+}
+
+export const RANGE_PERIMETER_BRICKS: readonly Brick[] = fractureMapStructures(RANGE_PERIMETER);
+const rangeBuildings = fractureStructure(ARENA_STRUCTURE.components);
+export const ARENA_BRICKS: readonly Brick[] = [
+  ...rangeBuildings,
+  ...fractureMapStructures([...RANGE_COVER, ...RANGE_PERIMETER], rangeBuildings.length),
+];
 let arenaAdjacency: number[][] | undefined;
 export function arenaBrickAdjacency(): readonly number[][] {
   arenaAdjacency ??= brickAdjacency(ARENA_BRICKS);
@@ -130,11 +163,12 @@ export function arenaBrickAdjacency(): readonly number[][] {
 }
 
 /**
- * Authoritative brick state: damage, destruction and loss of a face-connected path to the ground.
+ * Authoritative brick state: damage, destruction, connectivity and load-bearing failure.
  * Values follow the network encoding (integrity > 0, BRICK_DESTROYED or BRICK_DETACHED).
  */
 export class BrickIntegrity {
   private readonly values: number[];
+  private support?: StructuralSupport;
 
   constructor(
     readonly bricks: readonly Brick[] = ARENA_BRICKS,
@@ -195,7 +229,20 @@ export class BrickIntegrity {
       this.values[index] = value;
       changes.push({ index, value, previous });
     }
-    if (changes.some((change) => change.value === BRICK_DESTROYED)) changes.push(...this.detachUnsupported());
+    const destroyed = changes.filter((change) => change.value === BRICK_DESTROYED).map(({ index }) => index);
+    if (destroyed.length) {
+      changes.push(...this.detachUnsupported());
+      this.support ??= new StructuralSupport(this.bricks, this.bricks.map(brickBounds), this.adjacency, CONTACT_TOLERANCE);
+      let failed = false;
+      for (const collapse of this.support.collapse(this.values, destroyed)) {
+        const detached = this.detach(collapse.bricks.sort((a, b) => a - b));
+        const witness = detached.find(({ index }) => index === collapse.motion.brick);
+        if (witness) witness.collapse = collapse.motion;
+        if (detached.length) failed = true;
+        changes.push(...detached);
+      }
+      if (failed) changes.push(...this.detachUnsupported());
+    }
     return changes;
   }
 
@@ -265,19 +312,25 @@ export function closestPointOnBrick(brick: Brick, point: Vector): Vector {
   };
 }
 
+export function structuralBlastDamage(distance: number, multiplier: number): number {
+  return distance >= BRICK_BLAST_RADIUS ? 0
+    : Math.max(1, Math.round(BRICK_BLAST_DAMAGE * multiplier * (1 - distance / BRICK_BLAST_RADIUS)));
+}
+
 /** Blast damage per exposed intact brick, with linear distance falloff; `exposed` performs cover checks. */
 export function brickBlastHits(
   origin: Vector,
   integrity: BrickIntegrity,
   exposed: (index: number, point: Vector) => boolean,
+  damageMultiplier = 1,
 ): BrickHit[] {
   const hits: BrickHit[] = [];
   for (const brick of integrity.bricks) {
     if (!integrity.isIntact(brick.index)) continue;
     const point = closestPointOnBrick(brick, origin);
-    const distance = Math.hypot(point.x - origin.x, point.y - origin.y, point.z - origin.z);
-    if (distance >= BRICK_BLAST_RADIUS || !exposed(brick.index, point)) continue;
-    hits.push({ index: brick.index, damage: Math.max(1, Math.round(BRICK_BLAST_DAMAGE * (1 - distance / BRICK_BLAST_RADIUS))) });
+    const damage = structuralBlastDamage(Math.hypot(point.x - origin.x, point.y - origin.y, point.z - origin.z), damageMultiplier);
+    if (damage === 0 || !exposed(brick.index, point)) continue;
+    hits.push({ index: brick.index, damage });
   }
   return hits;
 }

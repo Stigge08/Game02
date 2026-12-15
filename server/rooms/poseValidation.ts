@@ -22,9 +22,10 @@ export function validatePose(
   previous: Pick<PoseMessage, "x" | "y" | "z"> | undefined,
   reported: PoseMessage,
   elapsedSeconds: number,
+  maxY: number = ARENA_LIMITS.maxY,
 ): PoseMessage {
   let x = clamp(reported.x, ARENA_LIMITS.minX, ARENA_LIMITS.maxX);
-  let y = clamp(reported.y, ARENA_LIMITS.minY, ARENA_LIMITS.maxY);
+  let y = clamp(reported.y, ARENA_LIMITS.minY, maxY);
   let z = clamp(reported.z, ARENA_LIMITS.minZ, ARENA_LIMITS.maxZ);
 
   if (previous) {

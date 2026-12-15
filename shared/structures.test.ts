@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ARENA_BOXES, ARENA_COLLIDERS, BRICK_COLLIDERS, SHOT_BLOCKERS, boxBounds } from "./arena.js";
 import { SPAWN_POINTS } from "./protocol.js";
-import { ARENA_STRUCTURE, createSandboxBuilding, SANDBOX_BUILDINGS, STRUCTURAL_MATERIALS, TEST_STRUCTURE } from "./structures.js";
-import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickBounds, fractureStructure } from "./fracture.js";
+import { createSandboxBuilding, RANGE_COVER, RANGE_PERIMETER, SANDBOX_BUILDINGS, STRUCTURAL_MATERIALS, TEST_STRUCTURE } from "./structures.js";
+import { ARENA_BRICKS, BRICK_DETACHED, BrickIntegrity, brickColliderBounds, fractureStructure } from "./fracture.js";
 import { canOccupy } from "../src/game/collision.js";
 
 const SOLID = [...ARENA_COLLIDERS, ...BRICK_COLLIDERS];
@@ -23,7 +23,7 @@ describe("test structure", () => {
       expect(SHOT_BLOCKERS).not.toContainEqual(boxBounds(component));
       const bricks = ARENA_BRICKS.filter((brick) => brick.componentId === component.id);
       expect(bricks.length).toBeGreaterThan(0);
-      for (const brick of bricks) expect(BRICK_COLLIDERS[brick.index]).toEqual(brickBounds(brick));
+      for (const brick of bricks) expect(BRICK_COLLIDERS[brick.index]).toEqual(brickColliderBounds(brick));
     }
     const connections = new Set<string>();
     for (const { a, b } of TEST_STRUCTURE.connections) {
@@ -68,14 +68,18 @@ describe("sandbox buildings", () => {
     }
   });
 
-  it("keeps cover static and collapses each building independently when its ground bricks fail", () => {
-    const ids = new Set(ARENA_STRUCTURE.components.map((component) => component.id));
-    for (const id of ["cover-left", "cover-right", "cover-rust-left", "cover-rust-right", "central-barricade"]) {
-      expect(ids.has(id)).toBe(false);
-      const cover = ARENA_BOXES.find((box) => box.id === id);
-      expect(cover).toBeDefined();
-      expect(ARENA_COLLIDERS).toContainEqual(boxBounds(cover!));
+  it("replaces static cover and perimeter walls with destructible bricks", () => {
+    for (const part of [...RANGE_COVER, ...RANGE_PERIMETER]) {
+      expect(ARENA_COLLIDERS).not.toContainEqual(boxBounds(part));
+      const bricks = ARENA_BRICKS.filter(({ componentId }) => componentId === part.id);
+      expect(bricks.length).toBeGreaterThan(1);
+      const brick = bricks[0];
+      expect(new BrickIntegrity().applyDamages([{ index: brick.index, damage: brick.maxIntegrity }]))
+        .toContainEqual(expect.objectContaining({ index: brick.index, value: 0 }));
     }
+  });
+
+  it("collapses each building independently when its ground bricks fail", () => {
     for (const building of SANDBOX_BUILDINGS) {
       const model = new BrickIntegrity();
       const members = new Set(building.components.map((component) => component.id));

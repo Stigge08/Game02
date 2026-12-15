@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { BoxSim, type TargetImpact } from "./boxSim.js";
 import { PlayerState } from "../../shared/gameState.js";
-import { ARENA_BRICKS } from "../../shared/fracture.js";
+import { ARENA_BRICKS, brickColliderBounds } from "../../shared/fracture.js";
+import { BASE_BRICKS } from "../../shared/baseDestruction.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { TargetSim } from "./targetSim.js";
 import { BOMB_BODY, PROXIMITY_BOMB } from "../../shared/explosives.js";
@@ -207,11 +208,11 @@ describe("server box simulation", () => {
       const index = sim.indexOf("barrel-explosive-1");
       const explosions: { owner: string; position: { x: number; y: number; z: number } }[] = [];
       expect(sim.snapshot(index).burning).toBe(false);
-      expect(sim.damageBox(index, 75, "shooter")).toBe(75);
+      expect(sim.damageBox(index, 75, "shooter")).toBe(EXPLOSIVE_BARREL.maxHealth - 75);
       run(sim, 0.1);
       expect(sim.snapshot(index).burning).toBe(true);
       expect(explosions).toHaveLength(0);
-      expect(sim.damageBox(index, 75, "shooter")).toBe(0);
+      expect(sim.damageBox(index, EXPLOSIVE_BARREL.maxHealth - 75, "shooter")).toBe(0);
       sim.step(STEP, () => {}, (event) => explosions.push(event));
       expect(explosions[0]).toMatchObject({ owner: "shooter" });
       expect(explosions[0].position.x).toBeCloseTo(7.5, 0);
@@ -230,11 +231,17 @@ describe("server box simulation", () => {
       const wood = position(sim, "barrel-wood-1");
       const explosions: { owner: string; impulseMultiplier: number }[] = [];
       sim.damageBox(sim.indexOf(ids[0]), 1_000, "shooter");
-      // Both neighbouring barrels arm their documented 0.5–1.5 s critical fuses.
-      for (let i = 0; i < 132; i += 1) sim.step(STEP, () => {}, (event) => explosions.push(event));
+      const detonationSteps: number[] = [];
+      for (let i = 0; i < 250; i += 1) sim.step(STEP, () => {}, (event) => {
+        explosions.push(event);
+        detonationSteps.push(i);
+      });
       expect(explosions).toHaveLength(3);
       expect(explosions.every((event) => event.owner === "shooter")).toBe(true);
       expect(explosions.every((event) => event.impulseMultiplier === EXPLOSIVE_BARREL.blastImpulseMultiplier)).toBe(true);
+      for (let i = 1; i < detonationSteps.length; i++) {
+        expect((detonationSteps[i] - detonationSteps[i - 1]) * STEP).toBeGreaterThanOrEqual(EXPLOSIVE_BARREL.chainSpacingSeconds);
+      }
       for (const id of ids) expect(sim.snapshot(sim.indexOf(id)).active).toBe(false);
       // The wooden barrels stand far away and are untouched.
       expect(position(sim, "barrel-wood-1").x).toBeCloseTo(wood.x);
@@ -248,7 +255,7 @@ describe("server box simulation", () => {
     }
   });
 
-  it("applies a barrel-originated impulse multiplier to every nearby server physics box", async () => {
+  it("preserves the stronger barrel blast push on nearby physics boxes", async () => {
     const measureTargetSpeed = async (barrelSource: boolean) => {
       const sim = await BoxSim.create();
       try {
@@ -273,10 +280,7 @@ describe("server box simulation", () => {
     const normalBlastSpeed = await measureTargetSpeed(false);
     const barrelBlastSpeed = await measureTargetSpeed(true);
     expect(normalBlastSpeed).toBeGreaterThan(0);
-    expect(barrelBlastSpeed).toBeCloseTo(
-      normalBlastSpeed * EXPLOSIVE_BARREL.blastImpulseMultiplier,
-      4,
-    );
+    expect(barrelBlastSpeed).toBeCloseTo(normalBlastSpeed * EXPLOSIVE_BARREL.blastImpulseMultiplier, 4);
   });
 
   it("blocks blasts and launcher rounds at the intact test structure", async () => {
@@ -428,13 +432,33 @@ describe("server box simulation", () => {
     }
   });
 
+  it("opens a sub-half-metre breach in an HQ pier without removing the neighboring cover", async () => {
+    const sim = await BoxSim.create([], [], BASE_BRICKS.map(brickColliderBounds), []);
+    try {
+      run(sim, 0.05);
+      const [brick, neighbor] = BASE_BRICKS.filter(({ componentId }) => componentId === "base-1-hq-0-front-1");
+      expect(brick.size[0]).toBeLessThan(0.5);
+      expect(brick.size[1]).toBeLessThan(0.5);
+      const acrossWall = ({ position: [x, y, z] }: typeof brick) =>
+        sim.blastStrength({ x, y, z: z - 0.5 }, { x, y, z: z + 0.5 });
+      expect(acrossWall(brick)).toBe(0);
+      expect(acrossWall(neighbor)).toBe(0);
+      sim.setBrickIntact(brick.index, false);
+      expect(acrossWall(brick)).toBeGreaterThan(0);
+      expect(acrossWall(neighbor)).toBe(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("uses other physical cover but not the brick itself for blast exposure", async () => {
     const sim = await BoxSim.create();
     try {
-      const origin = { x: 8.5, y: 1.3, z: 2.8 };
-      const point = { x: 8.5, y: 1.3, z: 1.2 };
       const brick = ARENA_BRICKS.find((candidate) => candidate.componentId === "test-wall-north" &&
-        Math.abs(candidate.position[0] - 8.5) < 0.1 && Math.abs(candidate.position[1] - 1.2) < 0.1)!;
+        Math.abs(candidate.position[0] - 8.5) < 0.14 && Math.abs(candidate.position[1] - 1.3) < 0.06)!;
+      const [x, y] = brick.position;
+      const origin = { x, y, z: 2.8 };
+      const point = { x, y, z: 1.2 };
       run(sim, 0.1);
       expect(sim.brickBlastExposed(origin, brick.index, point)).toBe(true);
       const box = sim.sandbox.bodies[sim.indexOf("physics-stack-bottom")];

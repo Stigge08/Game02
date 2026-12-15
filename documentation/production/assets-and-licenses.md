@@ -21,6 +21,8 @@ Before distribution, verify the license and notice requirements for every runtim
 
 ## Original repository-authored procedural content
 
+The Base Destruction HQ façade is an original Blender pilot: [editable scene](../../art/environment/base-hq-facade/base-hq-facade.blend) and [runtime GLB](../../art/environment/base-hq-facade/base-hq-facade.glb). Regenerate both with `blender --background --python-exit-code 1 --python scripts/blender/build_base_hq_facade.py`. The GLB contains reusable concrete panels and steel trim; the game colors only the trim by team and instances the modules per structural brick. It uses no external models or textures. It does not define gameplay collision.
+
 - Targets, arena structures and fallback meshes are created in `src/main.ts` and related presentation modules. Soldier equipment uses the authored assets described below.
 - Breach and proximity-bomb models are original procedural geometry in [bombModel.ts](../../src/presentation/bombModel.ts).
 - The artillery model is original procedural geometry in [artilleryModel.ts](../../src/presentation/artilleryModel.ts).

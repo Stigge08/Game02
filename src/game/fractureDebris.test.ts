@@ -76,13 +76,45 @@ describe("fracture debris", () => {
     expect(debris.size).toBe(4);
   });
 
+  it("starts a tipping island rotating toward the unsupported side rather than away from the blast", () => {
+    const physics = world();
+    try {
+      const debris = new FractureDebris(physics, column);
+      debris.spawnIsland([0, 1, 2, 3], { origin: { x: 1, y: 6, z: 0 }, strength: 8 }, { x: 1, z: 0 });
+      const [piece] = debris.values();
+      expect(piece.body.linvel().x).toBeGreaterThan(0);
+      expect(piece.body.angvel().z).toBeLessThan(0);
+    } finally { physics.free(); }
+  });
+
+  it("keeps a light section together after a gentle landing", () => {
+    const physics = world();
+    const events = new RAPIER.EventQueue(true);
+    try {
+      const bricks = column.slice(0, 2).map((brick) => ({ ...brick, position: [brick.position[0], 0.39, brick.position[2]] as Brick["position"] }));
+      const debris = new FractureDebris(physics, bricks);
+      debris.spawnIsland([0, 1]);
+      for (let i = 0; i < 80; i++) {
+        physics.step(events);
+        debris.afterStep(events, physics.timestep);
+      }
+      const [piece] = debris.values();
+      expect(debris.size).toBe(1);
+      expect(piece.body.numColliders()).toBe(2);
+      expect(piece.body.translation().y).toBeLessThan(0.2);
+    } finally {
+      events.free();
+      physics.free();
+    }
+  });
+
   it("creates chips at the Base Destruction shelter and shatters its detached roof on landing", () => {
     const physics = world();
     const events = new RAPIER.EventQueue(true);
     try {
       const debris = new FractureDebris(physics, BASE_BRICKS);
-      const wall = BASE_BRICKS.find((brick) => brick.componentId === "base-2-rear")!;
-      const roof = BASE_BRICKS.filter((brick) => brick.componentId === "base-2-roof");
+      const wall = BASE_BRICKS.find((brick) => brick.componentId === "base-2-hq-0-rear-1")!;
+      const roof = BASE_BRICKS.filter((brick) => brick.componentId === "base-2-hq-roof");
       expect(debris.spawnDestroyed([wall.index])).toBe(4);
       for (const piece of debris.values()) {
         expect(Math.abs(piece.body.translation().z - wall.position[2])).toBeLessThan(wall.size[2] / 2);

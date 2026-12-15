@@ -10,7 +10,7 @@ A desktop-browser FPS sandbox where gunplay, physical objects, explosives and st
 
 - **Readable combat:** clear silhouettes, weapon feedback and useful HUD information.
 - **Physical consequences:** objects, explosives, ragdolls and structures respond through coherent simulation rules.
-- **Meaningful destruction:** damage and support loss change cover and movement routes, not just appearance.
+- **Meaningful destruction:** damage and support loss change cover and movement routes, not just appearance. Structures are destructible by design; stronger structures resist more damage instead of being invulnerable.
 - **Multiplayer consistency:** online gameplay outcomes are decided by the server; clients present and interpolate the result.
 - **Performance by design:** bound bodies, debris, lifetimes, simulation work and network updates.
 - **Incremental development:** build on existing systems and validate each slice before expanding scope.

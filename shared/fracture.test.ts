@@ -10,7 +10,7 @@ import {
   fractureComponent,
   fractureStructure,
 } from "./fracture.js";
-import { ARENA_STRUCTURE, TEST_STRUCTURE, type StructuralComponent } from "./structures.js";
+import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, TEST_STRUCTURE, type StructuralComponent } from "./structures.js";
 
 const wall: StructuralComponent = {
   id: "wall", kind: "wall", position: [0, 1, 0], size: [2, 2, 0.2],
@@ -18,29 +18,30 @@ const wall: StructuralComponent = {
 };
 
 describe("brick fracture grid", () => {
-  it("splits every structural component into ~0.5 m bricks that tile it exactly", () => {
+  it("splits thin walls into 0.25 m bricks that tile them exactly", () => {
     const bricks = fractureComponent(wall);
-    expect(bricks).toHaveLength(16);
-    expect(bricks.every((brick) => brick.size[0] === 0.5 && brick.size[1] === 0.5 && brick.size[2] === 0.2)).toBe(true);
+    expect(bricks).toHaveLength(64);
+    expect(bricks.every((brick) => brick.size[0] === 0.25 && brick.size[1] === 0.25 && brick.size[2] === 0.2)).toBe(true);
     const volume = bricks.reduce((sum, brick) => sum + brick.size[0] * brick.size[1] * brick.size[2], 0);
     expect(volume).toBeCloseTo(2 * 2 * 0.2, 9);
-    expect(bricks.filter((brick) => brick.grounded)).toHaveLength(4);
+    expect(bricks.filter((brick) => brick.grounded)).toHaveLength(8);
 
     const componentIds = new Set(ARENA_BRICKS.map((brick) => brick.componentId));
-    expect(componentIds).toEqual(new Set(ARENA_STRUCTURE.components.map((component) => component.id)));
+    expect(componentIds).toEqual(new Set([...ARENA_STRUCTURE.components, ...RANGE_COVER, ...RANGE_PERIMETER].map(({ id }) => id)));
     expect(ARENA_BRICKS.every((brick, index) => brick.index === index)).toBe(true);
   });
 
   it("connects each building into one face-connected structure with no orphan bricks", () => {
     const adjacency = arenaBrickAdjacency();
     expect(adjacency.every((neighbors) => neighbors.length > 0)).toBe(true);
-    expect(connectedGroups(ARENA_BRICKS.map((brick) => brick.index), adjacency)).toHaveLength(3);
+    const buildingBricks = ARENA_BRICKS.filter(({ componentId }) => /^(test-|building-)/.test(componentId));
+    expect(connectedGroups(buildingBricks.map(({ index }) => index), adjacency)).toHaveLength(3);
   });
 });
 
 describe("brick integrity", () => {
   it("caps repairs at pristine integrity and does not rebuild detached bricks", () => {
-    const bricks = fractureStructure([{ ...wall, size: [0.5, 2, 0.2], position: [0, 1, 0] }]);
+    const bricks = fractureStructure([{ ...wall, size: [0.25, 1, 0.2], position: [0, 0.5, 0] }]);
     const integrity = new BrickIntegrity(bricks);
     integrity.applyDamages([{ index: 0, damage: 10 }]);
     expect(integrity.repair(0, 20)?.value).toBe(bricks[0].maxIntegrity);
@@ -57,11 +58,11 @@ describe("brick integrity", () => {
     expect(integrity.applyDamages([{ index: 5, damage: 30 }])).toEqual([{ index: 5, value: 50, previous: 80 }]);
     const changes = integrity.applyDamages([{ index: 5, damage: 60 }]);
     expect(changes).toEqual([{ index: 5, value: BRICK_DESTROYED, previous: 50 }]);
-    expect(integrity.intactCount).toBe(15);
+    expect(integrity.intactCount).toBe(integrity.bricks.length - 1);
   });
 
   it("detaches everything above a severed column base as one island", () => {
-    const bricks = fractureStructure([{ ...wall, size: [0.5, 2, 0.2], position: [0, 1, 0] }]);
+    const bricks = fractureStructure([{ ...wall, size: [0.25, 1, 0.2], position: [0, 0.5, 0] }]);
     const integrity = new BrickIntegrity(bricks);
     const changes = integrity.applyDamages([{ index: 0, damage: 500 }]);
     expect(changes.map((change) => [change.index, change.value])).toEqual([
@@ -70,15 +71,36 @@ describe("brick integrity", () => {
     expect(integrity.applyDamages([{ index: 2, damage: 10 }])).toEqual([]);
   });
 
-  it("collapses the test hut roof only after every supporting path is gone", () => {
+  it("keeps the test hut standing after a small breach but tips it off a single corner", () => {
     const bricks = fractureStructure(TEST_STRUCTURE.components);
     const integrity = new BrickIntegrity(bricks);
     const roof = bricks.filter((brick) => brick.kind === "roof").map((brick) => brick.index);
     const holders = bricks.filter((brick) => brick.kind !== "roof" && brick.grounded).map((brick) => brick.index);
-    const allButOne = holders.slice(1).map((index) => ({ index, damage: 999 }));
-    expect(integrity.applyDamages(allButOne).filter((change) => roof.includes(change.index))).toEqual([]);
-    const final = integrity.applyDamages([{ index: holders[0], damage: 999 }]);
-    expect(roof.every((index) => final.some((change) => change.index === index && change.value === BRICK_DETACHED))).toBe(true);
+    expect(integrity.applyDamages([{ index: holders[1], damage: 999 }]).filter(({ index }) => roof.includes(index))).toEqual([]);
+    const collapse = integrity.applyDamages(holders.slice(2).map((index) => ({ index, damage: 999 })));
+    expect(integrity.isIntact(holders[0])).toBe(true);
+    expect(roof.every((index) => integrity.value(index) === BRICK_DETACHED)).toBe(true);
+    const tip = collapse.find((change) => change.collapse)!.collapse!;
+    expect(tip.x).toBeGreaterThan(0);
+    expect(tip.z).toBeGreaterThan(0);
+  });
+
+  it("drops an overloaded upper slab without tipping or losing the lower floor", () => {
+    const legs = [-1, 0, 1].map((x) => ({
+      ...wall, id: `leg-${x}`, position: [x, 0.375, 0] as StructuralComponent["position"],
+      size: [0.25, 0.25, 0.25] as StructuralComponent["size"],
+    }));
+    const bricks = fractureStructure([
+      { ...wall, id: "foundation", position: [0, 0.125, 0], size: [3, 0.25, 3] },
+      ...legs,
+      { ...wall, id: "upper", kind: "roof", position: [0, 0.625, 0], size: [3, 0.25, 3] },
+    ]);
+    const integrity = new BrickIntegrity(bricks);
+    const collapse = integrity.applyDamages(bricks.filter(({ componentId }) => componentId === "leg-1" || componentId === "leg--1")
+      .map(({ index }) => ({ index, damage: 999 })));
+    expect(collapse.find((change) => change.collapse)?.collapse).toMatchObject({ x: 0, z: 0 });
+    expect(bricks.filter(({ componentId }) => componentId === "upper").every(({ index }) => integrity.value(index) === BRICK_DETACHED)).toBe(true);
+    expect(bricks.filter(({ componentId }) => componentId === "foundation" || componentId === "leg-0").every(({ index }) => integrity.isIntact(index))).toBe(true);
   });
 
   it("round-trips snapshots and reports transitions when restoring authoritative state", () => {

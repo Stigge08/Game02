@@ -139,6 +139,12 @@ export const FieldToolNetState = schema({
   operator: t.string(), baseYaw: t.number(), aimYaw: t.number(), aimPitch: t.number(), moving: t.boolean(), health: t.number(),
 });
 
+export const RubbleNetState = schema({
+  source: t.uint16(), x: t.number(), y: t.number(), z: t.number(),
+  sx: t.number(), sy: t.number(), sz: t.number(),
+  qx: t.number(), qz: t.number(), qw: t.number(),
+});
+
 export const GameState = schema({
   round: schema({
     active: t.boolean().default(false),
@@ -177,6 +183,7 @@ export const GameState = schema({
    * shared/fracture.ts encoding: integrity > 0, 0 destroyed, -1 detached.
    */
   bricks: t.map("int16"),
+  rubble: t.map(RubbleNetState),
   ragdolls: t.map(RagdollNetState),
 });
 export type GameState = SchemaType<typeof GameState>;

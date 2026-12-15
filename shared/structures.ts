@@ -17,6 +17,30 @@ export type StructuralComponent = {
 
 export type StructuralConnection = { a: string; b: string };
 
+export function mapStructure(id: string, position: StructuralComponent["position"], size: StructuralComponent["size"],
+  materialId: string, kind: StructuralComponent["kind"] = "wall", maxIntegrity = 120): StructuralComponent {
+  return { id, position, size, materialId, kind, maxIntegrity, anchored: false };
+}
+
+export const RANGE_PERIMETER = [
+  mapStructure("arena-wall-left", [-18.5, 1.5, 0], [1, 3, 38], "material-boundary", "wall", 220),
+  mapStructure("arena-wall-right", [18.5, 1.5, 0], [1, 3, 38], "material-boundary", "wall", 220),
+  mapStructure("arena-wall-back", [0, 1.5, -18.5], [38, 3, 1], "material-boundary", "wall", 220),
+  mapStructure("arena-wall-front", [0, 1.5, 18.5], [38, 3, 1], "material-boundary", "wall", 220),
+];
+
+export const RANGE_COVER = [
+  mapStructure("cover-left", [-7.8, 0.88, -3.4], [4.5, 1.76, 1.15], "material-cover-left"),
+  mapStructure("cover-right", [7.4, 0.72, -6], [3.8, 1.44, 1.05], "material-cover-right"),
+  mapStructure("cover-rust-left", [-3, 0.57, -10.5], [1.65, 1.14, 1.65], "material-cover-rust"),
+  mapStructure("cover-rust-right", [3.2, 1.08, -14], [2.4, 2.16, 1.4], "material-cover-rust"),
+  mapStructure("central-barricade", [0.3, 0.8, 1.8], [5.8, 1.6, 0.8], "material-barricade"),
+  mapStructure("gate-left-post", [-2.4, 1.2, 7.2], [0.3, 2.4, 0.45], "material-gate-post", "support"),
+  mapStructure("gate-right-post", [2.4, 1.2, 7.2], [0.3, 2.4, 0.45], "material-gate-post", "support"),
+  mapStructure("gate-beam", [0, 1.55, 7.2], [4.5, 0.35, 0.45], "material-gate-beam", "roof"),
+  ...[-15, -9, 9, 15].map((x) => mapStructure(`arena-marker-${x}`, [x, 0.55, -1.6], [1.1, 1.1, 0.7], "material-marker")),
+];
+
 // Density is kg/m³; material physics values are provisional.
 export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
   { id: "material-structure-support", density: 800, friction: 0.7, restitution: 0.05 },
@@ -26,6 +50,11 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
   { id: "material-building-right", density: 600, friction: 0.7, restitution: 0.05 },
   { id: "material-building-roof", density: 500, friction: 0.7, restitution: 0.05 },
 ];
+const STRUCTURAL_DENSITY = new Map(STRUCTURAL_MATERIALS.map(({ id, density }) => [id, density]));
+
+export function structuralDensity(materialId: string): number {
+  return STRUCTURAL_DENSITY.get(materialId) ?? 600;
+}
 
 export const TEST_STRUCTURE: {
   id: string;

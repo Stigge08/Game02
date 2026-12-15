@@ -4,8 +4,9 @@ import {
   MAX_FRACTURE_PIECES,
   type Brick,
 } from "../../shared/fracture.js";
-import { STRUCTURAL_MATERIALS } from "../../shared/structures.js";
+import { STRUCTURAL_MATERIALS, structuralDensity } from "../../shared/structures.js";
 import { PHYSICS_GRAVITY } from "../../shared/physicsBoxes.js";
+import { shattersOnLanding } from "../../shared/rubble.js";
 import { DEBRIS_GROUP } from "./physicsGroups.js";
 import type { FractureDebrisPort } from "../application/ports/physics.js";
 
@@ -34,10 +35,12 @@ export type FracturePiece = {
   parts: readonly PiecePart[];
   remaining: number;
   age: number;
+  islandSource?: number;
+  impactSpeed: number;
+  radius: number;
 };
 export type FractureImpact = { origin: Vector; strength: number };
 
-const DENSITY = new Map(STRUCTURAL_MATERIALS.map((material) => [material.id, material.density]));
 const FRICTION = new Map(STRUCTURAL_MATERIALS.map((material) => [material.id, material.friction]));
 
 function random(seed: number): () => number {
@@ -147,7 +150,7 @@ export class FractureDebris implements FractureDebrisPort {
   }
 
   /** One compound rigid body for a face-connected group of detached bricks. */
-  spawnIsland(indexes: readonly number[], impact?: FractureImpact): void {
+  spawnIsland(indexes: readonly number[], impact?: FractureImpact, fall?: { x: number; z: number }): void {
     if (indexes.length === 0) return;
     const bricks = indexes.map((index) => this.brick(index));
     let volume = 0;
@@ -169,8 +172,14 @@ export class FractureDebris implements FractureDebrisPort {
       brick: brick.index,
     }));
     const rng = random(indexes[0] * 13 + 5);
-    const velocity = impact ? this.launchVelocity(center, { ...impact, strength: impact.strength * 0.35 }, rng) : { x: 0, y: 0, z: 0 };
-    this.spawnBody(center, parts, velocity, { x: 0, y: 0, z: 0 }, parts.length > 1);
+    const velocity = fall ? { x: fall.x * 0.6, y: 0, z: fall.z * 0.6 }
+      : impact ? this.launchVelocity(center, { ...impact, strength: impact.strength * 0.35 }, rng) : { x: 0, y: 0, z: 0 };
+    const angular = fall ? { x: fall.z * 0.8, y: 0, z: -fall.x * 0.8 } : { x: 0, y: 0, z: 0 };
+    this.spawnBody(center, parts, velocity, angular, parts.length > 1, indexes[0]);
+  }
+
+  clearIsland(source: number): void {
+    for (const [id, piece] of this.pieces) if (piece.islandSource === source) this.remove(id);
   }
 
   /** Breaks islands that hit something hard into individual bricks while the budget allows. */
@@ -180,12 +189,19 @@ export class FractureDebris implements FractureDebrisPort {
       const id = this.colliderPieces.get(event.collider1()) ?? this.colliderPieces.get(event.collider2());
       if (id !== undefined) shatter.add(id);
     });
-    for (const piece of this.pieces.values()) piece.age += delta;
     for (const id of shatter) {
       const piece = this.pieces.get(id);
       if (!piece || piece.parts.length < 2 || piece.age < SHATTER_MIN_AGE) continue;
-      if (this.pieces.size - 1 + piece.parts.length > MAX_FRACTURE_PIECES) continue;
-      this.shatter(piece);
+      if (!shattersOnLanding(piece.body.mass(), piece.impactSpeed)) continue;
+      const count = Math.min(piece.parts.length, MAX_FRACTURE_PIECES - this.pieces.size + 1);
+      if (count >= 2) this.shatter(piece, count);
+    }
+    for (const piece of this.pieces.values()) {
+      piece.age += delta;
+      if (piece.parts.length < 2) continue;
+      const { x, y, z } = piece.body.linvel();
+      const spin = piece.body.angvel();
+      piece.impactSpeed = Math.hypot(x, y, z) + Math.hypot(spin.x, spin.y, spin.z) * piece.radius;
     }
   }
 
@@ -264,7 +280,8 @@ export class FractureDebris implements FractureDebrisPort {
     };
   }
 
-  private spawnBody(position: Vector, parts: readonly PiecePart[], linvel: Vector, angvel: Vector, shatterable: boolean): FracturePiece {
+  private spawnBody(position: Vector, parts: readonly PiecePart[], linvel: Vector, angvel: Vector, shatterable: boolean,
+    islandSource?: number): FracturePiece {
     while (this.pieces.size >= MAX_FRACTURE_PIECES) {
       const oldest = this.pieces.keys().next().value;
       if (oldest === undefined) break;
@@ -281,7 +298,7 @@ export class FractureDebris implements FractureDebrisPort {
     );
     const id = this.nextId++;
     for (const part of parts) {
-      const density = DENSITY.get(part.materialId) ?? 600;
+      const density = structuralDensity(part.materialId);
       const desc = colliderDesc(part.shape)
         .setTranslation(...part.offset)
         .setDensity(density)
@@ -296,27 +313,30 @@ export class FractureDebris implements FractureDebrisPort {
       const collider = this.world.createCollider(desc, body);
       this.colliderPieces.set(collider.handle, id);
     }
-    const piece: FracturePiece = { id, body, parts, remaining: FRACTURE_PIECE_LIFETIME, age: 0 };
+    const radius = parts.reduce((largest, { offset }) => Math.max(largest, Math.hypot(...offset)), 0);
+    const piece: FracturePiece = { id, body, parts, remaining: FRACTURE_PIECE_LIFETIME, age: 0, islandSource, impactSpeed: 0, radius };
     this.pieces.set(id, piece);
     return piece;
   }
 
-  private shatter(piece: FracturePiece): void {
+  private shatter(piece: FracturePiece, count: number): void {
     const position = piece.body.translation();
     const rotation = piece.body.rotation();
     const linvel = piece.body.linvel();
     const angvel = piece.body.angvel();
     this.remove(piece.id);
-    for (const part of piece.parts) {
+    for (let i = 0; i < count; i++) {
+      const part = piece.parts[Math.floor(i * piece.parts.length / count)];
       const offset = rotateVector(rotation, { x: part.offset[0], y: part.offset[1], z: part.offset[2] });
       const brickPosition = { x: position.x + offset.x, y: position.y + offset.y, z: position.z + offset.z };
+      const spread = Math.min(3, piece.impactSpeed * 0.2) / Math.max(0.2, Math.hypot(offset.x, offset.z));
       // Rigid-body velocity at the brick: v + ω × r.
       const velocity = {
-        x: linvel.x + angvel.y * offset.z - angvel.z * offset.y,
+        x: linvel.x + angvel.y * offset.z - angvel.z * offset.y + offset.x * spread,
         y: linvel.y + angvel.z * offset.x - angvel.x * offset.z,
-        z: linvel.z + angvel.x * offset.y - angvel.y * offset.x,
+        z: linvel.z + angvel.x * offset.y - angvel.y * offset.x + offset.z * spread,
       };
-      const created = this.spawnBody(brickPosition, [{ ...part, offset: [0, 0, 0] }], velocity, angvel, false);
+      const created = this.spawnBody(brickPosition, [{ ...part, offset: [0, 0, 0] }], velocity, angvel, false, piece.islandSource);
       created.body.setRotation(rotation, true);
     }
   }

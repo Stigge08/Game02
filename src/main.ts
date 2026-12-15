@@ -44,7 +44,9 @@ import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
 import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
-import { BASE_BOXES, BASE_BRICKS, BASE_SPAWNS } from "../shared/baseDestruction";
+import { BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, getBaseBrickAdjacency, useHqStairAssist } from "../shared/baseDestruction";
+import type { HqFacade } from "./adapters/rendering/three/hqFacade";
+import { ARENA_LIMITS } from "../shared/protocol";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../shared/playSession";
 import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
 import { TrainingMenu } from "./presentation/trainingMenu";
@@ -52,7 +54,7 @@ import { TRAINING_BARRELS, trainingHalfExtents, type TrainingAction, type Traini
 import type { GameState } from "../shared/gameState";
 import { DamageIndicator } from "./presentation/damageIndicator";
 import {
-  brickBounds,
+  brickColliderBounds,
   BrickIntegrity,
   connectedGroups,
   MAX_FRACTURE_PIECES,
@@ -115,6 +117,8 @@ import {
 } from "./adapters/rendering/three/world";
 import { BrickRenderer, FracturePieceRenderer } from "./adapters/rendering/three/fractureRenderer";
 import type { NetworkPort } from "./application/ports/network";
+import type { CollapseMotion } from "../shared/structuralSupport";
+import type { RubbleChunk } from "../shared/rubble";
 import type {
   PhysicsPlayerPort,
   FractureDebrisPort,
@@ -245,9 +249,10 @@ try {
   console.warn("Same-tab reload recovery is unavailable because session storage is disabled", error);
 }
 const ARENA_BRICKS = baseDestruction ? BASE_BRICKS : checkpoint ? CHECKPOINT_BRICKS : developmentScenario.bricks;
-const BRICK_COLLIDERS = ARENA_BRICKS.map(brickBounds);
+const BRICK_COLLIDERS = ARENA_BRICKS.map(brickColliderBounds);
 const trainingRange = !playMode && developmentScenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
-const sessionBoxes = objective ? [] : trainingRange ? [...developmentScenario.boxes, ...TRAINING_BARRELS] : developmentScenario.boxes;
+const sessionBoxes = baseDestruction ? BASE_BARRELS
+  : checkpoint ? [] : trainingRange ? [...developmentScenario.boxes, ...TRAINING_BARRELS] : developmentScenario.boxes;
 let trainingState: GameState["training"] | undefined;
 let trainingPlacement: Omit<Extract<TrainingAction, { kind: "spawn" }>, "kind" | "point"> | undefined;
 let trainingUnlock = false;
@@ -281,11 +286,13 @@ const serverProjectiles = new Map<string, ProjectileFlight>();
 const serverExplosives = new Map<string, ProjectileFlight & { goalRotation: THREE.Quaternion; kind: string; holder: string; ownerId: string; lifecycle: string; placementMode: string; armed: boolean }>();
 let localLauncherDeparture: { position: THREE.Vector3; time: number } | undefined;
 // Gameplay collision and rendering mirror server-owned brick integrity.
-const bricks = new BrickIntegrity(ARENA_BRICKS);
+const bricks = new BrickIntegrity(ARENA_BRICKS, baseDestruction ? getBaseBrickAdjacency() : undefined);
 const brickByCollider = new Map<number, number>();
 let brickColliderBase = -1;
+const serverRubble = new Map<string, { chunk: RubbleChunk; mesh: THREE.Mesh; collider: ReturnType<PhysicsSandbox["addStaticBoxCollider"]> }>();
+const rubbleGeometry = new THREE.BoxGeometry();
 // Fracture impacts from the server, used to throw local pieces away from the hit.
-const recentFractureImpacts: (FractureImpactPort & { at: number })[] = [];
+const recentFractureImpacts: (FractureImpactPort & { at: number; collapses?: CollapseMotion[] })[] = [];
 const FRACTURE_IMPACT_WINDOW_MS = 600;
 let reviveActive = false;
 let reviveIntent: string | undefined;
@@ -376,6 +383,7 @@ network = serverUrl
         updateHud();
       },
       onWorldReset: () => {
+        clearServerRubble();
         remoteLoadouts.clear();
         playerHelmets.clear();
         for (const entry of detachedHelmets.splice(0)) entry.visual.dispose();
@@ -476,6 +484,7 @@ network = serverUrl
       onDeployableDepleted: showEquipmentDepletionPuff,
       onDamageBearing: (bearing) => damageIndicator.show(bearing, performance.now()),
       onCheckpointReset: () => {
+        clearServerRubble();
         firearmFlight.clear();
         punchAt = undefined;
         sessionMenu.resetResults();
@@ -778,14 +787,19 @@ network = serverUrl
           )
           : showBarrelHealth(hit.health),
       onFracture: (impact) => {
-        recentFractureImpacts.push({ origin: { x: impact.x, y: impact.y, z: impact.z }, strength: impact.strength, at: performance.now() });
+        recentFractureImpacts.push({
+          origin: { x: impact.x, y: impact.y, z: impact.z }, strength: impact.strength, at: performance.now(), collapses: impact.collapses,
+        });
         if (recentFractureImpacts.length > 8) recentFractureImpacts.shift();
       },
+      onRubble: addServerRubble,
+      onRubbleRemove: removeServerRubble,
       onBricks: (updates) => {
         // Late-join state arrives without a fracture impact, so it hides bricks without spawning pieces.
         const now = performance.now();
-        const impact = [...recentFractureImpacts].reverse().find((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
-        applyBrickChanges(bricks.assign(updates), impact, impact !== undefined);
+        const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
+        const impact = impacts.at(-1);
+        applyBrickChanges(bricks.assign(updates), impact, impact !== undefined, impacts.flatMap(({ collapses }) => collapses ?? []));
       },
       onHit: (hit) => {
         hitMarker.classList.add("is-visible");
@@ -952,6 +966,7 @@ let physicsPlayer: PhysicsPlayerPort | undefined;
 let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep" | "registerBricks" | "clearBricks" | "unregisterBricks" | "spawnDestroyed" | "spawnIsland">) | undefined;
 let ragdollSystem: RagdollSystem | undefined;
 let brickRenderer: BrickRenderer | undefined;
+let hqFacade: HqFacade | undefined;
 let pieceRenderer: FracturePieceRenderer | undefined;
 const LOCAL_RAGDOLL_ID = "local-player";
 let localRigWeapon: RagdollWeaponSlot | undefined;
@@ -1431,6 +1446,9 @@ const materials = new Map<string, THREE.MeshToonMaterial>();
 const WORLD_MATERIALS = {
   "material-base-1": 0x4c83a8,
   "material-base-2": 0xb66056,
+  "material-base-hq": 0x989080,
+  "material-base-ammo": 0x7f9b37,
+  "material-base-health": 0xf1dfc5,
   "material-ground": 0x80977f,
   "material-grid": 0x4c6157,
   "material-boundary": 0x62766a,
@@ -1721,6 +1739,12 @@ function buildArena() {
     MAX_FRACTURE_PIECES * 4,
   );
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
+  if (baseDestruction) {
+    void import("./adapters/rendering/three/hqFacade")
+      .then(({ HqFacade }) => HqFacade.load(scene, toonMaterial, (index) => bricks.isIntact(index)))
+      .then((facade) => { hqFacade = facade; })
+      .catch((error: unknown) => console.error("Could not load HQ facade art", error));
+  }
 
   if (!objective) {
     for (const definition of developmentScenario.targets) createTarget(definition);
@@ -1737,11 +1761,13 @@ function buildArena() {
  * Applies brick transitions to collision and rendering. Bricks that break spawn local fracture
  * pieces: destroyed bricks become primitive chips, detached groups fall as compound islands.
  */
-function applyBrickChanges(changes: readonly BrickChange[], impact?: FractureImpactPort, spawnPieces = true) {
+function applyBrickChanges(changes: readonly BrickChange[], impact?: FractureImpactPort, spawnPieces = true,
+  collapses: readonly CollapseMotion[] = []) {
   const destroyed: number[] = [];
   const detached: number[] = [];
   for (const change of changes) {
     brickRenderer?.setBrick(change.index, change.value);
+    hqFacade?.setBrick(change.index, change.value > 0);
     if (physicsSandbox && brickColliderBase >= 0) {
       physicsSandbox.setStaticColliderEnabled(brickColliderBase + change.index, change.value > 0);
     }
@@ -1750,7 +1776,45 @@ function applyBrickChanges(changes: readonly BrickChange[], impact?: FractureImp
   }
   if (!spawnPieces || !fractureDebris) return;
   if (destroyed.length) fractureDebris.spawnDestroyed(destroyed, impact);
-  for (const island of connectedGroups(detached, bricks.adjacency)) fractureDebris.spawnIsland(island, impact);
+  const fallByBrick = new Map(collapses.map((fall) => [fall.brick, fall]));
+  const settled = new Set([...serverRubble.values()].map(({ chunk }) => chunk.source));
+  for (const island of connectedGroups(detached, bricks.adjacency)) {
+    if (settled.has(island[0])) continue;
+    const witness = island.find((index) => fallByBrick.has(index));
+    fractureDebris.spawnIsland(island, impact, witness === undefined ? undefined : fallByBrick.get(witness));
+  }
+}
+
+function addServerRubble(id: string, chunk: RubbleChunk): void {
+  if (serverRubble.has(id) || !physicsSandbox) return;
+  const { x, y, z, sx, sy, sz, qx, qz, qw } = chunk;
+  const collider = physicsSandbox.addStaticBoxCollider({ x, y, z }, { x: sx, y: sy, z: sz });
+  const rotation = { x: qx, y: 0, z: qz, w: qw };
+  collider.setRotation(rotation);
+  const mesh = new THREE.Mesh(rubbleGeometry, toonMaterial(0x756e63));
+  mesh.position.set(x, y, z);
+  mesh.quaternion.set(qx, 0, qz, qw);
+  mesh.scale.set(sx, sy, sz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  shotBlockers.push(mesh);
+  serverRubble.set(id, { chunk, mesh, collider });
+  fractureDebris?.clearIsland(chunk.source);
+}
+
+function removeServerRubble(id: string): void {
+  const rubble = serverRubble.get(id);
+  if (!rubble) return;
+  physicsSandbox?.removeStaticBoxCollider(rubble.collider);
+  scene.remove(rubble.mesh);
+  const blocker = shotBlockers.indexOf(rubble.mesh);
+  if (blocker !== -1) shotBlockers.splice(blocker, 1);
+  serverRubble.delete(id);
+}
+
+function clearServerRubble(): void {
+  for (const id of serverRubble.keys()) removeServerRubble(id);
 }
 
 function localPlayerVelocity() {
@@ -2500,9 +2564,9 @@ function updatePlayer(delta: number) {
     : desired;
   const movement = physicsPlayer.move(
     {
-      x: horizontal.x,
+      x: baseDestruction ? THREE.MathUtils.clamp(x + horizontal.x, ARENA_LIMITS.minX, ARENA_LIMITS.maxX) - x : horizontal.x,
       y: player.verticalVelocity * delta,
-      z: horizontal.z,
+      z: baseDestruction ? THREE.MathUtils.clamp(z + horizontal.z, ARENA_LIMITS.minZ, ARENA_LIMITS.maxZ) - z : horizontal.z,
     },
     playerHeight,
   );
@@ -3892,7 +3956,8 @@ async function start() {
     physicsSandbox.setStaticColliderEnabled(index, bricks.isIntact(brick.index));
   }
   physicsPlayer = new PhysicsPlayer(physicsSandbox.world, player.position, TUNING.player.radius,
-    TUNING.player.standingHeight, (handle) => physicsSandbox!.isColliderEnabled(handle));
+    TUNING.player.standingHeight, (handle) => physicsSandbox!.isColliderEnabled(handle),
+    baseDestruction ? (feet) => useHqStairAssist(feet, (index) => bricks.isIntact(index)) : undefined);
   physicsPlayer.setEnabled(false);
   for (let index = 0; index < physicsSandbox.bodies.length; index += 1) addPhysicsMesh(index);
   physicsReadout.hidden = false;

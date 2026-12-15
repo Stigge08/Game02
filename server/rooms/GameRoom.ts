@@ -42,8 +42,9 @@ import {
 } from "../../shared/protocol.js";
 import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, RANGE_RESUPPLY_STATIONS, SHOT_BLOCKERS, boxBounds, type Aabb } from "../../shared/arena.js";
 import { EXPLOSIVE_RULES, GRENADE_CAPACITY, isAdhesiveBomb, proximityBombCanTrigger } from "../../shared/explosives.js";
+import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import {
-  brickBounds,
+  brickColliderBounds,
   BrickIntegrity,
   brickBlastHits,
   firearmBrickDamage,
@@ -52,8 +53,9 @@ import {
 } from "../../shared/fracture.js";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import {
-  BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
-  baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw,
+  BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_MAX_FEET_Y, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
+  baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw, baseStationStanding, getBaseBrickAdjacency,
+  hqStairsStanding, useHqStairAssist,
 } from "../../shared/baseDestruction.js";
 import { SPARRING_PATROL, TEAMS, areAllies, type Team } from "../../shared/playSession.js";
 import { damageBearing } from "../../shared/damageBearing.js";
@@ -70,6 +72,7 @@ import { separateFromHostiles } from "../../shared/actorSeparation.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
 import { nearestBlocker, paddedMeleeContact, playerBounds, prepareShot, rayBoxDistance, rayPoint, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
+import { SettledRubble } from "./settledRubble.js";
 import { validatePose } from "./poseValidation.js";
 import {
   BoxNetState,
@@ -77,6 +80,7 @@ import {
   GameState,
   PlayerState,
   ProjectileNetState,
+  RubbleNetState,
   TargetNetState,
   RagdollNetState,
   MedicalKitNetState,
@@ -85,7 +89,7 @@ import {
   FieldToolNetState,
 } from "../../shared/gameState.js";
 import { MedicalKitPhysics } from "../../src/game/medicalKitPhysics.js";
-import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
+import { MEDICAL_KIT, type MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
@@ -151,10 +155,11 @@ export class GameRoom extends Room<{ state: GameState }> {
   bricks = new BrickIntegrity();
   readonly ragdolls = new RagdollRegistry();
   private readonly shotBlockers: Aabb[] = [...PRISTINE_SHOT_BLOCKERS];
+  private readonly rubble = new SettledRubble();
   protected readonly mode: "range" | "checkpoint" | "base-destruction" = "range";
   private staticBlockers = SHOT_BLOCKERS;
   private brickColliders = BRICK_COLLIDERS;
-  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; standing: boolean; move?: Vec3 }>();
+  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; standing: boolean; move?: Vec3; hqRoute?: boolean }>();
   private botSequence = 0;
   private decisionElapsed = 0;
   private host = "";
@@ -264,6 +269,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         lastAt === undefined ? 0 : (now - lastAt) / 1000,
+        this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
@@ -942,6 +948,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       return { hit: true, distance };
     }
     if (!hit) {
+      const rubble = this.rubble.cast(origin, direction, reach);
+      if (rubble !== undefined && this.boxes) {
+        this.damageRubble([[rubble, firearmBrickDamage(rule.damage)]], this.boxes);
+        return { hit: true, distance };
+      }
       const brick = this.firstBrickOnRay(origin, direction, reach);
       if (brick) {
         this.damageBricks([{ index: brick.index, damage: firearmBrickDamage(rule.damage) }], {
@@ -1030,15 +1041,32 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private publishBrickChanges(changes: readonly BrickChange[], impact: Vec3, strength: number): void {
     if (changes.length === 0) return;
-    this.broadcast(MESSAGES.fracture, { x: impact.x, y: impact.y, z: impact.z, strength } satisfies FractureMessage);
+    const collapses = changes.flatMap(({ collapse }) => collapse ? [collapse] : []);
+    this.broadcast(MESSAGES.fracture, {
+      x: impact.x, y: impact.y, z: impact.z, strength, ...(collapses.length ? { collapses } : {}),
+    } satisfies FractureMessage);
     for (const change of changes) {
       this.state.bricks.set(String(change.index), change.value);
       this.boxes?.setBrickIntact(change.index, change.value > 0);
     }
     if (changes.some((change) => change.value <= 0)) {
-      const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
-      this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...intact);
+      this.refreshShotBlockers();
+      if (this.boxes) this.rubble.schedule(changes, this.bricks.bricks, this.bricks.adjacency, this.boxes, strength);
     }
+  }
+
+  private refreshShotBlockers(): void {
+    const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
+    this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...intact, ...this.rubble.blockers());
+  }
+
+  private damageRubble(hits: readonly [string, number][], boxes: BoxSim): void {
+    let removed = false;
+    for (const [id, damage] of hits) if (this.rubble.damage(id, damage, boxes)) {
+      this.state.rubble.delete(id);
+      removed = true;
+    }
+    if (removed) this.refreshShotBlockers();
   }
 
   private baseRemaining(team: number): number {
@@ -1054,7 +1082,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     const round = this.state.round;
     const lost = { 1: 0, 2: 0 };
     for (const change of changes) {
-      if (change.previous > 0 && change.value <= 0) lost[BASE_TEAM_BY_BRICK[change.index]]++;
+      const team = BASE_TEAM_BY_BRICK[change.index];
+      if (team !== undefined && change.previous > 0 && change.value <= 0) lost[team]++;
     }
     for (const team of TEAMS) {
       if (!lost[team]) continue;
@@ -1428,12 +1457,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!this.host) this.state.round.host = this.host = player.id;
   }
 
-  private botBrain(actor: PlayerState, reactionOffset: number): SparringBrain {
+  private botBrain(actor: PlayerState, reactionOffset: number, hqRoute = false): SparringBrain {
     const team = actor.team === 2 ? 2 : 1;
     const spawn = this.actorSpawns.get(actor.id) ?? actor;
-    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
+    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x, hqRoute)
       : this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL;
-    return new SparringBrain(route, reactionOffset);
+    return new SparringBrain(route, reactionOffset, hqRoute ? 0.14 : undefined);
   }
 
   private visibleOpponent(actor: PlayerState, players: readonly PlayerState[]): { id: string; point: Vec3 } | undefined {
@@ -1467,6 +1496,13 @@ export class GameRoom extends Room<{ state: GameState }> {
       const actor = this.state.players.get(id);
       const inventory = this.firearmAmmo.get(id);
       if (!actor?.alive || actor.downed || bot.standing || !inventory || !this.boxes) continue;
+      if (this.mode === "base-destruction" && (this.actorSpawns.get(id)?.x ?? 0) > 0) {
+        const hqRoute = hqStairsStanding(actor.team === 2 ? 2 : 1, (index) => this.bricks.isIntact(index));
+        if (bot.hqRoute !== hqRoute) {
+          bot.hqRoute = hqRoute;
+          bot.brain = this.botBrain(actor, bot.reactionOffset, hqRoute);
+        }
+      }
       const visible = this.visibleOpponent(actor, players);
       const leader = this.standardTraining ? this.state.players.get(this.state.training.host) : undefined;
       const point = this.mode === "checkpoint" && Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) < CHECKPOINT_POINT.radius
@@ -1520,8 +1556,10 @@ export class GameRoom extends Room<{ state: GameState }> {
       const walking = length >= 0.05;
       const scale = walking ? Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length) : 0;
       const horizontal = separateFromHostiles(actor, { x: x * scale, z: z * scale }, delta, this.state.players.values());
-      if (horizontal.x === 0 && horizontal.z === 0) continue;
-      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta });
+      if (horizontal.x === 0 && horizontal.z === 0 && (this.mode !== "base-destruction" || actor.y <= 0.02)) continue;
+      const stairAssist = this.mode === "base-destruction" &&
+        useHqStairAssist(actor, (index) => this.bricks.isIntact(index));
+      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta }, stairAssist);
       if (!feet) continue;
       Object.assign(actor, feet);
       if (walking && !actor.aiming) {
@@ -1580,6 +1618,12 @@ export class GameRoom extends Room<{ state: GameState }> {
       },
     );
     this.tickBoxes(deltaMs / 1000);
+    if (boxes) {
+      const { added, removed } = this.rubble.step(deltaMs / 1000, boxes);
+      for (const id of removed) this.state.rubble.delete(id);
+      for (const [id, chunk] of added) this.state.rubble.set(id, new RubbleNetState(chunk));
+      if (added.length || removed.length) this.refreshShotBlockers();
+    }
     for (const target of this.sim.targets) {
       const synced = this.state.targets.get(target.def.id);
       if (!synced) continue;
@@ -1632,7 +1676,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.broadcast(MESSAGES.explosion, {
         ...position, impulseMultiplier, ...(visualPreset ? { visualPreset } : {}),
       } satisfies ExplosionMessage);
-      const brickHits = brickBlastHits(position, this.bricks, (index, point) => boxes.brickBlastExposed(position, index, point, sourceCollider));
+      const structuralMultiplier = visualPreset === "barrel" ? EXPLOSIVE_BARREL.structuralDamageMultiplier : 1;
+      const brickHits = brickBlastHits(position, this.bricks,
+        (index, point) => boxes.brickBlastExposed(position, index, point, sourceCollider),
+        structuralMultiplier);
+      const rubbleHits = this.rubble.blastHits(position, boxes, sourceCollider, structuralMultiplier);
       const client = this.clients.find((candidate) => candidate.sessionId === owner);
       const blastImpulse = (point: Vec3, strength: number): Vec3 => {
         const x = point.x - position.x;
@@ -1677,6 +1725,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         if (strength > 0) this.fieldTools.damage(deviceOwner, Math.max(1, Math.round(100 * strength)));
       }
       if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH * impulseMultiplier);
+      this.damageRubble(rubbleHits, boxes);
   }
 
   private stepFirearmProjectiles(delta: number): void {
@@ -1783,9 +1832,12 @@ export class GameRoom extends Room<{ state: GameState }> {
       Object.assign(synced, snapshot);
     }
     for (const id of this.state.sentries.keys()) if (!liveSentries.has(id)) this.state.sentries.delete(id);
+    const baseStations = this.mode === "base-destruction"
+      ? BASE_STATIONS.filter((station) => baseStationStanding(station, (index) => this.bricks.isIntact(index))) : [];
+    const baseMedical = this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) : undefined;
     this.medicalKits?.step(delta, this.state.players.values(),
       (position) => this.broadcast(MESSAGES.medicalKitDepleted, position),
-      (playerId, feedback) => this.sendMedicalKitFeedback(playerId, feedback));
+      (playerId, feedback) => this.sendMedicalKitFeedback(playerId, feedback?.origin ? feedback : baseMedical?.get(playerId) ?? feedback));
     const liveMedicalKits = new Set<string>();
     for (const snapshot of this.medicalKits?.snapshots() ?? []) {
       liveMedicalKits.add(snapshot.id);
@@ -1800,7 +1852,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const stations = this.mode === "base-destruction" ? BASE_STATIONS
+    const stations = this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
       : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS;
     this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
       if (this.dropped.has(id) || (!this.bots.has(id) && !this.clients.some((client) => client.sessionId === id))) return false;
@@ -1810,6 +1862,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       const player = this.state.players.get(id);
       if (!player) return false;
       const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+      const baseStation = baseStations.find(({ id }) => id === source);
+      if (baseStation && player.team !== baseStation.team) return false;
       const station = stations.find(({ id }) => id === source);
       return station ? this.canSeePack(eye, stationSupplyPoint(station), 0) : this.canSeePack(eye, point);
     }, (id, source) => {
@@ -1880,16 +1934,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.sim.targets.length = 0;
       this.staticBlockers = (base ? BASE_BOXES : CHECKPOINT_BOXES).map(boxBounds);
       const bricks = base ? BASE_BRICKS : CHECKPOINT_BRICKS;
-      this.brickColliders = bricks.map(brickBounds);
-      this.bricks = new BrickIntegrity(bricks);
+      this.brickColliders = bricks.map(brickColliderBounds);
+      this.bricks = new BrickIntegrity(bricks, base ? getBaseBrickAdjacency() : undefined);
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
-      this.boxes = await BoxSim.create(this.shotBlockers, this.staticBlockers, this.brickColliders, []);
+      this.boxes = await BoxSim.create(this.shotBlockers, this.staticBlockers, this.brickColliders, base ? BASE_BARRELS : []);
       if (base) this.restoreBaseIntegrity();
       else this.round = new CheckpointRound();
       this.state.round.number = this.roundNumber;
     } else {
       this.staticBlockers = scenario.colliders;
-      this.brickColliders = scenario.bricks.map(brickBounds);
+      this.brickColliders = scenario.bricks.map(brickColliderBounds);
       this.bricks = new BrickIntegrity(scenario.bricks);
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       const targetIds = new Set(this.mode === "range" ? scenario.targets.map((target) => target.id) : []);
@@ -1978,6 +2032,26 @@ export class GameRoom extends Room<{ state: GameState }> {
       weapons: [...inventory.getAll(), grenades, adhesive ?? carried(STICKY_BOMB_CAPACITY, STICKY_BOMB_CAPACITY)] };
   }
 
+  private stepBaseMedicalStations(delta: number, stations: typeof BASE_STATIONS): Map<string, MedicalKitFeedback> | undefined {
+    if (stations.length === 0) return undefined;
+    const feedback = new Map<string, MedicalKitFeedback>();
+    for (const station of stations) {
+      if (station.kind !== "health") continue;
+      const origin = stationSupplyPoint(station);
+      for (const player of this.state.players.values()) {
+        if (player.team !== station.team || !player.alive || player.downed || this.dropped.has(player.id) ||
+            player.health >= PLAYER_MAX_HEALTH) continue;
+        const distance = Math.hypot(player.x - station.x, player.y - station.y, player.z - station.z);
+        const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+        if (distance > MEDICAL_KIT.radius || !this.canSeePack(eye, origin, 0)) continue;
+        player.health = Math.min(PLAYER_MAX_HEALTH, player.health + MEDICAL_KIT.healingPerSecond * delta);
+        feedback.set(player.id, { state: player.health >= PLAYER_MAX_HEALTH ? "full" : "healing",
+          capacity: PLAYER_MAX_HEALTH, remaining: PLAYER_MAX_HEALTH, distance, origin });
+      }
+    }
+    return feedback;
+  }
+
   private resupplyActor(id: string, source: string, station: ResupplyStation | undefined): void {
     const entries = this.ammunitionEntries(id);
     if (!entries || !this.ammoCrates) return;
@@ -2049,6 +2123,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const bot = this.bots.get(id);
     if (bot) {
       bot.brain = this.botBrain(player, bot.reactionOffset);
+      bot.hqRoute = undefined;
       bot.move = undefined;
       player.yaw = this.mode === "base-destruction" ? baseSpawnYaw(player.team) : player.team === 1 ? 0 : Math.PI;
       player.pitch = 0;
@@ -2072,10 +2147,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     });
     this.bricks = new BrickIntegrity(this.bricks.bricks, this.bricks.adjacency);
     if (this.mode === "base-destruction") this.restoreBaseIntegrity();
+    if (this.boxes) this.rubble.clear(this.boxes);
+    this.state.rubble.clear();
     this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
     for (const key of this.state.bricks.keys()) this.boxes?.setBrickIntact(Number(key), true);
     this.state.bricks.clear();
     this.boxes?.clearExplosives();
+    if (this.mode === "base-destruction" && this.boxes) {
+      for (const { id, position } of BASE_BARRELS) {
+        this.boxes.resetBarrel(this.boxes.indexOf(id), { ...position, y: 0 });
+      }
+    }
     this.medicalKits?.clear();
     this.ammoCrates?.clear();
     this.lastShotAt.clear();

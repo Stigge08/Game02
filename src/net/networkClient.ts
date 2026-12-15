@@ -1,5 +1,6 @@
 import { Callbacks, Client, type Room } from "@colyseus/sdk";
 import type { ExplosiveNetState, GameState, PlayerState, ProjectileNetState, RagdollNetState } from "../../shared/gameState.js";
+import type { RubbleChunk } from "../../shared/rubble.js";
 import {
   DEFAULT_SERVER_PORT,
   GAME_ROOM,
@@ -131,6 +132,8 @@ export type NetworkEvents = {
   /** Authoritative brick values changed in one state patch (encoding in shared/fracture.ts). */
   onBricks?: (updates: BrickUpdate[]) => void;
   onFracture?: (impact: FractureMessage) => void;
+  onRubble?: (id: string, chunk: RubbleChunk) => void;
+  onRubbleRemove?: (id: string) => void;
   onWeaponEffect?: (effect: WeaponEffectMessage) => void;
   onTarget?: (id: string, target: TargetSnapshot) => void;
   onProjectile?: (id: string, position: Pick<ProjectileNetState, "x" | "y" | "z" | "qx" | "qy" | "qz" | "qw" | "sourceId"> & { kind: "bullet" | "impactGrenade" | "launcher-round" }, replaying: boolean) => void;
@@ -857,6 +860,13 @@ export class NetworkClient implements NetworkPort {
       emitBox(id, box);
       callbacks.onChange(box, () => emitBox(id, box));
     });
+    const emitRubble = (chunk: RubbleChunk, id: string) => {
+      if (this.room === room && generation === this.generation) this.events.onRubble?.(id, chunk);
+    };
+    callbacks.onAdd("rubble", emitRubble);
+    callbacks.onRemove("rubble", (_chunk, id) => {
+      if (this.room === room && generation === this.generation) this.events.onRubbleRemove?.(id);
+    });
     this.rehydrate = () => {
       this.remoteIds.clear();
       this.remoteAlive.clear();
@@ -879,6 +889,7 @@ export class NetworkClient implements NetworkPort {
       }
       for (const [id, target] of room.state.targets) emitTarget(id, target);
       for (const [id, box] of room.state.boxes) emitBox(id, box);
+      for (const [id, chunk] of room.state.rubble) emitRubble(chunk, id);
       for (const [id, projectile] of room.state.projectiles) emitProjectile(id, projectile);
       for (const [id, explosive] of room.state.explosives) emitExplosive(id, explosive);
       for (const kit of room.state.medicalKits.values()) emitMedicalKit(kit);

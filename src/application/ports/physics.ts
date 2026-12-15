@@ -58,7 +58,8 @@ export type FractureImpactPort = { origin: PhysicsVector; strength: number };
 export interface FractureDebrisPort {
   readonly size: number;
   spawnDestroyed(brickIndexes: readonly number[], impact?: FractureImpactPort): number;
-  spawnIsland(brickIndexes: readonly number[], impact?: FractureImpactPort): void;
+  spawnIsland(brickIndexes: readonly number[], impact?: FractureImpactPort, fall?: { x: number; z: number }): void;
+  clearIsland(source: number): void;
   applyBlast(origin: PhysicsVector, radius: number, maxSpeedChange: number): void;
   step(delta: number): readonly number[];
   clear(): void;

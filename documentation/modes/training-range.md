@@ -13,7 +13,7 @@ The Training Range is the main systems test environment for movement, weapons, b
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
 - A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after two seconds in visible proximity.
 - Fresh rooms start with one teammate, two enemies and three mixed barrels at randomized, checked locations. Starter bot classes are random. Humans share the teammate's side.
-- Brick-grid structures that take firearm/explosive damage and lose support; detached fracture pieces are local, nonblocking presentation.
+- Buildings, cover, the gate and perimeter walls use fine brick grids that take firearm/explosive damage and can lose support. Falling pieces are nonblocking; settled rubble can be stood on or shot apart.
 - Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
 
 ## Training controls

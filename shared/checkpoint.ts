@@ -1,5 +1,6 @@
 import { supplyStationBox, type ArenaBox } from "./arena.js";
-import { fractureComponent, type Brick } from "./fracture.js";
+import { fractureComponent, fractureMapStructures, type Brick } from "./fracture.js";
+import { mapStructure } from "./structures.js";
 
 export type CheckpointTeam = 1 | 2;
 export type CheckpointResult = {
@@ -39,8 +40,9 @@ const spawnSide = (team: CheckpointTeam) => team === 1 ? -1 : 1;
 export const CHECKPOINT_RESUPPLY_STATIONS = teams.map((team) =>
   ({ id: `checkpoint-supply-${team}`, x: 0, y: 0.6, z: spawnSide(team) * 16.8 }));
 const waypoint = (x: number, z: number): Waypoint => ({ x, y: 0, z });
-const box = (id: string, position: ArenaBox["position"], size: ArenaBox["size"], material: string): ArenaBox =>
-  ({ id: `checkpoint-${id}`, position, size, materialId: `material-${material}` });
+const box = (id: string, position: ArenaBox["position"], size: ArenaBox["size"], material: string) =>
+  mapStructure(`checkpoint-${id}`, position, size, `material-${material}`,
+    material.endsWith("roof") ? "roof" : "wall", material === "boundary" ? 220 : 120);
 
 export const CHECKPOINT_SPAWNS: Readonly<Record<CheckpointTeam, readonly Waypoint[]>> = {
   1: sides.map((side) => waypoint(side * 2, spawnSide(1) * spawnDepth)),
@@ -64,7 +66,7 @@ export const CHECKPOINT_ROUTES: Readonly<Record<CheckpointTeam, readonly (readon
   2: routes(2),
 };
 
-export const CHECKPOINT_BOXES: readonly ArenaBox[] = [
+export const CHECKPOINT_STRUCTURES = [
   ...sides.flatMap((side) => [
     box(`boundary-x-${side}`, [side * (halfSize + 0.5), 1.5, 0], [1, 3, CHECKPOINT_SIZE + 2], "boundary"),
     box(`boundary-z-${side}`, [0, 1.5, side * (halfSize + 0.5)], [CHECKPOINT_SIZE + 2, 3, 1], "boundary"),
@@ -85,10 +87,10 @@ export const CHECKPOINT_BOXES: readonly ArenaBox[] = [
   box("west-divider", [-7.25, 1.25, 0], [7.5, 2.5, 0.5], "cover-left"),
   box("east-divider-inner", [4.25, 1.25, 0], [1.5, 2.5, 0.5], "cover-left"),
   box("east-divider-outer", [9.25, 1.25, 0], [3.5, 2.5, 0.5], "cover-left"),
-  ...CHECKPOINT_RESUPPLY_STATIONS.map(supplyStationBox),
 ];
+export const CHECKPOINT_BOXES: readonly ArenaBox[] = CHECKPOINT_RESUPPLY_STATIONS.map(supplyStationBox);
 
-export const CHECKPOINT_BRICKS: readonly Brick[] = fractureComponent({
+const shortcut = fractureComponent({
   id: "checkpoint-shortcut",
   kind: "wall",
   position: [6.25, 1.25, 0],
@@ -97,6 +99,7 @@ export const CHECKPOINT_BRICKS: readonly Brick[] = fractureComponent({
   maxIntegrity: 80,
   anchored: false,
 });
+export const CHECKPOINT_BRICKS: readonly Brick[] = [...shortcut, ...fractureMapStructures(CHECKPOINT_STRUCTURES, shortcut.length)];
 
 export type CheckpointActor = {
   team: number;

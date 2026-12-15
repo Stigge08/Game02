@@ -68,7 +68,7 @@ describe("explosive barrels", () => {
 
     const shot = new ExplosiveBarrels(boxes);
     shot.damage(2, 75);
-    expect(shot.damage(2, 75)).toBe(0);
+    expect(shot.damage(2, EXPLOSIVE_BARREL.maxHealth - 75)).toBe(0);
     expect(shot.isBurning(2)).toBe(false);
     expect(shot.step(1 / 60)).toEqual([2]);
   });
@@ -92,10 +92,27 @@ describe("explosive barrels", () => {
     const barrels = new ExplosiveBarrels(boxes);
     expect(barrels.damage(2, Number.NaN)).toBe(EXPLOSIVE_BARREL.maxHealth);
     expect(barrels.damage(2, -10)).toBe(EXPLOSIVE_BARREL.maxHealth);
-    expect(barrels.damage(2, EXPLOSIVE_BARREL.blastDamage, 0, true)).toBe(1);
+    expect(barrels.damage(2, EXPLOSIVE_BARREL.maxHealth, 0, true)).toBe(1);
     expect(barrels.isBurning(2)).toBe(true);
     expect(barrels.step(EXPLOSIVE_BARREL.criticalFuseMinSeconds - 0.01)).toEqual([]);
     expect(barrels.step(EXPLOSIVE_BARREL.criticalFuseMaxSeconds)).toEqual([2]);
     expect(barrels.isBurning(2)).toBe(false);
+  });
+
+  it("keeps fresh stacked barrels intact through a point-blank blast and separates simultaneous follow-ups", () => {
+    const barrels = new ExplosiveBarrels(boxes);
+    barrels.register(3);
+    barrels.register(4);
+    for (const index of [2, 3, 4]) {
+      expect(barrels.damage(index, EXPLOSIVE_BARREL.blastDamage, 0, true)).toBeGreaterThan(1);
+    }
+    expect(barrels.step(EXPLOSIVE_BARREL.blastBurnSeconds - 0.01)).toEqual([]);
+    expect(barrels.step(0.02)).toEqual([2]);
+    // Even another blast reaching both pending barrels cannot make them go off together.
+    for (const index of [3, 4]) barrels.damage(index, EXPLOSIVE_BARREL.blastDamage, 0, true);
+    expect(barrels.step(EXPLOSIVE_BARREL.chainSpacingSeconds / 2)).toEqual([]);
+    expect(barrels.step(2)).toHaveLength(1);
+    expect(barrels.step(EXPLOSIVE_BARREL.chainSpacingSeconds / 2)).toEqual([]);
+    expect(barrels.step(EXPLOSIVE_BARREL.chainSpacingSeconds)).toHaveLength(1);
   });
 });

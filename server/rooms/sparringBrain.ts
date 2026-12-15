@@ -59,7 +59,8 @@ export class SparringBrain {
   private patrolRetry = 0;
   private goalProgress?: { point: Vec3; distance: number; seconds: number };
 
-  constructor(private readonly waypoints: readonly Vec3[], private readonly reactionOffset = 0) {}
+  constructor(private readonly waypoints: readonly Vec3[], private readonly reactionOffset = 0,
+    private readonly waypointRadius: number = tuning.waypointRadius) {}
 
   step({ delta, self, visible, goal, advanceWhileEngaging = false }: SparringBrainInput): SparringBrainIntent {
     const elapsed = Number.isFinite(delta) ? Math.max(0, delta) : 0;
@@ -134,7 +135,7 @@ export class SparringBrain {
     for (let checked = 0; checked < count; checked++) {
       const point = this.waypoints[this.waypointIndex];
       const distance = flatDistance(self, point);
-      if (distance <= tuning.waypointRadius) {
+      if (distance <= this.waypointRadius) {
         if (this.patrolProgress) this.stalledWaypoints = 0;
       } else {
         if (!this.patrolProgress || this.patrolProgress.distance - distance >= tuning.stuckProgress) {

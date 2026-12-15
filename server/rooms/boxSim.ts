@@ -12,6 +12,7 @@ import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
+import { HQ_STAIR_ASSIST } from "../../shared/baseDestruction.js";
 import { transitionPortableDeployable, type PortableDeployableState } from "../../shared/portableDeployables.js";
 import { PLAYER_QUERY_GROUP } from "../../src/game/physicsGroups.js";
 import type { LAUNCHER_CATALOGUE, LauncherId } from "../../shared/weapons.js";
@@ -103,6 +104,7 @@ export class BoxSim {
   };
   private speeds: number[];
   private elapsed = 0;
+  private stairAssist = false;
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[],
     private readonly brickBase: number, private readonly brickCount: number, boxes: typeof BOXES) {
@@ -120,9 +122,19 @@ export class BoxSim {
     return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length, bricks.length, boxes);
   }
 
-  moveSoldier(id: string, delta: Vec3): Vec3 | undefined {
+  moveSoldier(id: string, delta: Vec3, stairAssist = false): Vec3 | undefined {
     const player = this.players.get(id);
     if (!player?.alive) return undefined;
+    if (stairAssist !== this.stairAssist) {
+      this.stairAssist = stairAssist;
+      if (stairAssist) {
+        this.characterController.enableAutostep(HQ_STAIR_ASSIST.height, HQ_STAIR_ASSIST.minWidth, false);
+        this.characterController.enableSnapToGround(HQ_STAIR_ASSIST.height);
+      } else {
+        this.characterController.disableAutostep();
+        this.characterController.disableSnapToGround();
+      }
+    }
     this.characterController.computeColliderMovement(player.collider, delta, undefined, PLAYER_QUERY_GROUP,
       (collider) => this.sandbox.isColliderEnabled(collider.handle));
     const movement = this.characterController.computedMovement();
@@ -182,6 +194,12 @@ export class BoxSim {
   setTrainingBarrel(index: number, feet?: Vec3): void {
     const body = this.sandbox.bodies[index];
     if (!body || !this.boxId(index).startsWith("training-barrel-")) throw new RangeError("Unknown training barrel");
+    this.resetBarrel(index, feet);
+  }
+
+  resetBarrel(index: number, feet?: Vec3): void {
+    const body = this.sandbox.bodies[index];
+    if (!body || !this.sandbox.boxBarrels[index]) throw new RangeError(`Unknown barrel: ${index}`);
     const holder = this.holderOf(index);
     if (holder) this.release(holder);
     this.lastToucher[index] = undefined;
@@ -576,8 +594,14 @@ export class BoxSim {
     return 1 - distance / BLAST_RADIUS;
   }
 
+  private blastImpulseMultiplier(sourceBody?: RAPIER.RigidBody): number {
+    return sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive"
+      ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
+  }
+
   applyBlastImpulse(position: Vec3, owner: string, sourceBody?: RAPIER.RigidBody): void {
     const affected: { index: number; body: RAPIER.RigidBody; strength: number; direction: Vec3; length: number }[] = [];
+    const multiplier = this.blastImpulseMultiplier(sourceBody);
     for (const [index, body] of this.sandbox.bodies.entries()) {
       if (!body.isEnabled()) continue;
       const point = body.translation();
@@ -591,9 +615,6 @@ export class BoxSim {
       for (const player of this.players.values()) {
         if (player.grab.heldIndex === index) player.grab.drop();
       }
-      // A barrel explosion boosts every affected body; ordinary explosive blasts stay at 1×.
-      const multiplier = sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive"
-        ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       const force = 6 * strength * multiplier;
       const impulse = length < 0.001
         ? { x: 0, y: force, z: 0 }
@@ -628,7 +649,7 @@ export class BoxSim {
       position,
       owner,
       ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}),
-      impulseMultiplier: fromBarrel ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1,
+      impulseMultiplier: this.blastImpulseMultiplier(sourceBody),
       ...(visualPreset ? { visualPreset } : {}),
     });
   }

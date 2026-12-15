@@ -16,6 +16,7 @@ Checkpoint is a 2v2 capture round that works solo or with up to four humans. Ope
 - First team to 60 points wins.
 - After the round ends, the results dialog shows the winner, final score, and kills/deaths by actor. The host can restart from the dialog or the Deploy menu. Players who join after the result wait in Deploy until restart restores the map and roster and resets the round state.
 - Both spawn areas have a repeatable ammunition station. Resupply uses the same proximity, visibility and capacity rules as the range.
+- Spawn screens, roofs, dividers and perimeter walls are destructible, as is the thinner east shortcut. Restart restores all structural bricks; breaking walls does not change the arena limits.
 - Bots use authored approach routes and the current basic sparring combat behavior; they do not dynamically plan routes through destroyed walls.
 - A downed teammate bot can be revived by a Medic holding E within 2.5 m for three uninterrupted seconds. Bots share the human 15-second bleed-out window rather than dying after three seconds.
 

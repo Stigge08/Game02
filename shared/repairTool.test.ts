@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BrickIntegrity, fractureStructure } from "./fracture.js";
+import { BrickIntegrity, fractureComponent, fractureStructure } from "./fracture.js";
 import { REPAIR_TOOL, repairStructuralArea, structuralRepairStatus } from "./repairTool.js";
 import type { StructuralComponent } from "./structures.js";
 
@@ -28,10 +28,10 @@ describe("structural area repair", () => {
   });
 
   it("excludes remote, out-of-reach, disconnected, destroyed and detached bricks", () => {
-    const integrity = new BrickIntegrity(fractureStructure([
-      wall,
-      { ...wall, id: "separate", size: [0.5, 0.5, 0.2], position: [-0.25, 0.25, 0.7] },
-    ]));
+    const bricks = fractureComponent(wall, 0, 0.5);
+    const integrity = new BrickIntegrity([...bricks, ...fractureComponent(
+      { ...wall, id: "separate", size: [0.5, 0.5, 0.2], position: [-0.25, 0.25, 0.7] }, bricks.length, 0.5,
+    )]);
     const anchor = 3;
     integrity.assign([
       { index: 2, value: 0 }, { index: 11, value: -1 }, { index: 4, value: 20 },
