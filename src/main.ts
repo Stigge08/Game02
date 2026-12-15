@@ -1195,6 +1195,7 @@ function updateConnectionControls(): void {
   connectionStatus.textContent = `${labels[status]}${networkDetail ? ` ${networkDetail}` : ""}`;
 }
 async function startFreshSession(): Promise<void> {
+  hasDeployed = false;
   if (!physicsReady || !network) {
     setToast("SESSION UNAVAILABLE", 3, networkDetail ?? "WAIT FOR WORLD INITIALIZATION");
     return;
