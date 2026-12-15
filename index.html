@@ -230,8 +230,19 @@
         </div>
       </dialog>
 
-      <section class="start-screen" id="start-screen">
+      <dialog id="confirmation-dialog" class="ui-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+        <p class="eyebrow">CONFIRM ACTION</p>
+        <h2 id="confirmation-title">Continue?</h2>
+        <p id="confirmation-message"></p>
+        <div class="dialog-actions">
+          <button id="confirmation-cancel" type="button" autofocus>Cancel</button>
+          <button id="confirmation-accept" type="button">Confirm</button>
+        </div>
+      </dialog>
+
+      <section class="start-screen" id="start-screen" role="dialog" aria-modal="true" aria-hidden="false" aria-labelledby="menu-dialog-title">
         <div class="start-panel">
+          <h1 id="menu-dialog-title" class="visually-hidden">Deploy and game settings</h1>
           <nav class="menu-tabs" role="tablist" aria-label="Nebulizer menu">
             <button id="play-button" type="button" class="primary-action">
               <span id="play-button-label">ENTER RANGE</span
