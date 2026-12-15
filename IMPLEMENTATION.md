@@ -407,3 +407,18 @@ Implemented on `feature/ui-accessibility-regression-review-v3` (pending review/m
 - Added regression coverage for menu roving focus and accessible class-emblem labels/fallbacks.
 
 Verification not run: focused Vitest tests, full `npm test`, `npm run check` and `npm run build`. No browser screenshots or viewport review were run. Owner review remains for 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1440×900, including keyboard-only navigation, reduced motion, browser zoom/text scaling, full rosters, touch targets, empty/loading/error states and short landscape. The current network schema does not include player display names, so long-name behavior remains untestable until that data exists.
+
+
+### Progressive Deploy map-to-class flow
+
+Implemented on feature/progressive-deploy-map-flow-v2 (pending review/merge).
+
+- Replaced the horizontal mode-card row with a persistent left-side mode sidebar. The current mode is highlighted and the existing confirmed session-navigation behavior is retained.
+- Reworked Deploy into a mode-scoped map gallery. The map card uses the existing rotating 3D preview, authored map name/description and factual summary tags from canonical map metadata.
+- No map is selected on entry. Selecting the map collapses the gallery to a compact preview/name/description summary and reveals class selection. Change Map returns to the gallery and hides class configuration.
+- Added a validated presentation state model and tests for initial map-first state, compatible map selection, invalid map rejection and returning to map selection.
+- Class details remain collapsed until map selection. Selected class details now show role, qualitative strengths/trade-offs, current class artwork and grouped weapon/optic, class equipment and protection configuration.
+- The Deploy action remains disabled until the player selects a map and the existing server session is ready.
+- Preserves the stylesheet-in-head loading fix and regression test already merged to main; this change does not replace that fix.
+
+Verification not run for this branch: focused Deploy selection tests, full npm test, npm run check and npm run build. Main already contains a successful stylesheet regression test and build result for the flash fix, but that is not verification of these new UI changes. No browser or viewport review was run. Owner review remains for the existing 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1440×900 matrix, including mode switching, gallery collapse/expand, class/loadout selection and session confirmation.
