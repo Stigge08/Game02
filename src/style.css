@@ -3098,9 +3098,9 @@ button {
   align-items: start;
   gap: clamp(14px, 2.2vw, 24px);
 }
-.mode-sidebar {
+ .mode-sidebar {
   position: sticky;
-  top: 12px;
+  top: 54px;
   min-width: 0;
   padding: 12px 10px;
   border: 1px solid var(--ui-border, #e8eee82b);
@@ -3421,8 +3421,11 @@ button {
     gap: 12px;
   }
   .mode-sidebar {
-    position: static;
+    position: sticky;
+    top: 50px;
+    z-index: 20;
     padding: 9px;
+    background: #101b1bf7;
   }
   .mode-sidebar-heading {
     margin: 0 4px 7px;
