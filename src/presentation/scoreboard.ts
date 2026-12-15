@@ -98,7 +98,7 @@ export function buildScoreboardModel(
       title: "TRAINING RANGE",
       summary: `LIVE SANDBOX · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
       groups: [{ id: "range", label: "Range roster", rows }],
-      note: "PTS* is simulated for this prototype. Kills and deaths are server-tracked.",
+      note: "PTS* is simulated. Kills and deaths are server-tracked; player labels are placeholders because session display names are not stored. Assists and support totals are not tracked yet.",
     };
   }
 
@@ -117,7 +117,7 @@ export function buildScoreboardModel(
         { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => row.team === 1) },
         { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => row.team === 2) },
       ],
-      note: "Team scores, kills and deaths are server-authoritative. PTS* is simulated.",
+      note: "Team scores, kills and deaths are server-authoritative. PTS* is simulated; player labels are placeholders because session display names are not stored. Assists and support totals are not tracked yet.",
     };
   }
 
@@ -135,7 +135,7 @@ export function buildScoreboardModel(
       { id: "blue", label: "Blue team", score: `${bluePercent}% standing`, rows: rows.filter(row => row.team === 1) },
       { id: "red", label: "Red team", score: `${redPercent}% standing`, rows: rows.filter(row => row.team === 2) },
     ],
-    note: "Base standing, kills and deaths are server-authoritative. PTS* is simulated.",
+    note: "Base standing, kills and deaths are server-authoritative. PTS* is simulated; player labels are placeholders because session display names are not stored. Assists and support totals are not tracked yet.",
   };
 }
 
