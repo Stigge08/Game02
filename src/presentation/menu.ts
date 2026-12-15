@@ -51,6 +51,7 @@ export class GameMenu {
   ) {
     this.bind();
     this.selectSettingsSubtab("gameplay");
+    this.activateMenu();
   }
 
   openSettings(section: SettingsSection = "gameplay"): void {
