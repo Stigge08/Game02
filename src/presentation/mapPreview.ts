@@ -35,7 +35,7 @@ export class MapPreview {
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 250);
   private readonly observer: ResizeObserver;
   private readonly abort = new AbortController();
-  private readonly frame: number;
+  private frame = 0;
   private readonly canvas: HTMLCanvasElement;
   private readonly target = new THREE.Vector3();
   private readonly radius: number;
@@ -50,6 +50,7 @@ export class MapPreview {
   constructor(private readonly host: HTMLElement, mode: string | undefined) {
     const data = geometryForMode(mode);
     this.canvas = document.createElement("canvas");
+    this.canvas.style.touchAction = "none";
     this.canvas.setAttribute("aria-label", `${mode === CHECKPOINT_ROOM ? CHECKPOINT_MAP.name : mode === BASE_DESTRUCTION_ROOM ? BASE_DESTRUCTION_MAP.name : TRAINING_RANGE_MAP.name} rotating 3D map preview`);
     this.host.replaceChildren(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: "low-power" });
@@ -60,8 +61,8 @@ export class MapPreview {
     this.scene.background = new THREE.Color("#111b1b");
 
     const positions = [
-      ...data.boxes.map(box => ({ position: box.position, size: box.size })),
-      ...data.bricks.map(brick => ({ position: brick.position, size: brick.size })),
+      ...data.boxes.map(box => ({ position: box.position, size: box.size, materialId: box.materialId })),
+      ...data.bricks.map(brick => ({ position: brick.position, size: brick.size, materialId: brick.materialId })),
     ];
     let minX = -10, maxX = 10, minZ = -10, maxZ = 10, maxY = 3;
     if (positions.length) {
@@ -162,7 +163,7 @@ export class MapPreview {
       this.updateCamera();
       this.renderer.render(this.scene, this.camera);
     }
-    requestAnimationFrame(this.animate);
+    this.frame = requestAnimationFrame(this.animate);
   };
 
   private updateCamera(): void {
