@@ -7,8 +7,7 @@ This page describes the current in-game interface. The UI presents gameplay stat
 The Nebulizer menu is shared by initial deployment and pausing. It has:
 
 - **Deploy:** class/loadout selection and entry back into gameplay.
-- **Settings:** player-facing settings, including first-/third-person camera selection and target-damage difficulty.
-- **Developer Settings:** available only in development builds after enabling Developer Mode.
+- **Settings:** player-facing preferences, including first-/third-person camera selection and target-damage difficulty. In development builds, enabling Developer Mode reveals a **Tools** subsection with Options, Asset Browser and Character Rig subtabs.
 
 Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
 
@@ -31,7 +30,8 @@ Checkpoint and Base Destruction show a results dialog at the end of a round. Che
 Developer controls are development-build-only. Gameplay testing uses repeatable server-owned scenarios rather than a second client simulation.
 
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
-- **Asset Browser:** dynamically discovers authored GLB files, previews models and embedded clips, filters canonical class default loadouts, and previews runtime explosion presets/fire effects. The former Animations tab has been replaced; its procedural character/ragdoll showcase and controls remain below the gallery.
+- **Asset Browser:** dynamically discovers authored GLB files, previews models and embedded clips, filters canonical class default loadouts, and previews runtime explosion presets/fire effects. Selecting the procedural soldier rig exposes an **Open Character Rig** action.
+- **Character Rig:** opens the isolated procedural locomotion, animation and ragdoll showcase with focus, speed, pause, restart and downed-revive controls.
 
 The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Objective modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 
@@ -48,7 +48,7 @@ The animation gallery creates an isolated preview world and is excluded from pro
 - Class/loadout panel: `src/presentation/classSelection.ts`.
 - HUD and equipment feedback: modules under `src/presentation/`.
 - Authored development fixtures: `shared/developmentScenarios.ts`, loaded by `GameRoom` and client scene composition.
-- Retained character-rig showcase inside Asset Browser: `src/presentation/animationGallery.ts` (reused without replacing its isolated simulation).
+- Character Rig subtab showcase: `src/presentation/animationGallery.ts` (reused without replacing its isolated simulation).
 - Unified model catalog/class mapping: `src/presentation/assetBrowserCatalog.ts`.
 - Isolated authored-asset viewer: `src/presentation/assetBrowser.ts`.
 

@@ -1043,8 +1043,10 @@ const settingsPanel = getElement<
 >("#settings-panel");
 const settingsButton = getElement<HTMLButtonElement>("#settings-button");
 const classTabButton = getElement<HTMLButtonElement>("#class-tab");
-const developerTabButton = getElement<HTMLButtonElement>("#developer-tab");
 const classPanel = getElement<HTMLElement & { hidden: boolean }>("#class-panel");
+const settingsPlayerPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-player-panel");
+const settingsPlayerTabButton = getElement<HTMLButtonElement>("#settings-player-tab");
+const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
 const mouseSensitivity = getElement<HTMLInputElement>(
   "#mouse-sensitivity",
@@ -1065,6 +1067,7 @@ const resetSceneButton =
 const developerTabs = [
   { button: getElement<HTMLButtonElement>("#dev-overview-tab"), panel: getElement<HTMLElement>("#dev-overview-panel"), id: "overview" },
   { button: getElement<HTMLButtonElement>("#dev-asset-tab"), panel: getElement<HTMLElement>("#dev-asset-panel"), id: "assets" },
+  { button: getElement<HTMLButtonElement>("#dev-rig-tab"), panel: getElement<HTMLElement>("#dev-rig-panel"), id: "rig" },
 ] as const;
 for (const tab of developerTabs) {
   tab.button.addEventListener("click", () => {
@@ -1074,7 +1077,15 @@ for (const tab of developerTabs) {
     }
   });
 }
-function developerModeEnabled(): boolean { return !developerTabButton.hidden; }
+function selectDeveloperSubtab(id: "overview" | "assets" | "rig"): void {
+  const selected = developerTabs.find(tab => tab.id === id);
+  if (!selected) return;
+  for (const tab of developerTabs) {
+    tab.panel.hidden = tab !== selected;
+    tab.button.setAttribute("aria-selected", String(tab === selected));
+  }
+}
+function developerModeEnabled(): boolean { return !settingsToolsTabButton.hidden; }
 const assetPanel = getElement<HTMLElement>("#dev-asset-panel");
 const assetBrowserHost = getElement<HTMLElement>("#asset-browser-host");
 let assetBrowser: import("./presentation/assetBrowser").AssetBrowser | undefined;
@@ -1082,7 +1093,7 @@ let assetBrowserLoading = false;
 let assetBrowserFailed = false;
 function assetBrowserVisible(): boolean {
   return import.meta.env.DEV && developerModeEnabled() && !assetPanel.hidden &&
-    !getElement<HTMLElement>("#dev-diagnostics").hidden && game.classList.contains("menu-open");
+    !devDiagnostics.hidden && game.classList.contains("menu-open");
 }
 function updateAssetBrowser(delta: number): void {
   if (!assetBrowserVisible()) {
@@ -1092,7 +1103,7 @@ function updateAssetBrowser(delta: number): void {
   if (assetBrowserLoading || assetBrowserFailed) return;
   assetBrowserLoading = true;
   void import("./presentation/assetBrowser")
-    .then(({ AssetBrowser }) => new AssetBrowser(assetBrowserHost))
+    .then(({ AssetBrowser }) => new AssetBrowser(assetBrowserHost, () => selectDeveloperSubtab("rig")))
     .then(browser => { if (!assetBrowserVisible()) browser.dispose(); else assetBrowser = browser; })
     .catch((error: unknown) => {
       console.error("Asset Browser failed to load", error); assetBrowserFailed = true;
@@ -1165,7 +1176,7 @@ for (const id of ["session-range", "session-checkpoint", "session-base-destructi
     void navigateSession((event.currentTarget as HTMLAnchorElement).href);
   });
 }
-const animationPanel = getElement<HTMLElement>("#dev-animation-panel");
+const rigPanel = getElement<HTMLElement>("#dev-rig-panel");
 const animationHost = getElement<HTMLElement>("#animation-gallery");
 const animationStatus = getElement<HTMLElement>("#animation-status");
 let animationGallery: import("./presentation/animationGallery").AnimationGallery | undefined;
@@ -1173,8 +1184,8 @@ let animationGalleryLoading = false;
 let animationGalleryFailed = false;
 
 function galleryVisible(): boolean {
-  return import.meta.env.DEV && developerModeEnabled() && !assetPanel.hidden && !animationPanel.hidden &&
-    !getElement<HTMLElement>("#dev-diagnostics").hidden && game.classList.contains("menu-open");
+  return import.meta.env.DEV && developerModeEnabled() && !rigPanel.hidden &&
+    !devDiagnostics.hidden && game.classList.contains("menu-open");
 }
 
 function updateAnimationGallery(delta: number): void {
@@ -1212,8 +1223,10 @@ const gameMenu = new GameMenu(
     settingsPanel,
     settingsButton,
     classTabButton,
-    developerTabButton,
     classPanel,
+    settingsPlayerPanel,
+    settingsPlayerTabButton,
+    settingsToolsTabButton,
     game,
     playButton,
     playButtonLabel,

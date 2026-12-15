@@ -256,16 +256,6 @@
               SETTINGS
             </button>
             <button
-              id="developer-tab"
-              type="button"
-              role="tab"
-              aria-controls="dev-diagnostics"
-              aria-selected="false"
-              hidden
-            >
-              DEVELOPER SETTINGS
-            </button>
-            <button
               id="dev-mode-button"
               type="button"
               class="dev-mode-toggle"
@@ -395,6 +385,11 @@
             hidden
           >
             <div class="settings-heading"><span>SETTINGS</span></div>
+            <nav class="settings-subtabs" role="tablist" aria-label="Settings sections">
+              <button id="settings-player-tab" type="button" role="tab" aria-controls="settings-player-panel" aria-selected="true">PLAYER</button>
+              <button id="settings-tools-tab" type="button" role="tab" aria-controls="dev-diagnostics" aria-selected="false" hidden>TOOLS</button>
+            </nav>
+            <section id="settings-player-panel" class="settings-subpanel" role="tabpanel" aria-labelledby="settings-player-tab">
             <label for="player-view">Camera view</label>
             <select id="player-view">
               <option value="first-person">First person</option>
@@ -431,16 +426,9 @@
             >
               START NEW SESSION
             </button>
-          </section>
-          <section
-            class="menu-panel dev-diagnostics"
-            id="dev-diagnostics"
-            role="tabpanel"
-            aria-labelledby="developer-tab"
-            aria-label="Developer settings"
-            hidden
-          >
-            <strong>DEVELOPER SETTINGS</strong>
+            </section>
+            <section class="dev-diagnostics settings-subpanel" id="dev-diagnostics" role="tabpanel" aria-label="Developer tools" hidden>
+            <strong>DEVELOPER TOOLS</strong>
             <span id="dev-performance">FPS -- · -- ms</span>
             <span id="dev-physics">PHYSICS --</span>
             <nav
@@ -461,6 +449,10 @@
                 aria-controls="dev-asset-panel" aria-selected="false">
                 ASSET BROWSER
               </button>
+              <button id="dev-rig-tab" type="button" role="tab"
+                aria-controls="dev-rig-panel" aria-selected="false">
+                CHARACTER RIG
+              </button>
             </nav>
             <section id="dev-overview-panel" class="dev-subpanel" role="tabpanel"
               aria-labelledby="dev-overview-tab">
@@ -479,9 +471,11 @@
               aria-labelledby="dev-asset-tab" hidden>
               <p>Inspect registered authored models in an isolated preview. Class filtering is derived from each role's canonical default loadout.</p>
               <div id="asset-browser-host"></div>
+            </section>
+            <section id="dev-rig-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-rig-tab" hidden>
               <section id="dev-animation-panel" class="dev-rig-showcase" aria-label="Character animation showcase">
-                <strong>CHARACTER ANIMATION SHOWCASE</strong>
-                <p>Retained procedural, non-firing rig scenarios. Drag to orbit and scroll to zoom; moving rigs reset at lane edges.</p>
+                <strong>CHARACTER RIG INSPECTOR</strong>
+                <p>Procedural soldier rigs and ragdoll scenarios. Drag to orbit and scroll to zoom; use Focus, Speed, Pause and Restart to inspect each movement and recovery.</p>
                 <div class="animation-gallery-actions">
                   <label>Focus <select id="animation-focus"><option value="-1">All animations</option></select></label>
                   <label>Speed <select id="animation-speed">
@@ -492,7 +486,7 @@
                   <button id="animation-revive" type="button" disabled>REVIVE DOWNED</button>
                   <output id="animation-time" aria-label="Animation time">0.00 s</output>
                 </div>
-                <p id="animation-status" role="status">Open Asset Browser to load the character rig showcase.</p>
+                <p id="animation-status" role="status">Select Character Rig to load the isolated rig inspector.</p>
                 <div id="animation-gallery" class="animation-gallery"></div>
               </section>
             </section>

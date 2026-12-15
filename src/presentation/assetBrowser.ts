@@ -54,7 +54,7 @@ export class AssetBrowser {
   private readonly abort = new AbortController();
   private loaded = 0;
 
-  constructor(private readonly host: HTMLElement) {
+  constructor(private readonly host: HTMLElement, private readonly openRigInspector: () => void = () => {}) {
     host.className = "asset-browser-host";
     host.innerHTML = `
       <div class="asset-browser-scroll"><div class="asset-browser-content">
@@ -75,6 +75,7 @@ export class AssetBrowser {
               <label class="asset-browser-intensity" hidden>Fire intensity <input id="asset-browser-intensity" type="range" min="0" max="100" value="82" /></label>
               <label class="asset-browser-loop"><input id="asset-browser-loop" type="checkbox" checked /> Loop clip</label>
               <button id="asset-browser-play" type="button" disabled>PLAY</button>
+              <button id="asset-browser-open-rig" type="button" hidden>OPEN CHARACTER RIG</button>
             </div><p class="asset-browser-detail-info">Loading metadata…</p>
           </div>
         </section><div class="asset-browser-grid" aria-label="Asset gallery"></div>
@@ -94,6 +95,8 @@ export class AssetBrowser {
     this.loopInput = host.querySelector("#asset-browser-loop")!;
     this.speedSelect = host.querySelector("#asset-browser-speed")!;
     this.intensityInput = host.querySelector("#asset-browser-intensity")!;
+    const openRigButton = host.querySelector<HTMLButtonElement>("#asset-browser-open-rig")!;
+    openRigButton.addEventListener("click", this.openRigInspector, { signal: this.abort.signal });
     const categorySelect = host.querySelector<HTMLSelectElement>("#asset-browser-category")!;
     for (const [id, label] of Object.entries(labels)) categorySelect.add(new Option(label, id));
     const classSelect = host.querySelector<HTMLSelectElement>("#asset-browser-class")!;
@@ -222,13 +225,14 @@ export class AssetBrowser {
     const typeText=rec.entry.category==="weapons"
       ?"Weapon mesh. First-/third-person controls change inspection framing; the source GLB is shown and runtime may reuse one export for both."
       :rec.entry.category==="protection"?"Standalone protection mesh; socket fitting belongs to soldier presentation."
-      :rec.entry.category==="characters"?"Procedural soldier body; no standalone character GLB is currently authored. The legacy rig showcase remains available in the separate Animations tab during migration."
+      :rec.entry.category==="characters"?"Procedural soldier rig. Open Character Rig to inspect the live procedural locomotion, animation and ragdoll showcase; this catalog entry is a rig preview rather than a standalone GLB."
       :rec.entry.category==="effects"?"Runtime effect preview with replay/pause controls; the catalog exposes standard, launcher and barrel bursts plus fire/embers."
       :"Standalone authored model. Gameplay physics and behavior remain owned by runtime systems.";
     this.detailInfo.textContent=`${roleText} ${typeText} ${rec.entry.description}`;
     this.detailPreview.classList.toggle("asset-browser-procedural",rec.entry.category==="characters");
     this.detailPreview.classList.toggle("asset-browser-effect",rec.entry.category==="effects");
     this.host.querySelector<HTMLElement>(".asset-browser-intensity")!.hidden=id!=="runtime-fire";
+    this.host.querySelector<HTMLButtonElement>("#asset-browser-open-rig")!.hidden=rec.entry.category!=="characters";
     this.populateAnimations(rec);this.playButton.disabled=!(rec.gltf?.animations.length||rec.entry.category==="effects");
     this.playButton.textContent=rec.entry.category==="effects"?"PAUSE FX":"PLAY";
     this.playing=true;this.viewSelect.value="third-person";
@@ -246,7 +250,7 @@ export class AssetBrowser {
 
   private populateAnimations(rec:RecordAsset):void {
     this.animationSelect.replaceChildren();const clips=rec.gltf?.animations??[];
-    if(!clips.length){this.animationSelect.add(new Option(rec.entry.id==="procedural-soldier-rig"?"Rig showcase below":"No authored clips on this asset",""));this.animationSelect.disabled=true;this.playButton.disabled=true;return;}
+    if(!clips.length){this.animationSelect.add(new Option(rec.entry.id==="procedural-soldier-rig"?"Open Character Rig inspector":"No authored clips on this asset",""));this.animationSelect.disabled=true;this.playButton.disabled=true;return;}
     this.animationSelect.disabled=false;clips.forEach((clip,i)=>this.animationSelect.add(new Option(clip.name||`Clip ${i+1}`,String(i))));
   }
 

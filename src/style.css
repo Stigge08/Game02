@@ -2155,3 +2155,46 @@ button {
 .dev-rig-showcase>p{color:#aebbb3;font:8px/1.5 var(--mono)}
 
 .dev-diagnostics{max-height:min(86vh,1000px);overflow-y:auto;overscroll-behavior:contain}
+
+
+/* Settings is the single home for player preferences and development tools. */
+.settings-subtabs {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:0 0 16px;
+  border-bottom:1px solid #e8eee82b;
+}
+.settings-subtabs button {
+  min-height:34px;
+  padding:0 12px;
+  border:0;
+  border-bottom:2px solid transparent;
+  background:transparent;
+  color:#aebbb3;
+  cursor:pointer;
+  font:700 8px var(--mono);
+  letter-spacing:.09em;
+}
+.settings-subtabs button[aria-selected="true"] {
+  border-bottom-color:var(--lime);
+  color:var(--lime);
+}
+.settings-subtabs button:focus-visible {
+  outline:2px solid var(--lime);
+  outline-offset:2px;
+}
+.settings-subtabs button[hidden],
+.settings-subpanel[hidden] { display:none; }
+.settings-subpanel { min-width:0; }
+#settings-player-panel { max-width:620px; }
+#dev-diagnostics { max-height:min(72vh,850px); overflow-y:auto; overscroll-behavior:contain; }
+#asset-browser-open-rig {
+  min-height:32px;
+  border:1px solid var(--lime);
+  background:var(--lime);
+  color:#101b1b;
+  cursor:pointer;
+  font:700 9px var(--mono);
+}
+#asset-browser-open-rig[hidden] { display:none; }
