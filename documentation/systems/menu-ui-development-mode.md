@@ -6,7 +6,8 @@ This page describes the current in-game interface. The UI presents gameplay stat
 
 The Nebulizer menu is shared by initial deployment and pausing. It has:
 
-- **Deploy:** a mode-aware quick action (Deploy before first entry, Resume after first entry), three responsive mode cards for Training Range, Checkpoint and Base Destruction, and class/loadout selection. The current mode is highlighted. The last mode explicitly selected from the cards is remembered locally and marked on the next launch. Changing modes remains an explicit navigation that disconnects the current client session before loading the selected mode. Class, equipment, weapon and launcher preferences are already persisted by the class picker.
+- **Deploy:** a mode-aware quick action (Deploy before first entry, Resume after first entry), three responsive mode cards for Training Range, Checkpoint and Base Destruction, and class/loadout selection. The current mode is highlighted. The last mode explicitly selected from the cards is remembered locally and marked on the next launch. Changing mode or map remains an explicit navigation that leaves the current client session before loading the selected mode/map. It must not hot-swap a live room. Each mode currently has one authored map. Its map selector should show that compatible map as a selected preview rather than inventing additional choices. Future maps belong to their compatible mode collection. The selected mode/map/class combination should be remembered for the quick action.
+- Class, equipment, weapon and launcher preferences are already persisted by the class picker.
 - **Settings:** player-facing preferences, including first-/third-person camera selection and target-damage difficulty, plus an always-visible **Tools** subsection with Options, Asset Browser and Character Rig subtabs. There is no Developer Mode toggle or visibility gate. Server-side development scenario authorization remains enforced independently.
 
 Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
@@ -17,7 +18,7 @@ Press the mouse wheel during live play to switch between first- and third-person
 
 **Start New Session** deliberately leaves the current session; browser reload instead attempts recovery. Neither action promises to reset a shared room occupied by others. Opening the menu pauses input, not the authoritative world.
 
-The standard [Training Range](../modes/training-range.md) also has a Tab-toggle panel for loadouts and host controls. It releases mouse capture without opening Deploy. Press Tab again or click Close, then click the range to resume mouse look.
+The standard [Training Range](../modes/training-range.md) currently has a Tab-toggle panel for loadouts and host controls. This conflicts with the approved cross-mode hold-Tab scoreboard direction and will be reassigned during the scoreboard phase; do not treat the current shortcut as the final control design.
 
 ## Shared responsive UI foundation\n\nThe shared interface tokens and baseline responsive rules live at the end of `src/style.css`. They define semantic surface/text/accent tokens, consistent focus rings, touch-sized navigation/actions, safe-area-aware menu and dialog bounds, and responsive navigation/layout behavior.\n\nThe initial viewport review matrix for this milestone is 320×568 (narrow portrait), 390×844 (phone portrait), 844×390 (phone landscape), 768×1024 (tablet portrait), 1024×768 (tablet/compact desktop), and 1440×900 (desktop). Automated layout assertions and actual browser screenshots remain pending; this matrix is the acceptance target, not a claim of verified rendering.\n\n## HUD and feedback
 
@@ -27,7 +28,7 @@ Checkpoint and Base Destruction show a results dialog at the end of a round. Che
 
 ## Developer tools
 
-Developer controls are development-build-only. Gameplay testing uses repeatable server-owned scenarios rather than a second client simulation.
+Tools are always visible under Settings > Tools. Their presence does not grant privileged server access. Gameplay testing uses repeatable server-owned scenarios rather than a second client simulation.
 
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
 - **Asset Browser:** dynamically discovers authored GLB files, previews models and embedded clips, filters canonical class default loadouts, and previews runtime explosion presets/fire effects. Selecting the procedural soldier rig exposes an **Open Character Rig** action.
