@@ -6,7 +6,7 @@ This page records current implementation and executed verification evidence. His
 
 | Experience | Current state | Main source |
 |---|---|---|
-| Training Range | Server-backed sandbox with a Tab-toggle panel for loadouts, bots, barrels and a non-combat mirror | `server/rooms/GameRoom.ts`, `shared/trainingRange.ts`, `src/presentation/trainingMenu.ts` |
+| Training Range | Server-backed sandbox with a T-toggle panel for loadouts, bots, barrels and a non-combat mirror | `server/rooms/GameRoom.ts`, `shared/trainingRange.ts`, `src/presentation/trainingMenu.ts` |
 | Checkpoint | Playable 2v2 round with bot replacement, capture point and first-to-60 scoring | `shared/checkpoint.ts`, `server/rooms/GameRoom.ts` |
 | Base Destruction | Playable 2v2 graybox with bot replacement, structural collapse, respawn lockout and elimination results | `shared/baseDestruction.ts`, `server/rooms/GameRoom.ts`, `src/presentation/playSession.ts` |
 
