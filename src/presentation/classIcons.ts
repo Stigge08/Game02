@@ -17,7 +17,8 @@ export function createClassIcon(document: Document, classId: string): SVGSVGElem
   const definition = ICONS[classId as SoldierClassId] ?? ICONS.assault;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", `class-icon class-icon--${classId in ICONS ? classId : "assault"}`);
+  const knownClass = Object.prototype.hasOwnProperty.call(ICONS, classId);
+  svg.setAttribute("class", `class-icon class-icon--${knownClass ? classId : "assault"}`);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", `${definition.label} class`);
   svg.setAttribute("focusable", "false");
