@@ -171,6 +171,7 @@ export class PlaySessionMenu {
     if (!this.selection.selectMap(mapId)) return;
     this.mapSelection.classList.add("has-selection");
     this.mapSelectionTitle.textContent = "Selected map";
+    this.mapCard.setAttribute("aria-label", `${this.mapName.textContent}. ${this.mapDescription.textContent}. Selected map.`);
     this.mapSelectionCount.hidden = true;
     this.selectMapButton.hidden = true;
     this.selectMapButton.setAttribute("aria-expanded", "true");
@@ -184,6 +185,7 @@ export class PlaySessionMenu {
     this.selection.changeMap();
     this.mapSelection.classList.remove("has-selection");
     this.mapSelectionTitle.textContent = "Choose a map";
+    this.mapCard.setAttribute("aria-label", `${this.mapName.textContent}. ${this.mapDescription.textContent}. Select this map to continue.`);
     this.mapSelectionCount.hidden = false;
     this.selectMapButton.hidden = false;
     this.changeMapButton.hidden = true;
