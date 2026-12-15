@@ -31,7 +31,7 @@ The room requires the Node server but not a second PC or internet access.
 
 ## Code ownership
 
-- Arena, spawns, authored bot routes, capture point and scoring rules: `shared/checkpoint.ts`.
+- Arena, `CHECKPOINT_MAP` display descriptor, spawns, authored bot routes, capture point and scoring rules: `shared/checkpoint.ts`.
 - Mode ID/team definitions: `shared/playSession.ts`.
 - Score/menu presentation: `src/presentation/playSession.ts`.
 - Authoritative team assignment, bots, round start/restart and room lifecycle: `server/rooms/GameRoom.ts` (`CheckpointRoom`).
