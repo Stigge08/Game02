@@ -112,7 +112,7 @@ export function buildScoreboardModel(
       : source.round.winner === 2 ? " · RED WINS" : "";
     return {
       title: "CHECKPOINT",
-      summary: `BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${capture}${outcome}${source.round.active ? " · LIVE ROUND" : " · ROUND INACTIVE"}`,
+      summary: `ROUND ${source.round.number} · BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${capture}${outcome}${source.round.active ? " · LIVE ROUND" : " · ROUND INACTIVE"}`,
       groups: [
         { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => row.team === 1) },
         { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => row.team === 2) },
@@ -130,7 +130,7 @@ export function buildScoreboardModel(
     : source.round.winner === 3 ? " · DRAW" : "";
   return {
     title: "BASE DESTRUCTION",
-    summary: `BLUE BASE ${bluePercent}%  —  RED BASE ${redPercent}%${outcome}`,
+    summary: `ROUND ${source.round.number} · BLUE BASE ${bluePercent}%  —  RED BASE ${redPercent}%${outcome}${source.round.active ? " · LIVE ROUND" : " · ROUND INACTIVE"}`,
     groups: [
       { id: "blue", label: "Blue team", score: `${bluePercent}% standing`, rows: rows.filter(row => row.team === 1) },
       { id: "red", label: "Red team", score: `${redPercent}% standing`, rows: rows.filter(row => row.team === 2) },
