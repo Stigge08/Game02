@@ -40,18 +40,27 @@ function createElements(): MenuElements {
     } as unknown as HTMLButtonElement,
     settingsControlsPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
     settingsGameplayPanel: { hidden: false } as unknown as HTMLElement & { hidden: boolean },
-    settingsControlsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
-    settingsGameplayTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
-    settingsToolsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsControlsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
+    settingsGameplayTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
+    settingsToolsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     controlsQuickAccessButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), textContent: "VIEW CONTROLS" } as unknown as HTMLButtonElement,
     controlsDeployPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
     classPanel: {
       hidden: false,
     } as unknown as HTMLElement & { hidden: boolean },
     game: {
-      classList: { add: vi.fn(), remove: vi.fn() },
+      classList: { add: vi.fn(), remove: vi.fn(), contains: vi.fn(() => true) },
     } as unknown as HTMLElement & { classList: DOMTokenList },
-    playButton: { setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    startScreen: {
+      addEventListener: vi.fn(),
+      setAttribute: vi.fn(),
+      removeAttribute: vi.fn(),
+      querySelectorAll: vi.fn(() => []),
+      ownerDocument: { activeElement: null },
+      contains: vi.fn(() => false),
+    } as unknown as HTMLElement,
+    canvas: { focus: vi.fn() } as unknown as HTMLCanvasElement,
+    playButton: { setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     playButtonLabel: {
       textContent: "ENTER RANGE",
     } as unknown as HTMLElement,
@@ -190,6 +199,17 @@ describe("GameMenu", () => {
 });
 
 describe("categorized settings and controls access", () => {
+  it.each([
+    ["gameplay", "settingsGameplayTabButton"],
+    ["controls", "settingsControlsTabButton"],
+    ["tools", "settingsToolsTabButton"],
+  ] as const)("focuses the %s tab when opening Settings", (section, button) => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openSettings(section);
+    expect(elements[button].focus).toHaveBeenCalledOnce();
+  });
+
   it("opens Controls from the pause/deploy menu and selects the Controls category", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
@@ -199,6 +219,53 @@ describe("categorized settings and controls access", () => {
     expect(elements.settingsGameplayPanel.hidden).toBe(true);
     expect(elements.devDiagnostics.hidden).toBe(true);
     expect(elements.settingsControlsTabButton.setAttribute).toHaveBeenCalledWith("aria-selected", "true");
+  });
+
+
+  it("activates the menu as a modal surface and restores hidden state on resume", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openDeployMenu();
+    expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-hidden", "false");
+    expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-modal", "true");
+    expect(elements.playButton.focus).toHaveBeenCalledOnce();
+
+    menu.resumeGameplay(true);
+    expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-hidden", "true");
+    expect(elements.startScreen.removeAttribute).toHaveBeenCalledWith("aria-modal");
+    expect(elements.canvas.focus).toHaveBeenCalledOnce();
+  });
+
+  it("wraps keyboard focus at the menu boundaries", () => {
+    const elements = createElements();
+    const first = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
+    const last = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
+    elements.startScreen.querySelectorAll = vi.fn(() => [first, last]) as unknown as typeof elements.startScreen.querySelectorAll;
+    elements.startScreen.contains = vi.fn(() => false);
+    const listeners = new Map<string, EventListener>();
+    elements.startScreen.addEventListener = vi.fn((type, listener) => listeners.set(type, listener as EventListener));
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openDeployMenu();
+    const preventDefault = vi.fn();
+    listeners.get("keydown")?.({
+      key: "Tab", code: "Tab", shiftKey: true, preventDefault, stopPropagation: vi.fn(),
+    } as unknown as KeyboardEvent);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(last.focus).toHaveBeenCalledOnce();
+  });
+
+  it("uses Escape as back navigation from Settings and keeps Deploy open", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openSettings("controls");
+    menu.handleBack();
+    expect(elements.settingsPanel.hidden).toBe(true);
+    expect(elements.classPanel.hidden).toBe(false);
+    expect(elements.classTabButton.focus).toHaveBeenCalledOnce();
+
+    menu.handleBack();
+    expect(elements.playButton.focus).toHaveBeenCalledOnce();
+    expect(elements.game.classList.add).toHaveBeenCalledWith("menu-open");
   });
 
   it("toggles the compact controls reference from Deploy", () => {

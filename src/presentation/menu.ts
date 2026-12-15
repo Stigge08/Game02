@@ -25,6 +25,8 @@ export type MenuElements = {
   controlsQuickAccessButton: HTMLButtonElement;
   controlsDeployPanel: HTMLElement & { hidden: boolean };
   game: HTMLElement & { classList: DOMTokenList };
+  startScreen: HTMLElement;
+  canvas: HTMLCanvasElement;
   playButton: HTMLButtonElement;
   playButtonLabel: HTMLElement;
   resetSceneButton: HTMLButtonElement;
@@ -50,12 +52,16 @@ export class GameMenu {
   ) {
     this.bind();
     this.selectSettingsSubtab("gameplay");
+    this.activateMenu();
   }
 
   openSettings(section: SettingsSection = "gameplay"): void {
-    this.elements.game.classList.add("menu-open");
+    this.activateMenu();
     this.selectTab("settings");
     this.selectSettingsSubtab(section);
+    const focusTarget = section === "controls" ? this.elements.settingsControlsTabButton
+      : section === "tools" ? this.elements.settingsToolsTabButton : this.elements.settingsGameplayTabButton;
+    focusTarget.focus();
   }
 
   openControls(): void { this.openSettings("controls"); }
@@ -66,13 +72,27 @@ export class GameMenu {
   }
 
   openDeployMenu(): void {
-    this.elements.game.classList.add("menu-open");
+    this.activateMenu();
     this.selectTab("class");
+    this.elements.playButton.focus();
+  }
+
+  /** Escape/back returns from Settings to Deploy; Deploy stays open until the player chooses an action. */
+  handleBack(): void {
+    if (!this.elements.settingsPanel.hidden) {
+      this.selectTab("class");
+      this.elements.classTabButton.focus();
+      return;
+    }
+    this.elements.playButton.focus();
   }
 
   resumeGameplay(pointerLocked: boolean): void {
     this.elements.game.classList.remove("menu-open", "is-playing", "is-paused");
     this.elements.game.classList.add(pointerLocked ? "is-playing" : "is-paused");
+    this.elements.startScreen.setAttribute("aria-hidden", "true");
+    this.elements.startScreen.removeAttribute("aria-modal");
+    this.elements.canvas.focus();
   }
 
   setPlayButtonMode(resume: boolean, objective?: "checkpoint" | "base destruction"): void {
@@ -102,7 +122,43 @@ export class GameMenu {
     this.elements.devPhysics.textContent = physicsText;
   }
 
+  private activateMenu(): void {
+    this.elements.game.classList.add("menu-open");
+    this.elements.startScreen.setAttribute("aria-hidden", "false");
+    this.elements.startScreen.setAttribute("aria-modal", "true");
+  }
+
+  private onMenuKeyDown(event: KeyboardEvent): void {
+    if (!this.elements.game.classList.contains("menu-open")) return;
+    if (event.code === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      this.handleBack();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const candidates = Array.from(this.elements.startScreen.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )).filter((element) => !element.closest("[hidden]") && element.getAttribute("aria-hidden") !== "true");
+    if (candidates.length === 0) {
+      event.preventDefault();
+      this.elements.playButton.focus();
+      return;
+    }
+    const first = candidates[0];
+    const last = candidates[candidates.length - 1];
+    const active = this.elements.startScreen.ownerDocument.activeElement;
+    if (event.shiftKey && (active === first || !this.elements.startScreen.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !this.elements.startScreen.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   private bind(): void {
+    this.elements.startScreen.addEventListener("keydown", (event) => this.onMenuKeyDown(event as KeyboardEvent));
     this.elements.classTabButton.addEventListener("click", () => this.selectTab("class"));
     this.elements.settingsButton.addEventListener("click", () => this.openSettings());
     this.elements.settingsControlsTabButton.addEventListener("click", () => this.selectSettingsSubtab("controls"));

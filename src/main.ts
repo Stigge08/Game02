@@ -105,6 +105,7 @@ import {
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "./application/controlBindings";
 import { renderControlsLegend } from "./presentation/controlBindings";
+import { ConfirmationDialog } from "./presentation/confirmationDialog";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
   createThreeWorld,
@@ -1146,6 +1147,13 @@ getElement<HTMLButtonElement>("#export-legacy-tuning").addEventListener("click",
 const connectionStatus = getElement<HTMLElement>("#connection-status");
 const retryConnection = getElement<HTMLButtonElement>("#retry-connection");
 const newSession = getElement<HTMLButtonElement>("#new-session");
+const confirmationDialog = new ConfirmationDialog(
+  getElement<HTMLDialogElement>("#confirmation-dialog"),
+  getElement<HTMLElement>("#confirmation-title"),
+  getElement<HTMLElement>("#confirmation-message"),
+  getElement<HTMLButtonElement>("#confirmation-accept"),
+  getElement<HTMLButtonElement>("#confirmation-cancel"),
+);
 function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
 function updateConnectionControls(): void {
   const status = network?.status ?? "error";
@@ -1171,17 +1179,39 @@ async function startFreshSession(): Promise<void> {
   }
   await network.connectFresh();
 }
+async function requestFreshSession(): Promise<void> {
+  browserInput.clearKeys();
+  const confirmed = await confirmationDialog.confirm({
+    title: "Start a fresh session?",
+    message: "This leaves the current session and creates a new server-backed world. Other players may remain in the old room.",
+    confirmLabel: "Start fresh session",
+  });
+  if (confirmed) await startFreshSession();
+}
 async function navigateSession(href: string): Promise<void> {
   await network?.disconnect();
   window.location.href = href;
 }
 retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
-newSession.addEventListener("click", () => void startFreshSession());
+newSession.addEventListener("click", () => void requestFreshSession());
 for (const id of ["session-range", "session-checkpoint", "session-base-destruction"]) {
-  getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", (event) => {
+  getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", async (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
-    void navigateSession((event.currentTarget as HTMLAnchorElement).href);
+    const href = (event.currentTarget as HTMLAnchorElement).href;
+    const targetMode = getPlayMode(new URL(href, window.location.href).search);
+    if (targetMode === playMode) return;
+    if (network?.status === "online" || network?.status === "reconnecting" || network?.status === "disconnected") {
+      browserInput.clearKeys();
+      const confirmed = await confirmationDialog.confirm({
+        title: "Leave current session?",
+        message: "Switching modes disconnects you from this room and opens a new session. The current world may continue for other players.",
+        confirmLabel: "Leave and switch",
+      });
+      if (!confirmed) return;
+    }
+    sessionMenu.rememberMode(targetMode);
+    await navigateSession(href);
   });
 }
 const rigPanel = getElement<HTMLElement>("#dev-rig-panel");
@@ -1240,6 +1270,8 @@ const gameMenu = new GameMenu(
     controlsDeployPanel,
     settingsToolsTabButton,
     game,
+    startScreen: getElement<HTMLElement>("#start-screen"),
+    canvas,
     playButton,
     playButtonLabel,
     resetSceneButton,
@@ -1256,7 +1288,7 @@ const gameMenu = new GameMenu(
     TUNING.player.mouseSensitivity = value;
     persistPersonalSettings();
   },
-  () => void startFreshSession(),
+  () => void requestFreshSession(),
   (percent) => {
     botDifficultyPercent = percent;
     network?.sendBotDifficulty(percent);
@@ -2943,7 +2975,7 @@ browserInput = new BrowserInputAdapter(
       if (locked) {
         roundTransitions.onDeploy();
         gameMenu.setPlayButtonMode(true, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
-        game.classList.remove("menu-open");
+        gameMenu.resumeGameplay(true);
       }
       const downed = downedPresentation.isDowned(network?.status === "online" ? network.localState : undefined);
       game.classList.toggle("is-playing", pointerLocked || downed);
@@ -3089,6 +3121,10 @@ browserInput = new BrowserInputAdapter(
       cycleWeapon(deltaY);
     },
     onKeyDown: (event) => {
+  if (confirmationDialog.isOpen) {
+    browserInput.keys.delete(event.code);
+    return;
+  }
   if (event.code === CONTROL_CODES.trainingMenu && trainingMenu && (pointerLocked || trainingMenu.open || !game.classList.contains("menu-open")) &&
     gameplayReady() && !lifecycleCamera.active && !playerHealth.dead && !performanceMonitor.isBenchmarking) {
     event.preventDefault();

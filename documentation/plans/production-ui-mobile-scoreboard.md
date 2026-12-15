@@ -218,7 +218,7 @@ The result should feel like one designed product, not a collection of unrelated 
 
 ### Phase 4 — Settings and controls legend
 
-**Implementation branch:** `feature/settings-controls-legend` (in review; automated and browser verification pending).
+**Implementation:** merged in PR #57; the follow-up TypeScript correction was merged in PR #58. Automated and browser verification evidence remains pending.
 
 - Introduce the categorized Settings navigation, including always-visible Tools.
 - Build the controls legend from canonical bindings and expose it in Settings and pause/deploy.
@@ -228,6 +228,8 @@ The result should feel like one designed product, not a collection of unrelated 
 **Exit gate:** all displayed settings work; control descriptions match actual bindings; the legend is readable on mobile and desktop.
 
 ### Phase 5 — In-game overlay and modal consistency
+
+**Implementation branch:** `feature/overlay-modal-consistency` (review and verification pending).
 
 - Apply the shared design system to pause/deploy, loadout, connection, confirmation and results dialogs.
 - Standardize Escape/back, focus entry/restore, keyboard navigation and modal dismissal.
