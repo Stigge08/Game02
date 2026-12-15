@@ -7,8 +7,7 @@ This page describes the current in-game interface. The UI presents gameplay stat
 The Nebulizer menu is shared by initial deployment and pausing. It has:
 
 - **Deploy:** class/loadout selection and entry back into gameplay.
-- **Settings:** player-facing settings, including first-/third-person camera selection and target-damage difficulty.
-- **Settings:** player preferences plus a **Tools** subsection, available only in development builds after enabling Developer Mode. Tools contains Options, Asset Browser and Character Rig subtabs.
+- **Settings:** player-facing preferences, including first-/third-person camera selection and target-damage difficulty. In development builds, enabling Developer Mode reveals a **Tools** subsection with Options, Asset Browser and Character Rig subtabs.
 
 Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
 
