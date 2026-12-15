@@ -3139,6 +3139,11 @@ browserInput = new BrowserInputAdapter(
     browserInput.keys.delete(event.code);
     return;
   }
+  if (event.code === CONTROL_CODES.deployMenu && scoreboard.isVisible && game.classList.contains("menu-open")) {
+    event.preventDefault();
+    scoreboard.hide();
+    return;
+  }
   if (event.code === CONTROL_CODES.scoreboard && !game.classList.contains("menu-open") &&
       !trainingMenu?.open && !sessionMenu.resultsOpen && gameplayReady() &&
       !performanceMonitor.isBenchmarking && (pointerLocked || document.activeElement === canvas)) {
