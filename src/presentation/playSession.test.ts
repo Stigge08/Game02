@@ -15,7 +15,7 @@ describe("mode-specific map selection", () => {
   it("opens Deploy on the map gallery with class configuration hidden", () => {
     expect(pageHtml).toContain('id="map-gallery"');
     expect(pageHtml).toContain('id="select-map-button"');
-    expect(pageHtml).toMatch(/id="class-selection"[\\s\\S]{0,180}hidden/);
+    expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
   });
 
   it.each([
