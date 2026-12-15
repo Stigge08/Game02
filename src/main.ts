@@ -1199,7 +1199,7 @@ for (const id of ["session-range", "session-checkpoint", "session-base-destructi
     const href = (event.currentTarget as HTMLAnchorElement).href;
     const targetMode = getPlayMode(new URL(href, window.location.href).search);
     if (targetMode === playMode) return;
-    if (network?.status === "online") {
+    if (network?.status === "online" || network?.status === "reconnecting" || network?.status === "disconnected") {
       const confirmed = await confirmationDialog.confirm({
         title: "Leave current session?",
         message: "Switching modes disconnects you from this room and opens a new session. The current world may continue for other players.",
