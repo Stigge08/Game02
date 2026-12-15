@@ -3,9 +3,15 @@ import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession
 import { BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction";
 import { CHECKPOINT_MAP } from "../../shared/checkpoint";
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
+import pageHtml from "../../index.html?raw";
 import { getMapForMode, getMapsForMode, getPlayMode } from "./playSession";
 
 describe("mode-specific map selection", () => {
+  it("loads the page stylesheet from the head before mode navigation renders", () => {
+    const head = pageHtml.split("</head>")[0];
+    expect(head).toMatch(/<link\s+rel="stylesheet"\s+href="\/src\/style\.css"\s*\/?>/);
+  });
+
   it.each([
     [undefined, TRAINING_RANGE_MAP],
     [CHECKPOINT_ROOM, CHECKPOINT_MAP],

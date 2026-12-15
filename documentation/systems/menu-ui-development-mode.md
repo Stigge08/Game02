@@ -10,6 +10,8 @@ The Nebulizer menu is shared by initial deployment and pausing. It has:
 - Class, equipment, weapon and launcher preferences are already persisted by the class picker.
 - **Settings:** categorized into **Controls**, **Gameplay** and **Tools**. Controls are available as a compact reference directly from Deploy and as a full grouped reference under Settings > Controls. Keyboard and mouse labels derive from the same binding constants used by gameplay input routing. The reference is read-only; key remapping is not implemented. Video, Audio and Interface categories are intentionally omitted until real settings exist. Gameplay contains the existing camera preference, mouse sensitivity and bot difficulty controls; Tools remains always visible.
 
+Mode switches reload the page after disconnecting. The page loads its stylesheet directly from the document head so styling does not depend on JavaScript initialization.
+
 Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
 
 While the downed prompt is visible, Space and Enter can select early respawn once the three-second wait is over, even without button focus. The server still authorizes the request. Space remains jump during live gameplay.

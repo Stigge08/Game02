@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import "./style.css";
 import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
 import { getLauncher, getPrimaryWeapon, GRENADE_LAUNCHER_INDEX, LAUNCHER_CATALOGUE, PERSONAL_WEAPONS, PRIMARY_WEAPONS, STICKY_BOMB_INDEX } from "../shared/weapons";
