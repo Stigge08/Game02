@@ -38,9 +38,13 @@ function createElements(): MenuElements {
       setAttribute: vi.fn(),
       focus: vi.fn(),
     } as unknown as HTMLButtonElement,
-    settingsPlayerPanel: { hidden: false } as unknown as HTMLElement & { hidden: boolean },
-    settingsPlayerTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
-    settingsToolsTabButton: { hidden: false, addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsControlsPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
+    settingsGameplayPanel: { hidden: false } as unknown as HTMLElement & { hidden: boolean },
+    settingsControlsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsGameplayTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsToolsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    controlsQuickAccessButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), textContent: "VIEW CONTROLS" } as unknown as HTMLButtonElement,
+    controlsDeployPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
     classPanel: {
       hidden: false,
     } as unknown as HTMLElement & { hidden: boolean },
@@ -106,7 +110,7 @@ describe("GameMenu", () => {
     elements.playerViewSelect.value = "third-person";
     listeners.get("change")!({} as Event);
     expect(onView).toHaveBeenCalledWith("third-person");
-    expect(elements.settingsToolsTabButton.hidden).toBe(false);
+    expect(elements.settingsToolsTabButton.setAttribute).toHaveBeenCalledWith("aria-selected", "false");
     elements.playerViewSelect.value = "invalid";
     expect(() => listeners.get("change")!({} as Event)).toThrow(RangeError);
   });
@@ -182,5 +186,28 @@ describe("GameMenu", () => {
     listeners.get("input")?.({} as Event);
     expect(elements.botDifficultyOutput.value).toBe("100%");
     expect(onDifficulty).toHaveBeenLastCalledWith(100);
+  });
+});
+
+describe("categorized settings and controls access", () => {
+  it("opens Controls from the pause/deploy menu and selects the Controls category", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openControls();
+    expect(elements.settingsPanel.hidden).toBe(false);
+    expect(elements.settingsControlsPanel.hidden).toBe(false);
+    expect(elements.settingsGameplayPanel.hidden).toBe(true);
+    expect(elements.devDiagnostics.hidden).toBe(true);
+    expect(elements.settingsControlsTabButton.setAttribute).toHaveBeenCalledWith("aria-selected", "true");
+  });
+
+  it("toggles the compact controls reference from Deploy", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.toggleDeployControls();
+    expect(elements.controlsDeployPanel.hidden).toBe(false);
+    expect(elements.controlsQuickAccessButton.setAttribute).toHaveBeenCalledWith("aria-expanded", "true");
+    menu.toggleDeployControls();
+    expect(elements.controlsDeployPanel.hidden).toBe(true);
   });
 });
