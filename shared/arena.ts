@@ -11,6 +11,14 @@ export type ArenaBox = {
   supplyStation?: true;
 };
 
+export const TRAINING_RANGE_MAP = {
+  id: "training-range-main",
+  name: "Training Range",
+  description: "An open sandbox for movement, weapons, physics objects and structural destruction.",
+  summary: "SANDBOX · UP TO 8 PLAYERS",
+  preview: "training-range",
+} as const;
+
 export const RANGE_RESUPPLY_STATIONS = [{ id: "range-supply", x: -15, y: 0.6, z: 13 }] as const;
 
 export function supplyStationBox(station: ResupplyStation): ArenaBox {
