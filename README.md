@@ -29,7 +29,7 @@ This starts the game server and Vite together. Open the Vite URL and choose **En
 
 ## Play modes
 
-The Deploy menu lets you choose a mode, review that mode's currently available map preview, and then choose a class/loadout. Each mode currently has one authored map.
+The Deploy menu lets you choose a mode, review a rotating 3D preview of that mode's actual map geometry, and then choose a class/loadout. Each mode currently has one authored map.
 
 The three playable modes are:
 
