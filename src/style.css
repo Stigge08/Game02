@@ -2119,7 +2119,7 @@ button {
 .asset-browser-scroll{position:relative;z-index:0;width:100%;height:100%;overflow:auto;overscroll-behavior:contain}
 .asset-browser-content{position:relative;min-height:100%;padding:10px}
 .asset-browser-render-layer{position:absolute;z-index:2;inset:0 auto auto 0;pointer-events:none;overflow:hidden}
-.asset-browser-toolbar{position:relative;z-index:3;display:grid;grid-template-columns:minmax(130px,1.2fr) minmax(110px,.8fr) minmax(150px,1fr);gap:8px;margin-bottom:10px}
+.asset-browser-toolbar{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:minmax(130px,1.2fr) minmax(110px,.8fr) minmax(150px,1fr);gap:8px;margin: -10px 0 10px;padding:10px 0;background:#10191a}
 .asset-browser-toolbar label,.asset-browser-inspector-controls label{display:flex;min-width:0;flex-direction:column;gap:5px;color:#aebbb3;font:700 8px var(--mono);letter-spacing:.06em}
 .asset-browser-toolbar input,.asset-browser-toolbar select,.asset-browser-inspector-controls select{min-width:0;width:100%;min-height:32px;padding:6px 8px;border:1px solid #e8eee82b;background:#111a1b;color:#dce6df;font:9px var(--mono)}
 .asset-browser-status{position:relative;z-index:3;color:#aebbb3;font:8px/1.5 var(--mono)}
