@@ -103,6 +103,8 @@ import {
   type PersonalSettings,
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
+import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "./application/controlBindings";
+import { renderControlsLegend } from "./presentation/controlBindings";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
   createThreeWorld,
@@ -1044,8 +1046,16 @@ const settingsPanel = getElement<
 const settingsButton = getElement<HTMLButtonElement>("#settings-button");
 const classTabButton = getElement<HTMLButtonElement>("#class-tab");
 const classPanel = getElement<HTMLElement & { hidden: boolean }>("#class-panel");
-const settingsPlayerPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-player-panel");
-const settingsPlayerTabButton = getElement<HTMLButtonElement>("#settings-player-tab");
+const settingsControlsPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-controls-panel");
+const settingsGameplayPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-gameplay-panel");
+const settingsControlsTabButton = getElement<HTMLButtonElement>("#settings-controls-tab");
+const settingsGameplayTabButton = getElement<HTMLButtonElement>("#settings-gameplay-tab");
+const controlsQuickAccessButton = getElement<HTMLButtonElement>("#open-controls");
+const controlsDeployPanel = getElement<HTMLElement & { hidden: boolean }>("#deploy-controls-panel");
+const settingsControlsHost = getElement<HTMLElement>("#settings-controls-host");
+const deployControlsHost = getElement<HTMLElement>("#deploy-controls-host");
+renderControlsLegend(settingsControlsHost);
+renderControlsLegend(deployControlsHost);
 const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
 const mouseSensitivity = getElement<HTMLInputElement>(
@@ -1222,8 +1232,12 @@ const gameMenu = new GameMenu(
     settingsButton,
     classTabButton,
     classPanel,
-    settingsPlayerPanel,
-    settingsPlayerTabButton,
+    settingsControlsPanel,
+    settingsGameplayPanel,
+    settingsControlsTabButton,
+    settingsGameplayTabButton,
+    controlsQuickAccessButton,
+    controlsDeployPanel,
     settingsToolsTabButton,
     game,
     playButton,
@@ -2323,11 +2337,11 @@ function resumeAfterRespawn(): void {
 
 function updatePlayer(delta: number) {
   const forwardInput =
-    Number(browserInput.keys.has("KeyW")) -
-    Number(browserInput.keys.has("KeyS"));
+    Number(browserInput.keys.has(CONTROL_CODES.moveForward)) -
+    Number(browserInput.keys.has(CONTROL_CODES.moveBackward));
   const sideInput =
-    Number(browserInput.keys.has("KeyD")) -
-    Number(browserInput.keys.has("KeyA"));
+    Number(browserInput.keys.has(CONTROL_CODES.moveRight)) -
+    Number(browserInput.keys.has(CONTROL_CODES.moveLeft));
   const inputLength = Math.hypot(forwardInput, sideInput) || 1;
   const forward = forwardInput / inputLength;
   const side = sideInput / inputLength;
@@ -2335,8 +2349,8 @@ function updatePlayer(delta: number) {
   const moving = !artilleryView.aiming && (forwardInput !== 0 || sideInput !== 0);
   const crouchRequested =
     artilleryView.aiming ||
-    browserInput.keys.has("ControlLeft") ||
-    browserInput.keys.has("ControlRight");
+    browserInput.keys.has(CONTROL_CODES.crouchLeft) ||
+    browserInput.keys.has(CONTROL_CODES.crouchRight);
   if (!physicsPlayer) throw new Error("Physics player is not initialized");
   player.isCrouching = crouchRequested || !physicsPlayer.canStand(TUNING.player.standingHeight);
   const playerHeight = player.isCrouching
@@ -2344,8 +2358,8 @@ function updatePlayer(delta: number) {
     : TUNING.player.standingHeight;
   const speed = player.isCrouching
     ? TUNING.player.crouchSpeed
-    : browserInput.keys.has("ShiftLeft") ||
-      browserInput.keys.has("ShiftRight")
+    : browserInput.keys.has(CONTROL_CODES.sprintLeft) ||
+      browserInput.keys.has(CONTROL_CODES.sprintRight)
       ? TUNING.player.sprintSpeed
       : TUNING.player.walkSpeed;
 
@@ -2979,14 +2993,14 @@ browserInput = new BrowserInputAdapter(
     onMouseDown: (button) => {
       if (trainingMenu?.open) return;
       if (pointerLocked && lifecycleCamera.active) {
-        if (button === 0) lifecycleCamera.returnToPlayer();
+        if (button === CONTROL_MOUSE_BUTTONS.fire) lifecycleCamera.returnToPlayer();
         return;
       }
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
       if (trainingPlacement) {
-        if (button === 2) trainingPlacement = undefined;
-        else if (button === 0) {
+        if (button === CONTROL_MOUSE_BUTTONS.aim) trainingPlacement = undefined;
+        else if (button === CONTROL_MOUSE_BUTTONS.fire) {
           const preview = fieldToolPlacement(trainingPlacement.item);
           if (!preview || preview.reason) setToast("CANNOT PLACE HERE", 2, preview?.reason);
           else {
@@ -2997,37 +3011,37 @@ browserInput = new BrowserInputAdapter(
         return;
       }
       if (artilleryView.owner && !artilleryView.moving) {
-        if (button === 0) artilleryAction("target");
+        if (button === CONTROL_MOUSE_BUTTONS.fire) artilleryAction("target");
         return;
       }
       if (artilleryView.owner && artilleryView.moving) {
-        if (button === 0 && fieldToolPreview) useFieldTool();
-        if (button === 2) fieldToolPreview = undefined;
+        if (button === CONTROL_MOUSE_BUTTONS.fire && fieldToolPreview) useFieldTool();
+        if (button === CONTROL_MOUSE_BUTTONS.aim) fieldToolPreview = undefined;
         return;
       }
       if (heldRepair) return;
       if (classEquipment.tool) {
-        if (button === 0) useClassEquipment();
-        if (button === 2) classEquipment.aim(true);
+        if (button === CONTROL_MOUSE_BUTTONS.fire) useClassEquipment();
+        if (button === CONTROL_MOUSE_BUTTONS.aim) classEquipment.aim(true);
         return;
       }
-      if (button === 2 && sentryClient.previewActive) {
+      if (button === CONTROL_MOUSE_BUTTONS.aim && sentryClient.previewActive) {
         sentryClient.cancel();
         syncWeaponPresentation();
         return;
       }
-      if (button === 0 && sentryClient.primary()) {
+      if (button === CONTROL_MOUSE_BUTTONS.fire && sentryClient.primary()) {
         fireHeld = false;
         aimHeld = false;
         syncWeaponPresentation();
         return;
       }
       if (fieldToolPreview) {
-        if (button === 0 && !isHoldingObject()) useFieldTool();
-        if (button === 2) fieldToolPreview = undefined;
+        if (button === CONTROL_MOUSE_BUTTONS.fire && !isHoldingObject()) useFieldTool();
+        if (button === CONTROL_MOUSE_BUTTONS.aim) fieldToolPreview = undefined;
         return;
       }
-      if (button === 0) {
+      if (button === CONTROL_MOUSE_BUTTONS.fire) {
         if (primaryClickAction(isHoldingObject()) === "throw-held-object") {
           fireHeld = false;
           throwHeldObject();
@@ -3036,7 +3050,7 @@ browserInput = new BrowserInputAdapter(
           fireWeapon(true);
         }
       }
-      if (button === 2) {
+      if (button === CONTROL_MOUSE_BUTTONS.aim) {
         if (weaponSystem.getActiveIndex() === STICKY_BOMB_INDEX) {
           if (equippedBombKind(soldierClassSelection.activeClassId, soldierClassSelection.activeToolOptionIds) === "stickyBomb") {
             stickyBombMode = stickyBombMode === "bomb" ? "detonator" : "bomb";
@@ -3050,9 +3064,9 @@ browserInput = new BrowserInputAdapter(
       }
     },
     onMouseUp: (button) => {
-      if (button === 0) fireHeld = false;
-      if (button === 2) classEquipment.aim(false);
-      if (button === 2 && weaponSystem.getActiveIndex() !== STICKY_BOMB_INDEX) {
+      if (button === CONTROL_MOUSE_BUTTONS.fire) fireHeld = false;
+      if (button === CONTROL_MOUSE_BUTTONS.aim) classEquipment.aim(false);
+      if (button === CONTROL_MOUSE_BUTTONS.aim && weaponSystem.getActiveIndex() !== STICKY_BOMB_INDEX) {
         aimHeld = false;
         updateHud();
       }
@@ -3075,7 +3089,7 @@ browserInput = new BrowserInputAdapter(
       cycleWeapon(deltaY);
     },
     onKeyDown: (event) => {
-  if (event.code === "Tab" && trainingMenu && (pointerLocked || trainingMenu.open || !game.classList.contains("menu-open")) &&
+  if (event.code === CONTROL_CODES.trainingMenu && trainingMenu && (pointerLocked || trainingMenu.open || !game.classList.contains("menu-open")) &&
     gameplayReady() && !lifecycleCamera.active && !playerHealth.dead && !performanceMonitor.isBenchmarking) {
     event.preventDefault();
     if (event.repeat) return;
@@ -3095,18 +3109,18 @@ browserInput = new BrowserInputAdapter(
   }
   if (trainingMenu?.open) {
     browserInput.keys.delete(event.code);
-    if (event.code === "Escape") {
+    if (event.code === CONTROL_CODES.deployMenu) {
       trainingPlacement = undefined;
       closeTrainingMenu();
     }
     return;
   }
-  if (event.code === "Escape" && trainingPlacement) {
+  if (event.code === CONTROL_CODES.deployMenu && trainingPlacement) {
     trainingPlacement = undefined;
     return;
   }
   if (sessionMenu.resultsOpen) return;
-  if (event.code === "Escape") {
+  if (event.code === CONTROL_CODES.deployMenu) {
     if (lifecycleCamera.active && game.classList.contains("menu-open") && !pointerLocked) {
       gameMenu.resumeGameplay(false);
       return;
@@ -3121,7 +3135,7 @@ browserInput = new BrowserInputAdapter(
     requestEarlyRespawn)) return;
   if (!pointerLocked || !gameplayReady()) return;
   if (playerHealth.dead && !locallyDowned) return;
-  if (event.code === "KeyB" && !event.repeat) {
+  if (event.code === CONTROL_CODES.benchmark && !event.repeat) {
     if (performanceMonitor.isBenchmarking) {
       performanceMonitor.cancelBenchmark();
     } else {
@@ -3136,42 +3150,42 @@ browserInput = new BrowserInputAdapter(
     return;
   }
   if (performanceMonitor.isBenchmarking) return;
-  if (["Space", "ControlLeft", "ControlRight"].includes(event.code)) {
+  if ([CONTROL_CODES.jump, CONTROL_CODES.crouchLeft, CONTROL_CODES.crouchRight].includes(event.code)) {
     event.preventDefault();
   }
 
   if (event.repeat) return;
   if (locallyDowned) return;
-  if (event.code === "KeyV") {
+  if (event.code === CONTROL_CODES.melee) {
     if (localPunchElapsed() === undefined && !heldRepair && !reviveIntent && !classEquipment.tool &&
       !artilleryView.owner && !isHoldingObject() && !fieldToolPreview && weaponSystem.getActive().reloadTimer === 0) {
       network?.sendPunch();
     } else setToast("PUNCH UNAVAILABLE");
     return;
   }
-  if (localPunchElapsed() !== undefined && ["KeyE", "KeyG", "KeyQ", "KeyR"].includes(event.code)) return;
-  if (event.code === "KeyE" && beginRevive()) return;
+  if (localPunchElapsed() !== undefined && [CONTROL_CODES.interact, CONTROL_CODES.grenade, CONTROL_CODES.deployable, CONTROL_CODES.reload].includes(event.code)) return;
+  if (event.code === CONTROL_CODES.interact && beginRevive()) return;
   if (artilleryView.owner) {
     if (artilleryView.aiming) {
-      if (event.code === "KeyE") exitArtillery();
-      else if (event.code === "KeyQ") artilleryAction("move");
+      if (event.code === CONTROL_CODES.interact) exitArtillery();
+      else if (event.code === CONTROL_CODES.deployable) artilleryAction("move");
       return;
     }
-    if (event.code === "KeyE" || event.code === "KeyQ") {
+    if (event.code === CONTROL_CODES.interact || event.code === CONTROL_CODES.deployable) {
       fieldToolPreview = fieldToolPreview ? undefined : "artillery";
       return;
     }
-    if (event.code === "KeyG") {
+    if (event.code === CONTROL_CODES.grenade) {
       medicalKitNotice("ARTILLERY HELD", "Q OR E PLACEMENT PREVIEW / LMB PLACE / NO THROW");
       return;
     }
   }
-  if ((heldRepair || classEquipment.tool) && (event.code === "KeyQ" || event.code === "KeyG")) return;
-  if (event.code === "KeyG" && (fieldToolPreview || sentryClient.previewActive || sentryClient.held())) {
+  if ((heldRepair || classEquipment.tool) && (event.code === CONTROL_CODES.deployable || event.code === CONTROL_CODES.grenade)) return;
+  if (event.code === CONTROL_CODES.grenade && (fieldToolPreview || sentryClient.previewActive || sentryClient.held())) {
     medicalKitNotice("HANDS OCCUPIED", sentryClient.held() ? "PLACE THE HELD SENTRY FIRST" : "CANCEL PLACEMENT PREVIEW FIRST");
     return;
   }
-  if (event.code === "KeyQ") {
+  if (event.code === CONTROL_CODES.deployable) {
     if (event.repeat) return;
     const option = soldierClassSelection.activeToolOptionIds.find((id) =>
       !soldierClassSelection.activeLoadout.builtInToolOptionIds.some((builtIn) => builtIn === id));
@@ -3206,25 +3220,25 @@ browserInput = new BrowserInputAdapter(
       return;
     }
     medicalKitNotice("NO Q DEPLOYABLE", "HOLD E FOR BUILT-IN CLASS EQUIPMENT");
-  } else if (event.code === "KeyE" && event.repeat) {
+  } else if (event.code === CONTROL_CODES.interact && event.repeat) {
     return;
-  } else if (event.code === "KeyE" && interactArtillery()) {
+  } else if (event.code === CONTROL_CODES.interact && interactArtillery()) {
     return;
-  } else if (event.code === "KeyE" && beginRepair()) {
+  } else if (event.code === CONTROL_CODES.interact && beginRepair()) {
     return;
-  } else if (event.code === "KeyE" && (sentryClient.held() || (!isHoldingObject() && sentryClient.interact("grab")))) {
+  } else if (event.code === CONTROL_CODES.interact && (sentryClient.held() || (!isHoldingObject() && sentryClient.interact("grab")))) {
     fireHeld = false;
     aimHeld = false;
     if (sentryClient.held()) sentryClient.togglePreview();
     syncWeaponPresentation();
-  } else if (event.code === "KeyE" && beginClassEquipment()) {
+  } else if (event.code === CONTROL_CODES.interact && beginClassEquipment()) {
     return;
-  } else if (event.code === "KeyI") {
+  } else if (event.code === CONTROL_CODES.inspect) {
     worldInspector.setHeld(true);
-  } else if (event.code === "Space" && player.grounded) {
+  } else if (event.code === CONTROL_CODES.jump && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
-  } else if (event.code === "KeyE" && network?.status === "online") {
+  } else if (event.code === CONTROL_CODES.interact && network?.status === "online") {
     if (heldServerBox() !== undefined || heldServerStickyBomb() !== undefined || heldMedicalKit() !== undefined || ammoCrateVisuals.held() !== undefined) {
       network.sendRelease();
     } else {
@@ -3245,7 +3259,7 @@ browserInput = new BrowserInputAdapter(
         else network.sendGrab(physicsSandbox.boxIds[index]);
       }
     }
-  } else if (event.code === "KeyG" && network?.status === "online") {
+  } else if (event.code === CONTROL_CODES.grenade && network?.status === "online") {
     const direction = playerAimDirection();
     if (grenadeAmmo <= 0) {
       setToast("OUT OF GRENADES — RESUPPLY REQUIRED");
@@ -3255,20 +3269,20 @@ browserInput = new BrowserInputAdapter(
       network.sendExplosive({ kind: "grenade", origin: playerEyePosition(), direction });
       grenadeCooldown = EXPLOSIVE_RULES.grenade.cooldown;
     }
-  } else if (event.code === "KeyR") {
+  } else if (event.code === CONTROL_CODES.reload) {
     startReload();
-  } else if (event.code === "Digit1") {
+  } else if (event.code === CONTROL_CODES.weaponPrimary) {
     setWeapon(0);
-  } else if (event.code === "Digit2") {
+  } else if (event.code === CONTROL_CODES.weaponSecondary) {
     setWeapon(1);
-  } else if (event.code === "Digit3") {
+  } else if (event.code === CONTROL_CODES.weaponLauncher) {
     setWeapon(GRENADE_LAUNCHER_INDEX);
   }
     },
     onKeyUp: (event) => {
       browserInput.keys.delete(event.code);
       if (trainingMenu?.open) return;
-      if (event.code === "KeyE") {
+      if (event.code === CONTROL_CODES.interact) {
         stopRevive();
         stopClassEquipment();
         const target = aimedRepair()?.target;
@@ -3281,7 +3295,7 @@ browserInput = new BrowserInputAdapter(
         }
         stopRepair();
       }
-      if (event.code === "KeyI") clearInspection();
+      if (event.code === CONTROL_CODES.inspect) clearInspection();
     },
     onBlur: () => {
       if (!trainingMenu?.open) trainingPlacement = undefined;
@@ -3331,7 +3345,7 @@ function animate(now: number) {
     if (boltScopeZoom.textContent !== zoomLabel) boltScopeZoom.textContent = zoomLabel;
   }
   if (classEquipment.tool && (!pointerLocked || playerHealth.dead || network?.localState.downed ||
-    performanceMonitor.isBenchmarking || !browserInput.keys.has("KeyE") || isHoldingObject() ||
+    performanceMonitor.isBenchmarking || !browserInput.keys.has(CONTROL_CODES.interact) || isHoldingObject() ||
     !classEquipmentAvailable(classEquipment.tool))) stopClassEquipment();
   updateRepair(now);
   if (pendingPackRequest && now >= pendingPackRequest.deadline) {

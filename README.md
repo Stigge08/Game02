@@ -67,6 +67,8 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | B | Start/cancel the fixed 10-second benchmark |
 | Esc | Open Deploy / Settings |
 
+The visual controls reference is available from **Deploy → View Controls** and **Settings → Controls**. Its keyboard and mouse bindings are shared with gameplay input definitions in `src/application/controlBindings.ts`; the generated reference lives in `src/presentation/controlBindings.ts`.
+
 Interaction priority and class-tool details are described in the relevant [mode and system documentation](documentation/INDEX.md). In Training Range, changing your loadout while alive applies immediately with full ammo. In objective modes, changes after first deployment are queued for the next respawn. Respawn returns directly to gameplay.
 
 Stand within view and reach of a supply station or a deployed Support ammo crate to replenish reserves and carried explosives. While downed, move the mouse to take over the camera or left-click to return to your character. After three seconds, press Space or Enter or click the Respawn button to request an early respawn.

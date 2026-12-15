@@ -362,3 +362,11 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 - The 3D map preview continues rendering while the pointer or touch drag changes the camera. Automatic orbit pauses only while dragging; the preview resumes its orbit from the manually adjusted angle on release.
 - This is a presentation-only animation-loop change. Automated tests, type-check, production build and browser interaction review have not yet been run.
+
+
+### Production UI — Phase 4 Settings and Controls
+
+- Reorganized Settings into Controls, Gameplay and Tools. Existing camera view, mouse sensitivity and bot difficulty remain functional under Gameplay; unsupported Video, Audio and Interface controls were not added.
+- Added a grouped, read-only controls reference directly in Deploy and under Settings > Controls. Keyboard and mouse labels are derived from canonical binding constants shared with gameplay input routing and the browser input adapter; remapping is not implemented.
+- Kept the Training Range Tab panel unchanged for this phase; resolving its conflict with the future hold-Tab scoreboard remains Phase 6 work.
+- Added focused tests for canonical binding coverage and settings/controls navigation. Tests, type-check, production build and browser/mobile review have not yet been run.
