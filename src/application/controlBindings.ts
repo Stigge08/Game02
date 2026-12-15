@@ -23,6 +23,12 @@ export const CONTROL_CODES = {
   deployMenu: "Escape",
 } as const;
 
+export const CONTROL_MOUSE_ACTIONS = {
+  wheelEvent: "wheel",
+  wheelLabel: "Mouse wheel",
+  lookLabel: "Mouse movement",
+} as const;
+
 export const CONTROL_MOUSE_BUTTONS = {
   fire: 0,
   aim: 2,
