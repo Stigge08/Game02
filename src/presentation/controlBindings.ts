@@ -34,6 +34,8 @@ export type ControlEntry = {
   action: string;
   input: string;
   detail?: string;
+  codes?: readonly string[];
+  mouseButton?: number;
 };
 
 export type ControlGroup = {
@@ -42,65 +44,76 @@ export type ControlGroup = {
   entries: readonly ControlEntry[];
 };
 
+function formatControlCode(code: string): string {
+  if (code === "Space") return "Space";
+  if (code === "Tab") return "Tab";
+  if (code === "Escape") return "Esc";
+  if (code.startsWith("Shift")) return "Shift";
+  if (code.startsWith("Control")) return "Ctrl";
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code.startsWith("Key")) return code.slice(3);
+  return code;
+}
+
 /** Canonical player-facing bindings. Gameplay input routing imports these same codes. */
 export const CONTROL_GROUPS: readonly ControlGroup[] = [
   {
     id: "movement",
     title: "Movement",
     entries: [
-      { action: "Move", input: "W A S D" },
+      { action: "Move", codes: [CONTROL_CODES.moveForward, CONTROL_CODES.moveLeft, CONTROL_CODES.moveBackward, CONTROL_CODES.moveRight] },
       { action: "Look", input: "Mouse movement" },
-      { action: "Sprint", input: "Shift" },
-      { action: "Crouch", input: "Ctrl" },
-      { action: "Jump", input: "Space" },
+      { action: "Sprint", codes: [CONTROL_CODES.sprintLeft, CONTROL_CODES.sprintRight] },
+      { action: "Crouch", codes: [CONTROL_CODES.crouchLeft, CONTROL_CODES.crouchRight] },
+      { action: "Jump", codes: [CONTROL_CODES.jump] },
     ],
   },
   {
     id: "combat",
     title: "Combat",
     entries: [
-      { action: "Fire / use", input: "Left mouse" },
-      { action: "Aim / secondary", input: "Right mouse", detail: "Context-sensitive for class equipment and explosives." },
-      { action: "Melee punch", input: "V" },
-      { action: "Throw hand grenade", input: "G" },
+      { action: "Fire / use", mouseButton: CONTROL_MOUSE_BUTTONS.fire },
+      { action: "Aim / secondary", mouseButton: CONTROL_MOUSE_BUTTONS.aim, detail: "Context-sensitive for class equipment and explosives." },
+      { action: "Melee punch", codes: [CONTROL_CODES.melee] },
+      { action: "Throw hand grenade", codes: [CONTROL_CODES.grenade] },
     ],
   },
   {
     id: "weapons",
     title: "Weapons",
     entries: [
-      { action: "Reload", input: "R" },
-      { action: "Primary / sidearm / launcher", input: "1 / 2 / 3" },
+      { action: "Reload", codes: [CONTROL_CODES.reload] },
+      { action: "Primary / sidearm / launcher", codes: [CONTROL_CODES.weaponPrimary, CONTROL_CODES.weaponSecondary, CONTROL_CODES.weaponLauncher] },
       { action: "Cycle weapon", input: "Mouse wheel" },
       { action: "Scope zoom", input: "Mouse wheel", detail: "While aiming with the magnifying Bolt-Action Rifle scope." },
-      { action: "Switch camera", input: "Middle mouse" },
+      { action: "Switch camera", mouseButton: CONTROL_MOUSE_BUTTONS.switchCamera },
     ],
   },
   {
     id: "interaction",
     title: "Interaction",
     entries: [
-      { action: "Interact / pick up / repair", input: "Hold E", detail: "Also activates built-in class equipment; hold to revive a Medic teammate." },
-      { action: "Class deployable", input: "Q", detail: "Equips or previews the current class deployable." },
-      { action: "Inspect object", input: "Hold I" },
+      { action: "Interact / pick up / repair", codes: [CONTROL_CODES.interact], detail: "Also activates built-in class equipment; hold to revive a Medic teammate." },
+      { action: "Class deployable", codes: [CONTROL_CODES.deployable], detail: "Equips or previews the current class deployable." },
+      { action: "Inspect object", codes: [CONTROL_CODES.inspect] },
     ],
   },
   {
     id: "equipment",
     title: "Class equipment",
     entries: [
-      { action: "Use equipped item", input: "Left mouse" },
-      { action: "Aim / secondary action", input: "Right mouse" },
-      { action: "Built-in equipment", input: "Hold E", detail: "Behavior depends on the selected class and equipped tool." },
+      { action: "Use equipped item", mouseButton: CONTROL_MOUSE_BUTTONS.fire },
+      { action: "Aim / secondary action", mouseButton: CONTROL_MOUSE_BUTTONS.aim },
+      { action: "Built-in equipment", codes: [CONTROL_CODES.interact], detail: "Behavior depends on the selected class and equipped tool." },
     ],
   },
   {
     id: "interface",
     title: "Interface",
     entries: [
-      { action: "Training Range panel", input: "Tab", detail: "Training Range only; currently opens the loadout and host controls panel." },
-      { action: "Deploy / Settings", input: "Esc" },
-      { action: "Start / cancel benchmark", input: "B" },
+      { action: "Training Range panel", codes: [CONTROL_CODES.trainingMenu], detail: "Training Range only; currently opens the loadout and host controls panel." },
+      { action: "Deploy / Settings", codes: [CONTROL_CODES.deployMenu] },
+      { action: "Start / cancel benchmark", codes: [CONTROL_CODES.benchmark] },
     ],
   },
 ] as const;
@@ -121,7 +134,9 @@ export function renderControlsLegend(host: HTMLElement): void {
       action.textContent = entry.action;
       const value = document.createElement("dd");
       const key = document.createElement("kbd");
-      key.textContent = entry.input;
+      key.textContent = entry.mouseButton !== undefined
+        ? ["Left mouse", "Middle mouse", "Right mouse"][entry.mouseButton]
+        : entry.codes?.map(formatControlCode).filter((value, index, values) => values.indexOf(value) === index).join(" / ") ?? entry.input ?? "";
       value.append(key);
       if (entry.detail) {
         const detail = document.createElement("small");
