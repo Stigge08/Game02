@@ -3318,7 +3318,7 @@ button {
   margin-bottom: 12px;
 }
 .class-selection-options {
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 7px;
 }
 .class-option[data-selected="true"] .class-option-details {
