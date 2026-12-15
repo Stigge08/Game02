@@ -225,7 +225,7 @@ export class SoldierClassSelection {
       facts.className = "class-profile-facts";
       for (const [label, value] of [
         ["STRENGTHS", CLASS_PROFILE_NOTES[definition.id].strengths],
-        ["TRADE-OFFS", CLASS_PROFILE_NOTES[definition.id].tradeoffs],
+        ["WEAKNESSES / TRADE-OFFS", CLASS_PROFILE_NOTES[definition.id].tradeoffs],
       ] as const) {
         const fact = document.createElement("section");
         fact.className = "class-profile-fact";
