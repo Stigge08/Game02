@@ -30,12 +30,6 @@ function getModeId(mode: string | undefined): string {
   return mode ?? "training";
 }
 
-function getModeLabel(mode: string | undefined): string {
-  if (mode === CHECKPOINT_ROOM) return "Checkpoint";
-  if (mode === BASE_DESTRUCTION_ROOM) return "Base Destruction";
-  return "Training Range";
-}
-
 export class PlaySessionMenu {
   private readonly score;
   private readonly notice;
