@@ -201,14 +201,15 @@ export class SoldierClassSelection {
       const tradeoffSummary = document.createElement("span");
       tradeoffSummary.className = "class-option-profile-summary";
       tradeoffSummary.textContent = `TRADE-OFF · ${CLASS_PROFILE_NOTES[definition.id].tradeoffs}`;
-      const thumbnail = this.previewTemplate.content.cloneNode(true) as DocumentFragment;
-      const thumbnailArt = thumbnail.querySelector<HTMLElement>(".class-preview");
-      if (thumbnailArt) {
-        thumbnailArt.classList.add("class-preview--thumbnail");
-        thumbnailArt.dataset.classId = definition.id;
-        const thumbnailMark = thumbnailArt.querySelector<HTMLElement>(".class-preview-mark");
-        if (thumbnailMark) thumbnailMark.textContent = definition.name.slice(0, 1).toUpperCase();
-      }
+      const thumbnailArt = document.createElement("span");
+      thumbnailArt.className = "class-preview class-preview--thumbnail";
+      thumbnailArt.dataset.classId = definition.id;
+      thumbnailArt.setAttribute("aria-hidden", "true");
+      const thumbnailSvg = this.previewTemplate.content.querySelector("svg")?.cloneNode(true);
+      const thumbnailMark = document.createElement("span");
+      thumbnailMark.className = "class-preview-mark";
+      thumbnailMark.textContent = definition.name.slice(0, 1).toUpperCase();
+      if (thumbnailSvg) thumbnailArt.append(thumbnailSvg, thumbnailMark);
       const loadout = getDefaultSoldierLoadout(definition.id);
       const weapons = document.createElement("span");
       weapons.className = "class-option-summary";
@@ -383,7 +384,7 @@ export class SoldierClassSelection {
       }
       details.append(copy);
 
-      button.append(thumbnail, title, roleSummary, strengthSummary, tradeoffSummary, weapons, tools);
+      button.append(thumbnailArt, title, roleSummary, strengthSummary, tradeoffSummary, weapons, tools);
       button.addEventListener("click", () => this.select(definition.id));
       card.append(button, details);
       this.optionsElement.append(card);
