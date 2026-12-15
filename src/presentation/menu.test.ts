@@ -228,7 +228,6 @@ describe("categorized settings and controls access", () => {
     const first = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
     const last = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
     elements.startScreen.querySelectorAll = vi.fn(() => [first, last]) as unknown as typeof elements.startScreen.querySelectorAll;
-    elements.startScreen.ownerDocument.activeElement = {} as Element;
     elements.startScreen.contains = vi.fn(() => false);
     const listeners = new Map<string, EventListener>();
     elements.startScreen.addEventListener = vi.fn((type, listener) => listeners.set(type, listener as EventListener));
