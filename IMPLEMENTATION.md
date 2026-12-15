@@ -6,7 +6,7 @@ This page records current implementation and executed verification evidence. His
 
 | Experience | Current state | Main source |
 |---|---|---|
-| Training Range | Server-backed sandbox with a Tab-toggle panel for loadouts, bots, barrels and a non-combat mirror | `server/rooms/GameRoom.ts`, `shared/trainingRange.ts`, `src/presentation/trainingMenu.ts` |
+| Training Range | Server-backed sandbox with a T-toggle panel for loadouts, bots, barrels and a non-combat mirror | `server/rooms/GameRoom.ts`, `shared/trainingRange.ts`, `src/presentation/trainingMenu.ts` |
 | Checkpoint | Playable 2v2 round with bot replacement, capture point and first-to-60 scoring | `shared/checkpoint.ts`, `server/rooms/GameRoom.ts` |
 | Base Destruction | Playable 2v2 graybox with bot replacement, structural collapse, respawn lockout and elimination results | `shared/baseDestruction.ts`, `server/rooms/GameRoom.ts`, `src/presentation/playSession.ts` |
 
@@ -33,10 +33,10 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 
 ### Unified Training Range verification
 
-- The retired Sparring room is no longer registered. The standard range starts with three bots and three spawned barrels; the host controls placement, freeze and clear. The panel toggles with Tab and has a Close button.
+- The retired Sparring room is no longer registered. The standard range starts with three bots and three spawned barrels; the host controls placement, freeze and clear. The panel used Tab at the time of this verification; it now uses T, with Tab reserved for the live scoreboard.
 - Targeted tests passed for the startup roster, host authority and transfer, direct and explicit placement, barrel cleanup and reuse, bot freeze/thaw, mirror collision and reconnect replay. The production build passed with the existing chunk-size warning.
 - After adding repeated Spawn Ahead and the full Deploy picker with immediate ammo refills, all 702 tests across 96 files passed (`npm test -- --maxWorkers=2 --silent=true`), and the production build passed. Automated coverage includes repeat placement of six wooden barrels and an immediate guest loadout change without respawning.
-- Owner playtest: check Tab, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
+- Owner playtest: check T, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
 
 ## Production UI — Launch / Deploy phase
 
@@ -368,7 +368,7 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 - Reorganized Settings into Controls, Gameplay and Tools. Existing camera view, mouse sensitivity and bot difficulty remain functional under Gameplay; unsupported Video, Audio and Interface controls were not added.
 - Added a grouped, read-only controls reference directly in Deploy and under Settings > Controls. Keyboard and mouse labels are derived from canonical binding constants shared with gameplay input routing and the browser input adapter; remapping is not implemented.
-- Kept the Training Range Tab panel unchanged for this phase; resolving its conflict with the future hold-Tab scoreboard remains Phase 6 work.
+- At the time of Phase 4, the Training Range panel still used Tab; Phase 6 reassigns it to T and reserves Tab for the live scoreboard.
 - Added focused tests for canonical binding coverage and settings/controls navigation. Tests, type-check, production build and browser/mobile review have not yet been run.
 
 
@@ -378,3 +378,18 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Added a shared native confirmation dialog for leaving an active or recoverable session when switching modes and for creating a fresh session (including the Tools reset action). Escape and Cancel abort the action; mode preferences are persisted only after confirmation; network disconnect/navigation occurs only after acceptance.
 - Applied shared responsive surface, focus and touch-target styling to confirmation and round-results dialogs. Confirmation keyboard input is isolated from gameplay handlers.
 - Added focused tests for confirmation resolution and menu focus/back state. Test execution, type-check, production build and browser review have not yet been run. Owner review remains for keyboard-only navigation, Escape cancellation, mode switching, fresh-session confirmation, results dismissal and mobile dialog sizing.
+
+
+### Production UI — Phase 6 live scoreboard implementation
+
+Implemented on `feature/live-hold-scoreboard` (pending review/merge).
+
+- Added a non-pausing live scoreboard overlay with separate Blue/Red rosters for Checkpoint and Base Destruction, and a non-competitive Training Range roster.
+- Player rows use a canonical SVG emblem for Assault, Medic, Support, Engineer or Recon, plus player/bot identity, local-player highlighting, kills, deaths and K/D.
+- Player roster, class, team, kills/deaths, Checkpoint scores and Base Destruction remaining base integrity are read from the current synchronized server state. Personal points are deterministic presentation-only simulated values (marked `PTS*`); no mock values are written to replicated state.
+- Human display names are not part of the current replicated player schema, so rows use generic Player/Bot labels. Assists, revives and support totals are omitted rather than fabricated because those statistics are not currently tracked.
+- Tab is the hold-to-view scoreboard key in every mode. The browser's default Tab focus traversal is prevented only during active gameplay; ordinary menu/dialog focus navigation is preserved. The Training Range panel moves to T.
+- Added a mobile press-and-hold scoreboard control, cancellation/release handling and a Deploy-menu access route. The overlay does not pause gameplay or acquire pointer lock.
+- Added model tests for mode-specific values, base integrity percentages, empty state and deterministic simulated points.
+
+Verification not yet run on this branch: focused Vitest tests, `npm run check`, `npm run build`. No browser/mobile/two-client playtest was run. Owner review should verify Tab down/up, repeat, blur/focus loss, menu/dialog navigation, T panel access, scoreboard live updates, mode-specific data, mobile hold/release/cancel/leave and Deploy-menu close/focus behavior.

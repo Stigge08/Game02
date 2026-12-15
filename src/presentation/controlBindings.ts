@@ -85,7 +85,8 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     id: "interface",
     title: "Interface",
     entries: [
-      { action: "Training Range panel", codes: [CONTROL_CODES.trainingMenu], detail: "Training Range only; currently opens the loadout and host controls panel." },
+      { action: "Hold match scoreboard", codes: [CONTROL_CODES.scoreboard], detail: "Hold to show; release to dismiss during gameplay." },
+      { action: "Training Range panel", codes: [CONTROL_CODES.trainingMenu], detail: "Training Range only; opens the loadout and host controls panel." },
       { action: "Deploy / Settings", codes: [CONTROL_CODES.deployMenu] },
       { action: "Start / cancel benchmark", codes: [CONTROL_CODES.benchmark] },
       { action: "Early respawn while downed", codes: [CONTROL_CODES.jump, CONTROL_CODES.confirmRespawn, CONTROL_CODES.confirmRespawnNumpad] },

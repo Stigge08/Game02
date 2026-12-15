@@ -264,6 +264,38 @@ export class NetworkClient implements NetworkPort {
     return this.room?.sessionId;
   }
 
+  /** Read-only presentation snapshot; all player and round values remain server-owned. */
+  getScoreboardSnapshot() {
+    const room = this.room;
+    if (!room || this.statusValue !== "online") return undefined;
+    const round = room.state.round;
+    return {
+      players: Array.from(room.state.players, ([id, player]) => ({
+        id,
+        team: player.team,
+        bot: player.bot,
+        classId: player.classId,
+        kills: player.kills,
+        deaths: player.deaths,
+        alive: player.alive,
+        downed: player.downed,
+      })),
+      round: {
+        number: round.number,
+        active: round.active,
+        winner: round.winner,
+        blue: round.blue,
+        red: round.red,
+        blueBase: round.blueBase,
+        redBase: round.redBase,
+        owner: round.owner,
+        contested: round.contested,
+        captureProgress: round.captureProgress,
+        capturingTeam: round.capturingTeam,
+      },
+    };
+  }
+
   teamOf(id: string): number {
     return this.room?.state.players.get(id)?.team ?? 0;
   }

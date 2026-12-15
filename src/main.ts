@@ -105,6 +105,7 @@ import {
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
 import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "./application/controlBindings";
 import { renderControlsLegend } from "./presentation/controlBindings";
+import { MatchScoreboard } from "./presentation/scoreboard";
 import { ConfirmationDialog } from "./presentation/confirmationDialog";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
@@ -253,6 +254,17 @@ const trainingMenu = trainingRange ? new TrainingMenu(game, getElement<HTMLEleme
     trainingPlacement = placement;
     trainingMenu?.notice("Close the panel, then click the range to regain mouse look.");
   }, closeTrainingMenu) : undefined;
+const scoreboard = new MatchScoreboard({
+  root: getElement<HTMLElement>("#match-scoreboard"),
+  title: getElement<HTMLElement>("#scoreboard-title"),
+  summary: getElement<HTMLElement>("#scoreboard-summary"),
+  content: getElement<HTMLElement>("#scoreboard-content"),
+  note: getElement<HTMLElement>("#scoreboard-note"),
+  closeButton: getElement<HTMLButtonElement>("#scoreboard-close"),
+  holdButton: getElement<HTMLButtonElement>("#scoreboard-hold"),
+  menuButton: getElement<HTMLButtonElement>("#scoreboard-menu-button"),
+  menuSurface: getElement<HTMLElement>("#start-screen"),
+}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training");
 const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;
@@ -283,6 +295,8 @@ network = serverUrl
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
+          scoreboard.hide();
+          scoreboardKeyboardHeld = false;
           trainingMenu?.setOpen(false);
           trainingPlacement = undefined;
           trainingState = undefined;
@@ -1439,6 +1453,8 @@ const detachedHelmets: { lifetime: number; visual: ReturnType<typeof animateDeta
 const HELMET_FADE_SECONDS = 0.35;
 
 let pointerLocked = false;
+let scoreboardKeyboardHeld = false;
+let scoreboardRefreshAt = 0;
 let aimHeld = false;
 let fireHeld = false;
 let stickyBombMode: "bomb" | "detonator" = "bomb";
@@ -2976,6 +2992,7 @@ browserInput = new BrowserInputAdapter(
         roundTransitions.onDeploy();
         gameMenu.setPlayButtonMode(true, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
         gameMenu.resumeGameplay(true);
+        scoreboard.hide();
       }
       const downed = downedPresentation.isDowned(network?.status === "online" ? network.localState : undefined);
       game.classList.toggle("is-playing", pointerLocked || downed);
@@ -3125,12 +3142,28 @@ browserInput = new BrowserInputAdapter(
     browserInput.keys.delete(event.code);
     return;
   }
+  if (event.code === CONTROL_CODES.deployMenu && scoreboard.isVisible && game.classList.contains("menu-open")) {
+    event.preventDefault();
+    scoreboard.hide();
+    return;
+  }
+  if (event.code === CONTROL_CODES.scoreboard && !game.classList.contains("menu-open") &&
+      !trainingMenu?.open && !sessionMenu.resultsOpen && gameplayReady() &&
+      !performanceMonitor.isBenchmarking && (pointerLocked || document.activeElement === canvas)) {
+    event.preventDefault();
+    if (!event.repeat) {
+      scoreboardKeyboardHeld = true;
+      scoreboard.showFromKeyboard();
+    }
+    return;
+  }
   if (event.code === CONTROL_CODES.trainingMenu && trainingMenu && (pointerLocked || trainingMenu.open || !game.classList.contains("menu-open")) &&
     gameplayReady() && !lifecycleCamera.active && !playerHealth.dead && !performanceMonitor.isBenchmarking) {
     event.preventDefault();
     if (event.repeat) return;
     if (trainingMenu.open) closeTrainingMenu();
     else {
+      scoreboard.hide();
       trainingMenu.update(trainingState, network?.localId);
       trainingMenu.setOpen(true);
       fireHeld = false;
@@ -3154,6 +3187,10 @@ browserInput = new BrowserInputAdapter(
   if (event.code === CONTROL_CODES.deployMenu && trainingPlacement) {
     trainingPlacement = undefined;
     return;
+  }
+  if (event.code === CONTROL_CODES.deployMenu && scoreboardKeyboardHeld) {
+    scoreboardKeyboardHeld = false;
+    scoreboard.hide();
   }
   if (sessionMenu.resultsOpen) return;
   if (event.code === CONTROL_CODES.deployMenu) {
@@ -3317,6 +3354,12 @@ browserInput = new BrowserInputAdapter(
     },
     onKeyUp: (event) => {
       browserInput.keys.delete(event.code);
+      if (event.code === CONTROL_CODES.scoreboard && scoreboardKeyboardHeld) {
+        event.preventDefault();
+        scoreboardKeyboardHeld = false;
+        scoreboard.hideFromKeyboard();
+        return;
+      }
       if (trainingMenu?.open) return;
       if (event.code === CONTROL_CODES.interact) {
         stopRevive();
@@ -3334,6 +3377,8 @@ browserInput = new BrowserInputAdapter(
       if (event.code === CONTROL_CODES.inspect) clearInspection();
     },
     onBlur: () => {
+      scoreboardKeyboardHeld = false;
+      scoreboard.hide();
       if (!trainingMenu?.open) trainingPlacement = undefined;
       stopRevive();
       if (artilleryView.aiming) exitArtillery();
@@ -3361,6 +3406,10 @@ function animate(now: number) {
   requestAnimationFrame(animate);
   damageIndicator.update(player.yaw, now);
   performanceMonitor.sample(now);
+  if (scoreboard.isVisible && now - scoreboardRefreshAt >= 200) {
+    scoreboardRefreshAt = now;
+    scoreboard.update(network?.getScoreboardSnapshot(), network?.localId);
+  }
   gameMenu.updateDiagnostics(
     performanceReadout.textContent ?? "FPS --",
     physicsReadout.textContent ??

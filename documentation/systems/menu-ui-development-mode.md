@@ -22,7 +22,7 @@ The shared Deploy / Settings surface is exposed as a modal dialog while open: ke
 
 Leaving an online, reconnecting or temporarily disconnected session to switch modes requires confirmation before disconnecting. Starting a fresh session, including the Tools reset action, also requires confirmation. These confirmations use a shared native dialog, so keyboard focus is contained and Escape cancels without performing the action. Round results continue to use a native modal dialog; Escape returns to Deploy, and the server remains authoritative for restart and round state.
 
-The standard [Training Range](../modes/training-range.md) currently has a Tab-toggle panel for loadouts and host controls. This conflicts with the approved cross-mode hold-Tab scoreboard direction and will be reassigned during the scoreboard phase; do not treat the current shortcut as the final control design.
+The standard [Training Range](../modes/training-range.md) uses T for its loadout and host-controls panel. Tab is reserved for the cross-mode hold-to-view scoreboard.
 
 ## Shared responsive UI foundation\n\nThe shared interface tokens and baseline responsive rules live at the end of `src/style.css`. They define semantic surface/text/accent tokens, consistent focus rings, touch-sized navigation/actions, safe-area-aware menu and dialog bounds, and responsive navigation/layout behavior.\n\nThe initial viewport review matrix for this milestone is 320×568 (narrow portrait), 390×844 (phone portrait), 844×390 (phone landscape), 768×1024 (tablet portrait), 1024×768 (tablet/compact desktop), and 1440×900 (desktop). Automated layout assertions and actual browser screenshots remain pending; this matrix is the acceptance target, not a claim of verified rendering.\n\n## HUD and feedback
 
@@ -59,3 +59,10 @@ The animation gallery creates an isolated preview world and is excluded from pro
 - Isolated authored-asset viewer: `src/presentation/assetBrowser.ts`.
 
 Read only the affected presentation module and its tests for a focused UI task.
+
+## Live scoreboard controls
+
+- Tab is reserved for the non-pausing live scoreboard during gameplay. The browser's default focus traversal is prevented only while the gameplay canvas/session is active and Tab is held; menu and dialog Tab navigation remains available.
+- The Training Range host/loadout panel uses T instead. The canonical key is owned by `src/application/controlBindings.ts` and displayed through `src/presentation/controlBindings.ts`.
+- On touch layouts, a visible hold control opens the same scoreboard while pressed. Pointer release, cancellation, leaving the control, focus loss and menu transitions dismiss it. Deploy also provides an explicit scoreboard route for accessibility.
+- The scoreboard reads its roster and round snapshot from the live network client. It is presentation-only: it does not change server state, pause the room or acquire pointer lock.

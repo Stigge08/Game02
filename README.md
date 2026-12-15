@@ -36,7 +36,7 @@ The Deploy menu lets you choose a mode, review a rotating 3D preview of that mod
 
 The three playable modes are:
 
-- **Training Range** — the default server-backed sandbox. Press Tab to choose a loadout or, as host, add, freeze, and clear bots and props.
+- **Training Range** — the default server-backed sandbox. Press T to open the controls panel and choose a loadout or, as host, add, freeze, and clear bots and props.
 - **Checkpoint** — a 2v2 capture round for one to four humans, with bots filling empty slots. Capture the central point; first team to 60 wins. Open with `?mode=checkpoint`.
 - **Base Destruction** — a 2v2 test map with bots that humans can replace. Destroy 75% of the opposing base to collapse it and lock that team's respawns, then eliminate its standing players. Open with `?mode=base-destruction`.
 
@@ -63,9 +63,12 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | G | Throw a carried hand grenade |
 | V | Quick punch; hit characters, nudge movable props, or strike cover |
 | I (hold) | Inspect the object under the crosshair |
-| Tab | Toggle Training Range controls; click the range after closing to resume mouse look |
+| Tab (hold) | Show the live match scoreboard; release to dismiss in every mode |
+| T | Toggle Training Range controls panel (Training Range only) |
 | B | Start/cancel the fixed 10-second benchmark |
 | Esc | Open Deploy / Settings |
+
+During active gameplay, Tab is captured by the scoreboard and does not move focus through browser-page controls. Deploy, Settings and dialogs retain normal Tab navigation.
 
 The visual controls reference is available from **Deploy → View Controls** and **Settings → Controls**. Its keyboard and mouse bindings are shared with gameplay input definitions in `src/application/controlBindings.ts`; the generated reference lives in `src/presentation/controlBindings.ts`.
 

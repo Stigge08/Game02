@@ -25,6 +25,9 @@ describe("canonical control bindings", () => {
     expect(listed).toContain(CONTROL_CODES.melee);
     expect(listed).toContain(CONTROL_CODES.inspect);
     expect(listed).toContain(CONTROL_CODES.trainingMenu);
+    expect(listed).toContain(CONTROL_CODES.scoreboard);
+    expect(CONTROL_CODES.trainingMenu).toBe("KeyT");
+    expect(CONTROL_CODES.scoreboard).toBe("Tab");
     expect(listed).toContain(CONTROL_CODES.deployMenu);
     expect(listed).toContain(CONTROL_CODES.benchmark);
   });
