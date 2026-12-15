@@ -51,6 +51,16 @@ Mode selection is available on the Launch / Deploy surface, not as an in-game HU
 Avoid unnecessary intermediate screens: mode, map, class and loadout should be changeable from the Deploy flow without a long wizard. The quick Deploy/Resume action should bypass selectors when the remembered combination remains valid.
 
 
+### Progressive Deploy disclosure
+
+- Keep Training Range, Checkpoint and Base Destruction in a persistent left-side vertical navigation panel throughout Deploy. Highlight the current mode; changing mode uses the existing safe server-session transition and updates the mode-scoped map gallery.
+- Enter Deploy with no map selected. The map gallery is the main content and each real map card uses its grounded preview/artwork, name, description and factual player-capacity/map-characteristic tags.
+- Selecting a map collapses the gallery into a compact thumbnail/name/summary and reveals class selection. A Change Map action returns to the gallery. Class details and class-specific configuration must not appear before a map is selected.
+- Present the selected class with the existing class artwork, role, strengths/trade-offs and equipment. Group weapon/optic, class equipment and protection options; only the selected class exposes its detailed configuration.
+- Keep the Deploy action unavailable until a map is selected and the server session is ready. Remember the existing class/loadout preferences.
+- On small screens, retain always-visible mode navigation in a compact horizontal mode strip and stack the map/class content; preserve touch targets and avoid horizontal page overflow.
+- Load the stylesheet from the HTML document head so mode navigation's full-page session transition does not briefly paint unstyled HTML while the application module loads.
+
 ### Mode-specific map selection
 
 After a player chooses a mode, provide a map-selection step scoped to that mode. Each mode owns its own available-map collection; do not show one global map catalogue that mixes maps regardless of compatibility.
