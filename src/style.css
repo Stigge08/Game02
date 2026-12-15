@@ -957,7 +957,7 @@ button {
   z-index: 2;
   inset: 0;
   display: grid;
-  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   color: var(--ink);
   background:
     linear-gradient(90deg, #10202078 0%, #1422212b 48%, #10202040 100%),
@@ -978,8 +978,6 @@ button {
 }
 
 .start-panel {
-  width: min(900px, calc(100vw - 40px));
-  max-height: calc(100dvh - 40px);
   overflow: auto;
   margin: 0;
   padding: clamp(20px, 3vw, 36px);
@@ -1352,7 +1350,6 @@ button {
 
 .dev-diagnostics {
   display: flex;
-  width: min(100%, 980px);
   flex-direction: column;
   gap: 5px;
   padding: 12px 0;
@@ -1425,11 +1422,13 @@ button {
 }
 .animation-gallery {
   position: relative;
-  height: clamp(320px, 55vh, 620px);
+  min-height: 320px;
   overflow: hidden;
   margin-top: 12px;
 }
 .animation-gallery canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   touch-action: none;
 }
@@ -1694,9 +1693,6 @@ button {
 }
 @media (max-height: 760px) {
   .start-panel {
-    max-height: 94vh;
-    overflow-y: auto;
-    margin: 0;
     padding: 22px;
   }
   .start-panel h1 {
@@ -1713,11 +1709,6 @@ button {
 }
 
 @media (max-width: 720px) {
-  .start-panel {
-    width: calc(100vw - 24px);
-    max-height: calc(100dvh - 24px);
-    padding: 18px;
-  }
   .class-selection-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2197,7 +2188,7 @@ button {
 }
 
 /* Unified developer Asset Browser: one scissored renderer services visible gallery previews. */
-.asset-browser-host{position:relative;height:min(68vh,900px);min-height:390px;max-width:100%;overflow:hidden;border:1px solid #e8eee82b;background:#10191a}
+.asset-browser-host{position:relative;min-height:390px;max-width:100%;overflow:hidden;border:1px solid #e8eee82b;background:#10191a}
 .asset-browser-scroll{position:relative;z-index:0;width:100%;height:100%;overflow:auto;overscroll-behavior:contain}
 .asset-browser-content{position:relative;min-height:100%;padding:10px}
 .asset-browser-render-layer{position:absolute;z-index:2;inset:0 auto auto 0;pointer-events:none;overflow:hidden}
@@ -2236,9 +2227,6 @@ button {
 .dev-rig-showcase>strong{color:var(--lime);font:700 9px var(--mono);letter-spacing:.1em}
 .dev-rig-showcase>p{color:#aebbb3;font:8px/1.5 var(--mono)}
 
-.dev-diagnostics{max-height:min(86vh,1000px);overflow-y:auto;overscroll-behavior:contain}
-
-
 /* Settings is the single home for player preferences and development tools. */
 .settings-subtabs {
   display:flex;
@@ -2270,7 +2258,29 @@ button {
 .settings-subpanel[hidden] { display:none; }
 .settings-subpanel { min-width:0; }
 #settings-player-panel { max-width:620px; }
-#dev-diagnostics { max-height:min(72vh,850px); overflow-y:auto; overscroll-behavior:contain; }
+.start-panel:has(> .settings-panel:not([hidden]) > .dev-diagnostics:not([hidden])),
+.settings-panel:not([hidden]):has(> .dev-diagnostics:not([hidden])),
+:is(#dev-asset-panel, #dev-rig-panel):not([hidden]),
+.dev-rig-showcase {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-panel:has(> .dev-diagnostics:not([hidden])),
+.dev-diagnostics,
+.dev-subpanel,
+.dev-rig-showcase {
+  flex: 1 0 auto;
+}
+
+.start-panel:has(> .settings-panel:not([hidden]) > .dev-diagnostics:not([hidden])) > :not(.settings-panel) {
+  flex-shrink: 0;
+}
+
+#asset-browser-host,
+.animation-gallery {
+  flex: 1 0 0;
+}
 #asset-browser-open-rig {
   min-height:32px;
   border:1px solid var(--lime);
@@ -2300,7 +2310,6 @@ button {
   --ui-space-3: 12px;
   --ui-space-4: 16px;
   --ui-space-5: 24px;
-  --ui-content-width: 900px;
   --ui-touch-target: 44px;
   --ui-focus-ring: 2px solid var(--ui-accent);
 }
@@ -2329,10 +2338,8 @@ button {
 }
 
 .start-panel {
-  width: min(var(--ui-content-width), 100%);
-  max-width: 100%;
-  max-height: 100%;
   min-width: 0;
+  min-height: 0;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   border-color: var(--ui-border);
@@ -2396,16 +2403,7 @@ button {
 }
 
 @media (max-width: 720px) {
-  .start-screen {
-    display: flex;
-    align-items: stretch;
-    justify-content: center;
-    overflow: auto;
-  }
-
   .start-panel {
-    width: 100%;
-    max-height: 100%;
     padding: clamp(14px, 3.5vw, 22px);
   }
 
@@ -2507,16 +2505,6 @@ button {
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
-  .start-screen {
-    place-items: start center;
-    overflow: auto;
-  }
-
-  .start-panel {
-    max-height: none;
-    margin-block: 4px;
-  }
-
   .class-preview {
     min-height: 96px;
   }

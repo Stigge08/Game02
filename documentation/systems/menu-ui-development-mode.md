@@ -14,6 +14,10 @@ Mode switches reload the page after disconnecting. The page loads its stylesheet
 
 Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
 
+The Deploy and Settings panel fills the viewport inside a 12 px gutter, expanded where device safe areas require it. The panel scrolls internally so its sticky header remains accessible on short screens.
+
+Settings > Tools uses the available width and lets the Asset Browser and Character Rig previews grow vertically. The menu scrolls when the controls and minimum preview heights do not fit.
+
 While the downed prompt is visible, Space and Enter can select early respawn once the three-second wait is over, even without button focus. The server still authorizes the request. Space remains jump during live gameplay.
 
 Press the mouse wheel during live play to switch between first- and third-person without opening Settings. The switch uses the same camera setting and is inactive during downed or artillery views. Scrolling still switches weapons.

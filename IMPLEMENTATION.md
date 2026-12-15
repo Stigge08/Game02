@@ -40,6 +40,8 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 
 ## Production UI — Launch / Deploy phase
 
+- Deploy and Settings now fill the safe-area-padded viewport and scroll within the panel. The menu and play-session test suites passed (28 tests), and `npm run build` passed with a chunk-size warning. Owner visual verification on desktop and short mobile screens remains pending.
+- Settings > Tools now uses the full menu width and expands the Asset Browser and Character Rig previews into the available height. Menu, play-session and asset catalog tests passed (33 tests), as did `npm run build` with a chunk-size warning. Owner visual verification remains pending.
 - Mode-navigation styling: the stylesheet is loaded from the document head rather than by the application module. `npm test -- src/presentation/playSession.test.ts` passed (7 tests), `npm run build` passed with a chunk-size warning, and local HTTP checks verified stylesheet delivery for all three mode URLs and the production HTML. Owner visual verification of mode switching remains pending.
 - Added responsive mode cards for Training Range, Checkpoint and Base Destruction, with concise mode descriptions, current-mode highlighting and a locally remembered last-selected mode marker.
 - The primary action now names the active objective mode and changes from Deploy to Resume after the first successful pointer-lock deployment. Existing synchronized-session readiness, explicit mode navigation, disconnect-before-navigation, reconnect and new-session controls remain the session authority.
