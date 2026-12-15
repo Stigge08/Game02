@@ -15,8 +15,11 @@ export type MenuElements = {
   settingsPanel: HTMLElement & { hidden: boolean };
   settingsButton: HTMLButtonElement;
   classTabButton: HTMLButtonElement;
-  developerTabButton: HTMLButtonElement;
   classPanel: HTMLElement & { hidden: boolean };
+  settingsPlayerPanel: HTMLElement & { hidden: boolean };
+  settingsPlayerTabButton: HTMLButtonElement;
+  settingsToolsTabButton: HTMLButtonElement;
+  devDiagnostics: HTMLElement & { hidden: boolean };
   game: HTMLElement & { classList: DOMTokenList };
   playButton: HTMLButtonElement;
   playButtonLabel: HTMLElement;
@@ -27,14 +30,14 @@ export type MenuElements = {
   botDifficultyOutput: HTMLOutputElement;
   playerViewSelect: HTMLSelectElement;
   devModeButton: HTMLButtonElement;
-  devDiagnostics: HTMLElement & { hidden: boolean };
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
 };
 
 export class GameMenu {
   private devMode = false;
-  private activeTab: "class" | "settings" | "developer" = "class";
+  private activeTab: "class" | "settings" = "class";
+  private activeSettingsTab: "player" | "tools" = "player";
 
   constructor(
     private readonly elements: MenuElements,
@@ -44,6 +47,7 @@ export class GameMenu {
     private readonly onPlayerViewChange: (mode: PlayerViewMode) => void = () => {},
   ) {
     this.bind();
+    this.selectSettingsSubtab("player");
   }
 
   openSettings(): void {
@@ -74,14 +78,19 @@ export class GameMenu {
 
   setDevDiagnosticsVisible(visible: boolean): void {
     this.devMode = visible;
-    this.elements.devModeButton.textContent =
-      `DEV MODE: ${visible ? "ON" : "OFF"}`;
-    this.elements.devModeButton.setAttribute(
-      "aria-pressed",
-      String(visible),
-    );
-    this.elements.developerTabButton.hidden = !visible;
-    if (!visible && this.activeTab === "developer") this.selectTab("settings");
+    this.elements.devModeButton.textContent = `DEV MODE: ${visible ? "ON" : "OFF"}`;
+    this.elements.devModeButton.setAttribute("aria-pressed", String(visible));
+    this.elements.settingsToolsTabButton.hidden = !visible;
+    if (!visible) this.selectSettingsSubtab("player");
+  }
+
+  selectSettingsSubtab(tab: "player" | "tools"): void {
+    if (tab === "tools" && !this.devMode) return;
+    this.activeSettingsTab = tab;
+    this.elements.settingsPlayerPanel.hidden = tab !== "player";
+    this.elements.devDiagnostics.hidden = tab !== "tools";
+    this.elements.settingsPlayerTabButton.setAttribute("aria-selected", String(tab === "player"));
+    this.elements.settingsToolsTabButton.setAttribute("aria-selected", String(tab === "tools"));
   }
 
   updateDiagnostics(performanceText: string, physicsText: string): void {
@@ -93,16 +102,12 @@ export class GameMenu {
   private bind(): void {
     this.elements.classTabButton.addEventListener("click", () => this.selectTab("class"));
     this.elements.settingsButton.addEventListener("click", () => this.openSettings());
-    this.elements.developerTabButton.addEventListener("click", () => {
-      if (this.devMode) this.selectTab("developer");
-    });
-    this.elements.resetSceneButton.addEventListener("click", () =>
-      this.onResetScene(),
-    );
+    this.elements.settingsPlayerTabButton.addEventListener("click", () => this.selectSettingsSubtab("player"));
+    this.elements.settingsToolsTabButton.addEventListener("click", () => this.selectSettingsSubtab("tools"));
+    this.elements.resetSceneButton.addEventListener("click", () => this.onResetScene());
     for (const [button, tab] of [
       [this.elements.classTabButton, "class"],
       [this.elements.settingsButton, "settings"],
-      [this.elements.developerTabButton, "developer"],
     ] as const) {
       button.addEventListener("keydown", (event) => {
         const key = (event as KeyboardEvent).key;
@@ -111,7 +116,6 @@ export class GameMenu {
         const available = [
           { id: "class" as const, button: this.elements.classTabButton },
           { id: "settings" as const, button: this.elements.settingsButton },
-          ...(this.devMode ? [{ id: "developer" as const, button: this.elements.developerTabButton }] : []),
         ];
         const current = available.findIndex((entry) => entry.id === tab);
         const next = key === "Home" ? 0 : key === "End" ? available.length - 1
@@ -136,20 +140,15 @@ export class GameMenu {
       if (mode !== "first-person" && mode !== "third-person") throw new RangeError(`Unsupported player view: ${mode}`);
       this.onPlayerViewChange(mode);
     });
-    this.elements.devModeButton.addEventListener("click", () => {
-      this.setDevDiagnosticsVisible(!this.devMode);
-    });
+    this.elements.devModeButton.addEventListener("click", () => this.setDevDiagnosticsVisible(!this.devMode));
   }
 
-  private selectTab(tab: "class" | "settings" | "developer"): void {
-    if (tab === "developer" && !this.devMode) return;
+  private selectTab(tab: "class" | "settings"): void {
     this.activeTab = tab;
     this.elements.classPanel.hidden = tab !== "class";
     this.elements.settingsPanel.hidden = tab !== "settings";
-    this.elements.devDiagnostics.hidden = tab !== "developer";
     this.elements.classTabButton.setAttribute("aria-selected", String(tab === "class"));
     this.elements.settingsButton.setAttribute("aria-selected", String(tab === "settings"));
-    this.elements.developerTabButton.setAttribute("aria-selected", String(tab === "developer"));
     this.elements.game.classList.add("menu-open");
   }
 }
