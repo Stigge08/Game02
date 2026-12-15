@@ -103,7 +103,8 @@ import {
   type PersonalSettings,
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
-import { CONTROL_CODES, renderControlsLegend } from "./presentation/controlBindings";
+import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "./application/controlBindings";
+import { renderControlsLegend } from "./presentation/controlBindings";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
   createThreeWorld,
@@ -2992,14 +2993,14 @@ browserInput = new BrowserInputAdapter(
     onMouseDown: (button) => {
       if (trainingMenu?.open) return;
       if (pointerLocked && lifecycleCamera.active) {
-        if (button === 0) lifecycleCamera.returnToPlayer();
+        if (button === CONTROL_MOUSE_BUTTONS.fire) lifecycleCamera.returnToPlayer();
         return;
       }
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
       if (trainingPlacement) {
-        if (button === 2) trainingPlacement = undefined;
-        else if (button === 0) {
+        if (button === CONTROL_MOUSE_BUTTONS.aim) trainingPlacement = undefined;
+        else if (button === CONTROL_MOUSE_BUTTONS.fire) {
           const preview = fieldToolPlacement(trainingPlacement.item);
           if (!preview || preview.reason) setToast("CANNOT PLACE HERE", 2, preview?.reason);
           else {
@@ -3010,37 +3011,37 @@ browserInput = new BrowserInputAdapter(
         return;
       }
       if (artilleryView.owner && !artilleryView.moving) {
-        if (button === 0) artilleryAction("target");
+        if (button === CONTROL_MOUSE_BUTTONS.fire) artilleryAction("target");
         return;
       }
       if (artilleryView.owner && artilleryView.moving) {
-        if (button === 0 && fieldToolPreview) useFieldTool();
-        if (button === 2) fieldToolPreview = undefined;
+        if (button === CONTROL_MOUSE_BUTTONS.fire && fieldToolPreview) useFieldTool();
+        if (button === CONTROL_MOUSE_BUTTONS.aim) fieldToolPreview = undefined;
         return;
       }
       if (heldRepair) return;
       if (classEquipment.tool) {
-        if (button === 0) useClassEquipment();
-        if (button === 2) classEquipment.aim(true);
+        if (button === CONTROL_MOUSE_BUTTONS.fire) useClassEquipment();
+        if (button === CONTROL_MOUSE_BUTTONS.aim) classEquipment.aim(true);
         return;
       }
-      if (button === 2 && sentryClient.previewActive) {
+      if (button === CONTROL_MOUSE_BUTTONS.aim && sentryClient.previewActive) {
         sentryClient.cancel();
         syncWeaponPresentation();
         return;
       }
-      if (button === 0 && sentryClient.primary()) {
+      if (button === CONTROL_MOUSE_BUTTONS.fire && sentryClient.primary()) {
         fireHeld = false;
         aimHeld = false;
         syncWeaponPresentation();
         return;
       }
       if (fieldToolPreview) {
-        if (button === 0 && !isHoldingObject()) useFieldTool();
-        if (button === 2) fieldToolPreview = undefined;
+        if (button === CONTROL_MOUSE_BUTTONS.fire && !isHoldingObject()) useFieldTool();
+        if (button === CONTROL_MOUSE_BUTTONS.aim) fieldToolPreview = undefined;
         return;
       }
-      if (button === 0) {
+      if (button === CONTROL_MOUSE_BUTTONS.fire) {
         if (primaryClickAction(isHoldingObject()) === "throw-held-object") {
           fireHeld = false;
           throwHeldObject();
@@ -3049,7 +3050,7 @@ browserInput = new BrowserInputAdapter(
           fireWeapon(true);
         }
       }
-      if (button === 2) {
+      if (button === CONTROL_MOUSE_BUTTONS.aim) {
         if (weaponSystem.getActiveIndex() === STICKY_BOMB_INDEX) {
           if (equippedBombKind(soldierClassSelection.activeClassId, soldierClassSelection.activeToolOptionIds) === "stickyBomb") {
             stickyBombMode = stickyBombMode === "bomb" ? "detonator" : "bomb";
@@ -3063,9 +3064,9 @@ browserInput = new BrowserInputAdapter(
       }
     },
     onMouseUp: (button) => {
-      if (button === 0) fireHeld = false;
-      if (button === 2) classEquipment.aim(false);
-      if (button === 2 && weaponSystem.getActiveIndex() !== STICKY_BOMB_INDEX) {
+      if (button === CONTROL_MOUSE_BUTTONS.fire) fireHeld = false;
+      if (button === CONTROL_MOUSE_BUTTONS.aim) classEquipment.aim(false);
+      if (button === CONTROL_MOUSE_BUTTONS.aim && weaponSystem.getActiveIndex() !== STICKY_BOMB_INDEX) {
         aimHeld = false;
         updateHud();
       }
