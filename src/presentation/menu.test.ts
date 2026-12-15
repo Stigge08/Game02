@@ -130,13 +130,13 @@ describe("GameMenu", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
 
-    expect(elements.settingsToolsTabButton.hidden).toBe(false);
+    expect(elements.settingsToolsTabButton.setAttribute).toHaveBeenCalledWith("aria-selected", "false");
     menu.updateDiagnostics("FPS 60", "PHYSICS 1.0 ms");
     expect(elements.devPerformance.textContent).toBe("FPS 60");
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
 
     menu.selectSettingsSubtab("tools");
-    expect(elements.settingsPlayerPanel.hidden).toBe(true);
+    expect(elements.settingsGameplayPanel.hidden).toBe(true);
     expect(elements.devDiagnostics.hidden).toBe(false);
   });
 
