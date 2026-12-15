@@ -344,6 +344,11 @@
                   <button id="restart-checkpoint" type="button" hidden>Restart round</button>
                   <output id="session-notice" role="status"></output>
                 </section>
+                <div class="deploy-utility-actions">
+                  <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
+                  <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
+                </div>
+                <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
                 <section
                   class="class-selection"
                   id="class-selection"
@@ -435,11 +440,6 @@
                 </div>
               </template>
                   <div class="class-selection-options" id="class-selection-options"></div>
-                  <div class="deploy-utility-actions">
-                    <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
-                    <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
-                  </div>
-                  <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
                 </section>
                 <p id="physics-status" role="status" hidden></p>
               </div>
