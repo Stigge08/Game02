@@ -1175,11 +1175,13 @@ const confirmationDialog = new ConfirmationDialog(
   getElement<HTMLButtonElement>("#confirmation-cancel"),
 );
 function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
+let hasDeployed = false;
 function updateConnectionControls(): void {
   const status = network?.status ?? "error";
   playButton.disabled = !gameplayReady() || !sessionMenu.mapSelected;
-  playButtonLabel.textContent = sessionMenu.mapSelected ? "DEPLOY" : "SELECT A MAP";
-  playButton.setAttribute("aria-label", sessionMenu.mapSelected ? "Deploy to selected map" : "Select a map before deploying");
+  const actionLabel = !sessionMenu.mapSelected ? "SELECT A MAP" : hasDeployed ? "RESUME" : "DEPLOY";
+  playButtonLabel.textContent = actionLabel;
+  playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
   retryConnection.hidden = !network || (status !== "error" && status !== "disconnected");
   newSession.hidden = !network || status !== "ended";
@@ -1320,6 +1322,7 @@ const gameMenu = new GameMenu(
 );
 const roundTransitions = new RoundTransitions(playMode, network, gameMenu, resumeAfterRespawn);
 gameMenu.setPlayButtonMode(false, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
+updateConnectionControls();
 
 function applyPlayerViewMode(mode: "first-person" | "third-person"): void {
   playerView.setMode(mode);
@@ -2997,6 +3000,7 @@ browserInput = new BrowserInputAdapter(
       if (!locked) fieldToolPreview = undefined;
       if (network?.status === "online") network.sendWeaponSelection(locked ? weaponSystem.getActiveIndex() : -1);
       if (locked) {
+        hasDeployed = true;
         roundTransitions.onDeploy();
         gameMenu.setPlayButtonMode(true, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
         gameMenu.resumeGameplay(true);
