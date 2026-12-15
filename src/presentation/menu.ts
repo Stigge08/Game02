@@ -26,6 +26,7 @@ export type MenuElements = {
   controlsDeployPanel: HTMLElement & { hidden: boolean };
   game: HTMLElement & { classList: DOMTokenList };
   startScreen: HTMLElement;
+  canvas: HTMLCanvasElement;
   playButton: HTMLButtonElement;
   playButtonLabel: HTMLElement;
   resetSceneButton: HTMLButtonElement;
@@ -91,6 +92,7 @@ export class GameMenu {
     this.elements.game.classList.add(pointerLocked ? "is-playing" : "is-paused");
     this.elements.startScreen.setAttribute("aria-hidden", "true");
     this.elements.startScreen.removeAttribute("aria-modal");
+    this.elements.canvas.focus();
   }
 
   setPlayButtonMode(resume: boolean, objective?: "checkpoint" | "base destruction"): void {
