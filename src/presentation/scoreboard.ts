@@ -1,4 +1,4 @@
-import { BASE_BRICK_IDS } from "../../shared/baseDestruction.js";
+import { BASE_BRICK_IDS, baseStandingPercent } from "../../shared/baseDestruction.js";
 import { classLabel, createClassIcon } from "./classIcons.js";
 
 export type ScoreboardMode = "training" | "checkpoint" | "base-destruction";
@@ -123,8 +123,8 @@ export function buildScoreboardModel(
 
   const blueTotal = BASE_BRICK_IDS[1].length;
   const redTotal = BASE_BRICK_IDS[2].length;
-  const bluePercent = blueTotal ? Math.round(source.round.blueBase * 100 / blueTotal) : 0;
-  const redPercent = redTotal ? Math.round(source.round.redBase * 100 / redTotal) : 0;
+  const bluePercent = blueTotal ? baseStandingPercent(source.round.blueBase, blueTotal) : 0;
+  const redPercent = redTotal ? baseStandingPercent(source.round.redBase, redTotal) : 0;
   const outcome = source.round.winner === 1 ? " · BLUE WINS"
     : source.round.winner === 2 ? " · RED WINS"
     : source.round.winner === 3 ? " · DRAW" : "";
