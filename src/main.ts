@@ -295,6 +295,9 @@ let reviveNoticeDetail = "";
 let initialPreferencesPending = false;
 network = serverUrl
   ? new NetworkClient(serverUrl, {
+      onOnlineCount: (count) => {
+        getElement<HTMLElement>("#online-player-count").textContent = `PLAYERS ONLINE — ${count}`;
+      },
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
