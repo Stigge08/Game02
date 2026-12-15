@@ -79,7 +79,7 @@ export class BrowserInputAdapter {
     this.documentTarget.addEventListener("pointerlockerror", () => {
       this.callbacks.onPointerLockError?.();
     });
-    this.documentTarget.addEventListener("mousemove", (event) => {
+    this.documentTarget.addEventListener(CONTROL_MOUSE_ACTIONS.mouseMoveEvent, (event) => {
       const mouseEvent = event as MouseEvent;
       this.callbacks.onMouseMove?.(
         mouseEvent.movementX,
