@@ -15,7 +15,7 @@ The milestone covers the launch/deploy flow, Settings, controls reference, in-ga
 - The current shared Deploy/pause menu has Deploy and Settings tabs. Settings has Player and Tools subtabs. Deploy has responsive mode cards, a mode-specific map preview, and class/loadout selection.
 - Options, Asset Browser and Character Rig are always visible under Settings > Tools; no Developer Mode toggle or client-side visibility gate remains.
 - The Training Range currently uses Tab for its controls/loadout panel. Objective modes have round-end results dialogs but no live hold-Tab scoreboard.
-- Launch / Deploy now shows the selected mode's authored map as a mode-scoped schematic preview before class/loadout. Each current mode has one map; the selector does not fabricate alternatives.
+- Launch / Deploy now shows the selected mode's authored map as a rotating, touch/mouse-draggable 3D preview before class/loadout. The preview is built from shared gameplay box and fracture-brick definitions; it does not maintain duplicate layout data. Each current mode has one map; the selector does not fabricate alternatives.
 - Map IDs and display metadata are exported beside each mode's shared map definition, while `src/presentation/playSession.ts` selects and presents the compatible map.
 - Checkpoint already has authoritative team capture score and per-actor kills/deaths. Its round result freezes the winner, team scores and actor kills/deaths.
 - Base Destruction exposes base integrity/round outcome, not a Checkpoint-style team capture score.
