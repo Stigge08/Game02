@@ -1,5 +1,5 @@
-import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "../application/controlBindings.js";
-export { CONTROL_CODES, CONTROL_MOUSE_BUTTONS };
+import { CONTROL_CODES, CONTROL_MOUSE_ACTIONS, CONTROL_MOUSE_BUTTONS } from "../application/controlBindings.js";
+export { CONTROL_CODES, CONTROL_MOUSE_ACTIONS, CONTROL_MOUSE_BUTTONS };
 
 export type ControlGroupId = "movement" | "combat" | "weapons" | "interaction" | "equipment" | "interface";
 
@@ -35,7 +35,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     title: "Movement",
     entries: [
       { action: "Move", codes: [CONTROL_CODES.moveForward, CONTROL_CODES.moveLeft, CONTROL_CODES.moveBackward, CONTROL_CODES.moveRight] },
-      { action: "Look", input: "Mouse movement" },
+      { action: "Look", input: CONTROL_MOUSE_ACTIONS.lookLabel },
       { action: "Sprint", codes: [CONTROL_CODES.sprintLeft, CONTROL_CODES.sprintRight] },
       { action: "Crouch", codes: [CONTROL_CODES.crouchLeft, CONTROL_CODES.crouchRight] },
       { action: "Jump", codes: [CONTROL_CODES.jump] },
@@ -57,8 +57,8 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     entries: [
       { action: "Reload", codes: [CONTROL_CODES.reload] },
       { action: "Primary / sidearm / launcher", codes: [CONTROL_CODES.weaponPrimary, CONTROL_CODES.weaponSecondary, CONTROL_CODES.weaponLauncher] },
-      { action: "Cycle weapon", input: "Mouse wheel" },
-      { action: "Scope zoom", input: "Mouse wheel", detail: "While aiming with the magnifying Bolt-Action Rifle scope." },
+      { action: "Cycle weapon", input: CONTROL_MOUSE_ACTIONS.wheelLabel },
+      { action: "Scope zoom", input: CONTROL_MOUSE_ACTIONS.wheelLabel, detail: "While aiming with the magnifying Bolt-Action Rifle scope." },
       { action: "Switch camera", mouseButton: CONTROL_MOUSE_BUTTONS.switchCamera },
     ],
   },
