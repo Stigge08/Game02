@@ -958,7 +958,6 @@ button {
 }
 
 .menu-tabs button:focus-visible,
-.dev-mode-toggle:focus-visible,
 .class-option-toggle:focus-visible {
   outline: 2px solid var(--lime);
   outline-offset: 3px;
@@ -1130,18 +1129,6 @@ button {
 
 .settings-reset {
   margin-top: 22px;
-}
-
-.dev-mode-toggle {
-  min-height: 32px;
-  margin-top: 8px;
-  padding: 0 10px;
-  border: 1px solid #e8eee82b;
-  background: transparent;
-  color: #dce6df;
-  cursor: pointer;
-  font: 700 8px var(--mono);
-  letter-spacing: 0.08em;
 }
 
 .start-panel h1 {
