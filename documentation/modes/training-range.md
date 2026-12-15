@@ -33,7 +33,7 @@ Run `npm start` and open the default game URL to join the `game` room. It suppor
 
 ## Code ownership
 
-- Shared arena geometry: `shared/arena.ts`, `shared/structures.ts`, `shared/fracture.ts`.
+- Shared arena geometry and its `TRAINING_RANGE_MAP` display descriptor: `shared/arena.ts`; destructible structures: `shared/structures.ts`, `shared/fracture.ts`.
 - Room behavior: `server/rooms/GameRoom.ts` in its default `range` mode.
 - Spawn choices and placement sizes: `shared/trainingRange.ts`.
 - Training panel and client scene: `src/presentation/trainingMenu.ts`, `src/main.ts`.
