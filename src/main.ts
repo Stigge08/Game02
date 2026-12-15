@@ -1056,7 +1056,6 @@ const mouseSensitivityOutput =
 const botDifficultyInput = getElement<HTMLInputElement>("#bot-difficulty");
 const botDifficultyOutput = getElement<HTMLOutputElement>("#bot-difficulty-output");
 const playerViewSelect = getElement<HTMLSelectElement>("#player-view");
-const devModeButton = getElement<HTMLButtonElement>("#dev-mode-button");
 const devDiagnostics = getElement<
   HTMLElement & { hidden: boolean }
 >("#dev-diagnostics");
@@ -1085,14 +1084,13 @@ function selectDeveloperSubtab(id: "overview" | "assets" | "rig"): void {
     tab.button.setAttribute("aria-selected", String(tab === selected));
   }
 }
-function developerModeEnabled(): boolean { return !settingsToolsTabButton.hidden; }
 const assetPanel = getElement<HTMLElement>("#dev-asset-panel");
 const assetBrowserHost = getElement<HTMLElement>("#asset-browser-host");
 let assetBrowser: import("./presentation/assetBrowser").AssetBrowser | undefined;
 let assetBrowserLoading = false;
 let assetBrowserFailed = false;
 function assetBrowserVisible(): boolean {
-  return import.meta.env.DEV && developerModeEnabled() && !assetPanel.hidden &&
+  return !assetPanel.hidden &&
     !devDiagnostics.hidden && game.classList.contains("menu-open");
 }
 function updateAssetBrowser(delta: number): void {
@@ -1184,7 +1182,7 @@ let animationGalleryLoading = false;
 let animationGalleryFailed = false;
 
 function galleryVisible(): boolean {
-  return import.meta.env.DEV && developerModeEnabled() && !rigPanel.hidden &&
+  return !rigPanel.hidden &&
     !devDiagnostics.hidden && game.classList.contains("menu-open");
 }
 
@@ -1236,7 +1234,6 @@ const gameMenu = new GameMenu(
     botDifficultyInput,
     botDifficultyOutput,
     playerViewSelect,
-    devModeButton,
     devDiagnostics,
     devPerformance,
     devPhysics,
@@ -1263,7 +1260,6 @@ function applyPlayerViewMode(mode: "first-person" | "third-person"): void {
   updateLocalPlayerRig(0, false);
   weaponHolder.visible = mode === "first-person" && !isHoldingObject();
 }
-if (import.meta.env.DEV) devModeButton.hidden = false;
 const performanceMonitor = new PerformanceMonitor(
   performanceReadout,
   benchmarkStatus,
