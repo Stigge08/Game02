@@ -382,7 +382,7 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 ### Production UI — Phase 6 live scoreboard implementation
 
-Implemented on `feature/live-hold-scoreboard` (pending review/merge).
+Merged in PR #60.
 
 - Added a non-pausing live scoreboard overlay with separate Blue/Red rosters for Checkpoint and Base Destruction, and a non-competitive Training Range roster.
 - Player rows use a canonical SVG emblem for Assault, Medic, Support, Engineer or Recon, plus player/bot identity, local-player highlighting, kills, deaths and K/D.
@@ -393,3 +393,16 @@ Implemented on `feature/live-hold-scoreboard` (pending review/merge).
 - Added model tests for mode-specific values, base integrity percentages, empty state and deterministic simulated points.
 
 Verification not yet run on this branch: focused Vitest tests, `npm run check`, `npm run build`. No browser/mobile/two-client playtest was run. Owner review should verify Tab down/up, repeat, blur/focus loss, menu/dialog navigation, T panel access, scoreboard live updates, mode-specific data, mobile hold/release/cancel/leave and Deploy-menu close/focus behavior.
+
+
+### Production UI — Phase 7 accessibility and responsive regression review
+
+Implemented on `feature/ui-accessibility-regression-review-v3` (pending review/merge).
+
+- Changed the Deploy/Settings navigation from an invalid tablist containing a primary action into a labelled button group with explicit pressed state. Only the active menu section remains in the sequential tab order.
+- Added roving `tabIndex` to Settings categories and Tools subtabs, with shared arrow/Home/End navigation; only the selected tab in each group is in the sequential tab order.
+- Added semantic team/range regions and table, row, column-header and cell roles to the live scoreboard. The scoreboard root is labelled by its visible title and explanatory note.
+- Increased scoreboard column, player, name and class labels on phone layouts to improve readability while retaining the compact responsive grid.
+- Added regression coverage for menu roving focus and accessible class-emblem labels/fallbacks.
+
+Verification not run: focused Vitest tests, full `npm test`, `npm run check` and `npm run build`. No browser screenshots or viewport review were run. Owner review remains for 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1440×900, including keyboard-only navigation, reduced motion, browser zoom/text scaling, full rosters, touch targets, empty/loading/error states and short landscape. The current network schema does not include player display names, so long-name behavior remains untestable until that data exists.

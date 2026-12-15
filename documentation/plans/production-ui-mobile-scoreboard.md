@@ -239,7 +239,7 @@ The result should feel like one designed product, not a collection of unrelated 
 
 ### Phase 6 — Live scoreboard and class icon system
 
-**Implementation branch:** `feature/live-hold-scoreboard` (implementation prepared; automated and owner browser verification pending).
+**Implementation:** merged in PR #60; automated and owner browser verification evidence remains pending.
 
 - Resolve Tab's current Training Range conflict and establish hold-to-view behavior in every mode.
 - Add a visible mobile press-and-hold scoreboard control plus menu access.

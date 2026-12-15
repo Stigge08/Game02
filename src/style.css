@@ -1047,7 +1047,7 @@ button {
   letter-spacing: 0.1em;
 }
 
-.menu-tabs button[aria-selected="true"] {
+.menu-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--lime);
   color: var(--lime);
 }
@@ -3071,10 +3071,10 @@ button {
   .scoreboard-team { padding: 9px; }
   .scoreboard-columns,
   .scoreboard-player { grid-template-columns: minmax(0, 1fr) 42px 25px 25px 39px; gap: 4px; }
-  .scoreboard-columns { font-size: 7px; }
-  .scoreboard-player { min-height: 46px; padding-inline: 5px; font-size: 9px; }
-  .scoreboard-player-name { font-size: 9px; }
-  .scoreboard-player-role { font-size: 7px; }
+  .scoreboard-columns { font-size: 8px; }
+  .scoreboard-player { min-height: 46px; padding-inline: 5px; font-size: 10px; }
+  .scoreboard-player-name { font-size: 10px; }
+  .scoreboard-player-role { font-size: 8px; }
   .class-icon { width: 22px; height: 22px; flex-basis: 22px; }
   .scoreboard-header { gap: 8px; }
   .scoreboard-header h2 { font-size: 25px; }

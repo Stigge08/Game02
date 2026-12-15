@@ -14,7 +14,9 @@ export function classLabel(classId: string): string {
 
 /** Canonical, accessible class emblem used by match roster surfaces. */
 export function createClassIcon(document: Document, classId: string): SVGSVGElement {
-  const definition = ICONS[classId as SoldierClassId] ?? ICONS.assault;
+  const definition = Object.prototype.hasOwnProperty.call(ICONS, classId)
+    ? ICONS[classId as SoldierClassId]
+    : ICONS.assault;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   const knownClass = Object.prototype.hasOwnProperty.call(ICONS, classId);

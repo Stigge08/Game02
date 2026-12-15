@@ -66,3 +66,11 @@ Read only the affected presentation module and its tests for a focused UI task.
 - The Training Range host/loadout panel uses T instead. The canonical key is owned by `src/application/controlBindings.ts` and displayed through `src/presentation/controlBindings.ts`.
 - On touch layouts, a visible hold control opens the same scoreboard while pressed. Pointer release, cancellation, leaving the control, focus loss and menu transitions dismiss it. Deploy also provides an explicit scoreboard route for accessibility.
 - The scoreboard reads its roster and round snapshot from the live network client. It is presentation-only: it does not change server state, pause the room or acquire pointer lock.
+
+
+## Accessibility and responsive review
+
+- The Deploy/Settings navigation is a labelled button group: Deploy and Settings expose pressed state and only the active section is in the sequential keyboard tab order. Settings categories and Tools subtabs are tablists with one sequential tab stop and arrow/Home/End navigation.
+- The live scoreboard exposes a labelled region for each team/range and a semantic table with row, column-header and cell roles. Class emblems have accessible class labels and are not keyboard-focusable.
+- The phone scoreboard keeps the full roster columns while increasing the smallest labels and statistics to improve legibility. The panel remains internally scrollable on short viewports.
+- The current replicated player schema does not carry display names. Scoreboard rows therefore use generic labels; long-name truncation cannot be meaningfully validated until display names are added to the protocol.

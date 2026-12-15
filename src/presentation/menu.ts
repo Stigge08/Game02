@@ -1,5 +1,6 @@
 import type { PlayerViewMode } from "./playerView.js";
 import { CONTROL_CODES } from "../application/controlBindings.js";
+import { moveTabFocus } from "./tabNavigation.js";
 
 export function handleRespawnShortcut(
   event: Pick<KeyboardEvent, "code" | "repeat" | "preventDefault">,
@@ -108,6 +109,9 @@ export class GameMenu {
     this.elements.settingsControlsTabButton.setAttribute("aria-selected", String(tab === "controls"));
     this.elements.settingsGameplayTabButton.setAttribute("aria-selected", String(tab === "gameplay"));
     this.elements.settingsToolsTabButton.setAttribute("aria-selected", String(tab === "tools"));
+    this.elements.settingsControlsTabButton.tabIndex = tab === "controls" ? 0 : -1;
+    this.elements.settingsGameplayTabButton.tabIndex = tab === "gameplay" ? 0 : -1;
+    this.elements.settingsToolsTabButton.tabIndex = tab === "tools" ? 0 : -1;
   }
 
   toggleDeployControls(): void {
@@ -173,14 +177,9 @@ export class GameMenu {
     ];
     for (const { button, id } of menuTabs) {
       button.addEventListener("keydown", (event) => {
-        const key = (event as KeyboardEvent).key;
-        if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
-        event.preventDefault();
         const current = menuTabs.findIndex((entry) => entry.id === id);
-        const next = key === "Home" ? 0 : key === "End" ? menuTabs.length - 1
-          : (current + (key === "ArrowRight" ? 1 : menuTabs.length - 1)) % menuTabs.length;
-        menuTabs[next].button.focus();
-        this.selectTab(menuTabs[next].id);
+        const nextIndex = moveTabFocus(event as KeyboardEvent, menuTabs.map(entry => entry.button), current);
+        if (nextIndex !== undefined) this.selectTab(menuTabs[nextIndex].id);
       });
     }
     const settingsTabs = [
@@ -190,14 +189,9 @@ export class GameMenu {
     ];
     for (const { button, id } of settingsTabs) {
       button.addEventListener("keydown", (event) => {
-        const key = (event as KeyboardEvent).key;
-        if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
-        event.preventDefault();
         const current = settingsTabs.findIndex((entry) => entry.id === id);
-        const next = key === "Home" ? 0 : key === "End" ? settingsTabs.length - 1
-          : (current + (key === "ArrowRight" ? 1 : settingsTabs.length - 1)) % settingsTabs.length;
-        settingsTabs[next].button.focus();
-        this.selectSettingsSubtab(settingsTabs[next].id);
+        const nextIndex = moveTabFocus(event as KeyboardEvent, settingsTabs.map(entry => entry.button), current);
+        if (nextIndex !== undefined) this.selectSettingsSubtab(settingsTabs[nextIndex].id);
       });
     }
     this.elements.sensitivityInput.addEventListener("input", () => {
@@ -221,8 +215,10 @@ export class GameMenu {
   private selectTab(tab: "class" | "settings"): void {
     this.elements.classPanel.hidden = tab !== "class";
     this.elements.settingsPanel.hidden = tab !== "settings";
-    this.elements.classTabButton.setAttribute("aria-selected", String(tab === "class"));
-    this.elements.settingsButton.setAttribute("aria-selected", String(tab === "settings"));
+    this.elements.classTabButton.setAttribute("aria-pressed", String(tab === "class"));
+    this.elements.settingsButton.setAttribute("aria-pressed", String(tab === "settings"));
+    this.elements.classTabButton.tabIndex = tab === "class" ? 0 : -1;
+    this.elements.settingsButton.tabIndex = tab === "settings" ? 0 : -1;
     this.elements.game.classList.add("menu-open");
   }
 }
