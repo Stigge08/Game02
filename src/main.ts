@@ -937,9 +937,7 @@ network = serverUrl
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
 sessionMenu = new PlaySessionMenu(getElement, playMode,
-  () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), (selected) => {
-    playButtonLabel.textContent = selected ? "DEPLOY" : "SELECT A MAP";
-    playButton.setAttribute("aria-label", selected ? "Deploy to selected map" : "Select a map before deploying");
+  () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), () => {
     updateConnectionControls();
   });
 let physicsSandbox: PhysicsSandbox | undefined;
