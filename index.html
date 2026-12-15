@@ -9,7 +9,8 @@
       content="A compact cel-shaded first-person shooter prototype."
     />
     <title>Blockout — FPS Prototype</title>
-  </head>
+    <link rel="stylesheet" href="/src/style.css">
+</head>
   <body>
     <main id="game">
       <canvas id="game-canvas" tabindex="-1" aria-label="First-person shooter game"></canvas>
@@ -284,86 +285,77 @@
               SETTINGS
             </button>
           </nav>
-          <section id="session-actions" class="session-actions" aria-label="Choose a game mode">
-            <div class="mode-selection-heading">
-              <div>
-                <span class="eyebrow">SELECT YOUR EXPERIENCE</span>
-                <h2>Choose a mode</h2>
-              </div>
-              <span class="mode-selection-note">Your current session stays active until you choose another mode.</span>
-            </div>
-            <nav class="mode-selection-grid" aria-label="Available game modes">
-              <a id="session-range" class="mode-card" href="/" aria-label="Training Range — open sandbox mode">
-                <span class="mode-card-index">01 / SANDBOX</span>
-                <strong>Training Range</strong>
-                <span class="mode-card-description">Practice weapons, test equipment and experiment with physics.</span>
-                <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
-              </a>
-              <a id="session-checkpoint" class="mode-card" href="/?mode=checkpoint" aria-label="Checkpoint — open objective mode">
-                <span class="mode-card-index">02 / OBJECTIVE</span>
-                <strong>Checkpoint</strong>
-                <span class="mode-card-description">Fight for control of the central point in a team-based round.</span>
-                <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
-              </a>
-              <a id="session-base-destruction" class="mode-card" href="/?mode=base-destruction" aria-label="Base Destruction — open destruction mode">
-                <span class="mode-card-index">03 / DESTRUCTION</span>
-                <strong>Base Destruction</strong>
-                <span class="mode-card-description">Destroy the opposing base, lock its respawns and eliminate the remaining team.</span>
-                <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
-              </a>
-            </nav>
-            <section id="map-selection" class="map-selection" aria-labelledby="map-selection-title">
-              <div class="map-selection-heading">
-                <div>
-                  <span class="eyebrow">MAP SELECTION</span>
-                  <h2 id="map-selection-title">Selected mode map</h2>
-                </div>
-                <span id="map-selection-count" class="map-selection-count">MAPS AVAILABLE</span>
-              </div>
-              <article id="map-card" class="map-card">
-                <div class="map-preview-frame">
-                  <div id="map-preview" class="map-preview-canvas" role="img" aria-label="Rotating 3D preview of the selected map"><span>Loading 3D map preview…</span></div>
-                  <span class="map-preview-caption">TACTICAL SCHEMATIC · NOT TO SCALE</span>
-                </div>
-                <div class="map-card-details">
-                  <div class="map-card-overline">
-                    <span id="map-mode-label">SELECTED MODE</span>
-                    <span class="map-selected-pill">SELECTED</span>
-                  </div>
-                  <h3 id="map-name">Loading map…</h3>
-                  <p id="map-description">The compatible map for the selected mode will appear here.</p>
-                  <strong id="map-summary" class="map-summary">MAP INFORMATION</strong>
-                  <p id="map-availability-note" class="map-availability-note">Only maps compatible with the selected mode are shown.</p>
-                </div>
-              </article>
-              <p class="map-selection-next"><span>MAP READY</span> NEXT: CHOOSE CLASS / LOADOUT BELOW</p>
-            </section>
-            <output id="connection-status" role="status">Connecting to game server...</output>
-            <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
-            <button id="new-session" type="button" hidden>START NEW SESSION</button>
-            <button id="restart-checkpoint" type="button" hidden>Restart round</button>
-            <output id="session-notice" role="status"></output>
-          </section>
           <section
             class="menu-panel class-panel"
             id="class-panel"
             role="region"
             aria-labelledby="class-tab"
           >
-            <p>Select a profile, then deploy to the selected mode.</p>
-            <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
-            <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
-            <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
-            <section
-              class="class-selection"
-              id="class-selection"
-              aria-label="Soldier class profile"
-            >
-              <div class="class-selection-heading">
-                <span>SELECT ROLE</span>
-                <small>PROFILE ONLY · NO CLASS LOCKS</small>
-              </div>
-              <template id="class-preview-template">
+            <div class="deploy-layout">
+              <aside class="mode-sidebar" aria-label="Game modes">
+                <span class="mode-sidebar-heading">GAME MODES</span>
+                <nav class="mode-selection-grid" aria-label="Available game modes">
+                  <a id="session-range" class="mode-card" href="/" aria-label="Training Range — open sandbox mode">
+                    <span class="mode-card-index">01 / SANDBOX</span>
+                    <strong>Training</strong>
+                    <span class="mode-card-footer"><span class="mode-current-label">SELECTED</span><span class="mode-last-played" hidden>LAST PLAYED</span></span>
+                  </a>
+                  <a id="session-checkpoint" class="mode-card" href="/?mode=checkpoint" aria-label="Checkpoint — open objective mode">
+                    <span class="mode-card-index">02 / OBJECTIVE</span>
+                    <strong>Checkpoint</strong>
+                    <span class="mode-card-footer"><span class="mode-current-label">SELECTED</span><span class="mode-last-played" hidden>LAST PLAYED</span></span>
+                  </a>
+                  <a id="session-base-destruction" class="mode-card" href="/?mode=base-destruction" aria-label="Base Destruction — open destruction mode">
+                    <span class="mode-card-index">03 / DESTRUCTION</span>
+                    <strong>Base Destruction</strong>
+                    <span class="mode-card-footer"><span class="mode-current-label">SELECTED</span><span class="mode-last-played" hidden>LAST PLAYED</span></span>
+                  </a>
+                </nav>
+              </aside>
+              <div class="deploy-main">
+                <section id="session-actions" class="session-actions" aria-label="Deploy setup">
+                  <section id="map-selection" class="map-selection" aria-labelledby="map-selection-title">
+                    <div class="map-selection-heading">
+                      <div>
+                        <span class="eyebrow">MAP SELECTION</span>
+                        <h2 id="map-selection-title">Choose a map</h2>
+                      </div>
+                      <span id="map-selection-count" class="map-selection-count">MAPS AVAILABLE</span>
+                    </div>
+                    <div class="map-gallery" id="map-gallery">
+                      <article id="map-card" class="map-card">
+                        <div class="map-preview-frame">
+                          <div id="map-preview" class="map-preview-canvas" role="img" aria-label="Rotating 3D preview of the selected map"><span>Loading 3D map preview…</span></div>
+                          <span class="map-preview-caption">3D MAP PREVIEW · DRAG TO ORBIT</span>
+                        </div>
+                        <div class="map-card-details">
+                          <span id="map-mode-label" class="map-card-mode" hidden></span>
+                          <h3 id="map-name">Loading map…</h3>
+                          <p id="map-description">The compatible map for the selected mode will appear here.</p>
+                          <div id="map-summary" class="map-summary-tags" aria-label="Map characteristics"></div>
+                          <button id="select-map-button" class="map-select-action" type="button" aria-controls="class-selection">SELECT MAP</button>
+                          <button id="change-map-button" class="map-change-action" type="button" hidden>CHANGE MAP</button>
+                        </div>
+                      </article>
+                    </div>
+                  </section>
+                  <output id="connection-status" role="status">Connecting to game server...</output>
+                  <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
+                  <button id="new-session" type="button" hidden>START NEW SESSION</button>
+                  <button id="restart-checkpoint" type="button" hidden>Restart round</button>
+                  <output id="session-notice" role="status"></output>
+                </section>
+                <section
+                  class="class-selection"
+                  id="class-selection"
+                  aria-label="Soldier class profile"
+                  hidden
+                >
+                  <div class="class-selection-heading">
+                    <span>CHOOSE YOUR CLASS</span>
+                    <small>SELECT A ROLE TO CONFIGURE ITS LOADOUT</small>
+                  </div>
+                                <template id="class-preview-template">
                 <div class="class-preview" aria-hidden="true">
                   <svg
                     class="class-preview-art"
@@ -443,12 +435,16 @@
                   <span class="class-preview-mark"></span>
                 </div>
               </template>
-              <div
-                class="class-selection-options"
-                id="class-selection-options"
-              ></div>
-            </section>
-            <p id="physics-status" role="status" hidden></p>
+                  <div class="class-selection-options" id="class-selection-options"></div>
+                  <div class="deploy-utility-actions">
+                    <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
+                    <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
+                  </div>
+                  <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
+                </section>
+                <p id="physics-status" role="status" hidden></p>
+              </div>
+            </div>
           </section>
           <section
             class="menu-panel settings-panel"
