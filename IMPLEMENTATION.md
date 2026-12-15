@@ -42,6 +42,10 @@ Player muzzle effects use shared explosion-style fire and smoke textures with we
 
 ## Production UI — Launch / Deploy phase
 
+- The Deploy / Resume button shows connection status as a subtitle, with recovery guidance beside the recovery actions. Menu and play-session tests passed (29 tests), and the build passed with a chunk-size warning. Owner visual verification remains pending.
+- Deploy now visibly indicates when it is disabled and remains unavailable after a round ends until it is restarted. Menu, play-session, Deploy-selection and round-transition tests passed (36 tests); the build passed with a chunk-size warning.
+- Cross-mode Deploy restores the selected map during destination startup and enters gameplay after world and session readiness, without asking for another map selection. The four targeted menu and transition suites passed (36 tests), and the build passed with the existing chunk-size warning. Owner browser verification of the full room switch remains pending.
+- A confirmed room switch shows a joining screen from the first render rather than exposing the destination menu while restoring the map. All 38 targeted menu and transition tests passed, including regular launch and deployment-handoff bootstrap cases. The build passed with the existing chunk-size warning; browser verification of the visual transition remains pending.
 - Deploy and Settings now fill the safe-area-padded viewport and scroll within the panel. The menu and play-session test suites passed (28 tests), and `npm run build` passed with a chunk-size warning. Owner visual verification on desktop and short mobile screens remains pending.
 - Settings > Tools now uses the full menu width and expands the Asset Browser and Character Rig previews into the available height. Menu, play-session and asset catalog tests passed (33 tests), as did `npm run build` with a chunk-size warning. Owner visual verification remains pending.
 - Mode-navigation styling: the stylesheet is loaded from the document head rather than by the application module. `npm test -- src/presentation/playSession.test.ts` passed (7 tests), `npm run build` passed with a chunk-size warning, and local HTTP checks verified stylesheet delivery for all three mode URLs and the production HTML. Owner visual verification of mode switching remains pending.
@@ -356,6 +360,8 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 ### Production UI — shared-geometry 3D map previews
 
+- Moved the match scoreboard action into the selected map row and removed the separate Deploy controls shortcut. Settings > Controls remains available. Menu, play-session, scoreboard and control binding tests passed (37 tests); `npm run build` passed with a chunk-size warning. Owner visual verification remains pending.
+- Reduced the unselected live map preview to a compact pane (up to 260 × 166 px on desktop) and a 108–140 px strip on narrow screens. After selection, only the map name and Change Map button remain. Play-session and Deploy selection tests passed (11 tests); `npm run build` passed with a chunk-size warning. Owner visual verification remains pending.
 - Replaced the hand-authored SVG schematics in Deploy with an isolated Three.js preview scene.
 - The preview consumes each mode's actual shared arena boxes and destructible brick definitions (ARENA_BOXES / ARENA_BRICKS, CHECKPOINT_BOXES / CHECKPOINT_BRICKS, BASE_BOXES / BASE_BRICKS). Changes to those source layouts flow into the preview automatically; no separate preview layout needs editing.
 - Added slow automatic camera orbit and pointer/touch drag rotation. Rendering is skipped while the document is hidden or the preview host has no visible size; no Rapier world or gameplay simulation is created.

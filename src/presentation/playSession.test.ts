@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession";
 import { BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction";
 import { CHECKPOINT_MAP } from "../../shared/checkpoint";
@@ -12,10 +12,28 @@ describe("mode-specific map selection", () => {
     expect(head).toMatch(/<link\s+rel="stylesheet"\s+href="\/src\/style\.css"\s*\/?>/);
   });
 
+  it.each([
+    ["?mode=checkpoint", false],
+    [`?mode=checkpoint&deployMap=${CHECKPOINT_MAP.id}`, true],
+  ] as const)("only enters the joining screen before first paint for a deployment handoff (%s)", (search, joining) => {
+    const head = pageHtml.split("</head>")[0];
+    const script = head.match(/<script id="deploy-arrival-bootstrap">([\s\S]*?)<\/script>/)?.[1];
+    if (!script) throw new Error("Deploy arrival bootstrap must run in the document head");
+    const add = vi.fn();
+    const bootstrap = new Function("location", "document", script);
+    bootstrap({ search }, { documentElement: { classList: { add } } });
+    expect(add.mock.calls).toEqual(joining ? [["deploy-arrival"]] : []);
+  });
+
   it("opens Deploy on the map gallery with class configuration hidden", () => {
+    expect(pageHtml).toMatch(/<button id="play-button"[^>]* disabled>/);
     expect(pageHtml).toContain('id="map-gallery"');
     expect(pageHtml).toContain('id="select-map-button"');
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
+  });
+
+  it("places the scoreboard with Change Map, hidden until a map is selected", () => {
+    expect(pageHtml).toMatch(/id="selected-map-actions"[^>]* hidden>\s*<button id="change-map-button"[^>]*>[^<]+<\/button>\s*<button id="scoreboard-menu-button"/);
   });
 
   it.each([

@@ -53,16 +53,19 @@ export class PlaySessionMenu {
   private readonly mapSummary;
   private readonly selectMapButton: HTMLButtonElement;
   private readonly changeMapButton: HTMLButtonElement;
+  private readonly selectedMapActions: HTMLElement;
   private readonly classSelection: HTMLElement;
-  private readonly selection: DeploySelectionState;
-  private readonly onMapSelectionChange?: (selected: boolean) => void;
-  private readonly mapPreview?: MapPreview;
+  private selection = new DeploySelectionState([]);
+  private readonly onDeployAvailabilityChange?: () => void;
+  private mapPreview?: MapPreview;
+  readonly browseMode: (mode: string | undefined) => void;
   private baseRound?: GameState["round"];
   private checkpointHost = false;
   private shownResult?: number;
 
   get ended(): boolean { return this.shownResult !== undefined; }
   get mapSelected(): boolean { return this.selection.step === "class"; }
+  get selectedMapId(): string | undefined { return this.selection.selectedMapId; }
   get resultsOpen(): boolean { return this.results.open; }
   get baseVictory(): GameState["round"] | undefined {
     const round = this.baseRound;
@@ -74,9 +77,9 @@ export class PlaySessionMenu {
     mode: string | undefined,
     returnToDeploy: () => void,
     restartRound: () => void,
-    onMapSelectionChange?: (selected: boolean) => void,
+    onDeployAvailabilityChange?: () => void,
   ) {
-    this.onMapSelectionChange = onMapSelectionChange;
+    this.onDeployAvailabilityChange = onDeployAvailabilityChange;
     this.score = get<HTMLElement>("#checkpoint-score");
     this.notice = get<HTMLElement>("#session-notice");
     this.restart = get<HTMLButtonElement>("#restart-checkpoint");
@@ -101,11 +104,9 @@ export class PlaySessionMenu {
     this.mapSummary = get<HTMLElement>("#map-summary");
     this.selectMapButton = get<HTMLButtonElement>("#select-map-button");
     this.changeMapButton = get<HTMLButtonElement>("#change-map-button");
+    this.selectedMapActions = get<HTMLElement>("#selected-map-actions");
     this.classSelection = get<HTMLElement>("#class-selection");
     const mapPreviewHost = get<HTMLElement>("#map-preview");
-    const modeId = getModeId(mode);
-    const maps = getMapsForMode(mode);
-    this.selection = new DeploySelectionState(maps.map(map => map.id));
     let lastPlayed: string | undefined;
     let lastPlayedMap: string | undefined;
     try {
@@ -114,7 +115,11 @@ export class PlaySessionMenu {
     } catch {
       // Map selection remains available when browser storage is disabled.
     }
-    const selectedMap = getMapForMode(mode, lastPlayed === modeId ? lastPlayedMap : undefined);
+    let selectedMap = getMapForMode(mode);
+    this.browseMode = (previewMode) => {
+    const maps = getMapsForMode(previewMode);
+    this.selection = new DeploySelectionState(maps.map(map => map.id));
+    selectedMap = getMapForMode(previewMode, lastPlayed === getModeId(previewMode) ? lastPlayedMap : undefined);
     this.mapSelectionTitle.textContent = "Choose a map";
     this.mapSelectionCount.textContent = `${maps.length} ${maps.length === 1 ? "MAP" : "MAPS"} AVAILABLE`;
     this.mapName.textContent = selectedMap.name;
@@ -131,15 +136,20 @@ export class PlaySessionMenu {
     this.mapSelection.classList.remove("has-selection");
     this.selectMapButton.hidden = false;
     this.selectMapButton.setAttribute("aria-expanded", "false");
-    this.changeMapButton.hidden = true;
-    this.selectMapButton.addEventListener("click", () => this.selectMap(selectedMap.id));
-    this.changeMapButton.addEventListener("click", () => this.changeMap());
+    this.selectedMapActions.hidden = true;
+    this.mapSelectionCount.hidden = false;
+    this.mapPreview?.dispose();
+    this.mapPreview = undefined;
     try {
-      this.mapPreview = new MapPreview(mapPreviewHost, mode);
+      this.mapPreview = new MapPreview(mapPreviewHost, previewMode);
     } catch (error) {
       mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
     this.mapSelection.hidden = maps.length === 0;
+    };
+    this.browseMode(mode);
+    this.selectMapButton.addEventListener("click", () => this.selectMap(selectedMap.id));
+    this.changeMapButton.addEventListener("click", () => this.changeMap());
     if (mode === BASE_DESTRUCTION_ROOM) get<HTMLElement>("#checkpoint-results-title").textContent = "Base Destruction results";
     get<HTMLButtonElement>("#dismiss-results").onclick = () => {
       this.results.close();
@@ -167,7 +177,7 @@ export class PlaySessionMenu {
     this.restart.onclick = restartRound;
   }
 
-  private selectMap(mapId: string): void {
+  selectMap(mapId: string): void {
     if (!this.selection.selectMap(mapId)) return;
     this.mapSelection.classList.add("has-selection");
     this.mapSelectionTitle.textContent = "Selected map";
@@ -175,10 +185,10 @@ export class PlaySessionMenu {
     this.mapSelectionCount.hidden = true;
     this.selectMapButton.hidden = true;
     this.selectMapButton.setAttribute("aria-expanded", "true");
-    this.changeMapButton.hidden = false;
+    this.selectedMapActions.hidden = false;
     this.classSelection.hidden = false;
     this.classSelection.querySelector<HTMLButtonElement>(".class-option-toggle")?.focus();
-    this.onMapSelectionChange?.(true);
+    this.onDeployAvailabilityChange?.();
   }
 
   private changeMap(): void {
@@ -188,10 +198,10 @@ export class PlaySessionMenu {
     this.mapCard.setAttribute("aria-label", `${this.mapName.textContent}. ${this.mapDescription.textContent}. Select this map to continue.`);
     this.mapSelectionCount.hidden = false;
     this.selectMapButton.hidden = false;
-    this.changeMapButton.hidden = true;
+    this.selectedMapActions.hidden = true;
     this.classSelection.hidden = true;
     this.selectMapButton.focus();
-    this.onMapSelectionChange?.(false);
+    this.onDeployAvailabilityChange?.();
   }
 
   dispose(): void { this.mapPreview?.dispose(); }
@@ -216,6 +226,7 @@ export class PlaySessionMenu {
   showResults(result: CheckpointResult, localId?: string): void {
     if (this.shownResult === result.round) return;
     this.shownResult = result.round;
+    this.onDeployAvailabilityChange?.();
     this.resultScore.textContent = `${result.winner === 1 ? "Blue" : "Red"} wins · Blue ${result.blue}–${result.red} Red`;
     this.resultPlayers.replaceChildren(...result.players.map((player) => {
       const row = document.createElement("li");
@@ -230,7 +241,9 @@ export class PlaySessionMenu {
 
   resetResults(): void {
     this.results.close();
+    const wasEnded = this.ended;
     this.shownResult = undefined;
+    if (wasEnded) this.onDeployAvailabilityChange?.();
   }
 
   baseRespawnLocked(team: number): boolean {
@@ -260,6 +273,7 @@ export class PlaySessionMenu {
     this.setResultRestart(host);
     if (this.shownResult === round.number) return;
     this.shownResult = round.number;
+    this.onDeployAvailabilityChange?.();
     this.resultScore.textContent = status;
     this.resultBases.textContent = `Bases standing: Blue ${blue}% / Red ${red}%`;
     this.resultBases.hidden = false;

@@ -23,8 +23,6 @@ export type MenuElements = {
   settingsControlsTabButton: HTMLButtonElement;
   settingsGameplayTabButton: HTMLButtonElement;
   settingsToolsTabButton: HTMLButtonElement;
-  controlsQuickAccessButton: HTMLButtonElement;
-  controlsDeployPanel: HTMLElement & { hidden: boolean };
   game: HTMLElement & { classList: DOMTokenList };
   startScreen: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -114,13 +112,6 @@ export class GameMenu {
     this.elements.settingsToolsTabButton.tabIndex = tab === "tools" ? 0 : -1;
   }
 
-  toggleDeployControls(): void {
-    const open = this.elements.controlsDeployPanel.hidden;
-    this.elements.controlsDeployPanel.hidden = !open;
-    this.elements.controlsQuickAccessButton.setAttribute("aria-expanded", String(open));
-    this.elements.controlsQuickAccessButton.textContent = open ? "HIDE CONTROLS" : "VIEW CONTROLS";
-  }
-
   updateDiagnostics(performanceText: string, physicsText: string): void {
     this.elements.devPerformance.textContent = performanceText;
     this.elements.devPhysics.textContent = physicsText;
@@ -168,7 +159,6 @@ export class GameMenu {
     this.elements.settingsControlsTabButton.addEventListener("click", () => this.selectSettingsSubtab("controls"));
     this.elements.settingsGameplayTabButton.addEventListener("click", () => this.selectSettingsSubtab("gameplay"));
     this.elements.settingsToolsTabButton.addEventListener("click", () => this.selectSettingsSubtab("tools"));
-    this.elements.controlsQuickAccessButton.addEventListener("click", () => this.toggleDeployControls());
     this.elements.resetSceneButton.addEventListener("click", () => this.onResetScene());
 
     const menuTabs = [

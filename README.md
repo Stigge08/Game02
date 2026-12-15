@@ -70,7 +70,7 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 
 During active gameplay, Tab is captured by the scoreboard and does not move focus through browser-page controls. Deploy, Settings and dialogs retain normal Tab navigation.
 
-The visual controls reference is available from **Deploy → View Controls** and **Settings → Controls**. Its keyboard and mouse bindings are shared with gameplay input definitions in `src/application/controlBindings.ts`; the generated reference lives in `src/presentation/controlBindings.ts`.
+The visual controls reference is available from **Settings → Controls**. Its keyboard and mouse bindings are shared with gameplay input definitions in `src/application/controlBindings.ts`; the generated reference lives in `src/presentation/controlBindings.ts`.
 
 Interaction priority and class-tool details are described in the relevant [mode and system documentation](documentation/INDEX.md). In Training Range, changing your loadout while alive applies immediately with full ammo. In objective modes, changes after first deployment are queued for the next respawn. Respawn returns directly to gameplay.
 

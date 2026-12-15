@@ -43,8 +43,6 @@ function createElements(): MenuElements {
     settingsControlsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     settingsGameplayTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     settingsToolsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
-    controlsQuickAccessButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), textContent: "VIEW CONTROLS" } as unknown as HTMLButtonElement,
-    controlsDeployPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
     classPanel: {
       hidden: false,
     } as unknown as HTMLElement & { hidden: boolean },
@@ -291,13 +289,4 @@ describe("categorized settings and controls access", () => {
     expect(elements.game.classList.add).toHaveBeenCalledWith("menu-open");
   });
 
-  it("toggles the compact controls reference from Deploy", () => {
-    const elements = createElements();
-    const menu = new GameMenu(elements, vi.fn());
-    menu.toggleDeployControls();
-    expect(elements.controlsDeployPanel.hidden).toBe(false);
-    expect(elements.controlsQuickAccessButton.setAttribute).toHaveBeenCalledWith("aria-expanded", "true");
-    menu.toggleDeployControls();
-    expect(elements.controlsDeployPanel.hidden).toBe(true);
-  });
 });

@@ -9,11 +9,17 @@
       content="A compact cel-shaded first-person shooter prototype."
     />
     <title>Blockout — FPS Prototype</title>
+    <script id="deploy-arrival-bootstrap">
+      if (new URLSearchParams(location.search).has("deployMap")) {
+        document.documentElement.classList.add("deploy-arrival");
+      }
+    </script>
     <link rel="stylesheet" href="/src/style.css">
 </head>
   <body>
     <main id="game">
       <canvas id="game-canvas" tabindex="-1" aria-label="First-person shooter game"></canvas>
+      <div id="deploy-arrival-status" role="status">Joining game&hellip;</div>
       <div id="bolt-scope" aria-hidden="true" hidden>
         <div class="scope-aperture"><span id="bolt-scope-zoom">2×</span></div>
       </div>
@@ -262,9 +268,12 @@
         <div class="start-panel">
           <h1 id="menu-dialog-title" class="visually-hidden">Deploy and game settings</h1>
           <nav class="menu-tabs" role="group" aria-label="Menu sections">
-            <button id="play-button" type="button" class="primary-action">
-              <span id="play-button-label">SELECT A MAP</span
-              ><b aria-hidden="true">↗</b>
+            <button id="play-button" type="button" class="primary-action" aria-describedby="play-button-status" disabled>
+              <span class="play-button-copy">
+                <span id="play-button-label">SELECT A MAP</span>
+                <span id="play-button-status">Connecting to game server…</span>
+              </span>
+              <b aria-hidden="true">↗</b>
             </button>
             <button
               id="class-tab"
@@ -333,22 +342,20 @@
                           <p id="map-description">The compatible map for the selected mode will appear here.</p>
                           <div id="map-summary" class="map-summary-tags" role="list" aria-label="Map characteristics"></div>
                           <button id="select-map-button" class="map-select-action" type="button" aria-expanded="false" aria-controls="class-selection">SELECT MAP</button>
-                          <button id="change-map-button" class="map-change-action" type="button" aria-controls="map-gallery" hidden>CHANGE MAP</button>
+                          <div id="selected-map-actions" class="selected-map-actions" hidden>
+                            <button id="change-map-button" class="map-change-action" type="button" aria-controls="map-gallery">CHANGE MAP</button>
+                            <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
+                          </div>
                         </div>
                       </article>
                     </div>
                   </section>
-                  <output id="connection-status" role="status">Connecting to game server...</output>
+                  <output id="connection-status" class="visually-hidden" role="status"></output>
                   <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
                   <button id="new-session" type="button" hidden>START NEW SESSION</button>
                   <button id="restart-checkpoint" type="button" hidden>Restart round</button>
                   <output id="session-notice" role="status"></output>
                 </section>
-                <div class="deploy-utility-actions">
-                  <button id="open-controls" class="controls-quick-access" type="button" aria-expanded="false" aria-controls="deploy-controls-panel">VIEW CONTROLS</button>
-                  <button id="scoreboard-menu-button" class="scoreboard-menu-button" type="button">VIEW MATCH SCOREBOARD</button>
-                </div>
-                <section id="deploy-controls-panel" class="controls-legend controls-legend-compact" aria-label="Gameplay controls" hidden><div id="deploy-controls-host"></div></section>
                 <section
                   class="class-selection"
                   id="class-selection"

@@ -2,6 +2,7 @@ import { CONTROL_MOUSE_ACTIONS, CONTROL_MOUSE_BUTTONS } from "../../application/
 
 export type BrowserInputCallbacks = {
   onRequestPointerLock: () => void;
+  onDeploy?: () => void;
   onPointerLockChange?: (locked: boolean) => void;
   onPointerLockError?: () => void;
   onMouseMove?: (movementX: number, movementY: number) => void;
@@ -66,7 +67,7 @@ export class BrowserInputAdapter {
 
   private bind(): void {
     this.playButton.addEventListener("click", () =>
-      this.callbacks.onRequestPointerLock(),
+      (this.callbacks.onDeploy ?? this.callbacks.onRequestPointerLock)(),
     );
     this.canvas.addEventListener("click", () => {
       if (!this.pointerLocked) this.callbacks.onRequestPointerLock();

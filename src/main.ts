@@ -231,6 +231,8 @@ const objective = baseDestruction || checkpoint;
 const scenarioId = new URLSearchParams(window.location.search).get("scenario") ?? DEFAULT_DEVELOPMENT_SCENARIO;
 const selectedScenario = getDevelopmentScenario(scenarioId);
 if (!selectedScenario) {
+  document.documentElement.classList.remove("deploy-arrival");
+  physicsStatus.hidden = false;
   physicsStatus.textContent = `UNSUPPORTED SCENARIO: ${scenarioId}. Remove the scenario URL parameter to use the standard range.`;
   playButton.disabled = true;
   throw new RangeError(`Unsupported scenario: ${scenarioId}`);
@@ -1068,12 +1070,8 @@ const settingsControlsPanel = getElement<HTMLElement & { hidden: boolean }>("#se
 const settingsGameplayPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-gameplay-panel");
 const settingsControlsTabButton = getElement<HTMLButtonElement>("#settings-controls-tab");
 const settingsGameplayTabButton = getElement<HTMLButtonElement>("#settings-gameplay-tab");
-const controlsQuickAccessButton = getElement<HTMLButtonElement>("#open-controls");
-const controlsDeployPanel = getElement<HTMLElement & { hidden: boolean }>("#deploy-controls-panel");
 const settingsControlsHost = getElement<HTMLElement>("#settings-controls-host");
-const deployControlsHost = getElement<HTMLElement>("#deploy-controls-host");
 renderControlsLegend(settingsControlsHost);
-renderControlsLegend(deployControlsHost);
 const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
 const mouseSensitivity = getElement<HTMLInputElement>(
@@ -1164,6 +1162,7 @@ getElement<HTMLButtonElement>("#export-legacy-tuning").addEventListener("click",
   }
 });
 const connectionStatus = getElement<HTMLElement>("#connection-status");
+const playButtonStatus = getElement<HTMLElement>("#play-button-status");
 const retryConnection = getElement<HTMLButtonElement>("#retry-connection");
 const newSession = getElement<HTMLButtonElement>("#new-session");
 const confirmationDialog = new ConfirmationDialog(
@@ -1175,10 +1174,28 @@ const confirmationDialog = new ConfirmationDialog(
 );
 function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
 let hasDeployed = false;
+let deployOnArrival = false;
+let pendingSession: string | undefined;
+let sessionSwitchInProgress = false;
+function finishDeployArrival(): void {
+  deployOnArrival = false;
+  document.documentElement.classList.remove("deploy-arrival");
+}
 function updateConnectionControls(): void {
   const status = network?.status ?? "error";
-  playButton.disabled = !gameplayReady() || !sessionMenu.mapSelected;
-  const actionLabel = !sessionMenu.mapSelected ? "SELECT A MAP" : hasDeployed ? "RESUME" : "DEPLOY";
+  if (deployOnArrival && gameplayReady() && sessionMenu.mapSelected && !sessionMenu.ended) {
+    hasDeployed = true;
+    roundTransitions.onDeploy();
+    gameMenu.resumeGameplay(false);
+    scoreboard.hide();
+    setToast("DEPLOYED", 4, "CLICK THE GAME TO CAPTURE THE MOUSE");
+    finishDeployArrival();
+  } else if (deployOnArrival && (status === "error" || status === "ended" || (status === "online" && sessionMenu.ended))) {
+    finishDeployArrival();
+    if (!sessionMenu.resultsOpen) gameMenu.openDeployMenu();
+  }
+  playButton.disabled = !sessionMenu.mapSelected || (pendingSession ? sessionSwitchInProgress : !gameplayReady() || sessionMenu.ended);
+  const actionLabel = !sessionMenu.mapSelected ? "SELECT A MAP" : hasDeployed && !pendingSession ? "RESUME" : "DEPLOY";
   playButtonLabel.textContent = actionLabel;
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
@@ -1186,14 +1203,24 @@ function updateConnectionControls(): void {
   newSession.hidden = !network || status !== "ended";
   const labels = {
     disconnected: "Not connected.",
-    connecting: "Connecting to game server...",
-    synchronizing: "Synchronizing authoritative session...",
-    online: "Server session ready.",
-    reconnecting: "Reconnecting. The world continues and your player remains vulnerable.",
-    error: "Connection unavailable. Start the local server with npm start, or check your server URL, then Retry.",
-    ended: "Session ended or expired. Start a new session to continue.",
+    connecting: "Connecting to game server…",
+    synchronizing: "Synchronizing session…",
+    online: "Server session ready",
+    reconnecting: "Reconnecting…",
+    error: "Connection unavailable",
+    ended: "Session ended or expired",
   } as const;
-  connectionStatus.textContent = `${labels[status]}${networkDetail ? ` ${networkDetail}` : ""}`;
+  const guidance = status === "reconnecting" ? "The world continues and your player remains vulnerable."
+    : status === "error" ? "Start the local server with npm start, or check your server URL, then Retry."
+    : status === "ended" ? "Start a new session to continue." : undefined;
+  const subtitle = pendingSession ? "Switch to selected mode" : status !== "online" ? labels[status]
+    : !physicsReady ? "Loading game world…"
+    : sessionMenu.ended ? "Waiting for round restart"
+    : labels.online;
+  if (playButtonStatus.textContent !== subtitle) playButtonStatus.textContent = subtitle;
+  const announcement = [subtitle, guidance, networkDetail].filter(Boolean).join(" ");
+  connectionStatus.classList.toggle("visually-hidden", !guidance && !networkDetail);
+  if (connectionStatus.textContent !== announcement) connectionStatus.textContent = announcement;
 }
 async function startFreshSession(): Promise<void> {
   hasDeployed = false;
@@ -1219,24 +1246,47 @@ async function navigateSession(href: string): Promise<void> {
 retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
 newSession.addEventListener("click", () => void requestFreshSession());
 for (const id of ["session-range", "session-checkpoint", "session-base-destruction"]) {
-  getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", async (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", (event) => {
     event.preventDefault();
+    if (sessionSwitchInProgress) return;
     const href = (event.currentTarget as HTMLAnchorElement).href;
     const targetMode = getPlayMode(new URL(href, window.location.href).search);
-    if (targetMode === playMode) return;
-    if (network?.status === "online" || network?.status === "reconnecting" || network?.status === "disconnected") {
+    const destination = targetMode === playMode ? undefined : href;
+    if (destination === pendingSession) return;
+    pendingSession = destination;
+    sessionMenu.browseMode(targetMode);
+    for (const card of document.querySelectorAll(".mode-card")) card.removeAttribute("aria-current");
+    (event.currentTarget as HTMLAnchorElement).setAttribute("aria-current", "page");
+    updateConnectionControls();
+  });
+}
+async function deployFromMenu(): Promise<void> {
+  const href = pendingSession;
+  if (!href) {
+    requestPointerLock();
+    return;
+  }
+  if (!sessionMenu.mapSelected || sessionSwitchInProgress) return;
+  sessionSwitchInProgress = true;
+  updateConnectionControls();
+  try {
+    if (network?.status === "online") {
       browserInput.clearKeys();
       const confirmed = await confirmationDialog.confirm({
         title: "Leave current session?",
-        message: "Switching modes disconnects you from this room and opens a new session. The current world may continue for other players.",
-        confirmLabel: "Leave and switch",
+        message: "Deploying to the selected mode leaves this room. The current world may continue for other players.",
+        confirmLabel: "Leave and deploy",
       });
       if (!confirmed) return;
     }
-    sessionMenu.rememberMode(targetMode);
-    await navigateSession(href);
-  });
+    const destination = new URL(href);
+    sessionMenu.rememberMode(getPlayMode(destination.search));
+    destination.searchParams.set("deployMap", sessionMenu.selectedMapId ?? "");
+    await navigateSession(destination.href);
+  } finally {
+    sessionSwitchInProgress = false;
+    updateConnectionControls();
+  }
 }
 const rigPanel = getElement<HTMLElement>("#dev-rig-panel");
 const animationHost = getElement<HTMLElement>("#animation-gallery");
@@ -1290,8 +1340,6 @@ const gameMenu = new GameMenu(
     settingsGameplayPanel,
     settingsControlsTabButton,
     settingsGameplayTabButton,
-    controlsQuickAccessButton,
-    controlsDeployPanel,
     settingsToolsTabButton,
     game,
     startScreen: getElement<HTMLElement>("#start-screen"),
@@ -2964,7 +3012,7 @@ function resize() {
 }
 
 function requestPointerLock() {
-  if (trainingMenu?.open) return;
+  if (trainingMenu?.open || !sessionMenu.mapSelected) return;
   if (!gameplayReady()) {
     setToast("SESSION NOT READY", 3, networkDetail ?? "WAIT FOR WORLD AND SERVER SYNCHRONIZATION");
     return;
@@ -2994,7 +3042,8 @@ browserInput = new BrowserInputAdapter(
   document,
   window,
   {
-    onRequestPointerLock: requestPointerLock,
+    onDeploy: () => void deployFromMenu(),
+    onRequestPointerLock: () => { if (!pendingSession) requestPointerLock(); },
     onPointerLockChange: (locked) => {
       pointerLocked = locked;
       if (!locked && artilleryView.aiming) exitArtillery();
@@ -3798,6 +3847,19 @@ function updatePhysicsReadout(delta: number) {
 }
 
 async function start() {
+  const arrivalUrl = new URL(window.location.href);
+  const arrivalMap = arrivalUrl.searchParams.get("deployMap");
+  if (arrivalMap !== null) {
+    sessionMenu.selectMap(arrivalMap);
+    deployOnArrival = sessionMenu.mapSelected;
+    if (!deployOnArrival) {
+      finishDeployArrival();
+      sessionMenu.showNotice("The selected map is unavailable in this mode. Choose a map to continue.");
+    }
+    arrivalUrl.searchParams.delete("deployMap");
+    window.history.replaceState(window.history.state, "", arrivalUrl);
+  }
+
   const { createPhysicsSandbox } = await import("./game/physicsSandbox");
   const { PhysicsPlayer } = await import("./game/physicsPlayer");
   const { SentryPhysics } = await import("./game/sentryPhysics");
@@ -3833,7 +3895,7 @@ async function start() {
   physicsReadout.hidden = false;
   for (const id of ["physics-pickup-hint", "physics-throw-hint", "physics-launcher-hint"]) getElement<HTMLElement>(`#${id}`).hidden = false;
   getElement<HTMLElement>("#training-controls-hint").hidden = !trainingRange;
-  physicsStatus.textContent = "SERVER-BACKED RANGE: E INTERACT / CLASS EQUIPMENT, LEFT CLICK THROW / PLACE, G GRENADE, Q DEPLOYABLE.";
+  physicsStatus.hidden = true;
   physicsReady = true;
   updateConnectionControls();
   previousTime = performance.now();
@@ -3843,6 +3905,7 @@ async function start() {
 
 void start().catch((error: unknown) => {
   console.error("Failed to start physics sandbox", error);
+  finishDeployArrival();
   physicsStatus.hidden = false;
   physicsStatus.textContent =
     "PHYSICS SANDBOX FAILED TO LOAD. CHECK THE CONSOLE.";
