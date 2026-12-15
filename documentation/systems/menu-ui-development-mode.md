@@ -49,7 +49,7 @@ The animation gallery creates an isolated preview world and is excluded from pro
 - Class/loadout panel: `src/presentation/classSelection.ts`.
 - HUD and equipment feedback: modules under `src/presentation/`.
 - Authored development fixtures: `shared/developmentScenarios.ts`, loaded by `GameRoom` and client scene composition.
-- Legacy character-rig animation showcase: `src/presentation/animationGallery.ts`.
+- Retained character-rig showcase inside Asset Browser: `src/presentation/animationGallery.ts` (reused without replacing its isolated simulation).
 - Unified model catalog/class mapping: `src/presentation/assetBrowserCatalog.ts`.
 - Isolated authored-asset viewer: `src/presentation/assetBrowser.ts`.
 

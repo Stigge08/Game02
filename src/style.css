@@ -2149,3 +2149,7 @@ button {
 .asset-browser-effect::after{content:"✦";position:absolute;inset:0;display:grid;place-items:center;color:#ffca69;font:68px/1 sans-serif;text-shadow:0 0 22px #ff7822aa}
 
 .asset-browser-intensity input{width:100%;accent-color:var(--lime)}
+
+.dev-rig-showcase{position:relative;margin-top:18px;padding-top:14px;border-top:1px solid #e8eee82b}
+.dev-rig-showcase>strong{color:var(--lime);font:700 9px var(--mono);letter-spacing:.1em}
+.dev-rig-showcase>p{color:#aebbb3;font:8px/1.5 var(--mono)}

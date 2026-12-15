@@ -1064,7 +1064,6 @@ const resetSceneButton =
   getElement<HTMLButtonElement>("#reset-scene-button");
 const developerTabs = [
   { button: getElement<HTMLButtonElement>("#dev-overview-tab"), panel: getElement<HTMLElement>("#dev-overview-panel"), id: "overview" },
-  { button: getElement<HTMLButtonElement>("#dev-animation-tab"), panel: getElement<HTMLElement>("#dev-animation-panel"), id: "animations" },
   { button: getElement<HTMLButtonElement>("#dev-asset-tab"), panel: getElement<HTMLElement>("#dev-asset-panel"), id: "assets" },
 ] as const;
 for (const tab of developerTabs) {
@@ -1174,7 +1173,7 @@ let animationGalleryLoading = false;
 let animationGalleryFailed = false;
 
 function galleryVisible(): boolean {
-  return import.meta.env.DEV && developerModeEnabled() && !animationPanel.hidden &&
+  return import.meta.env.DEV && developerModeEnabled() && !assetPanel.hidden && !animationPanel.hidden &&
     !getElement<HTMLElement>("#dev-diagnostics").hidden && game.classList.contains("menu-open");
 }
 
