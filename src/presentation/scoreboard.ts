@@ -241,6 +241,7 @@ export class MatchScoreboard {
         const empty = document.createElement("p");
         empty.className = "scoreboard-empty";
         empty.setAttribute("role", "cell");
+        empty.setAttribute("aria-colspan", "5");
         empty.textContent = "No players";
         emptyRow.append(empty);
         table.append(emptyRow);
