@@ -38,12 +38,9 @@ function createElements(): MenuElements {
       setAttribute: vi.fn(),
       focus: vi.fn(),
     } as unknown as HTMLButtonElement,
-    developerTabButton: {
-      hidden: true,
-      addEventListener: vi.fn(),
-      setAttribute: vi.fn(),
-      focus: vi.fn(),
-    } as unknown as HTMLButtonElement,
+    settingsPlayerPanel: { hidden: false } as unknown as HTMLElement & { hidden: boolean },
+    settingsPlayerTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsToolsTabButton: { hidden: true, addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
     classPanel: {
       hidden: false,
     } as unknown as HTMLElement & { hidden: boolean },
@@ -114,7 +111,7 @@ describe("GameMenu", () => {
     elements.playerViewSelect.value = "third-person";
     listeners.get("change")!({} as Event);
     expect(onView).toHaveBeenCalledWith("third-person");
-    expect(elements.developerTabButton.hidden).toBe(true);
+    expect(elements.settingsToolsTabButton.hidden).toBe(true);
     elements.playerViewSelect.value = "invalid";
     expect(() => listeners.get("change")!({} as Event)).toThrow(RangeError);
   });
@@ -140,8 +137,9 @@ describe("GameMenu", () => {
     menu.setDevDiagnosticsVisible(true);
     menu.updateDiagnostics("FPS 60", "PHYSICS 1.0 ms");
     expect(elements.devModeButton.textContent).toBe("DEV MODE: ON");
-    expect(elements.developerTabButton.hidden).toBe(false);
+    expect(elements.settingsToolsTabButton.hidden).toBe(false);
     expect(elements.devDiagnostics.hidden).toBe(true);
+    expect(elements.settingsPlayerPanel.hidden).toBe(false);
     expect(elements.devPerformance.textContent).toBe("FPS 60");
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
   });
