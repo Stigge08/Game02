@@ -44,11 +44,11 @@ describe("canonical class emblems", () => {
     expect(elements).toHaveLength(2);
   });
 
-  it("uses a safe labelled fallback for an unknown class identifier", () => {
+  it.each(["unrecognized", "__proto__", "toString"])("uses a safe labelled fallback for %s", classId => {
     const { document } = fakeDocument();
-    const icon = createClassIcon(document, "unrecognized") as unknown as FakeElement;
+    const icon = createClassIcon(document, classId) as unknown as FakeElement;
 
-    expect(classLabel("unrecognized")).toBe("Unknown");
+    expect(classLabel(classId)).toBe("Unknown");
     expect(icon.attributes.get("class")).toBe("class-icon class-icon--assault");
     expect(icon.attributes.get("aria-label")).toBe("Assault class");
   });
