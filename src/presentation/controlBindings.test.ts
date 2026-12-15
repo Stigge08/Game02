@@ -27,9 +27,7 @@ describe("canonical control bindings", () => {
       "movement", "combat", "weapons", "interaction", "equipment", "interface",
     ]);
   });
-});
 
-  
   it("uses the canonical mouse button and wheel definitions", () => {
     const mouseButtons = CONTROL_GROUPS.flatMap(group => group.entries.flatMap(entry =>
       entry.mouseButton === undefined ? [] : [entry.mouseButton],
@@ -39,3 +37,4 @@ describe("canonical control bindings", () => {
     expect(mouseButtons).toContain(CONTROL_MOUSE_BUTTONS.switchCamera);
     expect(CONTROL_MOUSE_ACTIONS.wheelEvent).toBe("wheel");
   });
+});
