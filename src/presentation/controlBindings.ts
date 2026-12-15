@@ -108,7 +108,7 @@ export function renderControlsLegend(host: HTMLElement): void {
       const value = document.createElement("dd");
       const key = document.createElement("kbd");
       key.textContent = entry.mouseButton !== undefined
-        ? ["Left mouse", "Middle mouse", "Right mouse"][entry.mouseButton]
+        ? (["Left mouse", "Middle mouse", "Right mouse"][entry.mouseButton] ?? "Mouse button")
         : entry.codes?.map(formatControlCode).filter((value, index, values) => values.indexOf(value) === index).join(" / ") ?? entry.input ?? "";
       value.append(key);
       if (entry.detail) {
