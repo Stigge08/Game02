@@ -36,8 +36,6 @@ export type MenuElements = {
 
 export class GameMenu {
   private devMode = false;
-  private activeTab: "class" | "settings" = "class";
-  private activeSettingsTab: "player" | "tools" = "player";
 
   constructor(
     private readonly elements: MenuElements,
@@ -86,7 +84,6 @@ export class GameMenu {
 
   selectSettingsSubtab(tab: "player" | "tools"): void {
     if (tab === "tools" && !this.devMode) return;
-    this.activeSettingsTab = tab;
     this.elements.settingsPlayerPanel.hidden = tab !== "player";
     this.elements.devDiagnostics.hidden = tab !== "tools";
     this.elements.settingsPlayerTabButton.setAttribute("aria-selected", String(tab === "player"));
@@ -144,7 +141,6 @@ export class GameMenu {
   }
 
   private selectTab(tab: "class" | "settings"): void {
-    this.activeTab = tab;
     this.elements.classPanel.hidden = tab !== "class";
     this.elements.settingsPanel.hidden = tab !== "settings";
     this.elements.classTabButton.setAttribute("aria-selected", String(tab === "class"));
