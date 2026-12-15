@@ -2185,3 +2185,248 @@ button {
   font:700 9px var(--mono);
 }
 #asset-browser-open-rig[hidden] { display:none; }
+
+
+/* Shared UI foundation: semantic tokens and responsive interaction primitives. */
+:root {
+  color-scheme: dark;
+  --ui-surface: #172324e8;
+  --ui-surface-solid: #172324;
+  --ui-surface-raised: #21302f;
+  --ui-border: #e8eee82b;
+  --ui-border-strong: #829b85;
+  --ui-text: var(--ink);
+  --ui-text-muted: var(--muted);
+  --ui-accent: var(--lime);
+  --ui-radius-sm: 2px;
+  --ui-radius-md: 6px;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 24px;
+  --ui-content-width: 900px;
+  --ui-touch-target: 44px;
+  --ui-focus-ring: 2px solid var(--ui-accent);
+}
+
+:where(button, a, input, select, textarea):focus-visible {
+  outline: var(--ui-focus-ring);
+  outline-offset: 3px;
+}
+
+:where(button, input, select, textarea) {
+  max-width: 100%;
+}
+
+:where(button, a, select) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.start-screen {
+  min-width: 0;
+  min-height: 0;
+  padding:
+    max(var(--ui-space-3), env(safe-area-inset-top))
+    max(var(--ui-space-3), env(safe-area-inset-right))
+    max(var(--ui-space-3), env(safe-area-inset-bottom))
+    max(var(--ui-space-3), env(safe-area-inset-left));
+}
+
+.start-panel {
+  width: min(var(--ui-content-width), 100%);
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+}
+
+.menu-tabs button,
+.settings-subtabs button,
+.dev-subtabs button,
+.round-results-actions button {
+  min-height: var(--ui-touch-target);
+  touch-action: manipulation;
+}
+
+.menu-tabs button {
+  flex: 0 1 auto;
+}
+
+.menu-panel,
+.settings-subpanel,
+.dev-subpanel,
+.class-selection,
+.class-option-details,
+.session-actions {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-panel,
+#dev-diagnostics {
+  max-width: 100%;
+}
+
+.settings-panel :where(input, select, button),
+.dev-diagnostics :where(input, select, button) {
+  min-width: 0;
+}
+
+#checkpoint-results {
+  max-width: calc(100vw - 2 * var(--ui-space-3));
+  max-height: calc(100dvh - 2 * var(--ui-space-3) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+}
+
+#checkpoint-results :where(h2, p, li) {
+  overflow-wrap: anywhere;
+}
+
+.training-menu {
+  max-width: calc(100vw - 2 * var(--ui-space-3));
+  max-height: calc(100dvh - 2 * var(--ui-space-3) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: clamp(12px, 3vw, 20px);
+  overscroll-behavior: contain;
+}
+
+:where(.asset-browser-host, .animation-gallery, .map-editor, .asset-browser-detail) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 720px) {
+  .start-screen {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    overflow: auto;
+  }
+
+  .start-panel {
+    width: 100%;
+    max-height: 100%;
+    padding: clamp(14px, 3.5vw, 22px);
+  }
+
+  .menu-tabs {
+    top: 0;
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .menu-tabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: clamp(8px, 2vw, 10px);
+  }
+
+  .session-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ui-space-2);
+  }
+
+  .session-actions > :where(a, button) {
+    min-height: var(--ui-touch-target);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .class-option-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .class-preview {
+    min-height: clamp(110px, 30vw, 170px);
+  }
+
+  .settings-subtabs,
+  .dev-subtabs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  }
+
+  .settings-subtabs button,
+  .dev-subtabs button {
+    min-width: 0;
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .animation-gallery-actions > * {
+    min-height: var(--ui-touch-target);
+  }
+
+  .round-results-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .round-results-actions button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 380px) {
+  .start-panel {
+    padding: 12px;
+  }
+
+  .menu-tabs {
+    gap: 2px;
+  }
+
+  .menu-tabs button {
+    padding-inline: 5px;
+    letter-spacing: 0.04em;
+  }
+
+  .settings-subtabs,
+  .dev-subtabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #checkpoint-results {
+    width: calc(100vw - 16px);
+    padding: 14px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .start-screen {
+    place-items: start center;
+    overflow: auto;
+  }
+
+  .start-panel {
+    max-height: none;
+    margin-block: 4px;
+  }
+
+  .class-preview {
+    min-height: 96px;
+  }
+
+  #checkpoint-results {
+    max-height: calc(100dvh - 12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
