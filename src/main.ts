@@ -1180,6 +1180,7 @@ async function startFreshSession(): Promise<void> {
   await network.connectFresh();
 }
 async function requestFreshSession(): Promise<void> {
+  browserInput.clearKeys();
   const confirmed = await confirmationDialog.confirm({
     title: "Start a fresh session?",
     message: "This leaves the current session and creates a new server-backed world. Other players may remain in the old room.",
@@ -1201,6 +1202,7 @@ for (const id of ["session-range", "session-checkpoint", "session-base-destructi
     const targetMode = getPlayMode(new URL(href, window.location.href).search);
     if (targetMode === playMode) return;
     if (network?.status === "online" || network?.status === "reconnecting" || network?.status === "disconnected") {
+      browserInput.clearKeys();
       const confirmed = await confirmationDialog.confirm({
         title: "Leave current session?",
         message: "Switching modes disconnects you from this room and opens a new session. The current world may continue for other players.",
@@ -3119,7 +3121,10 @@ browserInput = new BrowserInputAdapter(
       cycleWeapon(deltaY);
     },
     onKeyDown: (event) => {
-  if (confirmationDialog.isOpen) return;
+  if (confirmationDialog.isOpen) {
+    browserInput.keys.delete(event.code);
+    return;
+  }
   if (event.code === CONTROL_CODES.trainingMenu && trainingMenu && (pointerLocked || trainingMenu.open || !game.classList.contains("menu-open")) &&
     gameplayReady() && !lifecycleCamera.active && !playerHealth.dead && !performanceMonitor.isBenchmarking) {
     event.preventDefault();
