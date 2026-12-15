@@ -29,13 +29,11 @@ export type MenuElements = {
   botDifficultyInput: HTMLInputElement;
   botDifficultyOutput: HTMLOutputElement;
   playerViewSelect: HTMLSelectElement;
-  devModeButton: HTMLButtonElement;
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
 };
 
 export class GameMenu {
-  private devMode = false;
 
   constructor(
     private readonly elements: MenuElements,
@@ -74,16 +72,7 @@ export class GameMenu {
     this.elements.playButton.setAttribute("aria-label", label);
   }
 
-  setDevDiagnosticsVisible(visible: boolean): void {
-    this.devMode = visible;
-    this.elements.devModeButton.textContent = `DEV MODE: ${visible ? "ON" : "OFF"}`;
-    this.elements.devModeButton.setAttribute("aria-pressed", String(visible));
-    this.elements.settingsToolsTabButton.hidden = !visible;
-    if (!visible) this.selectSettingsSubtab("player");
-  }
-
   selectSettingsSubtab(tab: "player" | "tools"): void {
-    if (tab === "tools" && !this.devMode) return;
     this.elements.settingsPlayerPanel.hidden = tab !== "player";
     this.elements.devDiagnostics.hidden = tab !== "tools";
     this.elements.settingsPlayerTabButton.setAttribute("aria-selected", String(tab === "player"));
@@ -91,7 +80,6 @@ export class GameMenu {
   }
 
   updateDiagnostics(performanceText: string, physicsText: string): void {
-    if (!this.devMode) return;
     this.elements.devPerformance.textContent = performanceText;
     this.elements.devPhysics.textContent = physicsText;
   }
@@ -137,7 +125,6 @@ export class GameMenu {
       if (mode !== "first-person" && mode !== "third-person") throw new RangeError(`Unsupported player view: ${mode}`);
       this.onPlayerViewChange(mode);
     });
-    this.elements.devModeButton.addEventListener("click", () => this.setDevDiagnosticsVisible(!this.devMode));
   }
 
   private selectTab(tab: "class" | "settings"): void {

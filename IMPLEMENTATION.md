@@ -318,3 +318,9 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Moved the isolated procedural animation/ragdoll showcase into its own Character Rig subtab. Selecting the procedural soldier rig in Asset Browser now exposes an **Open Character Rig** action that switches directly to that inspector.
 - The catalog entry remains explicit that the soldier rig is procedural and is not a standalone authored GLB. The Character Rig inspector reuses the existing isolated AnimationGallery simulation and controls.
 - Automated checks and browser visual validation have not yet been run for this follow-up. Owner check remains for Settings navigation, Developer Mode visibility, selecting the procedural soldier entry, opening Character Rig, and using its controls.
+
+
+### Production UI foundation — Phase 1
+
+- Removed the Developer Mode toggle and its client-side visibility state. Settings > Tools is always available, and diagnostics update without requiring a mode toggle. Asset Browser and Character Rig visibility no longer depends on a Developer Mode flag or development-build check; server-side scenario authorization remains the authority for restricted scenarios.
+- Updated the menu regression tests and canonical menu documentation for always-visible Tools. The code changes have not yet been executed locally; automated test, type-check, build and browser verification remain pending.
