@@ -40,9 +40,9 @@ function createElements(): MenuElements {
     } as unknown as HTMLButtonElement,
     settingsControlsPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
     settingsGameplayPanel: { hidden: false } as unknown as HTMLElement & { hidden: boolean },
-    settingsControlsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
-    settingsGameplayTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
-    settingsToolsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsControlsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
+    settingsGameplayTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
+    settingsToolsTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     controlsQuickAccessButton: { addEventListener: vi.fn(), setAttribute: vi.fn(), textContent: "VIEW CONTROLS" } as unknown as HTMLButtonElement,
     controlsDeployPanel: { hidden: true } as unknown as HTMLElement & { hidden: boolean },
     classPanel: {
@@ -199,6 +199,17 @@ describe("GameMenu", () => {
 });
 
 describe("categorized settings and controls access", () => {
+  it.each([
+    ["gameplay", "settingsGameplayTabButton"],
+    ["controls", "settingsControlsTabButton"],
+    ["tools", "settingsToolsTabButton"],
+  ] as const)("focuses the %s tab when opening Settings", (section, button) => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openSettings(section);
+    expect(elements[button].focus).toHaveBeenCalledOnce();
+  });
+
   it("opens Controls from the pause/deploy menu and selects the Controls category", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
