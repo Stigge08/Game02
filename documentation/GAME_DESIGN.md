@@ -73,6 +73,34 @@ Use layered storytelling: sandbags with seams and sag, patched walls, improvised
 
 Structural detail must reinforce the destruction system. Show plausible load-bearing elements, joints, supports and attachment points. When a structure is damaged, its appearance should communicate what has failed, what remains stable and where a new opening or route has formed.
 
+### Natural landscapes, terrain and elevation
+
+Game02 is **not a city-only game**. Maps should span varied natural and built environments, with the freedom to create broad landscapes rather than relying on streets and buildings as the default setting. Urban areas can be important locations, but they should sit within a wider world that includes countryside, wilderness, mountains, hills, forests, fields and coastlines.
+
+Terrain must have meaningful, natural height variation. Avoid flat arenas or landscapes that feel like a single level plane with props placed on top. Build convincing terrain forms with:
+
+- Rolling hills, ridgelines, valleys, slopes, gullies, ravines, cliffs, rock faces and natural plateaus.
+- Mountains and distant peaks that establish scale, direction and a strong horizon.
+- Elevated and low-lying routes, natural cover, overlooks, passes and sheltered areas.
+- Broad open fields and meadows balanced with dense vegetation, wooded areas and smaller clearings.
+- Rivers, streams, lakes, ponds, wetlands, shorelines and coastlines, with believable transitions between land and water.
+- Forests with varied tree species, sizes, canopy shapes, trunks, roots, fallen trees and undergrowth.
+- Bushes, shrubs, grass, reeds, flowers, weeds, rocks, boulders and scattered natural debris.
+
+Use vegetation in convincing layers and clusters. Trees should vary in height, shape, spacing and density; bushes and undergrowth should create natural visual variation and partial concealment without becoming repetitive walls. Mix open sightlines with enclosed spaces so that different terrain supports different combat distances and tactics.
+
+Water should feel integrated into the landscape, with readable shorelines, depth changes, reflections or stylized highlights, ripples and appropriate vegetation or rocks along its edges. Keep water surfaces and effects visually consistent with the cel-shaded art direction.
+
+Natural surfaces need the same material attention as buildings and weapons: exposed soil, mud, gravel, sand, rock strata, moss, roots, leaf litter, worn footpaths, tire tracks, erosion, puddles and weathered ground. Terrain should communicate how weather, water, vehicles and people have affected it.
+
+Man-made locations should emerge naturally from the landscape. Roads, bridges, checkpoints, farms, villages, industrial sites, bunkers, watchtowers and military positions should follow the terrain rather than flattening it into a city grid. Structures can occupy hilltops, valleys, forest edges, river crossings and coastal positions.
+
+Elevation must matter to gameplay and navigation. High ground should provide useful sightlines but not always be the safest or strongest position. Valleys, slopes, vegetation, rocks and terrain folds should create alternate approaches, concealment and flanking routes. Ensure that slopes are traversable where intended, transitions are readable, and players can understand the terrain from the normal gameplay camera.
+
+Compose maps with a strong sense of scale and distance: foreground detail, a playable midground with readable routes and landmarks, and distant terrain that gives the world depth. Use atmospheric perspective and simplified distant geometry where appropriate, while keeping the stylized silhouette language consistent.
+
+Natural environments must also support the same destruction, interaction and performance principles as built spaces. Trees, rocks, vegetation, water effects and loose natural props should use bounded simulation and appropriate levels of detail. Do not make every leaf, branch or plant a costly physics object. Prioritize a convincing overall landscape, readable gameplay spaces and a few meaningful interactive elements.
+
 ### Moving parts and mechanical life
 
 The world should not feel like a collection of static props. Buildings, weapons and interactive objects should contain moving parts wherever the design naturally supports them.
