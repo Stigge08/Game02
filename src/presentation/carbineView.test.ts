@@ -7,7 +7,7 @@ import { RagdollAnimationController } from "../game/ragdollAnimation";
 import { CarbineView } from "./carbineView";
 
 const ready = {
-  visible: true, aiming: false, firing: false, reloadTimer: 0, reloadDuration: 1.35, flash: false,
+  visible: true, aiming: false, firing: false, reloadTimer: 0, reloadDuration: 1.35,
   grounded: true, crouching: false, yaw: 0, velocity: { x: 0, z: 0 },
 };
 

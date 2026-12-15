@@ -29,6 +29,8 @@ These are starting values, not balance targets. Deploy displays the selected wea
 
 Rifles and sidearms fire server-simulated bullets with travel time and drop. The visible round starts at the equipped weapon's muzzle in first and third person; collision follows the server-validated aim origin rather than the animated model. The DMR and Bolt-Action Rifle fire once per trigger press; bolt cycling is visual. The rocket launches at 38 m/s with 30% of normal projectile gravity. The grenade launcher launches at 25 m/s with 80% of normal projectile gravity. Ammunition, damage and explosive blast rules are unchanged.
 
+Player weapons share a bounded cosmetic muzzle effect with layered fire and smoke using the explosion effect's soft textures, with small, rifle, energy and launcher presets. A short cone of fire opens forward from the held weapon's muzzle in first and third person, leaving a fading smoke trail; remote shots use existing server firing events. Local effects remain responsive to the firing input and do not determine whether the server accepts the shot.
+
 ## Current loadout configuration
 
 `shared/soldierLoadouts.ts` is the canonical source for tool options, defaults, built-in equipment and per-class selection limits. The server validates selected options.

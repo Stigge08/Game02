@@ -40,7 +40,6 @@ export type AuthoredWeaponFrame = {
   ammo: number;
   reloadTimer: number;
   reloadDuration: number;
-  flash: boolean;
   grounded: boolean;
   crouching: boolean;
   yaw: number;
@@ -126,7 +125,6 @@ export class AuthoredWeaponView {
   private readonly reloadGrip: THREE.Object3D;
   private readonly reloadRound?: THREE.Object3D;
   private readonly actionGrip?: THREE.Object3D;
-  private readonly flash: THREE.Mesh;
   private readonly right: FirstPersonArm;
   private readonly left: FirstPersonArm;
   private readonly inverseRoot = new THREE.Matrix4();
@@ -194,12 +192,6 @@ export class AuthoredWeaponView {
     this.right.root.name = "primary_arm";
     this.left.root.name = "support_arm";
     this.root.add(this.right.root, this.left.root);
-    this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffe595 }));
-    this.flash.name = "muzzle_flash";
-    this.flash.visible = false;
-    this.flash.position.z = -0.032;
-    this.muzzle.add(this.flash);
-
     this.clips = new AuthoredWeaponClips(asset);
     this.clips.sample(1, 0);
     const align = (socket: THREE.Object3D, eyeRelief = this.profile.eyeRelief) => {
@@ -238,7 +230,6 @@ export class AuthoredWeaponView {
 
   update(delta: number, frame: AuthoredWeaponFrame): void {
     this.root.visible = frame.visible;
-    this.flash.visible = frame.visible && frame.flash;
     if (!frame.visible) {
       this.aimWeight = 0;
       this.readyTime = 0;

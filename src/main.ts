@@ -106,6 +106,7 @@ import { CONTROL_CODES, CONTROL_MOUSE_BUTTONS } from "./application/controlBindi
 import { moveTabFocus } from "./presentation/tabNavigation";
 import { renderControlsLegend } from "./presentation/controlBindings";
 import { MatchScoreboard } from "./presentation/scoreboard";
+import { MuzzleEffects } from "./presentation/muzzleEffects";
 import { ConfirmationDialog } from "./presentation/confirmationDialog";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
@@ -557,7 +558,7 @@ network = serverUrl
           return;
         }
         if (effect.kind === "firearm-launch") {
-          remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
+          if (effect.shooterId !== network?.localId) playMuzzleEffect(effect.shooterId, effect.slot);
           firearmFlight.start(effect.id, effect.launch, firearmMuzzle(effect.shooterId, effect.slot));
           return;
         }
@@ -581,7 +582,7 @@ network = serverUrl
           }
           return;
         }
-        remotePlayers?.flashWeapon(effect.shooterId, performance.now() / 1000);
+        if (effect.kind === "launcher") playMuzzleEffect(effect.shooterId, GRENADE_LAUNCHER_INDEX);
       },
       onPunchRejected: (reason) => setToast(reason),
       onTarget: (id, snapshot) => {
@@ -1408,6 +1409,7 @@ const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", 
 const ammoCrateVisuals = new SupplyPackVisuals(scene, shotBlockers, "ammo", packActorId, () => syncWeaponPresentation());
 const supplyTransfers = new SupplyTransferEffects(scene);
 const explosionEffects = new ExplosionEffects(scene);
+const muzzleEffects = new MuzzleEffects(scene);
 const supplyRecipient = new THREE.Vector3();
 const sentryClient = new SentryClient(playerInteractionCamera, scene, {
   actorId: () => packActorId() ?? LOCAL_RAGDOLL_ID,
@@ -1461,9 +1463,7 @@ let aimHeld = false;
 let fireHeld = false;
 let stickyBombMode: "bomb" | "detonator" = "bomb";
 let breachReturnWeapon = 0;
-let flashWeaponIndex = 0;
 let recoil = 0;
-let flashTimer = 0;
 let hitMarkerTimer = 0;
 let playerDamageFlashTimer = 0;
 let grenadeCooldown = 0;
@@ -1802,20 +1802,13 @@ function buildWeaponModels() {
   sidekick.visible = false;
   weaponHolder.add(sidekick);
 
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.075, 6, 5),
-    new THREE.MeshBasicMaterial({ color: 0xffe595 }),
-  );
-  flash.position.set(0, 0, -0.72);
-  flash.visible = false;
-  carbine.add(flash);
-
-  const sidekickFlash = flash.clone();
-  sidekickFlash.position.z = -0.56;
-  sidekick.add(sidekickFlash);
-
   const models = [carbine, sidekick];
-  const flashes = [flash, sidekickFlash];
+  for (const [model, z] of [[carbine, -0.72], [sidekick, -0.56]] as const) {
+    const muzzle = new THREE.Object3D();
+    muzzle.name = "socket_muzzle";
+    muzzle.position.z = z;
+    model.add(muzzle);
+  }
   {
     const launcher = new THREE.Group();
     const barrel = new THREE.Mesh(
@@ -1839,15 +1832,11 @@ function buildWeaponModels() {
     launcher.position.set(0.42, -0.25, -0.82);
     launcher.visible = false;
     weaponHolder.add(launcher);
-    const launcherFlash = flash.clone();
-    launcherFlash.position.z = -0.4;
-    launcher.add(launcherFlash);
     const muzzle = new THREE.Object3D();
     muzzle.name = "socket_muzzle";
     muzzle.position.z = -0.36;
     launcher.add(muzzle);
     models.push(launcher);
-    flashes.push(launcherFlash);
   }
   {
     const detonator = new THREE.Group();
@@ -1862,10 +1851,10 @@ function buildWeaponModels() {
     models.push(detonator);
   }
 
-  return { models, flashes };
+  return models;
 }
 
-const { models: weaponModels, flashes } = buildWeaponModels();
+const weaponModels = buildWeaponModels();
 let carbineView: CarbineView | undefined;
 let sidekickView: SidekickView | undefined;
 let visibleWeaponSlot = 0;
@@ -1900,6 +1889,26 @@ function localWeaponView(slot: number) {
   return characterWeaponView(slot, LOCAL_RAGDOLL_ID);
 }
 
+function playMuzzleEffect(shooterId: string, slot: 0 | 1 | 2): void {
+  const own = shooterId === network?.localId;
+  const actor = own ? LOCAL_RAGDOLL_ID : shooterId;
+  const loadout = own ? soldierClassSelection.activeLoadout : remoteLoadouts.get(shooterId);
+  const weapon = slot === 0 ? loadout?.primaryWeaponId ?? "arc-carbine"
+    : slot === 1 ? "sidekick" : loadout?.launcherId ?? "grenade-launcher";
+  let muzzle: THREE.Object3D | undefined;
+  if (own && playerView.mode === "first-person" && weaponHolder.visible && !lifecycleCamera.active) {
+    muzzle = localWeaponView(slot)?.muzzle ?? weaponModels[slot].getObjectByName("socket_muzzle");
+  } else if (ragdollSystem?.has(actor)) {
+    muzzle = ragdollSystem.weaponMuzzleSocket(actor, slot);
+    if (!muzzle) {
+      if (!own && remotePlayers?.has(actor)) remotePlayers.setWeapon(actor, slot);
+      else ragdollSystem.setHeldWeapon(actor, slot);
+      muzzle = ragdollSystem.weaponMuzzleSocket(actor, slot);
+    }
+  }
+  if (muzzle) muzzleEffects.fire(muzzle, weapon);
+}
+
 function firearmMuzzle(shooterId: string, slot: 0 | 1): THREE.Vector3 | undefined {
   const own = shooterId === network?.localId;
   if (own && playerView.mode === "first-person" && weaponHolder.visible && !lifecycleCamera.active) {
@@ -1911,7 +1920,8 @@ function firearmMuzzle(shooterId: string, slot: 0 | 1): THREE.Vector3 | undefine
   if (!ragdollSystem?.has(actor)) return;
   const muzzle = ragdollSystem.weaponMuzzle(actor, slot);
   if (muzzle) return muzzle;
-  ragdollSystem.setHeldWeapon(actor, slot);
+  if (!own && remotePlayers?.has(actor)) remotePlayers.setWeapon(actor, slot);
+  else ragdollSystem.setHeldWeapon(actor, slot);
   return ragdollSystem.weaponMuzzle(actor, slot);
 }
 
@@ -2311,10 +2321,9 @@ function fireWeapon(triggerPressed = false) {
     if (view instanceof CarbineView) view.playImpulse("fire");
     else view?.playImpulse(weaponSystem.getActive().ammo === 0 ? "fire_last" : "fire");
     recoil = 1;
-    flashes[flashWeaponIndex].visible = false;
-    flashTimer = 0.055;
-    flashWeaponIndex = activeIndex;
-    flashes[activeIndex].visible = true;
+    if (shooterId && (activeIndex === 0 || activeIndex === 1 || activeIndex === GRENADE_LAUNCHER_INDEX)) {
+      playMuzzleEffect(shooterId, activeIndex);
+    }
     if (activeIndex === GRENADE_LAUNCHER_INDEX) {
       network?.sendExplosive({ kind: "impactGrenade", origin, direction });
     } else {
@@ -2888,10 +2897,6 @@ function updateTransientEffects(delta: number) {
       entry.visual.dispose();
       detachedHelmets.splice(i, 1);
     }
-  }
-  if (flashTimer > 0) {
-    flashTimer -= delta;
-    if (flashTimer <= 0) flashes[flashWeaponIndex].visible = false;
   }
   if (hitMarkerTimer > 0) {
     hitMarkerTimer -= delta;
@@ -3561,7 +3566,6 @@ function animate(now: number) {
       ammo: weapon.ammo,
       reloadTimer: weapon.reloadTimer,
       reloadDuration: weapon.reloadTime,
-      flash: flashWeaponIndex === slot && flashes[slot].visible,
     });
     if (slug === "bolt-action-rifle" && scope) view.root.visible = false;
   }
@@ -3572,7 +3576,6 @@ function animate(now: number) {
       visible: weaponHolder.visible && selectedView === carbineView,
       reloadTimer: active.reloadTimer,
       reloadDuration: active.reloadTime,
-      flash: flashWeaponIndex === 0 && flashes[0].visible,
     });
   }
   if (sidekickView) {
@@ -3583,9 +3586,9 @@ function animate(now: number) {
       ammo: pistol.ammo,
       reloadTimer: pistol.reloadTimer,
       reloadDuration: pistol.reloadTime,
-      flash: flashWeaponIndex === 1 && flashes[1].visible,
     });
   }
+  muzzleEffects.update(delta);
   if (pointerLocked) updatePhysicsReadout(delta);
   if (worldInspector.isHeld) {
     if (

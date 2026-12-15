@@ -8,6 +8,25 @@ import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
 
 describe("client ragdoll presentation", () => {
+  it("exposes the currently held fallback weapon's muzzle for effects", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    const scene = new THREE.Scene();
+    const rigs = new RagdollSystem(world, scene);
+    try {
+      rigs.spawn("actor", "player", { position: { x: 1, y: 0, z: 0 }, powered: true }, 0);
+      expect(rigs.weaponMuzzleSocket("actor", 0)?.name).toBe("socket_muzzle");
+      expect(rigs.weaponMuzzleSocket("actor", 1)).toBeUndefined();
+      rigs.setHeldWeapon("actor", 2);
+      expect(rigs.weaponMuzzleSocket("actor", 0)).toBeUndefined();
+      expect(rigs.weaponMuzzleSocket("actor", 2)?.name).toBe("socket_muzzle");
+      expect(rigs.weaponMuzzle("actor", 2)).toBeDefined();
+    } finally {
+      rigs.remove("actor");
+      world.free();
+    }
+  });
+
   it("renders a lowered sprint rifle and restores muzzle alignment when aiming", async () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -21, z: 0 });

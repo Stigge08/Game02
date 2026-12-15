@@ -13,7 +13,6 @@ type Frame = {
   firing: boolean;
   reloadTimer: number;
   reloadDuration: number;
-  flash: boolean;
   grounded: boolean;
   crouching: boolean;
   yaw: number;
@@ -44,7 +43,6 @@ export class CarbineView {
   private readonly primaryGrip: THREE.Object3D;
   private readonly supportGrip: THREE.Object3D;
   private readonly magazineGrip: THREE.Object3D;
-  private readonly flash: THREE.Mesh;
   private readonly right: FirstPersonArm;
   private readonly left: FirstPersonArm;
   private readonly sightOffset = new THREE.Vector3();
@@ -86,11 +84,6 @@ export class CarbineView {
     this.right.root.name = "primary_arm";
     this.left.root.name = "support_arm";
     this.root.add(this.right.root, this.left.root);
-    this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffe595 }));
-    this.flash.visible = false;
-    this.flash.position.z = -0.032;
-    this.muzzle.add(this.flash);
-
     this.clips = new WeaponViewClips(asset, ["aim", "fire", "empty", "reload"]);
     this.weaponMount.worldToLocal(this.sight.getWorldPosition(this.readySightOffset));
   }
@@ -147,7 +140,6 @@ export class CarbineView {
       1 - THREE.MathUtils.smoothstep(reloadProgress, 0.69, 0.85),
     );
     this.poseArm(this.left, this.supportGrip, magazineWeight);
-    this.flash.visible = frame.flash;
   }
 
   private poseArm(arm: FirstPersonArm, target: THREE.Object3D, magazineWeight = 0): void {

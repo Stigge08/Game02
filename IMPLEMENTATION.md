@@ -14,6 +14,8 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 
 ## Implemented prototype systems
 
+Player muzzle effects use shared explosion-style fire and smoke textures with weapon presets and a bounded pool. The focused effects, explosion, weapon-view and rig tests passed (46 tests); `npm run build` passed with a chunk-size warning. After tuning the faster forward flame cone, the focused muzzle and explosion tests passed (7 tests), as did `npm run check`. Owner visual and multiplayer verification of the revised effect remains pending.
+
 | Area | Current implementation | Limits / notes |
 |---|---|---|
 | Browser client | TypeScript, Vite, Three.js; first-/third-person camera | Desktop-browser prototype; visuals remain blockout quality |

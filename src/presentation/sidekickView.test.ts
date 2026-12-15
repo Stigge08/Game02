@@ -6,7 +6,7 @@ import { WEAPON_CATALOGUE } from "../../shared/weapons";
 import { SidekickView } from "./sidekickView";
 
 const ready = {
-  visible: true, aiming: false, ammo: 6, reloadTimer: 0, reloadDuration: WEAPON_CATALOGUE[1].reloadTime, flash: false,
+  visible: true, aiming: false, ammo: 6, reloadTimer: 0, reloadDuration: WEAPON_CATALOGUE[1].reloadTime,
 };
 
 async function setup() {

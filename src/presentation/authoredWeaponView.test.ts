@@ -11,7 +11,7 @@ const urls = import.meta.glob<string>("../../art/equipment/*/*.glb", {
 });
 const frame = {
   visible: true, aiming: false, firing: false, ammo: 0, reloadTimer: 0, reloadDuration: 2,
-  flash: false, grounded: true, crouching: false, yaw: 0, velocity: { x: 0, z: 0 },
+  grounded: true, crouching: false, yaw: 0, velocity: { x: 0, z: 0 },
 };
 async function loadAsset(id: string) {
   const response = await fetch(urls[`../../art/equipment/${id}/${id}.glb`]);
@@ -146,8 +146,8 @@ for (const { id } of [...PRIMARY_WEAPONS, ...LAUNCHER_CATALOGUE]) {
     }
     const aim = muzzle();
     view.playImpulse("fire_last");
-    view.update(0.04, { ...frame, aiming: true, flash: true });
-    view.update(0.03, { ...frame, aiming: true, flash: true });
+    view.update(0.04, { ...frame, aiming: true });
+    view.update(0.03, { ...frame, aiming: true });
     expect(muzzle().distanceTo(aim)).toBeGreaterThan(0.001);
     const beforeReload = muzzle();
     for (let i = 0; i < 10; i++) view.update(1 / 60, { ...frame, reloadTimer: 1 });

@@ -68,9 +68,11 @@ export class RemotePlayers {
     if (avatar?.alive && !avatar.downed) avatar.punchAt = time;
   }
 
-  flashWeapon(id: string, _time: number): void {
+  setWeapon(id: string, slot: 0 | 1 | 2): void {
     const avatar = this.avatars.get(id);
-    if (avatar?.alive) this.getRagdolls()?.flash(id);
+    if (!avatar?.alive) return;
+    this.getRagdolls()?.setHeldWeapon(id, slot);
+    avatar.weapon = slot;
   }
 
   /** Snaps a player to the server respawn pose and restores the powered shared rig. */

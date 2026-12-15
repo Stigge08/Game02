@@ -13,7 +13,6 @@ type Frame = {
   ammo: number;
   reloadTimer: number;
   reloadDuration: number;
-  flash: boolean;
 };
 
 const hip = new THREE.Vector3(0.20, -0.22, -0.53);
@@ -63,7 +62,6 @@ export class SidekickView {
   private readonly slide: THREE.Object3D;
   private readonly closedSlide: THREE.Vector3;
   private readonly openSlide: THREE.Vector3;
-  private readonly flash: THREE.Mesh;
   private readonly right: FirstPersonArm;
   private readonly left: FirstPersonArm;
   private readonly inverseRotation = new THREE.Quaternion();
@@ -114,10 +112,6 @@ export class SidekickView {
     this.right.root.name = "primary_arm";
     this.left.root.name = "support_arm";
     this.root.add(this.right.root, this.left.root);
-    this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffe595 }));
-    this.flash.position.z = -0.025;
-    this.flash.visible = false;
-    this.muzzle.add(this.flash);
   }
 
   playImpulse(clip: Impulse): void {
@@ -130,7 +124,6 @@ export class SidekickView {
     if (!frame.visible) {
       this.aimWeight = 0;
       this.impulse = undefined;
-      this.flash.visible = false;
       return;
     }
 
@@ -179,7 +172,6 @@ export class SidekickView {
     if (magazineWeight > 0) this.blendGrip(this.magazineGrip, magazineWeight);
     if (slideWeight > 0) this.blendGrip(this.slideGrip, slideWeight, slideTurn);
     this.left.pose(this.position, this.grip);
-    this.flash.visible = frame.flash;
   }
 
   private readGrip(socket: THREE.Object3D): void {

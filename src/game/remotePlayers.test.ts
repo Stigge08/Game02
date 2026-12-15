@@ -15,7 +15,6 @@ function create() {
     revive: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = true; }),
     kill: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = false; }),
     remove: vi.fn((id: string) => { rigs.delete(id); }),
-    flash: vi.fn(),
   };
   const players = new RemotePlayers(() => controller as never);
   return { rigs, controller, players };
@@ -65,15 +64,22 @@ describe("remote players", () => {
     expect(() => players.snap("missing", pose(1), 6)).not.toThrow();
   });
 
-  it("routes muzzle flashes to the shared rig and removes it on disconnect", () => {
+  it("removes the shared rig on disconnect", () => {
     const { controller, players } = create();
     players.add("a", pose(0), 0);
-    players.flashWeapon("a", 1);
-    expect(controller.flash).toHaveBeenCalledWith("a");
     players.remove("a");
     expect(players.count).toBe(0);
     expect(controller.remove).toHaveBeenCalledWith("a");
-    expect(() => players.flashWeapon("missing", 2)).not.toThrow();
+  });
+
+  it("restores pose-driven equipment after a shot arrives before its weapon pose", () => {
+    const { controller, players } = create();
+    players.add("a", pose(0), 0);
+    players.update(0.1);
+    players.setWeapon("a", 1);
+    expect(controller.setHeldWeapon).toHaveBeenLastCalledWith("a", 1);
+    players.update(0.2);
+    expect(controller.setHeldWeapon).toHaveBeenLastCalledWith("a", 0);
   });
 
   it("gives each id a stable color", () => {

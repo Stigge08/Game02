@@ -105,9 +105,13 @@ export class RagdollSystem {
   }
 
   weaponMuzzle(id: string, slot: RagdollWeaponSlot): THREE.Vector3 | undefined {
+    return this.weaponMuzzleSocket(id, slot)?.getWorldPosition(new THREE.Vector3());
+  }
+
+  weaponMuzzleSocket(id: string, slot: RagdollWeaponSlot): THREE.Object3D | undefined {
     const visual = this.visuals.get(id);
     if (visual?.weaponSlot !== slot) return undefined;
-    return visual.weapon?.getObjectByName("socket_muzzle")?.getWorldPosition(new THREE.Vector3());
+    return visual.weapon?.getObjectByName("socket_muzzle");
   }
 
   refreshProtection(id: string): void {
@@ -336,6 +340,10 @@ export class RagdollSystem {
     }
     weapon.scale.setScalar(0.9);
     weapon.position.set(0, -0.05, -0.04);
+    const muzzle = new THREE.Object3D();
+    muzzle.name = "socket_muzzle";
+    muzzle.position.z = slot === 2 ? -0.63 : -0.18 - bodySize[2] / 2;
+    weapon.add(muzzle);
     return weapon;
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { ExplosionMessage } from "../../../../shared/protocol.js";
+import { softEffectTexture } from "./effectTextures.js";
 
 const MAX_BURSTS = 8;
 const BARREL_FOLLOW_UP_DELAY = 0.18;
@@ -31,27 +32,6 @@ const BARREL_FOLLOW_UP: Preset = {
   size: LAYERED_BURST.size * 3,
   counts: { ...LAYERED_BURST.counts, flash: 0, spark: 0 },
 };
-
-function softTexture(cloud: boolean): THREE.DataTexture {
-  const size = 64;
-  const rgba = new Uint8Array(size * size * 4).fill(255);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) * 2 / size - 1;
-      const v = (y + 0.5) * 2 / size - 1;
-      const angle = Math.atan2(v, u);
-      const edge = cloud ? 0.84 + 0.1 * Math.cos(5 * angle) + 0.06 * Math.sin(3 * angle) : 1;
-      const radial = Math.max(0, 1 - Math.hypot(u, v) / edge);
-      const density = cloud ? 0.88 + 0.12 * Math.cos(u * 11 + v * 8) * Math.sin(v * 13 - u * 5) : 1;
-      rgba[(y * size + x) * 4 + 3] = 255 * radial ** (cloud ? 0.85 : 2) * density;
-    }
-  }
-  const texture = new THREE.DataTexture(rgba, size, size);
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 function createParticles(root: THREE.Group, glow: THREE.Texture, cloud: THREE.Texture, preset: Preset) {
   return LAYERS.flatMap((layer) => Array.from({ length: preset.counts[layer.kind] ?? layer.count }, (_, index) => {
@@ -124,8 +104,8 @@ export class ExplosionEffects {
   private order = 0;
 
   constructor(scene: THREE.Scene) {
-    const glow = softTexture(false);
-    const cloud = softTexture(true);
+    const glow = softEffectTexture(false);
+    const cloud = softEffectTexture(true);
     this.bursts = Array.from({ length: MAX_BURSTS }, () => createBurst(glow, cloud));
     for (const { root } of this.bursts) scene.add(root);
   }
