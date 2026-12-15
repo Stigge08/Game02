@@ -4,6 +4,7 @@ import { CHECKPOINT_MAP, CHECKPOINT_RULES, type CheckpointResult } from "../../s
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import type { GameState } from "../../shared/gameState";
 import { MapPreview } from "./mapPreview.js";
+import { DeploySelectionState } from "./deploySelection.js";
 
 type ElementOf = <T extends Element>(selector: string) => T;
 
@@ -29,12 +30,6 @@ function getModeId(mode: string | undefined): string {
   return mode ?? "training";
 }
 
-function getModeLabel(mode: string | undefined): string {
-  if (mode === CHECKPOINT_ROOM) return "Checkpoint";
-  if (mode === BASE_DESTRUCTION_ROOM) return "Base Destruction";
-  return "Training Range";
-}
-
 export class PlaySessionMenu {
   private readonly score;
   private readonly notice;
@@ -56,21 +51,32 @@ export class PlaySessionMenu {
   private readonly mapName;
   private readonly mapDescription;
   private readonly mapSummary;
-  private readonly mapModeLabel;
-  private readonly mapAvailabilityNote;
+  private readonly selectMapButton: HTMLButtonElement;
+  private readonly changeMapButton: HTMLButtonElement;
+  private readonly classSelection: HTMLElement;
+  private readonly selection: DeploySelectionState;
+  private readonly onMapSelectionChange?: (selected: boolean) => void;
   private readonly mapPreview?: MapPreview;
   private baseRound?: GameState["round"];
   private checkpointHost = false;
   private shownResult?: number;
 
   get ended(): boolean { return this.shownResult !== undefined; }
+  get mapSelected(): boolean { return this.selection.step === "class"; }
   get resultsOpen(): boolean { return this.results.open; }
   get baseVictory(): GameState["round"] | undefined {
     const round = this.baseRound;
     if (this.resultsOpen && (round?.winner === 1 || round?.winner === 2)) return round;
   }
 
-  constructor(get: ElementOf, mode: string | undefined, returnToDeploy: () => void, restartRound: () => void) {
+  constructor(
+    get: ElementOf,
+    mode: string | undefined,
+    returnToDeploy: () => void,
+    restartRound: () => void,
+    onMapSelectionChange?: (selected: boolean) => void,
+  ) {
+    this.onMapSelectionChange = onMapSelectionChange;
     this.score = get<HTMLElement>("#checkpoint-score");
     this.notice = get<HTMLElement>("#session-notice");
     this.restart = get<HTMLButtonElement>("#restart-checkpoint");
@@ -93,12 +99,13 @@ export class PlaySessionMenu {
     this.mapName = get<HTMLElement>("#map-name");
     this.mapDescription = get<HTMLElement>("#map-description");
     this.mapSummary = get<HTMLElement>("#map-summary");
-    this.mapModeLabel = get<HTMLElement>("#map-mode-label");
-    this.mapAvailabilityNote = get<HTMLElement>("#map-availability-note");
+    this.selectMapButton = get<HTMLButtonElement>("#select-map-button");
+    this.changeMapButton = get<HTMLButtonElement>("#change-map-button");
+    this.classSelection = get<HTMLElement>("#class-selection");
     const mapPreviewHost = get<HTMLElement>("#map-preview");
-    const modeLabel = getModeLabel(mode);
     const modeId = getModeId(mode);
     const maps = getMapsForMode(mode);
+    this.selection = new DeploySelectionState(maps.map(map => map.id));
     let lastPlayed: string | undefined;
     let lastPlayedMap: string | undefined;
     try {
@@ -108,16 +115,23 @@ export class PlaySessionMenu {
       // Map selection remains available when browser storage is disabled.
     }
     const selectedMap = getMapForMode(mode, lastPlayed === modeId ? lastPlayedMap : undefined);
-    this.mapSelectionTitle.textContent = `${modeLabel} map`;
-    this.mapSelectionCount.textContent = `${maps.length} MAP AVAILABLE`;
+    this.mapSelectionTitle.textContent = "Choose a map";
+    this.mapSelectionCount.textContent = `${maps.length} ${maps.length === 1 ? "MAP" : "MAPS"} AVAILABLE`;
     this.mapName.textContent = selectedMap.name;
     this.mapDescription.textContent = selectedMap.description;
-    this.mapSummary.textContent = selectedMap.summary;
-    this.mapModeLabel.textContent = modeLabel.toUpperCase();
-    this.mapAvailabilityNote.textContent = maps.length === 1
-      ? "Only map currently available for this mode."
-      : `${maps.length} maps available for this mode.`;
-    this.mapCard.setAttribute("aria-label", `${selectedMap.name}. ${selectedMap.description} Selected map.`);
+    this.mapSummary.replaceChildren(...selectedMap.summary.split("·").map((label) => {
+      const tag = document.createElement("span");
+      tag.className = "map-summary-tag";
+      tag.textContent = label.trim();
+      return tag;
+    }));
+    this.mapCard.setAttribute("aria-label", `${selectedMap.name}. ${selectedMap.description}. Select this map to continue.`);
+    this.classSelection.hidden = true;
+    this.mapSelection.classList.remove("has-selection");
+    this.selectMapButton.hidden = false;
+    this.changeMapButton.hidden = true;
+    this.selectMapButton.addEventListener("click", () => this.selectMap(selectedMap.id));
+    this.changeMapButton.addEventListener("click", () => this.changeMap());
     try {
       this.mapPreview = new MapPreview(mapPreviewHost, mode);
     } catch (error) {
@@ -149,6 +163,30 @@ export class PlaySessionMenu {
     }
     this.score.hidden = mode !== CHECKPOINT_ROOM;
     this.restart.onclick = restartRound;
+  }
+
+  private selectMap(mapId: string): void {
+    if (!this.selection.selectMap(mapId)) return;
+    this.mapSelection.classList.add("has-selection");
+    this.mapSelectionTitle.textContent = "Selected map";
+    this.mapSelectionCount.hidden = true;
+    this.selectMapButton.hidden = true;
+    this.changeMapButton.hidden = false;
+    this.classSelection.hidden = false;
+    this.classSelection.querySelector<HTMLButtonElement>(".class-option-toggle")?.focus();
+    this.onMapSelectionChange?.(true);
+  }
+
+  private changeMap(): void {
+    this.selection.changeMap();
+    this.mapSelection.classList.remove("has-selection");
+    this.mapSelectionTitle.textContent = "Choose a map";
+    this.mapSelectionCount.hidden = false;
+    this.selectMapButton.hidden = false;
+    this.changeMapButton.hidden = true;
+    this.classSelection.hidden = true;
+    this.selectMapButton.focus();
+    this.onMapSelectionChange?.(false);
   }
 
   dispose(): void { this.mapPreview?.dispose(); }
