@@ -1,0 +1,277 @@
+import { BASE_BRICK_IDS } from "../../shared/baseDestruction.js";
+import { classLabel, createClassIcon } from "./classIcons.js";
+
+export type ScoreboardMode = "training" | "checkpoint" | "base-destruction";
+export type ScoreboardSource = {
+  players: readonly {
+    id: string;
+    team: number;
+    bot: boolean;
+    classId: string;
+    kills: number;
+    deaths: number;
+    alive: boolean;
+    downed: boolean;
+  }[];
+  round: {
+    number: number;
+    active: boolean;
+    winner: number;
+    blue: number;
+    red: number;
+    blueBase: number;
+    redBase: number;
+    owner: number;
+    contested: boolean;
+    captureProgress: number;
+    capturingTeam: number;
+  };
+};
+
+export type ScoreboardRow = {
+  id: string;
+  name: string;
+  bot: boolean;
+  local: boolean;
+  classId: string;
+  className: string;
+  score: number;
+  kills: number;
+  deaths: number;
+  kd: string;
+  alive: boolean;
+  downed: boolean;
+};
+
+export type ScoreboardModel = {
+  title: string;
+  summary: string;
+  groups: { id: "blue" | "red" | "range"; label: string; score?: string; rows: ScoreboardRow[] }[];
+  note: string;
+};
+
+function simulatedBonus(id: string, round: number): number {
+  // Stable per actor and round; this is presentation-only until the server tracks points.
+  let hash = 2166136261;
+  for (let index = 0; index < id.length; index++) {
+    hash ^= id.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash ^= round;
+  return 150 + ((hash >>> 0) % 351);
+}
+
+function kdRatio(kills: number, deaths: number): string {
+  return deaths === 0 ? (kills === 0 ? "0.00" : kills.toFixed(2)) : (kills / deaths).toFixed(2);
+}
+
+export function buildScoreboardModel(
+  source: ScoreboardSource | undefined,
+  mode: ScoreboardMode,
+  localId: string | undefined,
+): ScoreboardModel {
+  if (!source) {
+    return { title: "MATCH SCOREBOARD", summary: "WAITING FOR LIVE SESSION DATA", groups: [], note: "Player and round data appear after the server session is synchronized." };
+  }
+
+  const sorted = [...source.players].sort((a, b) =>
+    a.team - b.team || Number(b.bot) - Number(a.bot) || b.kills - a.kills || a.id.localeCompare(b.id));
+  const rows = sorted.map((player, index): ScoreboardRow => ({
+    id: player.id,
+    name: player.id === localId ? "YOU" : player.bot ? `BOT ${index + 1}` : `PLAYER ${index + 1}`,
+    bot: player.bot,
+    local: player.id === localId,
+    classId: player.classId,
+    className: classLabel(player.classId),
+    score: player.kills * 100 + simulatedBonus(player.id, source.round.number),
+    kills: player.kills,
+    deaths: player.deaths,
+    kd: kdRatio(player.kills, player.deaths),
+    alive: player.alive,
+    downed: player.downed,
+  }));
+
+  if (mode === "training") {
+    return {
+      title: "TRAINING RANGE",
+      summary: `LIVE SANDBOX · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
+      groups: [{ id: "range", label: "Range roster", rows }],
+      note: "PTS* is simulated for this prototype. Kills and deaths are server-tracked.",
+    };
+  }
+
+  if (mode === "checkpoint") {
+    const control = source.round.contested ? "OBJECTIVE CONTESTED"
+      : source.round.owner === 1 ? "BLUE CONTROLS THE POINT"
+      : source.round.owner === 2 ? "RED CONTROLS THE POINT" : "OBJECTIVE NEUTRAL";
+    const outcome = source.round.winner === 1 ? " · BLUE WINS"
+      : source.round.winner === 2 ? " · RED WINS" : "";
+    return {
+      title: "CHECKPOINT",
+      summary: `BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${outcome}`,
+      groups: [
+        { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 1) },
+        { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 2) },
+      ],
+      note: "Team scores, kills and deaths are server-authoritative. PTS* is simulated.",
+    };
+  }
+
+  const blueTotal = BASE_BRICK_IDS[1].length;
+  const redTotal = BASE_BRICK_IDS[2].length;
+  const bluePercent = blueTotal ? Math.round(source.round.blueBase * 100 / blueTotal) : 0;
+  const redPercent = redTotal ? Math.round(source.round.redBase * 100 / redTotal) : 0;
+  const outcome = source.round.winner === 1 ? " · BLUE WINS"
+    : source.round.winner === 2 ? " · RED WINS"
+    : source.round.winner === 3 ? " · DRAW" : "";
+  return {
+    title: "BASE DESTRUCTION",
+    summary: `BLUE BASE ${bluePercent}%  —  RED BASE ${redPercent}%${outcome}`,
+    groups: [
+      { id: "blue", label: "Blue team", score: `${bluePercent}% standing`, rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 1) },
+      { id: "red", label: "Red team", score: `${redPercent}% standing`, rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 2) },
+    ],
+    note: "Base standing, kills and deaths are server-authoritative. PTS* is simulated.",
+  };
+}
+
+export type ScoreboardElements = {
+  root: HTMLElement;
+  title: HTMLElement;
+  summary: HTMLElement;
+  content: HTMLElement;
+  note: HTMLElement;
+  closeButton: HTMLButtonElement;
+  holdButton: HTMLButtonElement;
+  menuButton: HTMLButtonElement;
+};
+
+/** Non-pausing scoreboard overlay with keyboard, touch-hold and Deploy-menu access. */
+export class MatchScoreboard {
+  private visible = false;
+  private pointerHeld = false;
+  private openedFromMenu = false;
+  private lastModel = "";
+
+  constructor(private readonly elements: ScoreboardElements, private readonly mode: ScoreboardMode) {
+    elements.root.hidden = true;
+    elements.root.setAttribute("aria-hidden", "true");
+    elements.closeButton.addEventListener("click", () => {
+      this.setVisible(false);
+      if (this.openedFromMenu) elements.menuButton.focus();
+      this.openedFromMenu = false;
+    });
+    elements.menuButton.addEventListener("click", () => {
+      this.openedFromMenu = true;
+      this.setVisible(true);
+      elements.closeButton.focus();
+    });
+    elements.holdButton.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      this.pointerHeld = true;
+      this.setVisible(true);
+      try { elements.holdButton.setPointerCapture(event.pointerId); } catch { /* Capture is not available in every embedded browser. */ }
+    });
+    const releasePointer = () => {
+      if (!this.pointerHeld) return;
+      this.pointerHeld = false;
+      this.setVisible(false);
+    };
+    elements.holdButton.addEventListener("pointerup", releasePointer);
+    elements.holdButton.addEventListener("pointercancel", releasePointer);
+    elements.holdButton.addEventListener("pointerleave", releasePointer);
+    elements.holdButton.addEventListener("lostpointercapture", releasePointer);
+    elements.holdButton.addEventListener("contextmenu", event => event.preventDefault());
+  }
+
+  get isVisible(): boolean { return this.visible; }
+
+  showFromKeyboard(): void { this.setVisible(true); }
+  hideFromKeyboard(): void { if (!this.openedFromMenu) this.setVisible(false); }
+  hide(): void {
+    this.pointerHeld = false;
+    this.openedFromMenu = false;
+    this.setVisible(false);
+  }
+
+  update(source: ScoreboardSource | undefined, localId: string | undefined): void {
+    if (!this.visible) return;
+    const model = buildScoreboardModel(source, this.mode, localId);
+    const signature = JSON.stringify(model);
+    if (signature === this.lastModel) return;
+    this.lastModel = signature;
+    const document = this.elements.root.ownerDocument;
+    this.elements.title.textContent = model.title;
+    this.elements.summary.textContent = model.summary;
+    this.elements.note.textContent = model.note;
+    this.elements.content.replaceChildren();
+    if (model.groups.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "scoreboard-empty";
+      empty.textContent = "Waiting for a connected player roster.";
+      this.elements.content.append(empty);
+      return;
+    }
+    for (const group of model.groups) {
+      const section = document.createElement("section");
+      section.className = `scoreboard-team scoreboard-team--${group.id}`;
+      const heading = document.createElement("header");
+      const name = document.createElement("h3");
+      name.textContent = group.label;
+      heading.append(name);
+      if (group.score) {
+        const score = document.createElement("strong");
+        score.textContent = group.score;
+        heading.append(score);
+      }
+      const columns = document.createElement("div");
+      columns.className = "scoreboard-columns";
+      for (const label of ["PLAYER", "PTS*", "K", "D", "K/D"]) {
+        const cell = document.createElement("span");
+        cell.textContent = label;
+        columns.append(cell);
+      }
+      section.append(heading, columns);
+      if (group.rows.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "scoreboard-empty";
+        empty.textContent = "No players";
+        section.append(empty);
+      }
+      for (const row of group.rows) {
+        const item = document.createElement("div");
+        item.className = "scoreboard-player";
+        item.dataset.localPlayer = String(row.local);
+        item.dataset.alive = String(row.alive);
+        item.dataset.downed = String(row.downed);
+        const identity = document.createElement("div");
+        identity.className = "scoreboard-identity";
+        identity.append(createClassIcon(document, row.classId));
+        const name = document.createElement("strong");
+        name.className = "scoreboard-player-name";
+        name.textContent = row.name;
+        const role = document.createElement("small");
+        role.className = "scoreboard-player-role";
+        role.textContent = `${row.className.toUpperCase()}${row.bot ? " · BOT" : row.local ? " · YOU" : ""}`;
+        identity.append(document.createElement("span"));
+        identity.lastElementChild!.append(name, role);
+        item.append(identity);
+        for (const value of [String(row.score), String(row.kills), String(row.deaths), row.kd]) {
+          const cell = document.createElement("span");
+          cell.className = "scoreboard-stat";
+          cell.textContent = value;
+          item.append(cell);
+        }
+        section.append(item);
+      }
+      this.elements.content.append(section);
+    }
+  }
+
+  private setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.elements.root.hidden = !visible;
+    this.elements.root.setAttribute("aria-hidden", String(!visible));
+    if (visible) this.lastModel = "";
+  }
+}
