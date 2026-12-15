@@ -11,6 +11,7 @@ export const MAX_PLAYERS = 8;
 export const DEFAULT_SERVER_PORT = 2567;
 
 export const MESSAGES = {
+  onlineCount: "online-count",
   artilleryAction: "artillery-action",
   artilleryFeedback: "artillery-feedback",
   deployableDepleted: "deployable-depleted",
