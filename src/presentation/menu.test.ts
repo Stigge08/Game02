@@ -49,9 +49,17 @@ function createElements(): MenuElements {
       hidden: false,
     } as unknown as HTMLElement & { hidden: boolean },
     game: {
-      classList: { add: vi.fn(), remove: vi.fn() },
+      classList: { add: vi.fn(), remove: vi.fn(), contains: vi.fn(() => true) },
     } as unknown as HTMLElement & { classList: DOMTokenList },
-    playButton: { setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    startScreen: {
+      addEventListener: vi.fn(),
+      setAttribute: vi.fn(),
+      removeAttribute: vi.fn(),
+      querySelectorAll: vi.fn(() => []),
+      ownerDocument: { activeElement: null },
+      contains: vi.fn(() => false),
+    } as unknown as HTMLElement,
+    playButton: { setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     playButtonLabel: {
       textContent: "ENTER RANGE",
     } as unknown as HTMLElement,
@@ -199,6 +207,34 @@ describe("categorized settings and controls access", () => {
     expect(elements.settingsGameplayPanel.hidden).toBe(true);
     expect(elements.devDiagnostics.hidden).toBe(true);
     expect(elements.settingsControlsTabButton.setAttribute).toHaveBeenCalledWith("aria-selected", "true");
+  });
+
+
+  it("activates the menu as a modal surface and restores hidden state on resume", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openDeployMenu();
+    expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-hidden", "false");
+    expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-modal", "true");
+    expect(elements.playButton.focus).toHaveBeenCalledOnce();
+
+    menu.resumeGameplay(true);
+    expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-hidden", "true");
+    expect(elements.startScreen.removeAttribute).toHaveBeenCalledWith("aria-modal");
+  });
+
+  it("uses Escape as back navigation from Settings and keeps Deploy open", () => {
+    const elements = createElements();
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openSettings("controls");
+    menu.handleBack();
+    expect(elements.settingsPanel.hidden).toBe(true);
+    expect(elements.classPanel.hidden).toBe(false);
+    expect(elements.classTabButton.focus).toHaveBeenCalledOnce();
+
+    menu.handleBack();
+    expect(elements.playButton.focus).toHaveBeenCalledOnce();
+    expect(elements.game.classList.add).toHaveBeenCalledWith("menu-open");
   });
 
   it("toggles the compact controls reference from Deploy", () => {
