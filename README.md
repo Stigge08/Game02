@@ -32,7 +32,7 @@ For another device on the same network, run `npm run start:lan` instead and open
 
 ## Play modes
 
-The Deploy menu lets you choose a mode, review a rotating 3D preview of that mode's actual map geometry, and then choose a class/loadout. Each mode currently has one authored map.
+The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode currently has one authored map, previewed using its actual shared gameplay geometry.
 
 The three playable modes are:
 
