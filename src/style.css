@@ -3078,3 +3078,9 @@ button {
   .scoreboard-summary { max-width: 62vw; font-size: 8px; }
   .scoreboard-header button { min-width: 60px; min-height: 44px; }
 }
+
+
+/* Keep the hold control available on compact and touch-first tablets. */
+@media (max-width: 900px), (pointer: coarse) {
+  #game.is-playing:not(.menu-open) .scoreboard-hold { display: flex; }
+}
