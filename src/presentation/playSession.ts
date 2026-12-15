@@ -3,6 +3,7 @@ import { BASE_BRICK_IDS, BASE_DESTRUCTION_MAP, BASE_DRAW, baseStandingPercent } 
 import { CHECKPOINT_MAP, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint";
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import type { GameState } from "../../shared/gameState";
+import { MapPreview } from "./mapPreview.js";
 
 type ElementOf = <T extends Element>(selector: string) => T;
 
@@ -57,7 +58,7 @@ export class PlaySessionMenu {
   private readonly mapSummary;
   private readonly mapModeLabel;
   private readonly mapAvailabilityNote;
-  private readonly mapPreview;
+  private readonly mapPreview?: MapPreview;
   private baseRound?: GameState["round"];
   private checkpointHost = false;
   private shownResult?: number;
@@ -94,7 +95,7 @@ export class PlaySessionMenu {
     this.mapSummary = get<HTMLElement>("#map-summary");
     this.mapModeLabel = get<HTMLElement>("#map-mode-label");
     this.mapAvailabilityNote = get<HTMLElement>("#map-availability-note");
-    this.mapPreview = get<SVGSVGElement>("#map-preview");
+    const mapPreviewHost = get<HTMLElement>("#map-preview");
     const modeLabel = getModeLabel(mode);
     const modeId = getModeId(mode);
     const maps = getMapsForMode(mode);
@@ -117,9 +118,10 @@ export class PlaySessionMenu {
       ? "Only map currently available for this mode."
       : `${maps.length} maps available for this mode.`;
     this.mapCard.setAttribute("aria-label", `${selectedMap.name}. ${selectedMap.description} Selected map.`);
-    this.mapPreview.setAttribute("aria-label", `${selectedMap.name} top-down schematic`);
-    for (const preview of this.mapPreview.querySelectorAll<SVGGElement>("[data-map-preview]")) {
-      preview.toggleAttribute("hidden", preview.dataset.mapPreview !== selectedMap.preview);
+    try {
+      this.mapPreview = new MapPreview(mapPreviewHost, mode);
+    } catch (error) {
+      mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
     this.mapSelection.hidden = maps.length === 0;
     if (mode === BASE_DESTRUCTION_ROOM) get<HTMLElement>("#checkpoint-results-title").textContent = "Base Destruction results";
@@ -152,6 +154,8 @@ export class PlaySessionMenu {
     this.score.hidden = mode !== CHECKPOINT_ROOM;
     this.restart.onclick = restartRound;
   }
+
+  dispose(): void { this.mapPreview?.dispose(); }
 
   showNotice(message: string): void { this.notice.textContent = message; }
 
