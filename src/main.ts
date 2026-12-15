@@ -1251,6 +1251,7 @@ const gameMenu = new GameMenu(
   applyPlayerViewMode,
 );
 const roundTransitions = new RoundTransitions(playMode, network, gameMenu, resumeAfterRespawn);
+gameMenu.setPlayButtonMode(false, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
 
 function applyPlayerViewMode(mode: "first-person" | "third-person"): void {
   playerView.setMode(mode);
@@ -2927,6 +2928,7 @@ browserInput = new BrowserInputAdapter(
       if (network?.status === "online") network.sendWeaponSelection(locked ? weaponSystem.getActiveIndex() : -1);
       if (locked) {
         roundTransitions.onDeploy();
+        gameMenu.setPlayButtonMode(true, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
         game.classList.remove("menu-open");
       }
       const downed = downedPresentation.isDowned(network?.status === "online" ? network.localState : undefined);

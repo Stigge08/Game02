@@ -34,6 +34,13 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 - After adding repeated Spawn Ahead and the full Deploy picker with immediate ammo refills, all 702 tests across 96 files passed (`npm test -- --maxWorkers=2 --silent=true`), and the production build passed. Automated coverage includes repeat placement of six wooden barrels and an immediate guest loadout change without respawning.
 - Owner playtest: check Tab, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
 
+## Production UI — Launch / Deploy phase
+
+- Added responsive mode cards for Training Range, Checkpoint and Base Destruction, with concise mode descriptions, current-mode highlighting and a locally remembered last-selected mode marker.
+- The primary action now names the active objective mode and changes from Deploy to Resume after the first successful pointer-lock deployment. Existing synchronized-session readiness, explicit mode navigation, disconnect-before-navigation, reconnect and new-session controls remain the session authority.
+- The class picker already persists class and equipment preferences; this phase reuses that existing behavior rather than adding duplicate state.
+- Automated tests were updated for mode-aware Deploy/Resume labels. Execution evidence is pending. No browser/mobile rendering or gameplay playtest has been run.
+
 ## Unified Asset Browser (feature branch)
 
 - Added a Vite-discovered catalog for authored GLB files, a procedural-soldier placeholder entry, category/search filters, a shared scissored WebGL renderer for rotating visible gallery tiles and a selected-asset inspector.

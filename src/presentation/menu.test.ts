@@ -145,13 +145,18 @@ describe("GameMenu", () => {
     expect(elements.game.classList.add).toHaveBeenCalledWith("menu-open");
   });
 
-  it("keeps the top action label in sync with range state", () => {
+  it("keeps the top action label in sync with the selected mode and session state", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
     menu.setPlayButtonMode(true);
     expect(elements.playButtonLabel.textContent).toBe("RESUME RANGE");
     menu.setPlayButtonMode(false);
     expect(elements.playButtonLabel.textContent).toBe("ENTER RANGE");
+    menu.setPlayButtonMode(false, "checkpoint");
+    expect(elements.playButtonLabel.textContent).toBe("DEPLOY TO CHECKPOINT");
+    expect(elements.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Deploy to checkpoint");
+    menu.setPlayButtonMode(true, "base destruction");
+    expect(elements.playButtonLabel.textContent).toBe("RESUME BASE DESTRUCTION");
   });
 
   it("updates bot difficulty from 0 to 100 percent", () => {
