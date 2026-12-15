@@ -42,9 +42,32 @@ Use one clear launch surface with:
 - A visible route to Settings and Controls.
 - Connection/session status and recovery actions that distinguish retrying a connection from deliberately starting a new session.
 
-Remember the last-used mode and class locally where appropriate. The primary action should use those choices when still valid. Do not silently create a new session, discard a recoverable session, or bypass the existing synchronized-session/deploy flow. A new session or leaving a room must remain an explicit action.
+Remember the last-used mode, map and class locally where appropriate. The primary action should use those choices when still valid. Do not silently create a new session, discard a recoverable session, or bypass the existing synchronized-session/deploy flow. A new session or leaving a room must remain an explicit action.
 
-Avoid unnecessary intermediate screens: mode, class and loadout should be changeable from the Deploy surface without a long wizard.
+Mode selection is available on the Launch / Deploy surface, not as an in-game HUD element. While deployed, changing mode or map requires opening Deploy and making an explicit selection; the world continues running while the menu is open.
+
+Avoid unnecessary intermediate screens: mode, map, class and loadout should be changeable from the Deploy flow without a long wizard. The quick Deploy/Resume action should bypass selectors when the remembered combination remains valid.
+
+
+### Mode-specific map selection
+
+After a player chooses a mode, provide a map-selection step scoped to that mode. Each mode owns its own available-map collection; do not show one global map catalogue that mixes maps regardless of compatibility.
+
+**Current content constraint:** the project currently has one authored map for each playable mode (Training Range, Checkpoint and Base Destruction). The first implementation must therefore present the single compatible map as a clear selected map preview/card, not fabricate extra choices or add a meaningless carousel. The selector establishes the scalable flow for future maps without implying that a map catalogue already exists.
+
+Each map entry should be sourced from canonical mode/map metadata and may present, when the data exists:
+- Map artwork or a representative in-game preview.
+- Map name and concise description.
+- Supported mode(s), player capacity/scale and other useful characteristics.
+- A clear selected state and confirmation/continue action.
+
+Do not duplicate map rules, spawn points, objective definitions, structural ownership or other gameplay configuration in presentation metadata. Keep the selector's display metadata separate from authoritative mode/map gameplay definitions, with a stable map identifier linking them. Do not invent player counts, map features or compatibility claims that are not grounded in the source.
+
+Remember the last valid mode, map and class/loadout together. A returning player using **Resume / Deploy** should return directly to that valid combination. Explicitly choosing a different mode opens only that mode's map choices; choosing a map proceeds to class/loadout and then Deploy. If only one map exists for the selected mode, it should already be selected and the player should be able to continue immediately.
+
+Changing map while in a session is an explicit transition: it must follow the existing safe session-leave/new-session flow and synchronized server readiness. Never hot-swap a live room's map, silently discard a recoverable session, or imply that selecting a map pauses the authoritative world. If a map becomes unavailable, fall back to a valid selection and make that change visible rather than silently deploying somewhere else.
+
+All map cards, previews, selection states and continue actions must work at mobile portrait/landscape sizes, with touch targets and no hover-only information.
 
 ### Settings
 
@@ -180,7 +203,18 @@ The result should feel like one designed product, not a collection of unrelated 
 
 **Exit gate:** a returning player can use the quick action without navigating mode/class screens; changing choices remains straightforward; no session is silently replaced.
 
-### Phase 3 — Settings and controls legend
+### Phase 3 — Mode-specific map selection
+
+- Add a map-selection step after mode selection and before class/loadout selection.
+- Scope available maps to the selected mode and source map IDs/display metadata from canonical project data without duplicating gameplay rules.
+- Present the one currently authored map for each mode as a selected preview; do not create placeholder maps or fake a choice.
+- Remember and validate the last-used mode/map/class combination. Keep the quick Deploy/Resume path direct when the combination is still valid.
+- Preserve explicit session transitions when changing modes/maps.
+- Make the selector fully responsive and touch-operable.
+
+**Exit gate:** each mode exposes only its real compatible maps; the current single-map modes have a useful preview and direct continue action; returning players can resume their last valid combination without unnecessary navigation; changing map never silently replaces a live/recoverable session.
+
+### Phase 4 — Settings and controls legend
 
 - Introduce the categorized Settings navigation, including always-visible Tools.
 - Build the controls legend from canonical bindings and expose it in Settings and pause/deploy.
@@ -189,7 +223,7 @@ The result should feel like one designed product, not a collection of unrelated 
 
 **Exit gate:** all displayed settings work; control descriptions match actual bindings; the legend is readable on mobile and desktop.
 
-### Phase 4 — In-game overlay and modal consistency
+### Phase 5 — In-game overlay and modal consistency
 
 - Apply the shared design system to pause/deploy, loadout, connection, confirmation and results dialogs.
 - Standardize Escape/back, focus entry/restore, keyboard navigation and modal dismissal.
@@ -197,7 +231,7 @@ The result should feel like one designed product, not a collection of unrelated 
 
 **Exit gate:** overlay transitions are predictable and no background gameplay shortcut or click leaks through an open modal.
 
-### Phase 5 — Live scoreboard and class icon system
+### Phase 6 — Live scoreboard and class icon system
 
 - Resolve Tab's current Training Range conflict and establish hold-to-view behavior in every mode.
 - Add a visible mobile press-and-hold scoreboard control plus menu access.
@@ -208,7 +242,7 @@ The result should feel like one designed product, not a collection of unrelated 
 
 **Exit gate:** correct live roster/class/team data appears; mode-specific team information is correct; simulated fields are clearly distinguished; desktop and touch interactions dismiss reliably.
 
-### Phase 6 — Responsive, accessibility and regression review
+### Phase 7 — Responsive, accessibility and regression review
 
 - Review all screens at narrow portrait, narrow landscape, tablet and desktop viewports.
 - Test keyboard-only navigation, focus visibility, Escape/back behavior, touch targets, reduced motion and text scaling.
@@ -250,6 +284,7 @@ The result should feel like one designed product, not a collection of unrelated 
 The implementation review should confirm exact ownership before editing. Initial likely areas:
 
 - `src/presentation/menu.ts`, menu tests and menu markup/styles.
+- Mode/map metadata and map-selection routing: inspect the mode-owned shared definitions and `src/presentation/playSession.ts`; do not duplicate authoritative map rules.
 - `src/presentation/playSession.ts` and current results/round-state presentation.
 - `src/presentation/classSelection.ts` and canonical class configuration.
 - `src/adapters/input/browserInput.ts` and actual input-binding ownership.
