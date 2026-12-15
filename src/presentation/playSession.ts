@@ -122,6 +122,7 @@ export class PlaySessionMenu {
     this.mapSummary.replaceChildren(...selectedMap.summary.split("·").map((label) => {
       const tag = document.createElement("span");
       tag.className = "map-summary-tag";
+      tag.setAttribute("role", "listitem");
       tag.textContent = label.trim();
       return tag;
     }));
