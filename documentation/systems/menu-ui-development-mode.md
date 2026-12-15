@@ -6,7 +6,7 @@ This page describes the current in-game interface. The UI presents gameplay stat
 
 The Nebulizer menu is shared by initial deployment and pausing. It has:
 
-- **Deploy:** a mode-aware quick action (Deploy before first entry, Resume after first entry), three responsive mode cards for Training Range, Checkpoint and Base Destruction, and class/loadout selection. The current mode is highlighted. The last mode explicitly selected from the cards is remembered locally and marked on the next launch. Changing mode or map remains an explicit navigation that leaves the current client session before loading the selected mode/map. It must not hot-swap a live room. Each mode currently has one authored map. Its map selector should show that compatible map as a selected preview rather than inventing additional choices. Future maps belong to their compatible mode collection. The selected mode/map/class combination should be remembered for the quick action.
+- **Deploy:** a mode-aware quick action (Deploy before first entry, Resume after first entry), three responsive mode cards for Training Range, Checkpoint and Base Destruction, a mode-scoped map preview, and class/loadout selection. Choosing a mode navigates through the existing safe session transition; its Deploy surface then shows only that mode's available map. Each mode currently has one authored map, displayed as a selected top-down schematic with its name, grounded description and map facts. No extra choices are fabricated. The mode and map identifiers/display metadata live beside each mode's shared map definition; presentation does not duplicate gameplay geometry or rules. The last explicitly selected mode/map is remembered locally. Class, equipment, weapon and launcher preferences remain persisted by the class picker.
 - Class, equipment, weapon and launcher preferences are already persisted by the class picker.
 - **Settings:** player-facing preferences, including first-/third-person camera selection and target-damage difficulty, plus an always-visible **Tools** subsection with Options, Asset Browser and Character Rig subtabs. There is no Developer Mode toggle or visibility gate. Server-side development scenario authorization remains enforced independently.
 
@@ -43,6 +43,7 @@ The animation gallery creates an isolated preview world and is excluded from pro
 ## Source ownership
 
 - Menu and settings composition: `src/presentation/menu.ts` and `src/main.ts`.
+- Mode-specific map metadata and geometry: `shared/arena.ts`, `shared/checkpoint.ts`, `shared/baseDestruction.ts`; selector and selected-map presentation: `src/presentation/playSession.ts`.
 - Client Deploy, restart request routing and post-reset respawn presentation: [`roundTransitions.ts`](../../src/presentation/roundTransitions.ts). The server still authorizes starts, restarts and respawns.
 - Shared downed prompt, countdown and early-respawn requests: [`downedPresentation.ts`](../../src/presentation/downedPresentation.ts). It uses the same timing constants as the server and displays the mode's authoritative respawn lockout.
 - Camera behavior/tuning: `src/presentation/playerView.ts`, `src/presentation/playerViewTuning.ts`.
