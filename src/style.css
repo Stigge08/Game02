@@ -3084,3 +3084,5 @@ button {
 @media (max-width: 900px), (pointer: coarse) {
   #game.is-playing:not(.menu-open) .scoreboard-hold { display: flex; }
 }
+
+.match-scoreboard--modal { pointer-events: auto; }
