@@ -9,6 +9,8 @@ export const CONTROL_CODES = {
   crouchLeft: "ControlLeft",
   crouchRight: "ControlRight",
   jump: "Space",
+  confirmRespawn: "Enter",
+  confirmRespawnNumpad: "NumpadEnter",
   reload: "KeyR",
   weaponPrimary: "Digit1",
   weaponSecondary: "Digit2",
