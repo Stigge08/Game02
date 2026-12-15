@@ -212,7 +212,7 @@ export class AssetBrowser {
     const typeText=rec.entry.category==="weapons"
       ?"Weapon mesh. First-/third-person controls change inspection framing; the source GLB is shown and runtime may reuse one export for both."
       :rec.entry.category==="protection"?"Standalone protection mesh; socket fitting belongs to soldier presentation."
-      :rec.entry.category==="characters"?"Procedural soldier body; no standalone character GLB is currently authored. The retained rig showcase remains below."
+      :rec.entry.category==="characters"?"Procedural soldier body; no standalone character GLB is currently authored. The legacy rig showcase remains available in the separate Animations tab during migration."
       :rec.entry.category==="effects"?"Runtime effect preview with replay/pause controls; the catalog exposes standard, launcher and barrel bursts plus fire/embers."
       :"Standalone authored model. Gameplay physics and behavior remain owned by runtime systems.";
     this.detailInfo.textContent=`${roleText} ${typeText} ${rec.entry.description}`;
