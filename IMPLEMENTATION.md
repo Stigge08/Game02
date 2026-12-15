@@ -336,3 +336,25 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 ### Production UI — mode-specific map selection plan
 
 - Extended the approved responsive UI milestone with a mode-scoped map-selection step between mode selection and class/loadout. Each current mode has one authored map, so the first UI must show that map as a selected preview rather than fabricate alternatives. The plan requires canonical map identifiers/metadata, remembered and validated mode/map/class choices, responsive touch interaction, and explicit safe session transitions. This is planning only; no gameplay or UI implementation changed and no tests were run.
+
+
+### Production UI — Phase 3 mode-specific map selection
+
+- Added stable map IDs and display metadata beside each mode's existing shared map definition: Training Range in `shared/arena.ts`, Checkpoint in `shared/checkpoint.ts`, and Base Destruction in `shared/baseDestruction.ts`. No new mode registry or duplicate gameplay geometry/rules were introduced.
+- Deploy now presents a mode-scoped map selection panel before class/loadout. It displays the selected map name, grounded description, mode-specific facts, and a top-down schematic preview. The current one-map-per-mode constraint is explicit; no placeholder alternatives or fake carousel were added. Existing mode navigation and server URL preservation remain unchanged, and the last selected mode/map are persisted when browser storage is available.
+- Added focused tests for mode-to-map compatibility, stable map IDs, invalid remembered-map fallback, and the existing mode URL contract. Tests, type checks, production build and browser viewport review have not yet been run. Owner review remains for all target viewports and switching modes from an active session.
+
+
+### Production UI — shared-geometry 3D map previews
+
+- Replaced the hand-authored SVG schematics in Deploy with an isolated Three.js preview scene.
+- The preview consumes each mode's actual shared arena boxes and destructible brick definitions (ARENA_BOXES / ARENA_BRICKS, CHECKPOINT_BOXES / CHECKPOINT_BRICKS, BASE_BOXES / BASE_BRICKS). Changes to those source layouts flow into the preview automatically; no separate preview layout needs editing.
+- Added slow automatic camera orbit and pointer/touch drag rotation. Rendering is skipped while the document is hidden or the preview host has no visible size; no Rapier world or gameplay simulation is created.
+- Visual material treatment is a lightweight preview palette derived from existing material IDs, not a full reuse of the in-game lighting/material pipeline. External visual assets that are not represented in the shared geometry are not shown.
+- Automated tests, type-check, production build and browser/mobile rendering review have not yet been run for this revision.
+
+
+### Production UI — live map preview interaction
+
+- The 3D map preview continues rendering while the pointer or touch drag changes the camera. Automatic orbit pauses only while dragging; the preview resumes its orbit from the manually adjusted angle on release.
+- This is a presentation-only animation-loop change. Automated tests, type-check, production build and browser interaction review have not yet been run.

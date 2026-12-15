@@ -284,6 +284,32 @@
                 <span class="mode-card-footer"><span class="mode-current-label">CURRENT MODE</span><span class="mode-last-played" hidden>LAST PLAYED</span><span aria-hidden="true">↗</span></span>
               </a>
             </nav>
+            <section id="map-selection" class="map-selection" aria-labelledby="map-selection-title">
+              <div class="map-selection-heading">
+                <div>
+                  <span class="eyebrow">MAP SELECTION</span>
+                  <h2 id="map-selection-title">Selected mode map</h2>
+                </div>
+                <span id="map-selection-count" class="map-selection-count">MAPS AVAILABLE</span>
+              </div>
+              <article id="map-card" class="map-card">
+                <div class="map-preview-frame">
+                  <div id="map-preview" class="map-preview-canvas" role="img" aria-label="Rotating 3D preview of the selected map"><span>Loading 3D map preview…</span></div>
+                  <span class="map-preview-caption">TACTICAL SCHEMATIC · NOT TO SCALE</span>
+                </div>
+                <div class="map-card-details">
+                  <div class="map-card-overline">
+                    <span id="map-mode-label">SELECTED MODE</span>
+                    <span class="map-selected-pill">SELECTED</span>
+                  </div>
+                  <h3 id="map-name">Loading map…</h3>
+                  <p id="map-description">The compatible map for the selected mode will appear here.</p>
+                  <strong id="map-summary" class="map-summary">MAP INFORMATION</strong>
+                  <p id="map-availability-note" class="map-availability-note">Only maps compatible with the selected mode are shown.</p>
+                </div>
+              </article>
+              <p class="map-selection-next"><span>MAP READY</span> NEXT: CHOOSE CLASS / LOADOUT BELOW</p>
+            </section>
             <output id="connection-status" role="status">Connecting to game server...</output>
             <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
             <button id="new-session" type="button" hidden>START NEW SESSION</button>
@@ -296,7 +322,7 @@
             role="tabpanel"
             aria-labelledby="class-tab"
           >
-            <p>Select a profile, then deploy to the range.</p>
+            <p>Select a profile, then deploy to the selected mode.</p>
             <section
               class="class-selection"
               id="class-selection"

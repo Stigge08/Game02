@@ -3,6 +3,14 @@ import { fractureStructure } from "./fracture.js";
 import { TEAMS, type Team } from "./playSession.js";
 import type { StructuralComponent } from "./structures.js";
 
+export const BASE_DESTRUCTION_MAP = {
+  id: "base-destruction-main",
+  name: "Base Destruction Arena",
+  description: "A mirrored 2v2 arena with two destructible shelters per team.",
+  summary: "2V2 · MIRRORED BASES · STRUCTURAL DESTRUCTION",
+  preview: "base-destruction",
+} as const;
+
 export const BASE_LOSS_PERCENT = 75;
 export const BASE_DRAW = 3;
 const sides = [-1, 1] as const;

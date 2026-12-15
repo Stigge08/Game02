@@ -12,6 +12,14 @@ export type CheckpointResult = {
 type ControlTeam = 0 | CheckpointTeam;
 type Waypoint = Readonly<{ x: number; y: number; z: number }>;
 
+export const CHECKPOINT_MAP = {
+  id: "checkpoint-main",
+  name: "Checkpoint Arena",
+  description: "A compact 36 × 36 m arena built around one central capture point.",
+  summary: "2V2 · 36 × 36 M · CENTRAL OBJECTIVE",
+  preview: "checkpoint",
+} as const;
+
 export const CHECKPOINT_SIZE = 36;
 export const CHECKPOINT_POINT = { x: 0, z: 0, radius: 3 } as const;
 export const CHECKPOINT_RULES = {
