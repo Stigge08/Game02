@@ -236,10 +236,14 @@ export class MatchScoreboard {
       table.append(columns);
       section.append(heading, table);
       if (group.rows.length === 0) {
+        const emptyRow = document.createElement("div");
+        emptyRow.setAttribute("role", "row");
         const empty = document.createElement("p");
         empty.className = "scoreboard-empty";
+        empty.setAttribute("role", "cell");
         empty.textContent = "No players";
-        table.append(empty);
+        emptyRow.append(empty);
+        table.append(emptyRow);
       }
       for (const row of group.rows) {
         const item = document.createElement("div");
