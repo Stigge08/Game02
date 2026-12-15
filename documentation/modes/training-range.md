@@ -18,7 +18,7 @@ The Training Range is the main systems test environment for movement, weapons, b
 
 ## Training controls
 
-- Press **Tab** once while deployed to open the panel with a real mouse cursor. Press **Tab** again or click **Close**, then click the range to recapture the mouse.
+- Press **T** once while deployed to open the panel with a real mouse cursor. Press **T** again or click **Close**, then click the range to recapture the mouse. Hold **Tab** to view the live scoreboard; release it to dismiss.
 - Everyone has the full Deploy loadout picker: all classes, primary weapons, launchers, applicable optics, and each class's available equipment and deployables. Changing the server loadout while alive applies immediately and refills magazines, reserves and carried explosives, without restoring health or moving the player. Optic-only changes remain local.
 - Both the Deploy and Tab views show the selected class and its equipment first, with the other classes below in their usual order.
 - The host can add a **Teammate**, **Enemy**, **Enemy standing still**, **Mirror Player**, **Wooden barrel**, or **Explosive barrel**. Choose a class or **Random** for soldiers. **Spawn ahead** finds the closest open placement in a fan in front of you. Repeat it without moving until there is no more space or you hit the item limit. **Place in world** arms a preview: after capturing the mouse, aim and left-click to place or right-click to cancel. The server validates both placement paths.
