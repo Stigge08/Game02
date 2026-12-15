@@ -26,7 +26,7 @@ import {
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
 import { NetSimulator } from "./netConditions.js";
-import type { NetworkPort } from "../application/ports/network.js";
+import type { NetworkPort, ScoreboardSource } from "../application/ports/network.js";
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import type { RagdollSnapshot } from "../../shared/ragdolls.js";
 import type { RagdollWeaponSlot } from "../../shared/ragdolls.js";
@@ -265,7 +265,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   /** Read-only presentation snapshot; all player and round values remain server-owned. */
-  getScoreboardSnapshot() {
+  getScoreboardSnapshot(): ScoreboardSource | undefined {
     const room = this.room;
     if (!room || this.statusValue !== "online") return undefined;
     const round = room.state.round;

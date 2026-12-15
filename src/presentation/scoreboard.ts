@@ -1,32 +1,10 @@
 import { BASE_BRICK_IDS, baseStandingPercent } from "../../shared/baseDestruction.js";
+import type { ScoreboardSource } from "../application/ports/network.js";
 import { classLabel, createClassIcon } from "./classIcons.js";
 
+export type { ScoreboardSource } from "../application/ports/network.js";
+
 export type ScoreboardMode = "training" | "checkpoint" | "base-destruction";
-export type ScoreboardSource = {
-  players: readonly {
-    id: string;
-    team: number;
-    bot: boolean;
-    classId: string;
-    kills: number;
-    deaths: number;
-    alive: boolean;
-    downed: boolean;
-  }[];
-  round: {
-    number: number;
-    active: boolean;
-    winner: number;
-    blue: number;
-    red: number;
-    blueBase: number;
-    redBase: number;
-    owner: number;
-    contested: boolean;
-    captureProgress: number;
-    capturingTeam: number;
-  };
-};
 
 export type ScoreboardRow = {
   id: string;

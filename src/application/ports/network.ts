@@ -24,12 +24,39 @@ export type LocalPlayerSnapshot = {
   deaths: number;
 };
 
+export type ScoreboardSource = {
+  players: readonly {
+    id: string;
+    team: number;
+    bot: boolean;
+    classId: string;
+    kills: number;
+    deaths: number;
+    alive: boolean;
+    downed: boolean;
+  }[];
+  round: {
+    number: number;
+    active: boolean;
+    winner: number;
+    blue: number;
+    red: number;
+    blueBase: number;
+    redBase: number;
+    owner: number;
+    contested: boolean;
+    captureProgress: number;
+    capturingTeam: number;
+  };
+};
+
 export interface NetworkPort {
   readonly status: NetworkStatus;
   readonly localId: string | undefined;
   readonly localState: LocalPlayerSnapshot;
   readonly remotePlayerCount: number;
   readonly simulated: boolean;
+  getScoreboardSnapshot(): ScoreboardSource | undefined;
   connect(): Promise<void>;
   connectFresh(): Promise<void>;
   disconnect(): Promise<void>;
