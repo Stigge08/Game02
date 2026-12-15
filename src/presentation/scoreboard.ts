@@ -148,6 +148,7 @@ export type ScoreboardElements = {
   closeButton: HTMLButtonElement;
   holdButton: HTMLButtonElement;
   menuButton: HTMLButtonElement;
+  menuSurface: HTMLElement;
 };
 
 /** Non-pausing scoreboard overlay with keyboard, touch-hold and Deploy-menu access. */
@@ -161,12 +162,19 @@ export class MatchScoreboard {
     elements.root.hidden = true;
     elements.root.setAttribute("aria-hidden", "true");
     elements.closeButton.addEventListener("click", () => {
+      const returnToMenu = this.openedFromMenu;
       this.setVisible(false);
-      if (this.openedFromMenu) elements.menuButton.focus();
-      this.openedFromMenu = false;
+      if (returnToMenu) {
+        this.restoreMenuSurface();
+        elements.menuButton.focus();
+      }
     });
     elements.menuButton.addEventListener("click", () => {
       this.openedFromMenu = true;
+      elements.menuSurface.setAttribute("aria-hidden", "true");
+      elements.menuSurface.removeAttribute("aria-modal");
+      elements.root.setAttribute("role", "dialog");
+      elements.root.setAttribute("aria-modal", "true");
       this.setVisible(true);
       elements.closeButton.focus();
     });
@@ -198,9 +206,10 @@ export class MatchScoreboard {
   showFromKeyboard(): void { this.setVisible(true); }
   hideFromKeyboard(): void { if (!this.openedFromMenu) this.setVisible(false); }
   hide(): void {
+    const returnToMenu = this.openedFromMenu;
     this.pointerHeld = false;
-    this.openedFromMenu = false;
     this.setVisible(false);
+    if (returnToMenu) this.restoreMenuSurface();
   }
 
   update(source: ScoreboardSource | undefined, localId: string | undefined): void {
@@ -275,6 +284,16 @@ export class MatchScoreboard {
       }
       this.elements.content.append(section);
     }
+  }
+
+  private restoreMenuSurface(): void {
+    const menuOpen = this.elements.menuSurface.parentElement?.classList.contains("menu-open") ?? false;
+    this.elements.menuSurface.setAttribute("aria-hidden", String(!menuOpen));
+    if (menuOpen) this.elements.menuSurface.setAttribute("aria-modal", "true");
+    else this.elements.menuSurface.removeAttribute("aria-modal");
+    this.elements.root.removeAttribute("role");
+    this.elements.root.removeAttribute("aria-modal");
+    this.openedFromMenu = false;
   }
 
   private setVisible(visible: boolean): void {
