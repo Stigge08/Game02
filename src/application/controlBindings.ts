@@ -26,6 +26,7 @@ export const CONTROL_CODES = {
 } as const;
 
 export const CONTROL_MOUSE_ACTIONS = {
+  mouseMoveEvent: "mousemove",
   wheelEvent: "wheel",
   wheelLabel: "Mouse wheel",
   lookLabel: "Mouse movement",
