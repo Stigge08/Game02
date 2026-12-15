@@ -19,6 +19,11 @@ describe("canonical control bindings", () => {
     expect(listed).toContain(CONTROL_CODES.deployable);
     expect(listed).toContain(CONTROL_CODES.grenade);
     expect(listed).toContain(CONTROL_CODES.reload);
+    expect(listed).toContain(CONTROL_CODES.weaponPrimary);
+    expect(listed).toContain(CONTROL_CODES.weaponSecondary);
+    expect(listed).toContain(CONTROL_CODES.weaponLauncher);
+    expect(listed).toContain(CONTROL_CODES.melee);
+    expect(listed).toContain(CONTROL_CODES.inspect);
     expect(listed).toContain(CONTROL_CODES.trainingMenu);
     expect(listed).toContain(CONTROL_CODES.deployMenu);
     expect(listed).toContain(CONTROL_CODES.benchmark);
