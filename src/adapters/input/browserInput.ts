@@ -1,3 +1,5 @@
+import { CONTROL_MOUSE_BUTTONS } from "../../application/controlBindings.js";
+
 export type BrowserInputCallbacks = {
   onRequestPointerLock: () => void;
   onPointerLockChange?: (locked: boolean) => void;
@@ -86,13 +88,13 @@ export class BrowserInputAdapter {
     });
     this.documentTarget.addEventListener("mousedown", (event) => {
       const { button } = event as MouseEvent;
-      if (button === 1 && this.pointerLocked && this.callbacks.onMiddleClick) {
+      if (button === CONTROL_MOUSE_BUTTONS.switchCamera && this.pointerLocked && this.callbacks.onMiddleClick) {
         event.preventDefault();
         this.callbacks.onMiddleClick();
       } else this.callbacks.onMouseDown?.(button);
     });
     this.documentTarget.addEventListener("auxclick", (event) => {
-      if ((event as MouseEvent).button === 1 && this.pointerLocked && this.callbacks.onMiddleClick) event.preventDefault();
+      if ((event as MouseEvent).button === CONTROL_MOUSE_BUTTONS.switchCamera && this.pointerLocked && this.callbacks.onMiddleClick) event.preventDefault();
     });
     this.documentTarget.addEventListener("mouseup", (event) => {
       this.callbacks.onMouseUp?.((event as MouseEvent).button);
