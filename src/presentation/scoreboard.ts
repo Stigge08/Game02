@@ -209,37 +209,53 @@ export class MatchScoreboard {
     for (const group of model.groups) {
       const section = document.createElement("section");
       section.className = `scoreboard-team scoreboard-team--${group.id}`;
+      section.setAttribute("role", "region");
       const heading = document.createElement("header");
       const name = document.createElement("h3");
+      name.id = `scoreboard-group-${group.id}-title`;
       name.textContent = group.label;
+      section.setAttribute("aria-labelledby", name.id);
       heading.append(name);
       if (group.score) {
         const score = document.createElement("strong");
         score.textContent = group.score;
         heading.append(score);
       }
+      const table = document.createElement("div");
+      table.setAttribute("role", "table");
+      table.setAttribute("aria-label", `${group.label} player statistics`);
       const columns = document.createElement("div");
       columns.className = "scoreboard-columns";
-      for (const label of ["PLAYER", "PTS*", "K", "D", "K/D"]) {
+      columns.setAttribute("role", "row");
+      for (const label of ["PLAYER", "PTS* (SIMULATED)", "K", "D", "K/D"]) {
         const cell = document.createElement("span");
+        cell.setAttribute("role", "columnheader");
         cell.textContent = label;
         columns.append(cell);
       }
-      section.append(heading, columns);
+      table.append(columns);
+      section.append(heading, table);
       if (group.rows.length === 0) {
+        const emptyRow = document.createElement("div");
+        emptyRow.setAttribute("role", "row");
         const empty = document.createElement("p");
         empty.className = "scoreboard-empty";
+        empty.setAttribute("role", "cell");
+        empty.setAttribute("aria-colspan", "5");
         empty.textContent = "No players";
-        section.append(empty);
+        emptyRow.append(empty);
+        table.append(emptyRow);
       }
       for (const row of group.rows) {
         const item = document.createElement("div");
         item.className = "scoreboard-player";
+        item.setAttribute("role", "row");
         item.dataset.localPlayer = String(row.local);
         item.dataset.alive = String(row.alive);
         item.dataset.downed = String(row.downed);
         const identity = document.createElement("div");
         identity.className = "scoreboard-identity";
+        identity.setAttribute("role", "cell");
         identity.append(createClassIcon(document, row.classId));
         const name = document.createElement("strong");
         name.className = "scoreboard-player-name";
@@ -253,10 +269,11 @@ export class MatchScoreboard {
         for (const value of [String(row.score), String(row.kills), String(row.deaths), row.kd]) {
           const cell = document.createElement("span");
           cell.className = "scoreboard-stat";
+          cell.setAttribute("role", "cell");
           cell.textContent = value;
           item.append(cell);
         }
-        section.append(item);
+        table.append(item);
       }
       this.elements.content.append(section);
     }
