@@ -103,8 +103,7 @@ import {
   type PersonalSettings,
 } from "./presentation/tuningPresets";
 import { BrowserInputAdapter } from "./adapters/input/browserInput";
-import { CONTROL_CODES } from "./presentation/controlBindings";
-import { renderControlsLegend } from "./presentation/controlBindings";
+import { CONTROL_CODES, renderControlsLegend } from "./presentation/controlBindings";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
   createThreeWorld,
@@ -1046,8 +1045,16 @@ const settingsPanel = getElement<
 const settingsButton = getElement<HTMLButtonElement>("#settings-button");
 const classTabButton = getElement<HTMLButtonElement>("#class-tab");
 const classPanel = getElement<HTMLElement & { hidden: boolean }>("#class-panel");
-const settingsPlayerPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-player-panel");
-const settingsPlayerTabButton = getElement<HTMLButtonElement>("#settings-player-tab");
+const settingsControlsPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-controls-panel");
+const settingsGameplayPanel = getElement<HTMLElement & { hidden: boolean }>("#settings-gameplay-panel");
+const settingsControlsTabButton = getElement<HTMLButtonElement>("#settings-controls-tab");
+const settingsGameplayTabButton = getElement<HTMLButtonElement>("#settings-gameplay-tab");
+const controlsQuickAccessButton = getElement<HTMLButtonElement>("#open-controls");
+const controlsDeployPanel = getElement<HTMLElement & { hidden: boolean }>("#deploy-controls-panel");
+const settingsControlsHost = getElement<HTMLElement>("#settings-controls-host");
+const deployControlsHost = getElement<HTMLElement>("#deploy-controls-host");
+renderControlsLegend(settingsControlsHost);
+renderControlsLegend(deployControlsHost);
 const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
 const mouseSensitivity = getElement<HTMLInputElement>(
@@ -1224,8 +1231,12 @@ const gameMenu = new GameMenu(
     settingsButton,
     classTabButton,
     classPanel,
-    settingsPlayerPanel,
-    settingsPlayerTabButton,
+    settingsControlsPanel,
+    settingsGameplayPanel,
+    settingsControlsTabButton,
+    settingsGameplayTabButton,
+    controlsQuickAccessButton,
+    controlsDeployPanel,
     settingsToolsTabButton,
     game,
     playButton,
