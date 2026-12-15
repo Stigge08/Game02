@@ -30,6 +30,10 @@ Use this page to find the one document that owns a topic. Read only the document
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
 
+## Developer tooling
+
+- [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering.
+
 ## Gameplay migration
 
 - [Global gameplay rules delivery plan](plans/global-gameplay-settings.md) — finite ammunition, resupply, melee, lifecycle camera, spotting and results.
