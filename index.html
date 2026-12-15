@@ -294,51 +294,7 @@
               </div>
               <article id="map-card" class="map-card">
                 <div class="map-preview-frame">
-                  <svg id="map-preview" class="map-preview-svg" viewBox="0 0 640 360" role="img" aria-label="Selected mode map schematic">
-                    <defs>
-                      <pattern id="map-preview-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-                        <path d="M32 0H0V32" fill="none" stroke="#a9c5ad" stroke-opacity=".12" stroke-width="1"/>
-                      </pattern>
-                    </defs>
-                    <rect width="640" height="360" fill="#101b1b"/>
-                    <rect width="640" height="360" fill="url(#map-preview-grid)"/>
-                    <g data-map-preview="training-range">
-                      <rect class="map-boundary" x="170" y="30" width="300" height="300" rx="3"/>
-                      <path class="map-lane" d="M320 38V322M180 180H460"/>
-                      <rect class="map-cover" x="218" y="105" width="66" height="24" rx="2" transform="rotate(-8 251 117)"/>
-                      <rect class="map-cover" x="356" y="92" width="66" height="25" rx="2" transform="rotate(8 389 104)"/>
-                      <rect class="map-cover map-cover-dark" x="260" y="185" width="120" height="20" rx="2"/>
-                      <rect class="map-cover map-cover-dark" x="205" y="245" width="34" height="34" rx="2"/>
-                      <rect class="map-cover" x="400" y="245" width="42" height="38" rx="2"/>
-                      <path class="map-gate" d="M250 290H390M250 282V298M390 282V298"/>
-                      <circle class="map-marker" cx="320" cy="170" r="8"/>
-                    </g>
-                    <g data-map-preview="checkpoint" hidden>
-                      <rect class="map-boundary" x="170" y="30" width="300" height="300" rx="3"/>
-                      <path class="map-lane" d="M320 38V322"/>
-                      <rect class="map-team-blue" x="245" y="42" width="150" height="32" rx="2"/>
-                      <rect class="map-team-red" x="245" y="286" width="150" height="32" rx="2"/>
-                      <rect class="map-cover" x="205" y="110" width="74" height="22" rx="2"/>
-                      <rect class="map-cover" x="361" y="110" width="74" height="22" rx="2"/>
-                      <rect class="map-cover" x="205" y="226" width="74" height="22" rx="2"/>
-                      <rect class="map-cover" x="361" y="226" width="74" height="22" rx="2"/>
-                      <path class="map-divider" d="M190 180H275M365 180H450"/>
-                      <circle class="map-objective" cx="320" cy="180" r="30"/>
-                      <circle class="map-objective-ring" cx="320" cy="180" r="42"/>
-                    </g>
-                    <g data-map-preview="base-destruction" hidden>
-                      <rect class="map-boundary" x="170" y="30" width="300" height="300" rx="3"/>
-                      <path class="map-lane" d="M320 38V322"/>
-                      <rect class="map-team-blue" x="258" y="42" width="124" height="52" rx="2"/>
-                      <rect class="map-team-blue map-base-flank" x="190" y="112" width="64" height="36" rx="2"/>
-                      <rect class="map-team-red" x="258" y="266" width="124" height="52" rx="2"/>
-                      <rect class="map-team-red map-base-flank" x="386" y="212" width="64" height="36" rx="2"/>
-                      <rect class="map-cover" x="274" y="128" width="92" height="18" rx="2"/>
-                      <rect class="map-cover" x="274" y="214" width="92" height="18" rx="2"/>
-                      <path class="map-approach" d="M320 98V126M320 234V262"/>
-                      <circle class="map-marker" cx="320" cy="180" r="7"/>
-                    </g>
-                  </svg>
+                  <div id="map-preview" class="map-preview-canvas" role="img" aria-label="Rotating 3D preview of the selected map"><span>Loading 3D map preview…</span></div>
                   <span class="map-preview-caption">TACTICAL SCHEMATIC · NOT TO SCALE</span>
                 </div>
                 <div class="map-card-details">
