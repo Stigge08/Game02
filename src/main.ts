@@ -263,6 +263,7 @@ const scoreboard = new MatchScoreboard({
   closeButton: getElement<HTMLButtonElement>("#scoreboard-close"),
   holdButton: getElement<HTMLButtonElement>("#scoreboard-hold"),
   menuButton: getElement<HTMLButtonElement>("#scoreboard-menu-button"),
+  menuSurface: getElement<HTMLElement>("#start-screen"),
 }, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training");
 const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
@@ -2991,6 +2992,7 @@ browserInput = new BrowserInputAdapter(
         roundTransitions.onDeploy();
         gameMenu.setPlayButtonMode(true, checkpoint ? "checkpoint" : baseDestruction ? "base destruction" : undefined);
         gameMenu.resumeGameplay(true);
+        scoreboard.hide();
       }
       const downed = downedPresentation.isDowned(network?.status === "online" ? network.localState : undefined);
       game.classList.toggle("is-playing", pointerLocked || downed);
