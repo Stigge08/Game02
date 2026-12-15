@@ -2876,8 +2876,8 @@ button {
   display: none;
   position: absolute;
   z-index: 5;
-  top: 18px;
-  right: 18px;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
   min-width: 116px;
   min-height: 48px;
   align-items: center;
@@ -3058,7 +3058,10 @@ button {
 .scoreboard-empty { padding: 10px 7px; }
 @media (max-width: 700px) {
   #game.is-playing:not(.menu-open) .scoreboard-hold { display: flex; }
-  .match-scoreboard { padding: 8px; }
+  .match-scoreboard {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
   .scoreboard-panel {
     max-height: calc(100dvh - 16px);
     padding: 13px;
