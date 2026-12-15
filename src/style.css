@@ -1047,7 +1047,7 @@ button {
   letter-spacing: 0.1em;
 }
 
-.menu-tabs button[aria-selected="true"] {
+.menu-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--lime);
   color: var(--lime);
 }
