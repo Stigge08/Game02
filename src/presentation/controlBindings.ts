@@ -87,6 +87,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       { action: "Training Range panel", codes: [CONTROL_CODES.trainingMenu], detail: "Training Range only; currently opens the loadout and host controls panel." },
       { action: "Deploy / Settings", codes: [CONTROL_CODES.deployMenu] },
       { action: "Start / cancel benchmark", codes: [CONTROL_CODES.benchmark] },
+      { action: "Early respawn while downed", codes: [CONTROL_CODES.jump, CONTROL_CODES.confirmRespawn] },
     ],
   },
 ] as const;
