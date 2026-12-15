@@ -12,6 +12,12 @@ describe("mode-specific map selection", () => {
     expect(head).toMatch(/<link\s+rel="stylesheet"\s+href="\/src\/style\.css"\s*\/?>/);
   });
 
+  it("opens Deploy on the map gallery with class configuration hidden", () => {
+    expect(pageHtml).toContain('id="map-gallery"');
+    expect(pageHtml).toContain('id="select-map-button"');
+    expect(pageHtml).toMatch(/id="class-selection"[\\s\\S]{0,180}hidden/);
+  });
+
   it.each([
     [undefined, TRAINING_RANGE_MAP],
     [CHECKPOINT_ROOM, CHECKPOINT_MAP],
