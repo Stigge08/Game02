@@ -59,6 +59,7 @@ function createElements(): MenuElements {
       ownerDocument: { activeElement: null },
       contains: vi.fn(() => false),
     } as unknown as HTMLElement,
+    canvas: { focus: vi.fn() } as unknown as HTMLCanvasElement,
     playButton: { setAttribute: vi.fn(), focus: vi.fn() } as unknown as HTMLButtonElement,
     playButtonLabel: {
       textContent: "ENTER RANGE",
@@ -221,6 +222,7 @@ describe("categorized settings and controls access", () => {
     menu.resumeGameplay(true);
     expect(elements.startScreen.setAttribute).toHaveBeenCalledWith("aria-hidden", "true");
     expect(elements.startScreen.removeAttribute).toHaveBeenCalledWith("aria-modal");
+    expect(elements.canvas.focus).toHaveBeenCalledOnce();
   });
 
   it("wraps keyboard focus at the menu boundaries", () => {
