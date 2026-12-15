@@ -112,7 +112,7 @@ export function buildScoreboardModel(
       : source.round.winner === 2 ? " · RED WINS" : "";
     return {
       title: "CHECKPOINT",
-      summary: `BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${capture}${outcome}`,
+      summary: `BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${capture}${outcome}${source.round.active ? " · LIVE ROUND" : " · ROUND INACTIVE"}`,
       groups: [
         { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => row.team === 1) },
         { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => row.team === 2) },
