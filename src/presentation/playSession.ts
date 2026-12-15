@@ -21,7 +21,7 @@ export function getMapsForMode(mode: string | undefined): readonly PlayMap[] {
 
 export function getMapForMode(mode: string | undefined, preferredMapId?: string): PlayMap {
   const maps = getMapsForMode(mode);
-  return maps.find((map) => map.id === preferredMapId) ?? maps[0];
+  return maps.find((map) => map.id === preferredMapId) ?? maps[0]!;
 }
 
 function getModeId(mode: string | undefined): string {
@@ -130,12 +130,6 @@ export class PlaySessionMenu {
     this.results.addEventListener("cancel", () => returnToDeploy());
     const url = new URL(window.location.href);
     const server = url.searchParams.get("server");
-    let lastPlayed: string | undefined;
-    try {
-      lastPlayed = window.localStorage.getItem("blockout.last-play-mode") ?? undefined;
-    } catch {
-      // Mode navigation remains available when browser storage is disabled.
-    }
     for (const [view, selector] of [[undefined, "#session-range"],
       [CHECKPOINT_ROOM, "#session-checkpoint"], [BASE_DESTRUCTION_ROOM, "#session-base-destruction"]] as const) {
       const link = get<HTMLAnchorElement>(selector);
