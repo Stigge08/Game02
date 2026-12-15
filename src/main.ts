@@ -1176,7 +1176,7 @@ for (const id of ["session-range", "session-checkpoint", "session-base-destructi
     void navigateSession((event.currentTarget as HTMLAnchorElement).href);
   });
 }
-const animationPanel = getElement<HTMLElement>("#dev-animation-panel");
+const rigPanel = getElement<HTMLElement>("#dev-rig-panel");
 const animationHost = getElement<HTMLElement>("#animation-gallery");
 const animationStatus = getElement<HTMLElement>("#animation-status");
 let animationGallery: import("./presentation/animationGallery").AnimationGallery | undefined;
@@ -1184,7 +1184,7 @@ let animationGalleryLoading = false;
 let animationGalleryFailed = false;
 
 function galleryVisible(): boolean {
-  return import.meta.env.DEV && developerModeEnabled() && !animationPanel.hidden &&
+  return import.meta.env.DEV && developerModeEnabled() && !rigPanel.hidden &&
     !devDiagnostics.hidden && game.classList.contains("menu-open");
 }
 
