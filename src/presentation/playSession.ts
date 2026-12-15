@@ -173,6 +173,7 @@ export class PlaySessionMenu {
     this.selectMapButton.hidden = true;
     this.changeMapButton.hidden = false;
     this.classSelection.hidden = false;
+    this.classSelection.querySelector<HTMLButtonElement>(".class-option-toggle")?.focus();
     this.onMapSelectionChange?.(true);
   }
 
