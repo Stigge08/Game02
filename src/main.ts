@@ -1064,7 +1064,7 @@ const resetSceneButton =
   getElement<HTMLButtonElement>("#reset-scene-button");
 const developerTabs = [
   { button: getElement<HTMLButtonElement>("#dev-overview-tab"), panel: getElement<HTMLElement>("#dev-overview-panel"), id: "overview" },
-  { button: getElement<HTMLButtonElement>("#dev-animation-tab"), panel: getElement<HTMLElement>("#dev-animation-panel"), id: "animations" },
+  { button: getElement<HTMLButtonElement>("#dev-asset-tab"), panel: getElement<HTMLElement>("#dev-asset-panel"), id: "assets" },
 ] as const;
 for (const tab of developerTabs) {
   tab.button.addEventListener("click", () => {
@@ -1075,6 +1075,31 @@ for (const tab of developerTabs) {
   });
 }
 function developerModeEnabled(): boolean { return !developerTabButton.hidden; }
+const assetPanel = getElement<HTMLElement>("#dev-asset-panel");
+const assetBrowserHost = getElement<HTMLElement>("#asset-browser-host");
+let assetBrowser: import("./presentation/assetBrowser").AssetBrowser | undefined;
+let assetBrowserLoading = false;
+let assetBrowserFailed = false;
+function assetBrowserVisible(): boolean {
+  return import.meta.env.DEV && developerModeEnabled() && !assetPanel.hidden &&
+    !getElement<HTMLElement>("#dev-diagnostics").hidden && game.classList.contains("menu-open");
+}
+function updateAssetBrowser(delta: number): void {
+  if (!assetBrowserVisible()) {
+    assetBrowser?.dispose(); assetBrowser = undefined; assetBrowserFailed = false; return;
+  }
+  if (assetBrowser) { assetBrowser.update(delta); return; }
+  if (assetBrowserLoading || assetBrowserFailed) return;
+  assetBrowserLoading = true;
+  void import("./presentation/assetBrowser")
+    .then(({ AssetBrowser }) => new AssetBrowser(assetBrowserHost))
+    .then(browser => { if (!assetBrowserVisible()) browser.dispose(); else assetBrowser = browser; })
+    .catch((error: unknown) => {
+      console.error("Asset Browser failed to load", error); assetBrowserFailed = true;
+      assetBrowserHost.textContent = "Asset Browser failed to initialize. Switch tabs and reopen it to retry.";
+    })
+    .finally(() => { assetBrowserLoading = false; });
+}
 
 const scenarioSelect = getElement<HTMLSelectElement>("#development-scenario");
 for (const scenario of DEVELOPMENT_SCENARIOS) {
@@ -1148,7 +1173,7 @@ let animationGalleryLoading = false;
 let animationGalleryFailed = false;
 
 function galleryVisible(): boolean {
-  return import.meta.env.DEV && developerModeEnabled() && !animationPanel.hidden &&
+  return import.meta.env.DEV && developerModeEnabled() && !assetPanel.hidden && !animationPanel.hidden &&
     !getElement<HTMLElement>("#dev-diagnostics").hidden && game.classList.contains("menu-open");
 }
 
@@ -3466,6 +3491,7 @@ function animate(now: number) {
     }
   }
   updateAnimationGallery(delta);
+  updateAssetBrowser(delta);
   if (artilleryView.owner && (playerHealth.dead || (network?.status === "online" && network.localState.downed))) exitArtillery();
   if (artilleryView.owner && !artilleryView.moving) {
     const device = artilleryDevices().get(artilleryView.owner);

@@ -33,6 +33,7 @@ Use this page to find the one document that owns a topic. Read only the document
 ## Developer tooling
 
 - [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering.
+- Implementation entry points: `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts`; the legacy showcase remains in `src/presentation/animationGallery.ts` during validation.
 
 ## Gameplay migration
 

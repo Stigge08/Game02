@@ -31,7 +31,7 @@ Checkpoint and Base Destruction show a results dialog at the end of a round. Che
 Developer controls are development-build-only. Gameplay testing uses repeatable server-owned scenarios rather than a second client simulation.
 
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
-- **Animations:** isolated inspection of the shared character/ragdoll animation rigs.
+- **Asset Browser:** dynamically discovers authored GLB files, previews models and embedded clips, filters canonical class default loadouts, and previews runtime explosion presets/fire effects. The former Animations tab has been replaced; its procedural character/ragdoll showcase and controls remain below the gallery.
 
 The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Objective modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 
@@ -48,6 +48,8 @@ The animation gallery creates an isolated preview world and is excluded from pro
 - Class/loadout panel: `src/presentation/classSelection.ts`.
 - HUD and equipment feedback: modules under `src/presentation/`.
 - Authored development fixtures: `shared/developmentScenarios.ts`, loaded by `GameRoom` and client scene composition.
-- Animation inspection: `src/presentation/animationGallery.ts`.
+- Retained character-rig showcase inside Asset Browser: `src/presentation/animationGallery.ts` (reused without replacing its isolated simulation).
+- Unified model catalog/class mapping: `src/presentation/assetBrowserCatalog.ts`.
+- Isolated authored-asset viewer: `src/presentation/assetBrowser.ts`.
 
 Read only the affected presentation module and its tests for a focused UI task.
