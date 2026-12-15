@@ -1,4 +1,4 @@
-import { CONTROL_MOUSE_BUTTONS } from "../../application/controlBindings.js";
+import { CONTROL_MOUSE_ACTIONS, CONTROL_MOUSE_BUTTONS } from "../../application/controlBindings.js";
 
 export type BrowserInputCallbacks = {
   onRequestPointerLock: () => void;
@@ -99,7 +99,7 @@ export class BrowserInputAdapter {
     this.documentTarget.addEventListener("mouseup", (event) => {
       this.callbacks.onMouseUp?.((event as MouseEvent).button);
     });
-    this.documentTarget.addEventListener("wheel", (event) => {
+    this.documentTarget.addEventListener(CONTROL_MOUSE_ACTIONS.wheelEvent, (event) => {
       if (!this.pointerLocked) return;
       const wheelEvent = event as WheelEvent;
       wheelEvent.preventDefault();
