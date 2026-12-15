@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { CONTROL_CODES, CONTROL_GROUPS } from "./controlBindings";
+
+describe("canonical control bindings", () => {
+  it("uses the gameplay codes for every keyboard legend entry", () => {
+    const listed = CONTROL_GROUPS.flatMap(group => group.entries.flatMap(entry => entry.codes ?? []));
+    expect(listed).toContain(CONTROL_CODES.moveForward);
+    expect(listed).toContain(CONTROL_CODES.moveBackward);
+    expect(listed).toContain(CONTROL_CODES.moveLeft);
+    expect(listed).toContain(CONTROL_CODES.moveRight);
+    expect(listed).toContain(CONTROL_CODES.sprintLeft);
+    expect(listed).toContain(CONTROL_CODES.sprintRight);
+    expect(listed).toContain(CONTROL_CODES.crouchLeft);
+    expect(listed).toContain(CONTROL_CODES.crouchRight);
+    expect(listed).toContain(CONTROL_CODES.jump);
+    expect(listed).toContain(CONTROL_CODES.interact);
+    expect(listed).toContain(CONTROL_CODES.deployable);
+    expect(listed).toContain(CONTROL_CODES.grenade);
+    expect(listed).toContain(CONTROL_CODES.reload);
+    expect(listed).toContain(CONTROL_CODES.trainingMenu);
+    expect(listed).toContain(CONTROL_CODES.deployMenu);
+    expect(listed).toContain(CONTROL_CODES.benchmark);
+  });
+
+  it("groups the full reference by gameplay context", () => {
+    expect(CONTROL_GROUPS.map(group => group.id)).toEqual([
+      "movement", "combat", "weapons", "interaction", "equipment", "interface",
+    ]);
+  });
+});
