@@ -10,13 +10,15 @@ The Nebulizer menu is shared by initial deployment and pausing. It has:
 - **Settings:** player-facing settings, including first-/third-person camera selection and target-damage difficulty.
 - **Developer Settings:** available only in development builds after enabling Developer Mode.
 
-Class changes after initial deployment are queued for the next respawn. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
+Class changes after initial deployment are queued for the next respawn in objective modes. The standard Training Range applies living players' changes immediately and refills their ammo. Respawn itself returns directly to gameplay. Every mode waits for a synchronized server session before enabling deployment. Connection controls distinguish Retry from starting a new session after expiry.
 
 While the downed prompt is visible, Space and Enter can select early respawn once the three-second wait is over, even without button focus. The server still authorizes the request. Space remains jump during live gameplay.
 
 Press the mouse wheel during live play to switch between first- and third-person without opening Settings. The switch uses the same camera setting and is inactive during downed or artillery views. Scrolling still switches weapons.
 
 **Start New Session** deliberately leaves the current session; browser reload instead attempts recovery. Neither action promises to reset a shared room occupied by others. Opening the menu pauses input, not the authoritative world.
+
+The standard [Training Range](../modes/training-range.md) also has a Tab-toggle panel for loadouts and host controls. It releases mouse capture without opening Deploy. Press Tab again or click Close, then click the range to resume mouse look.
 
 ## HUD and feedback
 
@@ -31,7 +33,7 @@ Developer controls are development-build-only. Gameplay testing uses repeatable 
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
 - **Animations:** isolated inspection of the shared character/ragdoll animation rigs.
 
-The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Specialized bot modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
+The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Objective modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 
 Mouse sensitivity and difficulty preferences remain browser-persisted. Saved browser weapon tuning is never applied to gameplay. **Export Legacy Presets** preserves the original stored preset strings for review, including named presets and promoted defaults, without changing server balance. Superseded live editor ideas are retained in [the archive](../archive/legacy-local-developer-tools.md).
 

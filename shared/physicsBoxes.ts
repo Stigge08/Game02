@@ -25,6 +25,7 @@ export type BoxDef = {
   barrel?: BarrelKind;
   /** Explosive lifecycle without changing the cuboid collider or its ordinary blast impulse. */
   explosive?: boolean;
+  initiallyDisabled?: boolean;
 };
 export const BOXES: readonly BoxDef[] = [
   {

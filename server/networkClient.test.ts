@@ -12,6 +12,7 @@ import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
 import { BRICK_DESTROYED, BrickIntegrity } from "../shared/fracture.js";
 import { EYE_HEIGHT, GAME_ROOM } from "../shared/protocol.js";
+import { CHECKPOINT_ROOM } from "../shared/playSession.js";
 import { WEAPON_CATALOGUE } from "../shared/weapons.js";
 import * as THREE from "three";
 import { PlayerView } from "../src/presentation/playerView.js";
@@ -53,6 +54,7 @@ describe("server URL resolution", () => {
 describe("network client", () => {
   beforeAll(async () => {
     GameRoom.targetsFire = false;
+    GameRoom.seedTraining = false;
     await listen(server, PORT);
   });
   afterAll(async () => {
@@ -99,6 +101,7 @@ describe("network client", () => {
   });
 
   it("applies full state and private session before enabling gameplay, then recovers the same room", async () => {
+    vi.stubEnv("GAME02_DEVELOPMENT_SCENARIOS", "1");
     const order: string[] = [], snapshots: SessionSnapshot[] = [], inventories: number[] = [];
     const helmets = new Map<string, boolean>();
     let knockoffs = 0;
@@ -115,8 +118,8 @@ describe("network client", () => {
         snapshots.push(snapshot);
       },
       onInventory: (inventory) => inventories.push(inventory.weapons[0].ammo),
-    }, undefined, GAME_ROOM, { storage });
-    const observer = new NetworkClient(URL);
+    }, undefined, GAME_ROOM, { storage, scenario: "quiet" });
+    const observer = new NetworkClient(URL, {}, undefined, GAME_ROOM, { scenario: "quiet" });
     try {
       await client.connect();
       await observer.connect();
@@ -169,7 +172,7 @@ describe("network client", () => {
       expect(room.reconnection.maxEnqueuedMessages).toBe(0);
       expect(room.reconnection.minUptime).toBe(0);
       expect(room.reconnection.enqueuedMessages).toEqual([]);
-    } finally { await observer.disconnect(); await client.disconnect(); }
+    } finally { await observer.disconnect(); await client.disconnect(); vi.unstubAllEnvs(); }
   });
 
   it("reloads a live-recovered rotated token and makes expired recovery require an explicit fresh join", async () => {
@@ -329,11 +332,13 @@ describe("network client", () => {
   it("replays unchanged world mirrors and delivers an exact pristine brick reset after recovery", async () => {
     const displayed = new Map<number, number>();
     let resetCount = 0;
+    let replayedTraining: { frozen: boolean; mirror: boolean; mirrorX: number } | undefined;
     const targets = new Set<string>(), boxes = new Set<string>();
     const client = new NetworkClient(URL, {
-      onWorldReset: () => { resetCount++; displayed.clear(); targets.clear(); boxes.clear(); },
+      onWorldReset: () => { resetCount++; displayed.clear(); targets.clear(); boxes.clear(); replayedTraining = undefined; },
       onTarget: (id) => { targets.add(id); },
       onBox: (id) => { boxes.add(id); },
+      onTraining: ({ frozen, mirror, mirrorX }) => { replayedTraining = { frozen, mirror, mirrorX }; },
       onSession: (snapshot) => {
         for (const brick of snapshot.bricks) displayed.set(brick.index, brick.value);
       },
@@ -342,13 +347,16 @@ describe("network client", () => {
       await client.connect();
       const room = transport(client);
       const local = matchMaker.getLocalRoomById(room.roomId)! as GameRoom;
+      local.state.targets.set("recovery-fixture", new TargetNetState({ id: "recovery-fixture" }));
       const bricks = (local as unknown as { bricks: BrickIntegrity }).bricks;
       const change = bricks.applyDamages([{ index: 0, damage: 1 }]).find((value) => value.index === 0)!;
       local.state.bricks.set("0", change.value);
       transport(client).connection.close();
       await expect.poll(() => client.status).toBe("reconnecting");
+      Object.assign(local.state.training, { frozen: true, mirror: true, mirrorX: 8 });
       await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
       expect(displayed.get(0)).toBe(change.value);
+      expect(replayedTraining).toEqual({ frozen: true, mirror: true, mirrorX: 8 });
       const previousTargets = new Set(targets), previousBoxes = new Set(boxes);
       transport(client).connection.close();
       await expect.poll(() => client.status).toBe("reconnecting");
@@ -358,6 +366,7 @@ describe("network client", () => {
       expect(resetCount).toBe(3);
       expect(displayed.size).toBe(0);
       expect(client.snapshot!.bricks).toEqual([]);
+      expect(replayedTraining).toEqual({ frozen: true, mirror: true, mirrorX: 8 });
       expect(targets).toEqual(previousTargets);
       expect(boxes).toEqual(previousBoxes);
       expect(targets.size).toBeGreaterThan(0);
@@ -420,7 +429,7 @@ describe("network client", () => {
       onLocalClassLoadout: (loadout) => active.push(loadout),
       onClassLoadoutConfirmed: (loadout) => confirmed.push(loadout),
       onClassLoadoutQueued: (loadout) => queued.push(loadout),
-    });
+    }, undefined, CHECKPOINT_ROOM);
     try {
       await client.connect();
       client.sendClassLoadout("recon", ["proximity-bomb-kit"]);

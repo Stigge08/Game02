@@ -2075,3 +2075,41 @@ button {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
+.training-menu {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  width: min(36rem, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 1.25rem;
+  background: #182430;
+  color: #eef6ff;
+  border: 1px solid #7990a4;
+  pointer-events: auto;
+}
+
+.training-menu fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.training-menu header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+  background: #182430;
+}
+
+.training-menu h2 {
+  margin: 0;
+}

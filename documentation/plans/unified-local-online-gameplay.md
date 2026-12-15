@@ -253,7 +253,7 @@ Implementation must update these active references together:
 
 - [Client opt-in resolver](../../src/net/networkClient.ts#L130), its import/use in [client composition](../../src/main.ts#L46), [mode navigation](../../src/presentation/playSession.ts#L31), and [static menu links](../../index.html#L252). Current Training Range navigation drops `server`; the unified navigation must preserve it for every mode.
 - [Local launcher](../../scripts/online.mjs#L20), [share launcher](../../scripts/onlineShare.ts), [share test](../../scripts/onlineShare.test.ts#L67), [resolver tests](../../server/networkClient.test.ts#L20), and the incidental flag in [network-condition tests](../../src/net/netConditions.test.ts#L54).
-- [README](../../README.md#L33), [mode index](../modes/README.md#L9), [Training Range](../modes/training-range.md#L22), [Sparring Range](../modes/sparring-range.md#L26), [Solo Checkpoint](../modes/solo-checkpoint.md#L27), [documentation index](../INDEX.md), and this plan.
+- [README](../../README.md#L33), [mode index](../modes/README.md#L9), [Training Range](../modes/training-range.md), [archived Sparring Range](../archive/sparring-range.md), [Solo Checkpoint](../modes/solo-checkpoint.md#L27), [documentation index](../INDEX.md), and this plan.
 - [Status labels](../../src/net/networkStatus.ts), their tests, status definitions in both the [network port](../../src/application/ports/network.ts) and [client implementation](../../src/net/networkClient.ts), related [HUD styles](../../src/style.css), and canonical architecture/networking/UI/status docs.
 
 Keep historical `online=1` references in the [archived implementation ledger](../archive/implementation-history-2026-12-14.md) as past evidence, not current instructions.

@@ -7,7 +7,7 @@ import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physic
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type ExplosiveKind } from "../../shared/explosives.js";
 import { attachBomb, followBombAttachment, releaseBombAttachment, type BombAttachment } from "../../src/game/bombAttachment.js";
-import { EYE_HEIGHT, GRAB_REACH, type ExplosionMessage } from "../../shared/protocol.js";
+import { EYE_HEIGHT, GRAB_REACH, PLAYER_BODY_HEIGHT, PLAYER_BODY_RADIUS, type ExplosionMessage } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
@@ -17,8 +17,6 @@ import { PLAYER_QUERY_GROUP } from "../../src/game/physicsGroups.js";
 import type { LAUNCHER_CATALOGUE, LauncherId } from "../../shared/weapons.js";
 import { roundFlightRotation } from "./projectilePresentation.js";
 
-export const PLAYER_BODY_RADIUS = 0.34;
-export const PLAYER_BODY_HEIGHT = 1.72;
 export const BOX_IMPACT_MIN_SPEED = 3;
 export const BOX_IMPACT_DAMAGE_PER_MOMENTUM = 4;
 export const BOX_IMPACT_MAX_DAMAGE = 100;
@@ -179,6 +177,23 @@ export class BoxSim {
 
   indexOf(id: string): number {
     return this.sandbox.boxIds.indexOf(id);
+  }
+
+  setTrainingBarrel(index: number, feet?: Vec3): void {
+    const body = this.sandbox.bodies[index];
+    if (!body || !this.boxId(index).startsWith("training-barrel-")) throw new RangeError("Unknown training barrel");
+    const holder = this.holderOf(index);
+    if (holder) this.release(holder);
+    this.lastToucher[index] = undefined;
+    this.impactAt.delete(index);
+    if (this.barrels.isExplosive(index)) this.barrels.register(index);
+    if (feet) {
+      body.setTranslation({ ...feet, y: feet.y + this.sandbox.boxSizes[index] / 2 }, true);
+      body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
+    this.sandbox.setBoxEnabled(index, feet !== undefined);
   }
 
   addPlayer(id: string, feet: Vec3): void {

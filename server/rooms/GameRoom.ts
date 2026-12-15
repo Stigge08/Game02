@@ -99,6 +99,8 @@ import {
 } from "../../shared/weapons.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
 import { GROUND_HALF_EXTENT } from "../../shared/physicsBoxes.js";
+import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
+import { isTrainingAction, TRAINING_BARRELS, TRAINING_LIMITS, TRAINING_SPAWN_CLEARANCE, TRAINING_STARTER, trainingHalfExtents, type TrainingSpawn } from "../../shared/trainingRange.js";
 import { TARGET_YAW, TARGET_HITBOXES, targetBounds } from "../../shared/targets.js";
 import { equippedBombKind, getDefaultSoldierLoadout, hasSoldierToolOption, isValidSoldierToolSelection, resolveSoldierWeapons } from "../../shared/soldierLoadouts.js";
 import { scaleBotDamage } from "../../shared/targets.js";
@@ -136,17 +138,20 @@ export class GameRoom extends Room<{ state: GameState }> {
   state = new GameState();
   /** Server-wide switch for AI target fire; tests turn it off to keep fights deterministic. */
   static targetsFire = true;
+  static seedTraining = true;
   readonly sim = new TargetSim();
   bricks = new BrickIntegrity();
   readonly ragdolls = new RagdollRegistry();
   private readonly shotBlockers: Aabb[] = [...PRISTINE_SHOT_BLOCKERS];
-  protected readonly mode: "range" | "practice" | "checkpoint" | "base-destruction" = "range";
+  protected readonly mode: "range" | "checkpoint" | "base-destruction" = "range";
   private staticBlockers = SHOT_BLOCKERS;
   private brickColliders = BRICK_COLLIDERS;
-  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; owner: string; debug: boolean; move?: Vec3 }>();
+  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; standing: boolean; move?: Vec3 }>();
   private botSequence = 0;
   private decisionElapsed = 0;
   private host = "";
+  private trainingStarted = false;
+  private trainingCombat = false;
   private round?: CheckpointRound;
   private roundNumber = 1;
   private readonly actorSpawns = new Map<string, Vec3>();
@@ -218,37 +223,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
       this.resetObjectiveWorld();
     },
-    [MESSAGES.spawnSparringBot]: (client: Client, choice: unknown) => {
-      if (this.mode !== "practice" || (choice !== "teammate" && choice !== "enemy")) {
-        client.send(MESSAGES.sparringNotice, "Bot spawning is only available in Sparring Range.");
-        return;
-      }
-      if (this.bots.size >= BOT.maxBots) {
-        client.send(MESSAGES.sparringNotice, `Sparring Range supports up to ${BOT.maxBots} bots.`);
-        return;
-      }
-      const spawn = SPARRING_PATROL.find((point) => [...this.state.players.values()].every((actor) =>
-        !actor.alive || Math.hypot(actor.x - point.x, actor.z - point.z) >= 1.5));
-      if (!spawn) {
-        client.send(MESSAGES.sparringNotice, "No clear bot spawn. Move away from the patrol area.");
-        return;
-      }
-      this.addBot(choice === "teammate" ? 1 : 2, spawn, client.sessionId);
-      client.send(MESSAGES.sparringNotice, `Spawned ${choice} bot.`);
-    },
-    [MESSAGES.removeSparringBot]: (client: Client, id: unknown) => {
-      if (this.mode !== "practice" || typeof id !== "string" || this.bots.get(id)?.owner !== client.sessionId) {
-        client.send(MESSAGES.sparringNotice, "Only the owner can remove a sparring bot.");
-        return;
-      }
-      this.bots.delete(id);
-      this.removeActor(id);
-      client.send(MESSAGES.sparringNotice, "Bot removed.");
-    },
-    [MESSAGES.sparringDebug]: (client: Client, enabled: unknown) => {
-      if (this.mode !== "practice" || typeof enabled !== "boolean") return;
-      for (const bot of this.bots.values()) if (bot.owner === client.sessionId) bot.debug = enabled;
-    },
+    [MESSAGES.trainingAction]: (client: Client, action: unknown) => this.handleTrainingAction(client, action),
     [MESSAGES.restartCheckpoint]: (client: Client) => {
       if (this.mode !== "checkpoint" || client.sessionId !== this.host || !this.state.round.winner) {
         client.send(MESSAGES.sparringNotice, "The host can restart after the round ends.");
@@ -452,22 +427,33 @@ export class GameRoom extends Room<{ state: GameState }> {
       return;
     }
     const loadout = { classId: definition.id, toolOptionIds: [...message.toolOptionIds], ...weapons };
-    if (this.classLoadoutLocked.has(client.sessionId)) {
-      const changed = player.classId !== loadout.classId || player.primaryWeaponId !== loadout.primaryWeaponId ||
-        player.launcherId !== loadout.launcherId || player.toolOptionIds.length !== loadout.toolOptionIds.length ||
-        loadout.toolOptionIds.some((id) => !player.toolOptionIds.includes(id));
+    const changed = player.classId !== loadout.classId || player.primaryWeaponId !== loadout.primaryWeaponId ||
+      player.launcherId !== loadout.launcherId || player.toolOptionIds.length !== loadout.toolOptionIds.length ||
+      loadout.toolOptionIds.some((id) => !player.toolOptionIds.includes(id));
+    const instant = this.standardTraining && player.alive && !player.downed;
+    if (!instant && this.classLoadoutLocked.has(client.sessionId)) {
       if (changed) this.pendingClassLoadouts.set(player.id, loadout);
       else this.pendingClassLoadouts.delete(player.id);
       client.send(MESSAGES.classLoadoutConfirmed, { ...loadout, pendingRespawn: changed });
       return;
     }
 
-    this.applyLoadout(player, loadout);
+    const inventory = this.applyLoadout(player, loadout);
+    if (instant) {
+      this.pendingClassLoadouts.delete(player.id);
+      if (changed) {
+        const activeSlot = inventory.getActiveIndex();
+        inventory.reset();
+        inventory.switchWeapon(activeSlot);
+        this.grenades.set(player.id, GRENADE_CAPACITY);
+        this.stickyAmmo.set(player.id, STICKY_BOMB_CAPACITY);
+      }
+    }
     client.send(MESSAGES.classLoadoutConfirmed, this.classLoadoutOf(player));
     this.sendInventory(player.id);
   }
 
-  private applyLoadout(player: PlayerState, loadout: SessionLoadout): void {
+  private applyLoadout(player: PlayerState, loadout: SessionLoadout): WeaponSystem {
     const primary = getWeaponDefinition(loadout.primaryWeaponId ?? getDefaultSoldierLoadout(loadout.classId).primaryWeaponId);
     const launcher = getLauncher(loadout.launcherId ?? "grenade-launcher");
     const inventory = this.firearmAmmo.get(player.id);
@@ -478,6 +464,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.toolOptionIds.splice(0, player.toolOptionIds.length, ...loadout.toolOptionIds);
     inventory.equip(0, primary);
     inventory.equip(GRENADE_LAUNCHER_INDEX, launcher);
+    return inventory;
   }
 
   private classLoadoutOf(player: PlayerState): SessionLoadout {
@@ -1271,17 +1258,117 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
   }
 
-  private addBot(team: Team, spawn: Vec3, owner: string): void {
+  private get standardTraining(): boolean {
+    return this.mode === "range" && this.scenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
+  }
+
+  private handleTrainingAction(client: Client, input: unknown): void {
+    const notice = (text: string) => client.send(MESSAGES.sparringNotice, text);
+    if (!this.standardTraining || client.sessionId !== this.state.training.host) {
+      notice("Only the Training Range host can change the range.");
+      return;
+    }
+    if (!isTrainingAction(input)) {
+      notice("Invalid Training Range action.");
+      return;
+    }
+    if (input.kind === "freeze") { this.state.training.frozen = input.frozen; return; }
+    if (input.kind === "clear") {
+      for (const id of this.bots.keys()) {
+        this.bots.delete(id);
+        this.removeActor(id);
+      }
+      for (const { id } of TRAINING_BARRELS) {
+        const index = this.boxes?.indexOf(id) ?? -1;
+        if (index >= 0) this.boxes?.setTrainingBarrel(index);
+      }
+      this.state.training.mirror = false;
+      this.state.training.revision++;
+      notice("Training actors and spawned barrels cleared.");
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player?.alive || player.downed || !this.sentries) { notice("Stand up before placing an item."); return; }
+    const { origin } = this.toolRay(player);
+    const footprint = trainingHalfExtents(input.item);
+    const placement = input.point
+      ? { point: input.point, reason: this.sentries.validatePlacement(origin, input.point, 0, undefined, player.id, footprint) }
+      : { point: this.sentries.findOpenPlacementAhead(origin, player.yaw, player.id,
+        footprint, TRAINING_SPAWN_CLEARANCE, point => this.trainingSpotOccupied(point)), reason: undefined };
+    if (placement.reason) { notice(`Cannot place here: ${placement.reason}.`); return; }
+    if (!placement.point) { notice("No clear space ahead. Move or turn to place more items."); return; }
+    const failure = this.spawnTrainingItem(input.item, placement.point, input.classId);
+    if (failure) notice(failure);
+  }
+
+  private trainingSpotOccupied(point: Vec3): boolean {
+    for (const actor of this.state.players.values()) {
+      if (actor.alive && Math.abs(actor.y - point.y) < EYE_HEIGHT &&
+        Math.hypot(actor.x - point.x, actor.z - point.z) < TRAINING_SPAWN_CLEARANCE - 1e-6) return true;
+    }
+    return false;
+  }
+
+  private spawnTrainingItem(item: TrainingSpawn, point: Vec3, classId?: SoldierClassId): string | undefined {
+    if (this.trainingSpotOccupied(point)) return "That spot is occupied.";
+    if (item === "mirror") {
+      Object.assign(this.state.training, { mirror: true, mirrorX: point.x, mirrorY: point.y, mirrorZ: point.z });
+      return;
+    }
+    if (item === "wooden-barrel" || item === "explosive-barrel") {
+      const boxes = this.boxes;
+      if (!boxes) throw new Error("Training Range physics is not initialized");
+      const kind = item === "wooden-barrel" ? "wooden" : "explosive";
+      const index = TRAINING_BARRELS.filter(box => box.barrel === kind).map(box => boxes.indexOf(box.id))
+        .find(index => index >= 0 && !boxes.sandbox.bodies[index].isEnabled());
+      if (index === undefined) return `Too many ${kind} barrels. Clear the range to make room.`;
+      boxes.setTrainingBarrel(index, point);
+      boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
+      return;
+    }
+    if (this.bots.size >= TRAINING_LIMITS.soldiers) return `Training Range supports up to ${TRAINING_LIMITS.soldiers} bots.`;
+    if (!this.trainingCombat) {
+      this.trainingCombat = true;
+      for (const actor of this.state.players.values()) if (!actor.bot) actor.team = 1;
+    }
+    const chosen = classId ?? SOLDIER_CLASSES[Math.floor(Math.random() * SOLDIER_CLASSES.length)].id;
+    this.addBot(item === "teammate" ? 1 : 2, point, chosen, item === "standing-enemy");
+  }
+
+  private seedTrainingRange(): void {
+    const points = [
+      { x: 4, y: 0, z: 12 }, { x: 7, y: 0, z: 10 }, { x: 10, y: 0, z: 8 },
+      { x: 7, y: 0, z: 14 }, { x: 11, y: 0, z: 13 }, { x: -7, y: 0, z: 10 },
+      { x: -10, y: 0, z: 12 }, { x: -10, y: 0, z: 8 }, { x: 2, y: 0, z: 14 },
+    ];
+    for (let i = points.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [points[i], points[j]] = [points[j], points[i]];
+    }
+    for (const item of TRAINING_STARTER) {
+      const index = points.findIndex(point =>
+        !this.sentries?.validatePlacement({ ...point, y: 2 }, point, 0, undefined, undefined, trainingHalfExtents(item)));
+      if (index >= 0) {
+        const [point] = points.splice(index, 1);
+        const reason = this.spawnTrainingItem(item, point);
+        if (reason) console.warn(`Could not seed Training Range ${item}: ${reason}`);
+      } else {
+        console.warn(`Could not seed Training Range ${item}: no clear placement`);
+      }
+    }
+  }
+
+  private addBot(team: Team, spawn: Vec3, classId: SoldierClassId = "assault", standing = false): void {
     const id = `sparring-${++this.botSequence}`;
     const actor = new PlayerState();
     const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(actor, spawn, { id, team, bot: true, yaw });
     this.addActor(actor);
-    const loadout = getDefaultSoldierLoadout("assault");
+    const loadout = getDefaultSoldierLoadout(classId);
     this.applyLoadout(actor, { ...loadout, toolOptionIds: [...loadout.defaultToolOptionIds] });
     this.actorSpawns.set(id, spawn);
     const reactionOffset = ((this.botSequence - 1) % BOT.maxBots) * BOT.reactionStaggerSeconds;
-    this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, owner, debug: false });
+    this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, standing });
   }
 
   private get objectiveSpawns() {
@@ -1303,7 +1390,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
       for (const spawn of spawns[team]) {
-        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn, "");
+        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn);
       }
     }
   }
@@ -1358,7 +1445,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private tickSparring(delta: number, players: readonly PlayerState[]): void {
-    if (this.bots.size === 0 || !this.canFight()) return;
+    if (this.bots.size === 0 || !this.canFight() || (this.standardTraining && this.state.training.frozen)) return;
     const step = Math.min(delta, BOT.maxTickSeconds);
     this.moveBots(step);
     this.decisionElapsed += step;
@@ -1368,12 +1455,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const [id, bot] of this.bots) {
       const actor = this.state.players.get(id);
       const inventory = this.firearmAmmo.get(id);
-      if (!actor?.alive || actor.downed || !inventory || !this.boxes) continue;
+      if (!actor?.alive || actor.downed || bot.standing || !inventory || !this.boxes) continue;
       const visible = this.visibleOpponent(actor, players);
-      const leader = this.state.players.get(bot.owner);
+      const leader = this.standardTraining ? this.state.players.get(this.state.training.host) : undefined;
       const point = this.mode === "checkpoint" && Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) < CHECKPOINT_POINT.radius
         ? { x: actor.team === 1 ? -0.75 : 0.75, y: 0, z: 0 } : undefined;
-      const goal = point ?? (this.mode === "practice" && actor.team === 1 && leader?.alive && !leader.downed
+      const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
       bot.move = intent.move;
@@ -1398,9 +1485,6 @@ export class GameRoom extends Room<{ state: GameState }> {
         });
         if (safeLane) this.fireShot(id, { weapon: 0, origin, direction });
       }
-      if (bot.debug) this.clients.find((client) => client.sessionId === bot.owner)?.send(MESSAGES.sparringDebug, {
-        id, state: intent.state, visible: visible !== undefined, goal: intent.move,
-      });
     }
     if (this.round) {
       const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(elapsed, players);
@@ -1419,7 +1503,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!this.boxes) return;
     for (const [id, bot] of this.bots) {
       const actor = this.state.players.get(id);
-      if (!actor?.alive || actor.downed) continue;
+      if (!actor?.alive || actor.downed || bot.standing) continue;
       const x = (bot.move?.x ?? actor.x) - actor.x, z = (bot.move?.z ?? actor.z) - actor.z;
       const length = Math.hypot(x, z);
       const walking = length >= 0.05;
@@ -1799,7 +1883,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       const targetIds = new Set(this.mode === "range" ? scenario.targets.map((target) => target.id) : []);
       this.sim.targets.splice(0, this.sim.targets.length, ...this.sim.targets.filter((target) => targetIds.has(target.def.id)));
-      this.boxes = await BoxSim.create(this.shotBlockers, scenario.colliders, this.brickColliders, scenario.boxes);
+      this.boxes = await BoxSim.create(this.shotBlockers, scenario.colliders, this.brickColliders,
+        this.standardTraining ? [...scenario.boxes, ...TRAINING_BARRELS] : scenario.boxes);
     }
     this.medicalKits = new MedicalKitPhysics(this.boxes.sandbox.world);
     this.ammoCrates = new AmmoCratePhysics(this.boxes.sandbox.world);
@@ -2022,7 +2107,15 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.host = client.sessionId;
       player.team = 1;
     }
+    if (this.standardTraining) {
+      if (!this.state.training.host) this.state.training.host = client.sessionId;
+      if (this.trainingCombat) player.team = 1;
+    }
     this.addActor(player);
+    if (this.standardTraining && !this.trainingStarted) {
+      this.trainingStarted = true;
+      if (GameRoom.seedTraining) this.seedTrainingRange();
+    }
     if (spawns) {
       if (!player.alive) this.boxes?.setAlive(player.id, false);
       this.fillObjectiveBotSlots(spawns);
@@ -2140,10 +2233,13 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
       return;
     }
-    for (const [id, bot] of this.bots) {
-      if (bot.owner !== client.sessionId) continue;
-      this.bots.delete(id);
-      this.removeActor(id);
+    if (this.standardTraining) {
+      this.removeActor(client.sessionId);
+      if (this.state.training.host === client.sessionId) {
+        const humans = [...this.state.players.values()].filter(actor => !actor.bot);
+        this.state.training.host = humans.find(actor => !this.dropped.has(actor.id))?.id ?? humans[0]?.id ?? "";
+      }
+      return;
     }
     this.removeActor(client.sessionId);
   }
@@ -2189,11 +2285,6 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.downedKillers.delete(id);
     this.actorSpawns.delete(id);
   }
-}
-
-export class PracticeRoom extends GameRoom {
-  maxClients = 1;
-  protected readonly mode = "practice";
 }
 
 export class CheckpointRoom extends GameRoom {

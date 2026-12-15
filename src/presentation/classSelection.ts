@@ -328,6 +328,14 @@ export class SoldierClassSelection {
   private updateSelection(): void {
     const definition = SOLDIER_CLASSES.find((item) => item.id === this.selectedId);
     if (!definition) return;
+    // Reorder only the other cards so the selected class keeps keyboard focus.
+    let next: Element | null = null;
+    for (const [id, button] of [...this.buttons].reverse()) {
+      if (id === this.selectedId) continue;
+      const card = button.parentElement!;
+      if (card.nextElementSibling !== next) this.optionsElement.insertBefore(card, next);
+      next = card;
+    }
     for (const [id, button] of this.buttons) {
       const optionDefinition = SOLDIER_CLASSES.find((item) => item.id === id);
       const selected = id === this.selectedId;

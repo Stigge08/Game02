@@ -62,6 +62,40 @@ describe("ragdoll physics", () => {
     await RAPIER.init();
   });
 
+  it("holds a powered soldier's exact pose until thaw, without blocking the downed transition", () => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    try {
+      ragdolls.spawn("bot", { position: { x: 0, y: 0, z: 0 }, powered: true });
+      const movement = { velocity: { x: 0, y: 0, z: -3 }, yaw: 0, grounded: true, armed: true, inPlace: true };
+      ragdolls.setMovement("bot", movement, 1 / 60);
+      simulate(physics, 0.3, ragdolls);
+      const frozen = ragdolls.animationFrame("bot")?.transforms;
+      expect(frozen).toBeDefined();
+      ragdolls.setPosePaused("bot", true);
+      simulate(physics, 0.25, ragdolls);
+      expect(ragdolls.animationFrame("bot")?.transforms).toEqual(frozen);
+      ragdolls.setPosePaused("bot", false);
+      simulate(physics, 0.25, ragdolls);
+      expect(ragdolls.animationFrame("bot")?.transforms).not.toEqual(frozen);
+      ragdolls.setPosePaused("bot", true);
+      ragdolls.setMovement("bot", { ...movement, downed: true }, 1 / 60);
+      simulate(physics, 0.05, ragdolls);
+      expect(ragdolls.parts("bot")?.every(part => part.body.isDynamic())).toBe(true);
+    } finally { physics.free(); }
+  });
+
+  it("animates a presentation-only mirror without registering collision or ray ownership", () => {
+    const physics = world(), ragdolls = new RagdollPhysics(physics);
+    try {
+      ragdolls.spawn("mirror", { position: { x: 0, y: 0, z: 0 }, powered: true, presentationOnly: true });
+      ragdolls.setMovement("mirror", { velocity: { x: 0, y: 0, z: 0 }, yaw: 0, grounded: true, aiming: true }, 1 / 60);
+      simulate(physics, 0.2, ragdolls);
+      expect(ragdolls.animationFrame("mirror")).toBeDefined();
+      const parts = ragdolls.parts("mirror")!;
+      expect(parts.every(part => !part.collider.isEnabled() && !ragdolls.ownerOf(part.collider.handle))).toBe(true);
+    } finally { physics.free(); }
+  });
+
   it.each(["punch", "firearm"] as const)("nudges a limp rig only along the unobstructed part of a %s", (kind) => {
     const physics = world(), ragdolls = new RagdollPhysics(physics);
     try {

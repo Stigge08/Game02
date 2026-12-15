@@ -4,7 +4,7 @@
 
 Blockout is a desktop-browser first-person shooter prototype focused on readable combat, physical interaction, destructible environments and multiplayer experimentation.
 
-The current game is a working sandbox with three selectable experiences: Training Range, Sparring Range and Solo Checkpoint. It is not yet a full Battlefield-style match game or a production multiplayer service.
+The current game is a working sandbox with three selectable experiences: Training Range, Checkpoint and Base Destruction. It is not yet a full Battlefield-style match game or a production multiplayer service.
 
 ## Current foundations
 

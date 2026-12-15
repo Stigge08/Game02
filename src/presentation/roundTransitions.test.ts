@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession";
 import { RoundTransitions } from "./roundTransitions";
 
 function setup(mode: string | undefined) {
@@ -52,7 +52,7 @@ describe("client round transitions", () => {
   });
 
   it("resumes a range respawn without requesting an objective round", () => {
-    const { transitions, network, resume } = setup(PRACTICE_ROOM);
+    const { transitions, network, resume } = setup(undefined);
     transitions.onLocalRespawn();
     expect(resume).toHaveBeenCalledOnce();
     transitions.onDeploy();

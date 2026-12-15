@@ -6,8 +6,7 @@ This page records current implementation and executed verification evidence. His
 
 | Experience | Current state | Main source |
 |---|---|---|
-| Training Range | Server-backed shared room for local or remote hosting | `src/main.ts`, `server/rooms/GameRoom.ts`, `shared/developmentScenarios.ts` |
-| Sparring Range | Playable one-human bot room; manual teammate/enemy spawning, max three bots | `server/rooms/GameRoom.ts`, `server/rooms/sparringBrain.ts`, `shared/playSession.ts` |
+| Training Range | Server-backed sandbox with a Tab-toggle panel for loadouts, bots, barrels and a non-combat mirror | `server/rooms/GameRoom.ts`, `shared/trainingRange.ts`, `src/presentation/trainingMenu.ts` |
 | Checkpoint | Playable 2v2 round with bot replacement, capture point and first-to-60 scoring | `shared/checkpoint.ts`, `server/rooms/GameRoom.ts` |
 | Base Destruction | Playable 2v2 graybox with bot replacement, structural collapse, respawn lockout and elimination results | `shared/baseDestruction.ts`, `server/rooms/GameRoom.ts`, `src/presentation/playSession.ts` |
 
@@ -23,10 +22,17 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 | Destruction | Brick-grid structure damage, support loss/collapse and client-local nonblocking fracture pieces | Not an engineering-grade structural solver |
 | Characters | Shared animated character rigs, foot planting/IK, hit reactions and ragdoll death handoff ([system details](documentation/systems/character-animation-ragdolls.md)) | No first-person full body or final character animation/art |
 | Multiplayer | Always-connected rooms, pose validation/interpolation, server-owned outcomes, bounded reconnect and same-tab reload recovery | No authentication, matchmaking, server-restart/cross-device persistence or production operations |
-| Class/loadouts | Five class roles, configurable primary and launcher, class armor and helmets, queued next-respawn changes | Initial weapon tuning and animated fit still need owner playtesting |
+| Class/loadouts | Five class roles, configurable primary and launcher, class armor and helmets; immediate changes and full ammo in the standard Training Range, queued changes in objective modes | Initial weapon tuning and animated fit still need owner playtesting |
 | Class equipment | Medical/ammo packs, breach/proximity bombs, binoculars, sentries, artillery and Engineer repair interactions | Medic's separate Q deployable and additional class options are not all defined |
-| Bots | Basic server-owned Sparring Range, Checkpoint and Base Destruction bots | No advanced tactical navigation, dynamic cover or squad AI |
-| Developer tools | Authorized server-owned fixture scenarios, legacy-preset export and isolated animation inspection | Arbitrary live map editing/tuning retired; concepts preserved in archive |
+| Bots | Basic server-owned Training Range, Checkpoint and Base Destruction bots | No advanced tactical navigation, dynamic cover or squad AI |
+| Developer tools | Authorized server-owned fixture scenarios, legacy-preset export and isolated animation inspection | Old range targets are developer fixtures only; arbitrary live map editing/tuning remains retired |
+
+### Unified Training Range verification
+
+- The retired Sparring room is no longer registered. The standard range starts with three bots and three spawned barrels; the host controls placement, freeze and clear. The panel toggles with Tab and has a Close button.
+- Targeted tests passed for the startup roster, host authority and transfer, direct and explicit placement, barrel cleanup and reuse, bot freeze/thaw, mirror collision and reconnect replay. The production build passed with the existing chunk-size warning.
+- After adding repeated Spawn Ahead and the full Deploy picker with immediate ammo refills, all 702 tests across 96 files passed (`npm test -- --maxWorkers=2 --silent=true`), and the production build passed. Automated coverage includes repeat placement of six wooden barrels and an immediate guest loadout change without respawning.
+- Owner playtest: check Tab, Close, click-to-recapture and placement with native mouse capture. In two clients, check the per-viewer mirror, the visual freeze pose and guest loadout selection.
 
 ## Planned or not implemented
 

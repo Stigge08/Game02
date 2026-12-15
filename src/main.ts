@@ -43,11 +43,14 @@ import { findPickupTarget } from "./game/pickupTarget";
 import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
-import { DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
+import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
 import { BASE_BOXES, BASE_BRICKS, BASE_SPAWNS } from "../shared/baseDestruction";
-import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../shared/playSession";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../shared/playSession";
 import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
+import { TrainingMenu } from "./presentation/trainingMenu";
+import { TRAINING_BARRELS, trainingHalfExtents, type TrainingAction, type TrainingSpawn } from "../shared/trainingRange";
+import type { GameState } from "../shared/gameState";
 import { DamageIndicator } from "./presentation/damageIndicator";
 import {
   brickBounds,
@@ -220,7 +223,7 @@ const playMode = getPlayMode(window.location.search);
 const checkpoint = playMode === CHECKPOINT_ROOM;
 const baseDestruction = playMode === BASE_DESTRUCTION_ROOM;
 const objective = baseDestruction || checkpoint;
-const scenarioId = new URLSearchParams(window.location.search).get("scenario") ?? "standard";
+const scenarioId = new URLSearchParams(window.location.search).get("scenario") ?? DEFAULT_DEVELOPMENT_SCENARIO;
 const selectedScenario = getDevelopmentScenario(scenarioId);
 if (!selectedScenario) {
   physicsStatus.textContent = `UNSUPPORTED SCENARIO: ${scenarioId}. Remove the scenario URL parameter to use the standard range.`;
@@ -236,7 +239,17 @@ try {
 }
 const ARENA_BRICKS = baseDestruction ? BASE_BRICKS : checkpoint ? CHECKPOINT_BRICKS : developmentScenario.bricks;
 const BRICK_COLLIDERS = ARENA_BRICKS.map(brickBounds);
-const sessionBoxes = objective ? [] : developmentScenario.boxes;
+const trainingRange = !playMode && developmentScenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
+const sessionBoxes = objective ? [] : trainingRange ? [...developmentScenario.boxes, ...TRAINING_BARRELS] : developmentScenario.boxes;
+let trainingState: GameState["training"] | undefined;
+let trainingPlacement: Omit<Extract<TrainingAction, { kind: "spawn" }>, "kind" | "point"> | undefined;
+let trainingUnlock = false;
+let trainingRevision: number | undefined;
+const trainingMenu = trainingRange ? new TrainingMenu(game, getElement<HTMLElement>("#class-selection"),
+  action => network?.sendTrainingAction(action), placement => {
+    trainingPlacement = placement;
+    trainingMenu?.notice("Close the panel, then click the range to regain mouse look.");
+  }, closeTrainingMenu) : undefined;
 const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;
@@ -267,6 +280,10 @@ network = serverUrl
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
+          trainingMenu?.setOpen(false);
+          trainingPlacement = undefined;
+          trainingState = undefined;
+          trainingRevision = undefined;
           punchAt = undefined;
           supplyTransfers.clear();
           stopRevive();
@@ -357,7 +374,6 @@ network = serverUrl
         spawnTargetRigs();
         for (const id of remotePlayerPositions.keys()) {
           remotePlayers?.remove(id);
-          sessionMenu.removeBot(id);
         }
         remotePlayerPositions.clear();
         downedRemotePlayers.clear();
@@ -389,7 +405,17 @@ network = serverUrl
       },
       onRound: baseDestruction ? (round) => sessionMenu.updateBaseRound(round, network?.localId)
         : checkpoint ? (round) => sessionMenu.updateRound(round, network?.localId) : undefined,
-      onSparringNotice: (message) => sessionMenu.showNotice(message),
+      onTraining: trainingRange ? (state) => {
+        if (trainingRevision !== undefined && trainingRevision !== state.revision) trainingPlacement = undefined;
+        trainingRevision = state.revision;
+        trainingState = state;
+        trainingMenu?.update(state, network?.localId);
+      } : undefined,
+      onSparringNotice: (message) => {
+        if (!trainingRange) sessionMenu.showNotice(message);
+        else if (trainingMenu?.open) trainingMenu.notice(message);
+        else setToast(message, 2.5);
+      },
       onRepairStatus: (status) => {
         if (!status) {
           stopRepair();
@@ -426,7 +452,6 @@ network = serverUrl
       },
       onDeployableDepleted: showEquipmentDepletionPuff,
       onDamageBearing: (bearing) => damageIndicator.show(bearing, performance.now()),
-      onSparringDebug: import.meta.env.DEV ? (message) => sessionMenu.showDebug(message) : undefined,
       onCheckpointReset: () => {
         firearmFlight.clear();
         punchAt = undefined;
@@ -443,9 +468,8 @@ network = serverUrl
         sessionMenu.showNotice("New round ready. Deploy to start.");
       },
       onRemoteJoin: (id, pose, actor) => {
-        if (playMode === PRACTICE_ROOM && actor?.bot) sessionMenu.addBot(id, actor.team);
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
-        remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team);
+        remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team, actor?.bot);
       },
       onRemotePose: (id, pose) => {
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
@@ -455,7 +479,6 @@ network = serverUrl
         remoteLoadouts.delete(id);
         playerHelmets.delete(id);
         spotMarkers.remove(id);
-        if (playMode === PRACTICE_ROOM) sessionMenu.removeBot(id);
         remotePlayerPositions.delete(id);
         downedRemotePlayers.delete(id);
         remotePlayers?.remove(id);
@@ -621,7 +644,10 @@ network = serverUrl
         }
       },
       onClassLoadoutConfirmed: receiveActiveClassLoadout,
-      onClassLoadoutQueued: () => setToast("LOADOUT QUEUED FOR NEXT RESPAWN"),
+      onClassLoadoutQueued: () => {
+        if (trainingMenu?.open) trainingMenu.notice("Loadout queued for your next respawn.");
+        else setToast("LOADOUT QUEUED FOR NEXT RESPAWN");
+      },
       onClassLoadoutRejected: (reason) => setToast(`LOADOUT: ${reason.replaceAll("_", " ")}`),
       onClassToolRejected: (result) => {
         if (!finishPackRequest(result.requestId)) return;
@@ -756,6 +782,8 @@ network = serverUrl
           setToast(`DAMAGE TAKEN — ${lost} HP`);
         }
         if (!state.alive || state.downed) {
+          trainingMenu?.setOpen(false);
+          trainingPlacement = undefined;
           if (!wasDead) killPlayer();
           beginLifecycleCamera();
         }
@@ -891,7 +919,7 @@ network = serverUrl
       },
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
-sessionMenu = new PlaySessionMenu(getElement, network, playMode, developerModeEnabled,
+sessionMenu = new PlaySessionMenu(getElement, playMode,
   () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart());
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
@@ -1105,7 +1133,7 @@ async function navigateSession(href: string): Promise<void> {
 }
 retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
 newSession.addEventListener("click", () => void startFreshSession());
-for (const id of ["session-range", "session-practice", "session-checkpoint", "session-base-destruction"]) {
+for (const id of ["session-range", "session-checkpoint", "session-base-destruction"]) {
   getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
@@ -1537,9 +1565,7 @@ function buildArena() {
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
 
   if (!objective) {
-    if (playMode !== PRACTICE_ROOM) {
-      for (const definition of developmentScenario.targets) createTarget(definition);
-    }
+    for (const definition of developmentScenario.targets) createTarget(definition);
   } else if (checkpoint) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(CHECKPOINT_POINT.radius - 0.1, CHECKPOINT_POINT.radius, 36),
       new THREE.MeshBasicMaterial({ color: 0xe6bb61, side: THREE.DoubleSide }));
@@ -2476,9 +2502,10 @@ function useClassEquipment(): void {
   classEquipmentView.deploy(tool);
 }
 
-function fieldToolPlacement() {
+function fieldToolPlacement(trainingItem?: TrainingSpawn) {
   const actor = network?.localId ?? LOCAL_RAGDOLL_ID;
-  return sentryClient.physics?.findPlacement(playerEyePosition(), playerAimDirection(), player.yaw, undefined, actor);
+  return sentryClient.physics?.findPlacement(playerEyePosition(), playerAimDirection(),
+    trainingItem ? 0 : player.yaw, undefined, actor, trainingItem ? trainingHalfExtents(trainingItem) : undefined);
 }
 
 function useFieldTool(): void {
@@ -2607,6 +2634,70 @@ function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   }
   ragdollSystem.setRootPose(LOCAL_RAGDOLL_ID, player.position, player.yaw);
   ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, movement, delta);
+}
+
+let mirrorMarker: THREE.Sprite | undefined;
+let mirrorWeapon: number | undefined;
+function updateTrainingMirror(delta: number): void {
+  if (!trainingRange || !ragdollSystem) return;
+  if (!trainingState?.mirror) {
+    if (mirrorMarker) mirrorMarker.visible = false;
+    ragdollSystem.remove(PRACTICE_TARGET_ID);
+    mirrorWeapon = undefined;
+    return;
+  }
+  const { mirrorX: x, mirrorY: y, mirrorZ: z } = trainingState;
+  const { slot, movement } = localLivingRigPose();
+  const yaw = player.yaw + Math.PI;
+  const position = { x, y, z };
+  if (!ragdollSystem.has(PRACTICE_TARGET_ID)) {
+    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot);
+    mirrorWeapon = slot;
+  } else if (mirrorWeapon !== slot) {
+    ragdollSystem.setHeldWeapon(PRACTICE_TARGET_ID, slot);
+    mirrorWeapon = slot;
+  }
+  ragdollSystem.setRootPose(PRACTICE_TARGET_ID, position, yaw);
+  ragdollSystem.setMovement(PRACTICE_TARGET_ID, {
+    ...movement, yaw, inPlace: true,
+    velocity: { x: -movement.velocity.x, y: movement.velocity.y, z: -movement.velocity.z },
+  }, delta);
+  if (!mirrorMarker) {
+    const surface = document.createElement("canvas");
+    surface.width = 256;
+    surface.height = 64;
+    const context = surface.getContext("2d");
+    if (!context) throw new Error("Cannot draw the Training Range mirror marker");
+    context.fillStyle = "#182430";
+    context.fillRect(0, 0, surface.width, surface.height);
+    context.fillStyle = "#d9faff";
+    context.font = "bold 36px sans-serif";
+    context.textAlign = "center";
+    context.fillText("Mirror", 128, 45);
+    mirrorMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(surface) }));
+    mirrorMarker.scale.set(0.9, 0.225, 1);
+    scene.add(mirrorMarker);
+  }
+  mirrorMarker.position.set(x, y + TUNING.player.standingHeight + 0.24, z);
+  mirrorMarker.visible = true;
+}
+
+let trainingGhost: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial> | undefined;
+function updateTrainingPlacement(): void {
+  if (!trainingRange) return;
+  const placement = trainingPlacement;
+  const preview = placement && pointerLocked && !trainingMenu?.open && !playerHealth.dead && fieldToolPlacement(placement.item);
+  if (!placement || !preview) { if (trainingGhost) trainingGhost.visible = false; return; }
+  if (!trainingGhost) {
+    trainingGhost = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, wireframe: true }));
+    scene.add(trainingGhost);
+  }
+  const footprint = trainingHalfExtents(placement.item);
+  trainingGhost.scale.set(footprint.x, footprint.y * 2, footprint.z);
+  trainingGhost.position.set(preview.point.x, preview.point.y + footprint.y, preview.point.z);
+  trainingGhost.material.color.setHex(preview.reason ? 0xf8776a : 0x77edaa);
+  trainingGhost.visible = true;
 }
 
 function removeServerProjectile(id: string) {
@@ -2761,6 +2852,7 @@ function resize() {
 }
 
 function requestPointerLock() {
+  if (trainingMenu?.open) return;
   if (!gameplayReady()) {
     setToast("SESSION NOT READY", 3, networkDetail ?? "WAIT FOR WORLD AND SERVER SYNCHRONIZATION");
     return;
@@ -2770,6 +2862,12 @@ function requestPointerLock() {
     return;
   }
   canvas.requestPointerLock();
+}
+
+function closeTrainingMenu(): void {
+  if (!trainingMenu?.open) return;
+  trainingMenu.setOpen(false);
+  if (!pointerLocked) setToast(trainingPlacement ? "CLICK TO RESUME · LMB PLACE / RMB CANCEL" : "CLICK TO RESUME", 2.5);
 }
 
 function clearInspection() {
@@ -2807,13 +2905,14 @@ browserInput = new BrowserInputAdapter(
         browserInput.keys.clear();
         clearInspection();
         performanceMonitor.cancelBenchmark();
-        roundTransitions.onPointerUnlock(downed, sessionMenu.resultsOpen);
+        if (!trainingUnlock) roundTransitions.onPointerUnlock(downed, sessionMenu.resultsOpen);
+        trainingUnlock = false;
       }
       updateHud();
     },
     onPointerLockError: () => setToast("MOUSE CAPTURE UNAVAILABLE"),
     onMouseMove: (movementX, movementY) => {
-      if (!pointerLocked || performanceMonitor.isBenchmarking) return;
+      if (!pointerLocked || trainingMenu?.open || performanceMonitor.isBenchmarking) return;
       if (lifecycleCamera.active) {
         lifecycleCamera.turn(movementX, movementY, TUNING.player.mouseSensitivity);
         return;
@@ -2842,12 +2941,25 @@ browserInput = new BrowserInputAdapter(
       applyPlayerViewMode(playerView.mode === "first-person" ? "third-person" : "first-person");
     },
     onMouseDown: (button) => {
+      if (trainingMenu?.open) return;
       if (pointerLocked && lifecycleCamera.active) {
         if (button === 0) lifecycleCamera.returnToPlayer();
         return;
       }
       if (!pointerLocked || playerHealth.dead || performanceMonitor.isBenchmarking)
         return;
+      if (trainingPlacement) {
+        if (button === 2) trainingPlacement = undefined;
+        else if (button === 0) {
+          const preview = fieldToolPlacement(trainingPlacement.item);
+          if (!preview || preview.reason) setToast("CANNOT PLACE HERE", 2, preview?.reason);
+          else {
+            network?.sendTrainingAction({ kind: "spawn", ...trainingPlacement, point: preview.point });
+            trainingPlacement = undefined;
+          }
+        }
+        return;
+      }
       if (artilleryView.owner && !artilleryView.moving) {
         if (button === 0) artilleryAction("target");
         return;
@@ -2927,6 +3039,36 @@ browserInput = new BrowserInputAdapter(
       cycleWeapon(deltaY);
     },
     onKeyDown: (event) => {
+  if (event.code === "Tab" && trainingMenu && (pointerLocked || trainingMenu.open || !game.classList.contains("menu-open")) &&
+    gameplayReady() && !lifecycleCamera.active && !playerHealth.dead && !performanceMonitor.isBenchmarking) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (trainingMenu.open) closeTrainingMenu();
+    else {
+      trainingMenu.update(trainingState, network?.localId);
+      trainingMenu.setOpen(true);
+      fireHeld = false;
+      aimHeld = false;
+      browserInput.clearKeys();
+      if (pointerLocked) {
+        trainingUnlock = true;
+        document.exitPointerLock();
+      }
+    }
+    return;
+  }
+  if (trainingMenu?.open) {
+    browserInput.keys.delete(event.code);
+    if (event.code === "Escape") {
+      trainingPlacement = undefined;
+      closeTrainingMenu();
+    }
+    return;
+  }
+  if (event.code === "Escape" && trainingPlacement) {
+    trainingPlacement = undefined;
+    return;
+  }
   if (sessionMenu.resultsOpen) return;
   if (event.code === "Escape") {
     if (lifecycleCamera.active && game.classList.contains("menu-open") && !pointerLocked) {
@@ -3089,6 +3231,7 @@ browserInput = new BrowserInputAdapter(
     },
     onKeyUp: (event) => {
       browserInput.keys.delete(event.code);
+      if (trainingMenu?.open) return;
       if (event.code === "KeyE") {
         stopRevive();
         stopClassEquipment();
@@ -3105,6 +3248,7 @@ browserInput = new BrowserInputAdapter(
       if (event.code === "KeyI") clearInspection();
     },
     onBlur: () => {
+      if (!trainingMenu?.open) trainingPlacement = undefined;
       stopRevive();
       if (artilleryView.aiming) exitArtillery();
       stopClassEquipment();
@@ -3207,11 +3351,12 @@ function animate(now: number) {
     physicsSandbox.step(delta, () => {
       animationSampleTime += timestep;
       if (Math.abs(now / 1000 - animationSampleTime) > 0.25) animationSampleTime = now / 1000;
-      remotePlayers?.update(animationSampleTime, timestep);
+      remotePlayers?.update(animationSampleTime, timestep, trainingState?.frozen);
       const { x: previousPlayerX, z: previousPlayerZ } = player.position;
       playerView.capturePosition(player.position);
       if (pointerLocked && !lifecycleCamera.active && !performanceMonitor.isBenchmarking && !playerHealth.dead) updatePlayer(timestep);
       updateServerTargets(timestep, previousPlayerX, previousPlayerZ);
+      updateTrainingMirror(timestep);
       if (!performanceMonitor.isBenchmarking) updateLocalPlayerRig(timestep, victoryShot);
       ragdollSystem?.prepareStep(timestep);
     }, () => {
@@ -3350,6 +3495,7 @@ function animate(now: number) {
   }
   fieldToolVisuals.update(delta);
   const preview = fieldToolPreview ? fieldToolPlacement() : undefined;
+  updateTrainingPlacement();
   fieldToolVisuals.showPreview(fieldToolPreview && preview ? { kind: fieldToolPreview, point: preview.point, yaw: player.yaw,
     valid: !preview.reason, heldOwner: artilleryView.moving ? artilleryView.owner : undefined } : undefined);
   spotMarkers.update(now);
@@ -3371,11 +3517,12 @@ function followServerBoxes(delta: number, snap = false) {
     const snapshot = serverBoxes.get(physicsSandbox.boxIds[index]);
     if (!snapshot) continue;
     const mesh = physicsMeshes[index];
-    if (snapshot.active !== mesh.visible) setBoxActive(index, snapshot.active);
-    mesh.position.lerp(boxGoal.set(snapshot.x, snapshot.y, snapshot.z), follow);
-    mesh.quaternion.slerp(boxGoalRotation.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw), follow);
+    const changed = snapshot.active !== mesh.visible;
+    if (changed) setBoxActive(index, snapshot.active);
+    mesh.position.lerp(boxGoal.set(snapshot.x, snapshot.y, snapshot.z), changed ? 1 : follow);
+    mesh.quaternion.slerp(boxGoalRotation.set(snapshot.qx, snapshot.qy, snapshot.qz, snapshot.qw), changed ? 1 : follow);
     const body = physicsSandbox.bodies[index];
-    if (snap) {
+    if (snap || changed) {
       body.setTranslation(mesh.position, true);
       body.setRotation(mesh.quaternion, true);
     }
@@ -3468,6 +3615,7 @@ function addPhysicsMesh(index: number) {
     });
     shotBlockers.push(mesh);
     physicsMeshes.push(mesh);
+    if (!physicsSandbox.bodies[index].isEnabled()) setBoxActive(index, false);
     if (barrel === "explosive") addBoxFire(index, BARREL_HEIGHT);
     return;
   }
@@ -3534,6 +3682,7 @@ async function start() {
   for (let index = 0; index < physicsSandbox.bodies.length; index += 1) addPhysicsMesh(index);
   physicsReadout.hidden = false;
   for (const id of ["physics-pickup-hint", "physics-throw-hint", "physics-launcher-hint"]) getElement<HTMLElement>(`#${id}`).hidden = false;
+  getElement<HTMLElement>("#training-controls-hint").hidden = !trainingRange;
   physicsStatus.textContent = "SERVER-BACKED RANGE: E INTERACT / CLASS EQUIPMENT, LEFT CLICK THROW / PLACE, G GRENADE, Q DEPLOYABLE.";
   physicsReady = true;
   updateConnectionControls();

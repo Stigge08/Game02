@@ -29,10 +29,9 @@ This starts the game server and Vite together. Open the Vite URL and choose **En
 
 ## Play modes
 
-The Deploy menu links to four playable modes:
+The Deploy menu links to three playable modes:
 
-- **Training Range** — the default server-backed physics/combat sandbox in the shared `game` room.
-- **Sparring Range** — one-human room with manually spawned teammate/enemy bots. Open with `?mode=practice`.
+- **Training Range** — the default server-backed sandbox. Press Tab to choose a loadout or, as host, add, freeze, and clear bots and props.
 - **Checkpoint** — a 2v2 capture round for one to four humans, with bots filling empty slots. Capture the central point; first team to 60 wins. Open with `?mode=checkpoint`.
 - **Base Destruction** — a 2v2 test map with bots that humans can replace. Destroy 75% of the opposing base to collapse it and lock that team's respawns, then eliminate its standing players. Open with `?mode=base-destruction`.
 
@@ -59,10 +58,11 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | G | Throw a carried hand grenade |
 | V | Quick punch; hit characters, nudge movable props, or strike cover |
 | I (hold) | Inspect the object under the crosshair |
+| Tab | Toggle Training Range controls; click the range after closing to resume mouse look |
 | B | Start/cancel the fixed 10-second benchmark |
 | Esc | Open Deploy / Settings |
 
-Interaction priority and class-tool details are described in the relevant [mode and system documentation](documentation/INDEX.md). Online class changes after first deployment are queued for the next respawn. Respawn returns directly to gameplay.
+Interaction priority and class-tool details are described in the relevant [mode and system documentation](documentation/INDEX.md). In Training Range, changing your loadout while alive applies immediately with full ammo. In objective modes, changes after first deployment are queued for the next respawn. Respawn returns directly to gameplay.
 
 Stand within view and reach of a supply station or a deployed Support ammo crate to replenish reserves and carried explosives. While downed, move the mouse to take over the camera or left-click to return to your character. After three seconds, press Space or Enter or click the Respawn button to request an early respawn.
 
@@ -70,7 +70,7 @@ Stand within view and reach of a supply station or a deployed Support ammo crate
 
 - Rapier physics with pushable, throwable objects, explosive barrels, projectiles and destructible brick-grid structures.
 - Structural damage changes cover and routes; detached fracture pieces are client-local, nonblocking presentation.
-- Targets and sparring soldiers use the shared animated character/ragdoll foundation.
+- Range bots, the local mirror and developer-only targets use the shared animated character/ragdoll foundation.
 - Five class roles and class-configured loadouts, including medical/ammunition packs, breach/proximity bombs, sentries, artillery, binoculars and repair interactions.
 - First-/third-person camera selection, server-owned development scenarios, legacy-preset export and isolated animation inspection.
 

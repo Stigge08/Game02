@@ -1,6 +1,6 @@
 # Sparring Range
 
-**Status:** Current playable solo bot test room.
+**Status:** Archived. The playable room was replaced by the unified [Training Range](../modes/training-range.md). The following describes the retired room.
 
 ## Purpose
 

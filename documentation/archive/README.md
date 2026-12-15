@@ -6,6 +6,7 @@ Archived material is retained so the project owner can review, restore, revise o
 
 | Archive file | Why it was moved |
 |---|---|
+| [sparring-range.md](sparring-range.md) | Retired solo bot room; the Training Range now owns spawn and freeze controls. |
 | [legacy-local-developer-tools.md](legacy-local-developer-tools.md) | Superseded live client editor/tuning ideas retained during the unified gameplay migration. |
 | `implementation-history-2026-12-14.md` | Previous status ledger and historical verification notes, retained before creating the current concise status page. |
 | `restructure-blueprint-history.md` | Previous broad architecture/documentation migration plan; its current useful rules now live in AGENTS and the guidelines. |

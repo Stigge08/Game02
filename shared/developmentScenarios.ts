@@ -21,8 +21,8 @@ export const DEFAULT_DEVELOPMENT_SCENARIO = "standard";
 const standard: DevelopmentScenario = {
   id: DEFAULT_DEVELOPMENT_SCENARIO, label: "Standard range",
   arenaBoxes: ARENA_BOXES,
-  boxes: BOXES, bricks: ARENA_BRICKS, colliders: ARENA_COLLIDERS, targets: TARGET_DEFS,
-  invincible: false, targetFiring: true,
+  boxes: BOXES, bricks: ARENA_BRICKS, colliders: ARENA_COLLIDERS, targets: [],
+  invincible: false, targetFiring: false,
 };
 
 const stressBoxes = (count: number): BoxDef[] => Array.from({ length: count }, (_, index) => ({
@@ -42,6 +42,7 @@ const stressArenaBoxes = ARENA_BOXES.filter((box, index) => index < 4 || box.sup
 export const DEVELOPMENT_SCENARIOS: readonly DevelopmentScenario[] = [
   standard,
   { ...standard, id: "quiet", label: "Quiet range", targetFiring: false },
+  { ...standard, id: "legacy-targets", label: "Legacy target test fixture", targets: TARGET_DEFS, targetFiring: true },
   { ...standard, id: "invincible", label: "Invincible range", invincible: true },
   {
     ...standard, id: "physics", label: "Physics comparison", targetFiring: false,

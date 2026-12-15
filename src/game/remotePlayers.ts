@@ -4,7 +4,7 @@ import type { RagdollSystem } from "./ragdoll";
 import { PoseTrack } from "./poseTrack";
 
 const COLORS = [0x4aa3df, 0xe0a030, 0x8f6fd6, 0x3fbf8f, 0xd6586f, 0xc9d34a, 0x56c7c7, 0xd98c5f];
-type Avatar = { track: PoseTrack; alive: boolean; downed: boolean; lastPose?: PoseMessage; weapon?: number; team: number; punchAt?: number };
+type Avatar = { track: PoseTrack; alive: boolean; downed: boolean; lastPose?: PoseMessage; weapon?: number; team: number; bot: boolean; punchAt?: number };
 type RigStart = { position: { x: number; y: number; z: number }; yaw: number; powered: true };
 
 export function avatarColor(id: string): number {
@@ -32,11 +32,11 @@ export class RemotePlayers {
     if (avatar?.alive && !avatar.downed) return avatar.track.sample(time);
   }
 
-  add(id: string, pose: PoseMessage, time: number, team = 0): void {
+  add(id: string, pose: PoseMessage, time: number, team = 0, bot = false): void {
     if (this.avatars.has(id)) return;
     const track = new PoseTrack();
     track.push(pose, time);
-    this.avatars.set(id, { track, alive: true, downed: false, team });
+    this.avatars.set(id, { track, alive: true, downed: false, team, bot });
     this.ensureRig(id, pose);
   }
 
@@ -113,13 +113,17 @@ export class RemotePlayers {
       team === 1 ? 0x4aa3df : team === 2 ? 0xe15d59 : avatarColor(id));
   }
 
-  update(time: number, delta = 1 / 60): void {
+  update(time: number, delta = 1 / 60, freezeBots = false): void {
     if (delta <= 0 || !Number.isFinite(delta)) return;
     const elapsed = delta;
     for (const [id, avatar] of this.avatars) {
       const pose = avatar.track.sample(time);
       if (!pose || !avatar.alive) continue;
       if (this.ensureRig(id, pose)) {
+        const physics = this.getRagdolls()?.physics;
+        const paused = avatar.bot && freezeBots;
+        physics?.setPosePaused(id, paused);
+        if (paused && avatar.lastPose && !avatar.downed) continue;
         const previous = avatar.lastPose;
         const velocity = previous
           ? {

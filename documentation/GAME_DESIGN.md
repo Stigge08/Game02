@@ -17,7 +17,7 @@ A desktop-browser FPS sandbox where gunplay, physical objects, explosives and st
 
 ## Maps and modes
 
-The Training Range is the systems sandbox. Sparring Range adds manually controlled teammate/enemy bot scenarios. Solo Checkpoint is the first round-based graybox: two teams contest a central point in a compact arena, with bots filling the remaining roster. The current mode rules and source ownership are listed in [modes/README.md](modes/README.md).
+The Training Range is the systems sandbox, including manually configured teammate/enemy bot scenarios. Solo Checkpoint is the first round-based graybox: two teams contest a central point in a compact arena, with bots filling the remaining roster. The current mode rules and source ownership are listed in [modes/README.md](modes/README.md).
 
 ## Visual direction
 

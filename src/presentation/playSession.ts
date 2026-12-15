@@ -1,24 +1,19 @@
-import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession";
 import { BASE_BRICK_IDS, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction";
 import { CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint";
 import type { GameState } from "../../shared/gameState";
-import type { NetworkPort } from "../application/ports/network";
 
 type ElementOf = <T extends Element>(selector: string) => T;
 
 export function getPlayMode(search: string): string | undefined {
   const mode = new URLSearchParams(search).get("mode");
-  return mode === PRACTICE_ROOM || mode === CHECKPOINT_ROOM || mode === BASE_DESTRUCTION_ROOM ? mode : undefined;
+  return mode === CHECKPOINT_ROOM || mode === BASE_DESTRUCTION_ROOM ? mode : undefined;
 }
 
 export class PlaySessionMenu {
   private readonly score;
   private readonly notice;
-  private readonly list;
-  private readonly remove;
   private readonly restart;
-  private readonly diagnostics;
-  private readonly debug;
   private readonly results;
   private readonly resultScore;
   private readonly resultBases;
@@ -40,15 +35,10 @@ export class PlaySessionMenu {
     if (this.resultsOpen && (round?.winner === 1 || round?.winner === 2)) return round;
   }
 
-  constructor(get: ElementOf, network: NetworkPort | undefined,
-    mode: string | undefined, canDebug: () => boolean, returnToDeploy: () => void, restartRound: () => void) {
+  constructor(get: ElementOf, mode: string | undefined, returnToDeploy: () => void, restartRound: () => void) {
     this.score = get<HTMLElement>("#checkpoint-score");
     this.notice = get<HTMLElement>("#session-notice");
-    this.list = get<HTMLSelectElement>("#sparring-bots");
-    this.remove = get<HTMLButtonElement>("#remove-bot");
     this.restart = get<HTMLButtonElement>("#restart-checkpoint");
-    this.diagnostics = get<HTMLElement>("#sparring-diagnostics");
-    this.debug = get<HTMLButtonElement>("#sparring-debug");
     this.results = get<HTMLDialogElement>("#checkpoint-results");
     this.resultScore = get<HTMLElement>("#checkpoint-results-score");
     this.resultBases = get<HTMLElement>("#checkpoint-results-bases");
@@ -69,7 +59,7 @@ export class PlaySessionMenu {
     this.results.addEventListener("cancel", () => returnToDeploy());
     const url = new URL(window.location.href);
     const server = url.searchParams.get("server");
-    for (const [view, selector] of [[undefined, "#session-range"], [PRACTICE_ROOM, "#session-practice"],
+    for (const [view, selector] of [[undefined, "#session-range"],
       [CHECKPOINT_ROOM, "#session-checkpoint"], [BASE_DESTRUCTION_ROOM, "#session-base-destruction"]] as const) {
       const link = get<HTMLAnchorElement>(selector);
       const query = new URLSearchParams();
@@ -79,40 +69,7 @@ export class PlaySessionMenu {
       if (view === mode) link.setAttribute("aria-current", "page");
     }
     this.score.hidden = mode !== CHECKPOINT_ROOM;
-    get<HTMLElement>("#sparring-actions").hidden = mode !== PRACTICE_ROOM;
-    const ally = get<HTMLButtonElement>("#spawn-ally");
-    const enemy = get<HTMLButtonElement>("#spawn-enemy");
-    const spawn = (side: "teammate" | "enemy") => {
-      if (network?.status !== "online") this.showNotice("Connect to the local game server first.");
-      else network.spawnSparringBot(side);
-    };
-    ally.onclick = () => spawn("teammate");
-    enemy.onclick = () => spawn("enemy");
-    this.remove.onclick = () => network?.removeSparringBot(this.list.value);
     this.restart.onclick = restartRound;
-    this.debug.hidden = !import.meta.env.DEV;
-    this.debug.onclick = () => {
-      if (!canDebug()) {
-        this.showNotice("Enable Developer Mode first.");
-        return;
-      }
-      const enabled = this.debug.getAttribute("aria-pressed") !== "true";
-      this.debug.setAttribute("aria-pressed", String(enabled));
-      this.diagnostics.hidden = !enabled;
-      this.diagnostics.textContent = "";
-      network?.setSparringDebug(enabled);
-    };
-  }
-
-  addBot(id: string, team: number): void {
-    this.list.add(new Option(`${team === 1 ? "Teammate" : "Enemy"} · ${id}`, id));
-    this.remove.disabled = false;
-  }
-
-  removeBot(id: string): void {
-    const index = [...this.list.options].findIndex((option) => option.value === id);
-    if (index >= 0) this.list.remove(index);
-    this.remove.disabled = this.list.options.length === 0;
   }
 
   showNotice(message: string): void { this.notice.textContent = message; }
@@ -193,10 +150,4 @@ export class PlaySessionMenu {
     if (round.winner) this.showNotice(`${team(round.winner)} wins round ${round.number}.`);
   }
 
-  showDebug(message: { id: string; state: string; visible: boolean; goal?: { x: number; z: number } }): void {
-    if (this.diagnostics.hidden) return;
-    const goal = message.goal;
-    this.diagnostics.textContent = `${message.id}: ${message.state} · ${message.visible ? "enemy visible" : "no visual contact"}` +
-      (goal ? ` · goal (${goal.x.toFixed(1)}, ${goal.z.toFixed(1)})` : "");
-  }
 }

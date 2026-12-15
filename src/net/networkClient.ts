@@ -35,7 +35,6 @@ import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import type { SeparationNeighbor } from "../../shared/actorSeparation.js";
 import type { PortablePackSnapshot } from "../game/portablePackPhysics.js";
 import { STICKY_BOMB_CAPACITY, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
-import type { BotTeamChoice } from "../../shared/playSession.js";
 import type { BinocularSpot } from "../../shared/binoculars.js";
 import type { RepairTarget, RepairStatus } from "../../shared/repairTool.js";
 import type { FieldToolView } from "../../shared/fieldTools.js";
@@ -43,6 +42,7 @@ import type { ArtilleryRequest, ArtilleryFeedback } from "../../shared/artillery
 import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySnapshot } from "../../shared/sentry.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getLauncher, getPrimaryWeapon, type LauncherId, type PrimaryWeaponId } from "../../shared/weapons.js";
+import type { TrainingAction } from "../../shared/trainingRange.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -99,9 +99,9 @@ export type NetworkEvents = {
   onFieldTools?: (devices: ReadonlyMap<string, FieldToolView>) => void;
   onDamageBearing?: (bearing: number) => void;
   onRound?: (round: GameState["round"]) => void;
+  onTraining?: (training: GameState["training"]) => void;
   onCheckpointReset?: () => void;
   onSparringNotice?: (message: string) => void;
-  onSparringDebug?: (message: { id: string; state: string; visible: boolean; goal?: { x: number; z: number } }) => void;
   onSentry?: (snapshot: SentrySnapshot) => void;
   onSentryRemove?: (id: string) => void;
   onSentryFeedback?: (feedback: SentryFeedback) => void;
@@ -306,6 +306,7 @@ export class NetworkClient implements NetworkPort {
   sendWeaponReload(weapon: number): void { this.sendReliable(MESSAGES.reloadWeapon, { weapon }); }
   sendWeaponSelection(weapon: number): void { this.sendReliable(MESSAGES.selectWeapon, { weapon }); }
   sendSentryAction(request: SentryRequest): void { this.sendReliable(MESSAGES.sentryAction, request); }
+  sendTrainingAction(action: TrainingAction): void { this.sendReliable(MESSAGES.trainingAction, action); }
   sendArtilleryAction(request: ArtilleryRequest): void { this.sendReliable(MESSAGES.artilleryAction, request); }
 
   requestEarlyRespawn(): void { this.sendReliable(MESSAGES.earlyRespawn, {}); }
@@ -364,9 +365,6 @@ export class NetworkClient implements NetworkPort {
     });
   }
 
-  spawnSparringBot(choice: BotTeamChoice): void { this.sendReliable(MESSAGES.spawnSparringBot, choice); }
-  removeSparringBot(id: string): void { this.sendReliable(MESSAGES.removeSparringBot, id); }
-  setSparringDebug(enabled: boolean): void { this.sendReliable(MESSAGES.sparringDebug, enabled); }
   startCheckpoint(): void { this.sendReliable(MESSAGES.startCheckpoint, {}); }
   restartCheckpoint(): void { this.sendReliable(MESSAGES.restartCheckpoint, {}); }
   startBaseDestruction(): void { this.sendReliable(MESSAGES.startBaseDestruction, {}); }
@@ -569,6 +567,7 @@ export class NetworkClient implements NetworkPort {
       if (typeof bearing === "number" && Number.isFinite(bearing)) this.events.onDamageBearing?.(bearing);
     });
     if (this.events.onRound) room.onStateChange((state) => this.events.onRound?.(state.round));
+    if (this.events.onTraining) room.onStateChange((state) => this.events.onTraining?.(state.training));
     const emitFieldTools = (state: GameState) => {
       const devices = new Map<string, FieldToolView>();
       for (const [owner, device] of state.fieldTools) {
@@ -589,7 +588,6 @@ export class NetworkClient implements NetworkPort {
     room.onMessage(MESSAGES.checkpointResult, (result: import("../../shared/checkpoint.js").CheckpointResult) =>
       this.events.onCheckpointResult?.(result));
     room.onMessage(MESSAGES.repairStatus, (status: RepairStatus | null) => this.events.onRepairStatus?.(status));
-    room.onMessage(MESSAGES.sparringDebug, (message) => this.events.onSparringDebug?.(message));
     callbacks.onAdd("players", (player, id) => {
       const emitClassLoadout = () => {
         const snapshot = classLoadoutOf(player);
@@ -854,6 +852,7 @@ export class NetworkClient implements NetworkPort {
       if (bricks.length) this.delayed(() => this.events.onBricks?.(bricks));
       emitFieldTools(room.state);
       this.events.onRound?.(room.state.round);
+      this.events.onTraining?.(room.state.training);
     };
     room.onMessage(MESSAGES.boxHit, (message: BoxHitMessage) => this.events.onBoxHit?.(message));
     room.onMessage(MESSAGES.hit, (message: HitMessage) => this.events.onHit?.(message));

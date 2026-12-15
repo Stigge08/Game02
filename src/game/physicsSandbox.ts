@@ -93,6 +93,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.bodies = boxes.map(({ position, mass, size, friction, restitution, barrel }) =>
       this.createBox(position, mass, size, { friction, restitution, barrel }),
     );
+    boxes.forEach((box, index) => { if (box.initiallyDisabled) this.setBoxEnabled(index, false); });
   }
 
   setStaticColliderEnabled(index: number, enabled: boolean): void {

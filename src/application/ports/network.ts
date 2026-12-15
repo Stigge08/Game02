@@ -1,11 +1,11 @@
 import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
 import type { LauncherId, PrimaryWeaponId } from "../../../shared/weapons.js";
-import type { BotTeamChoice } from "../../../shared/playSession.js";
 import type { SentryRequest } from "../../../shared/sentry.js";
 import type { RepairTarget } from "../../../shared/repairTool.js";
 import type { ArtilleryRequest } from "../../../shared/artillery.js";
 import type { SeparationNeighbor } from "../../../shared/actorSeparation.js";
+import type { TrainingAction } from "../../../shared/trainingRange.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -44,9 +44,6 @@ export interface NetworkPort {
   sendWeaponReload(weapon: number): void;
   sendWeaponSelection(weapon: number): void;
   sendBotDifficulty(percent: number): void;
-  spawnSparringBot(choice: BotTeamChoice): void;
-  removeSparringBot(id: string): void;
-  setSparringDebug(enabled: boolean): void;
   startCheckpoint(): void;
   restartCheckpoint(): void;
   startBaseDestruction(): void;
@@ -57,6 +54,7 @@ export interface NetworkPort {
   lockClassLoadout(): void;
   sendClassToolAction(toolOptionId: string): string | undefined;
   sendSentryAction(request: SentryRequest): void;
+  sendTrainingAction(action: TrainingAction): void;
   sendArtilleryAction(request: ArtilleryRequest): void;
   sendRepairIntent(target: RepairTarget | null): void;
   teamOf(id: string): number;

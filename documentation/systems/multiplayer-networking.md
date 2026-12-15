@@ -5,7 +5,7 @@
 ## Current topology and behavior
 
 - Client joins the `game` room; prototype capacity is up to 8 players.
-- `practice` is a one-human room with manually spawned bots. `checkpoint` and `base-destruction` share an authoritative 2v2 roster: a new human replaces a bot without taking over its actor state, and final host leave transfers leadership. Bots replicate through the existing soldier pose and lifecycle bridge; private intent is not included in normal replication. The Sparring Range developer diagnostic can be requested only for bots belonging to that room's human occupant.
+- The `game` host controls training spawns, freeze and clear. The server owns placement and replicates the frozen flag and mirror location; each client animates its own non-combat mirror. `checkpoint` and `base-destruction` share an authoritative 2v2 roster: a new human replaces a bot without taking over its actor state. Final host leave transfers leadership. Bots replicate through the existing soldier pose and lifecycle bridge; private intent is not included.
 - `server/rooms/GameRoom.ts` orchestrates room lifecycle, state and messages.
 - Server modules separate pose validation, firearm flight and ray queries, target simulation and box simulation.
 - Client pose updates are sent at up to 20 Hz and only when changed; remote players are smoothed/interpolated.

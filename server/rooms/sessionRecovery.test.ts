@@ -6,11 +6,10 @@ import { server } from "../app.config.js";
 import { GameRoom } from "./GameRoom.js";
 import type { GameState } from "../../shared/gameState.js";
 import { EYE_HEIGHT, GAME_ROOM, MESSAGES } from "../../shared/protocol.js";
-import { BASE_DESTRUCTION_ROOM, PRACTICE_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession.js";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession.js";
 import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS } from "../../shared/baseDestruction.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, type SessionSnapshot, type InventorySnapshot } from "../../shared/session.js";
 import { ARENA_BRICKS } from "../../shared/fracture.js";
-import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { getLauncher, GRENADE_LAUNCHER_INDEX } from "../../shared/weapons.js";
 
@@ -40,6 +39,7 @@ async function drop(room: Room, local: GameRoom) {
 describe("authoritative session recovery", () => {
   beforeAll(async () => {
     GameRoom.targetsFire = false;
+    GameRoom.seedTraining = false;
     await listen(server, PORT);
   });
   afterAll(async () => {
@@ -95,8 +95,8 @@ describe("authoritative session recovery", () => {
     }
   });
 
-  it("recovers a reload token in a new SDK client without resetting accepted state or owned bots", async () => {
-    const room = await new Client(endpoint).create<GameState>(PRACTICE_ROOM);
+  it("recovers a reload token in a new SDK client without resetting accepted state or range bots", async () => {
+    const room = await new Client(endpoint).create<GameState>(GAME_ROOM);
     const local = authoritative(room);
     expect(local.sim.targets).toEqual([]);
     expect(local.state.targets.size).toBe(0);
@@ -107,18 +107,15 @@ describe("authoritative session recovery", () => {
     const launch = vi.spyOn(local.boxes!, "launchExplosive");
     try {
       room.send(MESSAGES.pose, pose);
-      room.send(MESSAGES.spawnSparringBot, "teammate");
-      room.send(MESSAGES.setClassLoadout, { classId: "assault", toolOptionIds: ["breach-kit"],
-        primaryWeaponId: "short-barrel-rifle", launcherId: "rocket-launcher" });
+      room.send(MESSAGES.trainingAction, { kind: "spawn", item: "teammate", point: { x: 2, y: 0, z: 12 } });
       room.send(MESSAGES.lockClassLoadout, {});
-      const queued = getDefaultSoldierLoadout("engineer");
-      room.send(MESSAGES.setClassLoadout, { classId: queued.classId, toolOptionIds: queued.defaultToolOptionIds,
-        primaryWeaponId: "designated-marksman-rifle", launcherId: "grenade-launcher" });
+      room.send(MESSAGES.setClassLoadout, { classId: "recon", toolOptionIds: ["proximity-bomb-kit"],
+        primaryWeaponId: "short-barrel-rifle", launcherId: "rocket-launcher" });
       room.send(MESSAGES.botDifficulty, { percent: 35 });
       await expect.poll(() => local.state.players.size).toBe(2);
       const before = await snapshot(room);
-      expect(before.loadout).toMatchObject({ primaryWeaponId: "short-barrel-rifle", launcherId: "rocket-launcher" });
-      expect(before.pendingLoadout).toMatchObject({ classId: "engineer", primaryWeaponId: "designated-marksman-rifle", launcherId: "grenade-launcher" });
+      expect(before.loadout).toMatchObject({ classId: "recon", primaryWeaponId: "short-barrel-rifle", launcherId: "rocket-launcher" });
+      expect(before.pendingLoadout).toBeUndefined();
       room.onMessage(SESSION_MESSAGES.inventory, () => {});
       const explosive = { origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } };
       room.send(MESSAGES.explosive, { ...explosive, kind: "grenade" });
@@ -139,7 +136,10 @@ describe("authoritative session recovery", () => {
       await drop(room, local);
       expect(local.boxes!.hasHeldObject(owner)).toBe(false);
       expect(reconnection).toHaveBeenCalledWith(expect.objectContaining({ sessionId: owner }), RECONNECT_SECONDS);
-      await expect(new Client(endpoint).joinById(room.roomId)).rejects.toThrow();
+      const guest = await new Client(endpoint).joinById<GameState>(room.roomId);
+      guest.onMessage("*", () => {});
+      await expect.poll(() => guest.state.training.host).toBe(owner);
+      await guest.leave();
       const actor = local.state.players.get(owner)!;
       // Exercise live authoritative changes while the transport is absent.
       local["damagePlayer"](actor, 27, "");
@@ -150,7 +150,7 @@ describe("authoritative session recovery", () => {
       expect(recovered.sessionId).toBe(owner);
       expect(after).toMatchObject({
         pose: before.pose, health: 73, botDifficulty: 35,
-        loadout: before.loadout, pendingLoadout: before.pendingLoadout,
+        loadout: before.loadout,
       });
       expect(after.inventory.weapons[0].ammo).toBe(before.inventory.weapons[0].ammo);
       expect(after.inventory.weapons[0].reserveAmmo).toBe(before.inventory.weapons[0].reserveAmmo - 1);
@@ -289,7 +289,7 @@ describe("authoritative session recovery", () => {
     await expect(new Client(endpoint).create(GAME_ROOM, { scenario: null })).rejects.toThrow(/Unknown development scenario/);
     await expect(new Client(endpoint).create(GAME_ROOM, { scenario: "quiet" })).rejects.toThrow(/Development scenarios require/);
     vi.stubEnv("GAME02_DEVELOPMENT_SCENARIOS", "1");
-    await expect(new Client(endpoint).create(PRACTICE_ROOM, { scenario: "physics" })).rejects.toThrow(/Development scenarios require/);
+    await expect(new Client(endpoint).create("practice", { scenario: "physics" })).rejects.toThrow(/practice/);
     for (const id of ["quiet", "invincible", "physics", "stress-100", "stress-500"]) {
       const room = await new Client(endpoint).create<GameState>(GAME_ROOM, { scenario: id });
       try {

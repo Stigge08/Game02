@@ -27,7 +27,7 @@ import { GRENADE_LAUNCHER, GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, WEAPON_CATA
 import { RANGE_RESUPPLY_STATIONS } from "../../shared/arena.js";
 import { SESSION_MESSAGES, type InventorySnapshot, type SessionSnapshot } from "../../shared/session.js";
 import { PUNCH } from "../../shared/melee.js";
-import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM, PRACTICE_ROOM } from "../../shared/playSession.js";
+import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../../shared/playSession.js";
 import { BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_DRAW, baseStandingPercent } from "../../shared/baseDestruction.js";
 import { CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_RULES, type CheckpointResult } from "../../shared/checkpoint.js";
 import type { GameState } from "../../shared/gameState.js";
@@ -62,12 +62,15 @@ function brickValue(room: { state: { bricks: { get(key: string): number | undefi
 describe("game room", () => {
   beforeAll(async () => {
     GameRoom.targetsFire = false;
+    GameRoom.seedTraining = false;
+    vi.stubEnv("GAME02_DEVELOPMENT_SCENARIOS", "1");
     await server.listen(0);
     const address = server.transport.server?.address();
     if (!address || typeof address === "string") throw new Error("Missing test server address");
     PORT = address.port;
   });
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await server.gracefullyShutdown(false);
   });
 
@@ -193,36 +196,101 @@ describe("game room", () => {
     } finally { await host.leave(); }
   });
 
-  it("spawns bounded teammate and enemy soldiers and removes an owned bot", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+  it("authorizes host-only placement, freeze and clear, and transfers control after leaving", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const room = await client.create<GameState>(GAME_ROOM);
+    const guest = await client.joinById<GameState>(room.roomId);
+    room.onMessage("*", () => {});
+    guest.onMessage("*", () => {});
+    const local = matchMaker.getLocalRoomById(room.roomId);
+    if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative range");
+    const point = { x: 10, y: 0, z: 12 };
     try {
-      room.onMessage(MESSAGES.sparringNotice, () => {});
-      room.send(MESSAGES.spawnSparringBot, "teammate");
-      room.send(MESSAGES.spawnSparringBot, "enemy");
-      await expect.poll(() => room.state.players.size).toBe(3);
-      const actors = [...room.state.players.values()];
-      const ally = actors.find((actor) => actor.bot && actor.team === 1)!;
-      const enemy = actors.find((actor) => actor.bot && actor.team === 2)!;
-      expect(ally.id).not.toBe(enemy.id);
-      room.send(MESSAGES.spawnSparringBot, "enemy");
-      room.send(MESSAGES.spawnSparringBot, "enemy");
-      await expect.poll(() => room.state.players.size).toBe(4);
-      room.send(MESSAGES.removeSparringBot, ally.id);
-      await expect.poll(() => room.state.players.has(ally.id)).toBe(false);
-    } finally {
+      room.send(MESSAGES.pose, { ...pose, x: 10, z: 14 });
+      await expect.poll(() => local.state.players.get(room.sessionId)?.x).toBe(10);
+      room.send(MESSAGES.trainingAction, { kind: "spawn", item: "standing-enemy", point: { ...point, x: 25 } });
+      room.send(MESSAGES.trainingAction, { kind: "spawn", item: "standing-enemy", classId: "recon", point });
+      await expect.poll(() => guest.state.players.size).toBe(3);
+      const enemy = [...local.state.players.values()].find(actor => actor.bot)!;
+      expect(enemy).toMatchObject({ ...point, team: 2, classId: "recon" });
+      const denied = vi.fn();
+      guest.onMessage(MESSAGES.sparringNotice, denied);
+      guest.send(MESSAGES.trainingAction, { kind: "freeze", frozen: true });
+      guest.send(MESSAGES.trainingAction, { kind: "clear" });
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point });
+      await expect.poll(() => denied.mock.calls.length).toBe(3);
+      expect(local.state.training).toMatchObject({ frozen: false, mirror: false });
+      expect(enemy).toMatchObject({ ...point, aiming: false });
+      room.send(MESSAGES.trainingAction, { kind: "spawn", item: "explosive-barrel", point: { ...point, x: 11.2 } });
+      const box = local.boxes.indexOf("training-barrel-explosive-0");
+      await expect.poll(() => local.boxes!.snapshot(box).active).toBe(true);
+      expect(local.boxes.damageBox(box, 10, room.sessionId)).toBe(EXPLOSIVE_BARREL.maxHealth - 10);
+      expect(local.boxes.snapshot(box).burning).toBe(true);
+      room.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point: { ...point, x: 8.8 } });
+      await expect.poll(() => guest.state.training.mirror).toBe(true);
+      room.send(MESSAGES.trainingAction, { kind: "freeze", frozen: true });
+      await expect.poll(() => guest.state.training.frozen).toBe(true);
+      const health = enemy.health;
+      local["resolveFirearmRay"]({ x: 10, y: 1, z: 14 }, { x: 0, y: 0, z: -1 }, 4,
+        { damage: 10, boxImpulse: 1 }, room.sessionId);
+      expect(enemy.health).toBeLessThan(health);
       await room.leave();
+      await expect.poll(() => guest.state.training.host).toBe(guest.sessionId);
+      guest.send(MESSAGES.trainingAction, { kind: "clear" });
+      await expect.poll(() => guest.state.players.size).toBe(1);
+      expect(guest.state.training.mirror).toBe(false);
+      expect(local.boxes.snapshot(box)).toMatchObject({ active: false, burning: false });
+      expect(local.boxes.snapshot(local.boxes.indexOf("barrel-wood-1")).active).toBe(true);
+      guest.send(MESSAGES.pose, { ...pose, x: 10, z: 14 });
+      await expect.poll(() => local.state.players.get(guest.sessionId)?.x).toBe(10);
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "explosive-barrel" });
+      await expect.poll(() => local.boxes!.snapshot(box).active).toBe(true);
+      expect(local.boxes.snapshot(box).burning).toBe(false);
+      expect(local.boxes.damageBox(box, 10, guest.sessionId)).toBe(EXPLOSIVE_BARREL.maxHealth - 10);
+    } finally {
+      if (room.connection.isOpen) await room.leave();
+      await guest.leave();
     }
   });
 
+  it.each([["wooden-barrel", 6, 0.8], ["standing-enemy", 3, 0.68]] as const)(
+    "repeatedly spawns %s in nearby open space without moving the host", async (item, count, diameter) => {
+      const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+      room.onMessage("*", () => {});
+      try {
+        const host = { x: 10, y: 0, z: 14, yaw: 0 };
+        room.send(MESSAGES.pose, { ...pose, ...host, pitch: 1 });
+        await expect.poll(() => room.state.players.get(room.sessionId)?.x).toBe(host.x);
+        const spawned = () => item === "wooden-barrel"
+          ? [...room.state.boxes.values()].filter(box => box.active && box.id.startsWith("training-barrel-wooden-"))
+          : [...room.state.players.values()].filter(actor => actor.bot);
+        for (let i = 0; i < count; i++) room.send(MESSAGES.trainingAction, { kind: "spawn", item });
+        await expect.poll(() => spawned().length).toBe(count);
+        const positions = spawned();
+        expect(positions[0].x).toBeCloseTo(host.x, 1);
+        expect(host.z - positions[0].z).toBeLessThan(1.05);
+        for (const [index, actor] of positions.entries()) {
+          expect(actor.z).toBeLessThan(host.z);
+          expect(Math.hypot(actor.x - host.x, actor.z - host.z)).toBeLessThan(3);
+          for (const other of positions.slice(0, index)) {
+            expect(Math.hypot(actor.x - other.x, actor.z - other.z)).toBeGreaterThan(diameter - 0.05);
+          }
+        }
+      } finally { await room.leave(); }
+    },
+  );
+
   it("replicates bot patrol positions more frequently than bot decisions", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
     const decisions = vi.spyOn(SparringBrain.prototype, "step");
     try {
       room.onMessage(MESSAGES.sparringNotice, () => {});
       // Keep the host out of perception range so the bot patrols instead of stopping to aim.
       room.send(MESSAGES.pose, { ...pose, x: -16, z: -16 });
       await expect.poll(() => room.state.players.get(room.sessionId)?.z).toBe(-16);
-      room.send(MESSAGES.spawnSparringBot, "enemy");
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      expect(local["spawnTrainingItem"]("enemy", { x: 8, y: 0, z: 12 }, "assault")).toBeUndefined();
       await expect.poll(() => room.state.players.size).toBe(2);
       const enemy = [...room.state.players.values()].find((actor) => actor.bot)!;
       const start = { x: enemy.x, z: enemy.z };
@@ -239,6 +307,15 @@ describe("game room", () => {
       } finally {
         room.onStateChange.remove(record);
       }
+      room.send(MESSAGES.trainingAction, { kind: "freeze", frozen: true });
+      await expect.poll(() => room.state.training.frozen).toBe(true);
+      const frozen = [enemy.x, enemy.y, enemy.z, enemy.yaw, enemy.pitch, enemy.aiming];
+      const frozenDecisions = decisions.mock.calls.length;
+      await wait(300);
+      expect([enemy.x, enemy.y, enemy.z, enemy.yaw, enemy.pitch, enemy.aiming]).toEqual(frozen);
+      expect(decisions.mock.calls.length).toBe(frozenDecisions);
+      room.send(MESSAGES.trainingAction, { kind: "freeze", frozen: false });
+      await expect.poll(() => decisions.mock.calls.length).toBeGreaterThan(frozenDecisions);
     } finally {
       decisions.mockRestore();
       await room.leave();
@@ -246,12 +323,12 @@ describe("game room", () => {
   }, 10_000);
 
   it("gently separates an idle bot from a hostile actor, but not a teammate or a downed actor", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
     try {
       room.onMessage("*", () => {});
-      room.send(MESSAGES.spawnSparringBot, "enemy");
       const local = matchMaker.getLocalRoomById(room.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      expect(local["spawnTrainingItem"]("enemy", { x: 8, y: 0, z: 10 }, "assault")).toBeUndefined();
       await expect.poll(() => local.state.players.size).toBe(2);
       local.setSimulationInterval();
       const bot = [...local.state.players.values()].find((actor) => actor.bot)!;
@@ -276,7 +353,7 @@ describe("game room", () => {
   });
 
   it("shows an aim warning and uses the bot's equipped rifle against torso armor", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
     const shots: number[] = [];
     const bearings: number[] = [];
     try {
@@ -286,9 +363,9 @@ describe("game room", () => {
         if (effect.kind === "firearm-launch") shots.push(performance.now());
       });
       room.onMessage(MESSAGES.damageBearing, (bearing: number) => bearings.push(bearing));
-      room.send(MESSAGES.spawnSparringBot, "enemy");
       const local = matchMaker.getLocalRoomById(room.roomId);
       if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      expect(local["spawnTrainingItem"]("enemy", { x: 8, y: 0, z: 10 }, "assault")).toBeUndefined();
       await expect.poll(() => local.state.players.size).toBe(2);
       const enemy = [...local.state.players.values()].find((actor) => actor.bot)!;
       const host = local.state.players.get(room.sessionId)!;
@@ -387,8 +464,9 @@ describe("game room", () => {
 
   it("validates sentry variants, owner controls, carrying, replay, late join and incoming firearms", async () => {
     const client = new Client(`http://localhost:${PORT}`);
-    const owner = await client.create(GAME_ROOM);
-    const mover = await client.joinById(owner.roomId);
+    const scenario = { scenario: "legacy-targets" };
+    const owner = await client.create(GAME_ROOM, scenario);
+    const mover = await client.joinById(owner.roomId, scenario);
     let late: typeof owner | undefined;
     const feedback: SentryFeedback[] = [];
     for (const room of [owner, mover]) {
@@ -435,7 +513,7 @@ describe("game room", () => {
         });
       }, { timeout: 3000 });
       expect(sentry.age).toBeGreaterThan(age);
-      late = await client.joinById(owner.roomId);
+      late = await client.joinById(owner.roomId, scenario);
       late.onMessage("*", () => {});
       await vi.waitFor(() => expect(late!.state.sentries.get(sentry.id))
         .toMatchObject({ ownerId: owner.sessionId, variant: "heavy" }), { timeout: 3000 });
@@ -444,6 +522,7 @@ describe("game room", () => {
       owner.send(MESSAGES.shot, { weapon: 0, origin, direction });
       await vi.waitFor(() => expect(owner.state.sentries.get(sentry.id)?.health).toBe(SENTRY.health - WEAPON_RULES[0].damage), { timeout: 3000 });
       expect(owner.state.sentries.get(sentry.id)?.health).toBe(SENTRY.health - WEAPON_RULES[0].damage);
+      await wait(1000 / WEAPON_RULES[0].shotsPerSecond);
       owner.send(MESSAGES.shot, { weapon: 0, origin, direction });
       await vi.waitFor(() => {
         expect(mover.state.sentries.has(sentry.id)).toBe(false);
@@ -456,17 +535,17 @@ describe("game room", () => {
     }
   }, 10000);
 
-  it("acquires enemy soldiers, respects friendly blockers and damages enemies in Sparring Range", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(PRACTICE_ROOM);
+  it("acquires enemy soldiers, respects friendly blockers and damages enemies in Training Range", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
     room.onMessage("*", () => {});
     const decisions = vi.spyOn(SparringBrain.prototype, "step").mockReturnValue({
       move: undefined, aim: undefined, fire: false, state: "idle",
     });
     try {
-      room.send(MESSAGES.spawnSparringBot, "teammate");
-      room.send(MESSAGES.spawnSparringBot, "enemy");
       const local = matchMaker.getLocalRoomById(room.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      expect(local["spawnTrainingItem"]("teammate", { x: 8, y: 0, z: 12 }, "assault")).toBeUndefined();
+      expect(local["spawnTrainingItem"]("enemy", { x: 8, y: 0, z: 10 }, "assault")).toBeUndefined();
       await expect.poll(() => local.state.players.size).toBe(3);
       local.setSimulationInterval();
       const owner = local.state.players.get(room.sessionId)!;
@@ -505,7 +584,7 @@ describe("game room", () => {
 
   it("Heavy sentry shells explode on an intercepting barrel and damage nearby players", async () => {
     const client = new Client(`http://localhost:${PORT}`);
-    const owner = await client.create(GAME_ROOM);
+    const owner = await client.create(GAME_ROOM, { scenario: "legacy-targets" });
     owner.onMessage("*", () => {});
     const explosions: ExplosionMessage[] = [];
     owner.onMessage(MESSAGES.explosion, (event) => explosions.push(event));
@@ -550,8 +629,8 @@ describe("game room", () => {
   }, 10000);
 
   it("ignores a sentry's own collider but stops its bullets at allies without damaging them", async () => {
-    const owner = await new Client(`http://localhost:${PORT}`).create(GAME_ROOM);
-    const victim = await new Client(`http://localhost:${PORT}`).joinById(owner.roomId);
+    const owner = await new Client(`http://localhost:${PORT}`).create(GAME_ROOM, { scenario: "legacy-targets" });
+    const victim = await new Client(`http://localhost:${PORT}`).joinById(owner.roomId, { scenario: "legacy-targets" });
     owner.onMessage("*", () => {});
     victim.onMessage("*", () => {});
     try {
@@ -590,7 +669,7 @@ describe("game room", () => {
   });
 
   it("keeps fracture debris and death ragdolls out of authoritative collision and blast cover", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create(GAME_ROOM);
+    const room = await new Client(`http://localhost:${PORT}`).create(GAME_ROOM, { scenario: "legacy-targets" });
     room.onMessage("*", () => {});
     try {
       const local = matchMaker.getLocalRoomById(room.roomId);
@@ -921,21 +1000,44 @@ describe("game room", () => {
       expect(player.primaryWeaponId).toBe("light-machine-gun");
       expect(player.launcherId).toBe("grenade-launcher");
 
-      room.send(MESSAGES.lockClassLoadout, {});
-      room.send(MESSAGES.setClassLoadout, {
-        classId: "engineer",
-        toolOptionIds: ["sentry-gun-kit"],
-        primaryWeaponId: "designated-marksman-rifle",
-        launcherId: "rocket-launcher",
-      });
-      await wait(150);
-      expect(confirmed.at(-1)).toEqual({ classId: "engineer", toolOptionIds: ["sentry-gun-kit"],
-        primaryWeaponId: "designated-marksman-rifle", launcherId: "rocket-launcher", pendingRespawn: true });
-      expect(player.classId).toBe("support");
-      expect(player.primaryWeaponId).toBe("light-machine-gun");
     } finally {
       await room.leave();
     }
+  });
+
+  it("applies a guest's deployed Training Range loadout immediately and refills every ammo slot without respawning", async () => {
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(GAME_ROOM);
+    const guest = await client.joinById<GameState>(host.roomId);
+    host.onMessage("*", () => {});
+    guest.onMessage("*", () => {});
+    const inventories: InventorySnapshot[] = [];
+    guest.onMessage(SESSION_MESSAGES.inventory, (inventory: InventorySnapshot) => inventories.push(inventory));
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative range");
+      const actor = local.state.players.get(guest.sessionId)!;
+      const weapons = local["firearmAmmo"].get(actor.id)!.getAll();
+      const pose = { x: actor.x, y: actor.y, z: actor.z };
+      actor.health = 63;
+      for (const weapon of weapons) Object.assign(weapon, { ammo: 0, reserveAmmo: 0 });
+      local["grenades"].set(actor.id, 0);
+      local["stickyAmmo"].set(actor.id, 0);
+      guest.send(MESSAGES.lockClassLoadout, {});
+      const loadout = { classId: "recon", toolOptionIds: ["proximity-bomb-kit"],
+        primaryWeaponId: "designated-marksman-rifle", launcherId: "rocket-launcher" };
+      guest.send(MESSAGES.setClassLoadout, loadout);
+      await expect.poll(() => host.state.players.get(actor.id)?.classId).toBe(loadout.classId);
+      expect(actor).toMatchObject({ ...pose, health: 63, alive: true,
+        primaryWeaponId: loadout.primaryWeaponId, launcherId: loadout.launcherId });
+      expect(local["pendingClassLoadouts"].has(actor.id)).toBe(false);
+      await expect.poll(() => inventories.at(-1)).toMatchObject({
+        grenades: GRENADE_CAPACITY, stickyAmmo: STICKY_BOMB_CAPACITY,
+        weapons: local["firearmAmmo"].get(actor.id)!.getAll().map(weapon => ({
+          ammo: weapon.magazineSize, reserveAmmo: weapon.reserve, reloadTimer: 0,
+        })),
+      });
+    } finally { await guest.leave(); await host.leave(); }
   });
 
   it.each([
@@ -1667,7 +1769,7 @@ describe("game room", () => {
 
   it("syncs server-owned targets and lets players shoot them", async () => {
     const client = new Client(`http://localhost:${PORT}`);
-    const room = await client.create(GAME_ROOM);
+    const room = await client.create(GAME_ROOM, { scenario: "legacy-targets" });
     const hits: { victim: string; damage: number; health: number; killed: boolean }[] = [];
     room.onMessage(MESSAGES.hit, (message) => hits.push(message));
     await wait(200);
@@ -2139,7 +2241,8 @@ describe("game room", () => {
     { initial: "recon", initialTool: "proximity-bomb-kit", initialBomb: "proximityBomb", next: "assault", nextTool: "breach-kit", nextBomb: "stickyBomb" },
   ] as const)("queues $initial to $next until respawn while keeping the current bomb usable", async ({ initial, initialTool, initialBomb, next, nextTool, nextBomb }) => {
     const client = new Client(`http://localhost:${PORT}`);
-    const owner = await client.create<GameState>(GAME_ROOM), shooter = await client.joinById<GameState>(owner.roomId);
+    const fixture = { scenario: "quiet" };
+    const owner = await client.create<GameState>(GAME_ROOM, fixture), shooter = await client.joinById<GameState>(owner.roomId, fixture);
     const confirmations: ClassLoadoutConfirmedMessage[] = [];
     const loadoutRejected: { reason: string }[] = [], explosiveRejected: string[] = [];
     owner.onMessage("*", () => {}); shooter.onMessage("*", () => {});
@@ -2201,7 +2304,7 @@ describe("game room", () => {
   }, 20_000);
 
   it.each(["arming", "cover", "dead target"] as const)("triggers proximity bombs on training targets after checking %s", async (condition) => {
-    const owner = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const owner = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { scenario: "legacy-targets" });
     const explosions: unknown[] = [], hits: { victim: string }[] = [];
     owner.onMessage("*", () => {});
     owner.onMessage(MESSAGES.explosion, (message) => explosions.push(message));
@@ -2307,7 +2410,6 @@ describe("game room", () => {
 
   it.each([
     [GAME_ROOM, RANGE_RESUPPLY_STATIONS],
-    [PRACTICE_ROOM, RANGE_RESUPPLY_STATIONS],
     [CHECKPOINT_ROOM, CHECKPOINT_RESUPPLY_STATIONS],
   ] as const)("uses station cover for hitscan and physics in %s without blocking overhead", async (mode, stations) => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(mode);
@@ -2378,7 +2480,7 @@ describe("game room", () => {
   }, 12_000);
 
   it("preserves punch and firearm effects on the invincible practice dummy", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { scenario: "legacy-targets" });
     const effects: WeaponEffectMessage[] = [];
     const damage: unknown[] = [];
     room.onMessage("*", () => {});
@@ -2495,7 +2597,7 @@ describe("game room", () => {
   });
 
   it("allows a glancing punch but not one whose widened contact sits behind cover", async () => {
-    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM);
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { scenario: "legacy-targets" });
     const effects: WeaponEffectMessage[] = [];
     room.onMessage("*", () => {});
     room.onMessage(MESSAGES.weaponEffect, (effect) => effects.push(effect));

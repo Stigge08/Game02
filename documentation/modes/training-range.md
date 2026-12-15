@@ -4,7 +4,7 @@
 
 ## Purpose
 
-The Training Range is the main systems test environment for movement, weapons, targets, physical objects, explosives, class equipment and structural destruction. It always uses the existing server-backed room.
+The Training Range is the main systems test environment for movement, weapons, bot combat, physical objects, explosives, class equipment and structural destruction. It replaces the separate Sparring Range and uses the existing server-backed room.
 
 ## Current experience
 
@@ -12,19 +12,29 @@ The Training Range is the main systems test environment for movement, weapons, t
 - Pushable, throwable and inspectable physics objects.
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
 - A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after two seconds in visible proximity.
-- Moving/firing training targets plus a stationary, invincible practice dummy at `(5, 8)` in the X/Z plane. The dummy still reacts to punches and shots, so you can test repeated hits without waiting for it to respawn. Living targets gently steer your movement away on close contact without altering their own motion.
+- Fresh rooms start with one teammate, two enemies and three mixed barrels at randomized, checked locations. Starter bot classes are random. Humans share the teammate's side.
 - Brick-grid structures that take firearm/explosive damage and lose support; detached fracture pieces are local, nonblocking presentation.
 - Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
 
-Training targets are test actors, not tactical soldier bots. Use Sparring Range or Solo Checkpoint to test bot combat.
+## Training controls
+
+- Press **Tab** once while deployed to open the panel with a real mouse cursor. Press **Tab** again or click **Close**, then click the range to recapture the mouse.
+- Everyone has the full Deploy loadout picker: all classes, primary weapons, launchers, applicable optics, and each class's available equipment and deployables. Changing the server loadout while alive applies immediately and refills magazines, reserves and carried explosives, without restoring health or moving the player. Optic-only changes remain local.
+- Both the Deploy and Tab views show the selected class and its equipment first, with the other classes below in their usual order.
+- The host can add a **Teammate**, **Enemy**, **Enemy standing still**, **Mirror Player**, **Wooden barrel**, or **Explosive barrel**. Choose a class or **Random** for soldiers. **Spawn ahead** finds the closest open placement in a fan in front of you. Repeat it without moving until there is no more space or you hit the item limit. **Place in world** arms a preview: after capturing the mouse, aim and left-click to place or right-click to cancel. The server validates both placement paths.
+- **Freeze bots** holds the living bots' poses, movement, aim, and firing. They can still be damaged, downed, or killed. A standing enemy remains idle when the other bots are unfrozen.
+- **Mirror Player** places a single marked, non-combat mirror. It copies each viewer's own movement, stance, aim and held weapon locally; it does not block movement or shots.
+- **No enemies / Clear** removes all spawned bots, the mirror, and spawned barrels, including burning barrels. It does not repair structures, reset the map, or remove baked props and human players.
+- The first player is the host. Control transfers when the host finally leaves; brief reconnects keep the host slot. The range supports eight bots and six spawned barrels of each kind.
 
 ## Entry
 
-Run `npm start` and open the default game URL to join the `game` room. It supports up to eight players. Development fixtures use `?scenario=<id>` with server authorization; gameplay never falls back to an offline simulation.
+Run `npm start` and open the default game URL to join the `game` room. It supports up to eight humans. Old `?mode=practice` URLs open the default range. The old targets and dummy are available only in explicitly selected, server-authorized development fixtures, not the live range. Gameplay never falls back to an offline simulation.
 
 ## Code ownership
 
 - Shared arena geometry: `shared/arena.ts`, `shared/structures.ts`, `shared/fracture.ts`.
 - Room behavior: `server/rooms/GameRoom.ts` in its default `range` mode.
-- Client scene and sandbox composition: `src/main.ts`.
+- Spawn choices and placement sizes: `shared/trainingRange.ts`.
+- Training panel and client scene: `src/presentation/trainingMenu.ts`, `src/main.ts`.
 - Shared gameplay rules are documented in the relevant [system pages](../INDEX.md).

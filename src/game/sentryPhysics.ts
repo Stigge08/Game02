@@ -62,6 +62,7 @@ type RayOptions = {
   ignoreEyeActor?: boolean;
   excludeTargets?: boolean;
   excludeProjectiles?: boolean;
+  fixedOnly?: boolean;
 };
 
 const TUNING = PHYSICS_ASSET_TUNING.sentry;
@@ -384,9 +385,10 @@ export class SentryPhysics {
     yaw: number,
     ignoreId?: string,
     actorId?: string,
+    halfExtents = HALF_EXTENTS,
   ): string | undefined {
     this.refreshSpatialIndex();
-    return this.checkPlacement(eye, point, yaw, ignoreId, actorId).reason;
+    return this.checkPlacement(eye, point, yaw, ignoreId, actorId, halfExtents).reason;
   }
 
   private checkPlacement(
@@ -395,22 +397,24 @@ export class SentryPhysics {
     yaw: number,
     ignoreId?: string,
     actorId?: string,
+    halfExtents = HALF_EXTENTS,
+    fixedSightOnly = false,
   ): PlacementCheck {
     if (!isFiniteVector(eye) || !isFiniteVector(point) || !Number.isFinite(yaw)) {
       return { reason: "invalid-position" };
     }
     if (
-      point.x - HALF_EXTENTS.x < ARENA.minX ||
-      point.x + HALF_EXTENTS.x > ARENA.maxX ||
-      point.z - HALF_EXTENTS.z < ARENA.minZ ||
-      point.z + HALF_EXTENTS.z > ARENA.maxZ
+      point.x - halfExtents.x < ARENA.minX ||
+      point.x + halfExtents.x > ARENA.maxX ||
+      point.z - halfExtents.z < ARENA.minZ ||
+      point.z + halfExtents.z > ARENA.maxZ
     ) return { reason: "out-of-bounds" };
     if (distance(eye, point) > SENTRY.placementReach) return { reason: "out-of-range" };
-    if (!this.visibleCurrent(eye, point, ignoreId, actorId)) return { reason: "blocked" };
+    if (!this.visibleCurrent(eye, point, ignoreId, actorId, fixedSightOnly)) return { reason: "blocked" };
 
-    const support = this.findSupport(point, yaw, ignoreId);
+    const support = this.findSupport(point, yaw, ignoreId, halfExtents);
     if (support.reason) return { reason: support.reason };
-    if (this.overlapsPlacement(point, yaw, ignoreId, support.handles)) return { reason: "overlap" };
+    if (this.overlapsPlacement(point, yaw, ignoreId, support.handles, halfExtents)) return { reason: "overlap" };
     return { support };
   }
 
@@ -420,6 +424,7 @@ export class SentryPhysics {
     yaw: number,
     ignoreId?: string,
     actorId?: string,
+    halfExtents = HALF_EXTENTS,
   ): { point: SentryVector; reason?: string } {
     this.refreshSpatialIndex();
     if (!isFiniteVector(eye) || !isFiniteVector(direction) || !Number.isFinite(yaw)) {
@@ -442,7 +447,7 @@ export class SentryPhysics {
         y: eye.y + normalized.y * hit.distance,
         z: eye.z + normalized.z * hit.distance,
       };
-      return { point, reason: this.checkPlacement(eye, point, yaw, carriedId, actorId).reason };
+      return { point, reason: this.checkPlacement(eye, point, yaw, carriedId, actorId, halfExtents).reason };
     }
 
     const horizontalLength = Math.hypot(normalized.x, normalized.z);
@@ -455,13 +460,8 @@ export class SentryPhysics {
       y: eye.y,
       z: eye.z + horizontal.z * probeDistance,
     };
-    const floorHit = this.firstRayHit(
-      probeOrigin,
-      { x: 0, y: -1, z: 0 },
-      SENTRY.placementReach,
-      rayOptions,
-    );
-    if (!floorHit) {
+    const point = this.placementSurfaceBelow(probeOrigin, rayOptions);
+    if (!point) {
       const point = {
         x: probeOrigin.x,
         y: eye.y - SENTRY.placementReach,
@@ -469,8 +469,32 @@ export class SentryPhysics {
       };
       return { point, reason: "no-surface" };
     }
-    const point = { x: probeOrigin.x, y: eye.y - floorHit.distance, z: probeOrigin.z };
-    return { point, reason: this.checkPlacement(eye, point, yaw, carriedId, actorId).reason };
+    return { point, reason: this.checkPlacement(eye, point, yaw, carriedId, actorId, halfExtents).reason };
+  }
+
+  findOpenPlacementAhead(
+    eye: SentryVector,
+    yaw: number,
+    actorId: string,
+    halfExtents: SentryVector,
+    clearance: number,
+    occupied: (point: SentryVector) => boolean,
+  ): SentryVector | undefined {
+    this.refreshSpatialIndex();
+    const headings = [0, -1, 1, -2, 2].map(offset => yaw + offset * Math.PI / 6);
+    for (let radius = clearance; radius <= SENTRY.placementReach; radius += halfExtents.x / 2) {
+      for (const heading of headings) {
+        const probe = { x: eye.x + Math.sin(heading) * radius, y: eye.y, z: eye.z - Math.cos(heading) * radius };
+        const point = this.placementSurfaceBelow(probe, { actorId, excludeProjectiles: true });
+        // Nearby props block overlap and support, but only fixed cover blocks sight for Spawn ahead.
+        if (point && !occupied(point) && !this.checkPlacement(eye, point, 0, undefined, actorId, halfExtents, true).reason) return point;
+      }
+    }
+  }
+
+  private placementSurfaceBelow(origin: SentryVector, options: RayOptions): SentryVector | undefined {
+    const hit = this.firstRayHit(origin, { x: 0, y: -1, z: 0 }, SENTRY.placementReach, options);
+    if (hit) return { ...origin, y: origin.y - hit.distance };
   }
 
   place(
@@ -729,6 +753,7 @@ export class SentryPhysics {
     point: SentryVector,
     ignoreId?: string,
     actorId?: string,
+    fixedOnly = false,
   ): boolean {
     if (!isFiniteVector(origin) || !isFiniteVector(point)) return false;
     const length = distance(origin, point);
@@ -744,6 +769,7 @@ export class SentryPhysics {
       ignoreEyeActor: actorId === undefined,
       excludeTargets: true,
       excludeProjectiles: true,
+      fixedOnly,
     });
     return !hit || hit.distance >= length - 0.02;
   }
@@ -1005,15 +1031,15 @@ export class SentryPhysics {
     return true;
   }
 
-  private findSupport(point: SentryVector, yaw: number, ignoreId?: string): SupportCheck {
+  private findSupport(point: SentryVector, yaw: number, ignoreId?: string, halfExtents = HALF_EXTENTS): SupportCheck {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const offsets = [
       { x: 0, z: 0 },
-      { x: -HALF_EXTENTS.x, z: -HALF_EXTENTS.z },
-      { x: -HALF_EXTENTS.x, z: HALF_EXTENTS.z },
-      { x: HALF_EXTENTS.x, z: -HALF_EXTENTS.z },
-      { x: HALF_EXTENTS.x, z: HALF_EXTENTS.z },
+      { x: -halfExtents.x, z: -halfExtents.z },
+      { x: -halfExtents.x, z: halfExtents.z },
+      { x: halfExtents.x, z: -halfExtents.z },
+      { x: halfExtents.x, z: halfExtents.z },
     ];
     const heights: number[] = [];
     const handles = new Set<number>();
@@ -1053,20 +1079,21 @@ export class SentryPhysics {
     yaw: number,
     ignoreId: string | undefined,
     supportHandles: ReadonlySet<number>,
+    halfExtents = HALF_EXTENTS,
   ): boolean {
     const rotation = bodyRotation(yaw);
-    const center = { x: point.x, y: point.y + HALF_EXTENTS.y, z: point.z };
-    const shape = new RAPIER.Cuboid(HALF_EXTENTS.x, HALF_EXTENTS.y, HALF_EXTENTS.z);
+    const center = { x: point.x, y: point.y + halfExtents.y, z: point.z };
+    const shape = new RAPIER.Cuboid(halfExtents.x, halfExtents.y, halfExtents.z);
     const ignored = new Set(supportHandles);
     const ignoredSentry = ignoreId ? this.sentries.get(ignoreId)?.collider.handle : undefined;
     if (ignoredSentry !== undefined) ignored.add(ignoredSentry);
     const bounds = {
-      minX: center.x - HALF_EXTENTS.x,
-      maxX: center.x + HALF_EXTENTS.x,
-      minY: center.y - HALF_EXTENTS.y,
-      maxY: center.y + HALF_EXTENTS.y,
-      minZ: center.z - HALF_EXTENTS.z,
-      maxZ: center.z + HALF_EXTENTS.z,
+      minX: center.x - halfExtents.x,
+      maxX: center.x + halfExtents.x,
+      minY: center.y - halfExtents.y,
+      maxY: center.y + halfExtents.y,
+      minZ: center.z - halfExtents.z,
+      maxZ: center.z + halfExtents.z,
     };
     let overlap = false;
     for (const handle of this.aabbCandidates(bounds)) {
@@ -1097,6 +1124,8 @@ export class SentryPhysics {
       if (ignoreEye.has(handle) || handle === ignoredSentry || actorCollider(handle)) continue;
       const collider = this.spatialCollider(handle);
       if (!collider || !this.colliderUsable(collider)) continue;
+      const parent = collider.parent();
+      if (options.fixedOnly && parent && parent.bodyType() !== RAPIER.RigidBodyType.Fixed) continue;
       const groups = collider.collisionGroups();
       if (isCosmeticGroup(groups)) continue;
       if (options.excludeTargets && isTargetCollider(collider)) continue;

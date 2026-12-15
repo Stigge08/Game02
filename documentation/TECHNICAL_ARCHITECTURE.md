@@ -41,7 +41,7 @@ shared/
 
 Mode selection and behavior intentionally span a small number of layers:
 
-- `shared/playSession.ts` defines the `practice` and `checkpoint` mode IDs, team helpers and Sparring Range patrol points.
+- `shared/playSession.ts` defines the objective mode IDs, team helpers and Training Range bot patrol points.
 - `shared/checkpoint.ts` owns Checkpoint arena geometry, spawn points, bot routes, capture point and scoring rules.
 - `src/presentation/playSession.ts` parses the URL mode, builds the Deploy-menu links and presents mode-specific UI.
 - `server/rooms/GameRoom.ts` owns room-specific bot, team, round and authoritative gameplay behavior. `PracticeRoom` and `CheckpointRoom` specialize the shared room.

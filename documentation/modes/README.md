@@ -6,12 +6,11 @@ This folder is the documentation home for every selectable play experience. It d
 
 | Mode | Entry | Experience |
 |---|---|---|
-| [Training Range](training-range.md) | Default | Physics, weapons, targets and destruction sandbox |
-| [Sparring Range](sparring-range.md) | `?mode=practice` | One human with manually spawned teammate/enemy bots |
+| [Training Range](training-range.md) | Default | Physics, weapons and destruction sandbox with host-controlled bots and props |
 | [Checkpoint](solo-checkpoint.md) | `?mode=checkpoint` | 2v2 capture round with human replacement of bots |
 | [Base Destruction](base-destruction.md) | `?mode=base-destruction` | Mirrored 2v2 destruction round with human replacement of bots |
 
-Every mode uses the same server-backed gameplay path with a local or remote endpoint. Sparring Range allows one human; Checkpoint and Base Destruction allow up to four humans, and Training Range up to eight.
+Every mode uses the same server-backed gameplay path with a local or remote endpoint. Checkpoint and Base Destruction allow up to four humans, and Training Range up to eight.
 
 ## Where modes are defined in code
 
@@ -20,6 +19,7 @@ There is no single mode-definition file. The current implementation is intention
 | Responsibility | Source of truth |
 |---|---|
 | Mode IDs, team type/helper and Sparring patrol points | `shared/playSession.ts` |
+| Training spawn choices and limits | `shared/trainingRange.ts` |
 | Checkpoint map, spawn points, bot routes, capture point and scoring rules | `shared/checkpoint.ts` |
 | Base Destruction map, structural ownership, spawn points and collapse threshold | `shared/baseDestruction.ts` |
 | URL parsing, Deploy-menu navigation and mode-specific UI | `src/presentation/playSession.ts` |

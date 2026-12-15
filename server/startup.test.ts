@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { Client } from "@colyseus/sdk";
 import { expect, it } from "vitest";
-import { PRACTICE_ROOM } from "../shared/playSession.js";
+import { GAME_ROOM } from "../shared/protocol.js";
 import { SESSION_MESSAGES, type SessionSnapshot } from "../shared/session.js";
 import type { GameState } from "../shared/gameState.js";
 
@@ -29,9 +29,14 @@ it("recovers a session through the actual server entrypoint without a test-only 
   let recovered: Awaited<ReturnType<typeof reconnect>> | undefined;
   try {
     await startup;
-    const original = await new Client("http://127.0.0.1:2608").create<GameState>(PRACTICE_ROOM);
+    const original = await new Client("http://127.0.0.1:2608").create<GameState>(GAME_ROOM);
     original.onMessage("*", () => {});
-    await expect.poll(() => original.state.players.size).toBe(1);
+    await expect.poll(() => original.state.players.size).toBe(4);
+    const starterBots = [...original.state.players.values()].filter(actor => actor.bot);
+    expect(starterBots.map(actor => actor.team).sort()).toEqual([1, 2, 2]);
+    const starterBarrels = [...original.state.boxes.values()].filter(box => box.id.startsWith("training-barrel-") && box.active);
+    expect(starterBarrels.map(box => box.id.includes("-explosive-")).sort()).toEqual([false, false, true]);
+    expect(original.state.targets.size).toBe(0);
     const id = original.sessionId;
     const token = original.reconnectionToken;
     original.reconnection.enabled = false;
@@ -44,9 +49,10 @@ it("recovers a session through the actual server entrypoint without a test-only 
       recovered!.onMessage(SESSION_MESSAGES.snapshot, resolve);
       recovered!.send(SESSION_MESSAGES.synchronize, {});
     });
-    expect(await current).toMatchObject({ health: 100, alive: true, downed: false, scenario: "standard" });
+    expect(await current).toMatchObject({ scenario: "standard" });
     expect(recovered.sessionId).toBe(id);
-    await expect.poll(() => recovered!.state.players.size).toBe(1);
+    await expect.poll(() => recovered!.state.players.size).toBe(4);
+    expect(recovered.state.training.host).toBe(id);
   } finally {
     if (recovered?.connection.isOpen) await recovered.leave();
     if (child.exitCode === null && child.signalCode === null) {

@@ -8,7 +8,8 @@ import { boxBounds } from "./arena.js";
 
 describe("development scenarios", () => {
   it("preserves the standard range and rejects unknown identifiers", () => {
-    expect(getDevelopmentScenario("standard")).toMatchObject({ boxes: BOXES, bricks: ARENA_BRICKS, targets: TARGET_DEFS });
+    expect(getDevelopmentScenario("standard")).toMatchObject({ boxes: BOXES, bricks: ARENA_BRICKS, targets: [] });
+    expect(getDevelopmentScenario("legacy-targets")?.targets).toEqual(TARGET_DEFS);
     expect(getDevelopmentScenario("unknown")).toBeUndefined();
   });
 

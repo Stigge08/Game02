@@ -210,6 +210,7 @@
           >
           <span><b>I</b> INSPECT (HOLD)</span>
           <span><b>B</b> BENCHMARK</span>
+          <span id="training-controls-hint" hidden><b>TAB</b> TOGGLE TRAINING CONTROLS</span>
           <span><b>ESC</b> OPEN DEPLOY MENU</span>
         </div>
 
@@ -275,20 +276,11 @@
           </nav>
           <section id="session-actions" class="session-actions" aria-label="Play modes">
             <a id="session-range" href="/">Training Range</a>
-            <a id="session-practice" href="/?mode=practice">Sparring Range</a>
             <a id="session-checkpoint" href="/?mode=checkpoint">Checkpoint</a>
             <a id="session-base-destruction" href="/?mode=base-destruction">Base Destruction</a>
             <output id="connection-status" role="status">Connecting to game server...</output>
             <button id="retry-connection" type="button" hidden>RETRY CONNECTION</button>
             <button id="new-session" type="button" hidden>START NEW SESSION</button>
-            <div id="sparring-actions" hidden>
-              <button id="spawn-ally" type="button">Spawn teammate</button>
-              <button id="spawn-enemy" type="button">Spawn enemy</button>
-              <select id="sparring-bots" aria-label="Spawned bots"></select>
-              <button id="remove-bot" type="button" disabled>Remove selected bot</button>
-              <button id="sparring-debug" type="button" aria-pressed="false" hidden>Bot diagnostics</button>
-              <output id="sparring-diagnostics" hidden></output>
-            </div>
             <button id="restart-checkpoint" type="button" hidden>Restart round</button>
             <output id="session-notice" role="status"></output>
           </section>

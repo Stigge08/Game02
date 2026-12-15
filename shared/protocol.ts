@@ -15,15 +15,13 @@ export const MESSAGES = {
   artilleryFeedback: "artillery-feedback",
   deployableDepleted: "deployable-depleted",
   damageBearing: "damage-bearing",
-  spawnSparringBot: "spawn-sparring-bot",
-  removeSparringBot: "remove-sparring-bot",
   sparringNotice: "sparring-notice",
+  trainingAction: "trainingAction",
   restartCheckpoint: "restart-checkpoint",
   startCheckpoint: "start-checkpoint",
   startBaseDestruction: "start-base-destruction",
   restartBaseDestruction: "restart-base-destruction",
   resetCheckpointWorld: "reset-checkpoint-world",
-  sparringDebug: "sparring-debug",
   sentryAction: "sentryAction",
   sentryFeedback: "sentryFeedback",
   pose: "pose",
@@ -75,6 +73,8 @@ export const MESSAGES = {
 } as const;
 
 export const PLAYER_MAX_HEALTH = 100;
+export const PLAYER_BODY_RADIUS = 0.34;
+export const PLAYER_BODY_HEIGHT = 1.72;
 export const RESPAWN_DELAY_SECONDS = 2.5;
 export const BLEEDOUT_DURATION_SECONDS = 15;
 export const EARLY_RESPAWN_DELAY_SECONDS = 3;

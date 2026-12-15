@@ -37,6 +37,7 @@ export type RagdollStart = {
   remaining?: number;
   /** Animated living rigs are persistent and excluded from the timed death-ragdoll budget. */
   powered?: boolean;
+  presentationOnly?: boolean;
 };
 
 export type RagdollBodyPart = { name: RagdollPartName; body: RAPIER.RigidBody; collider: RAPIER.Collider };
@@ -60,6 +61,7 @@ type Rig = {
   downedElapsed?: number;
   recovery?: { source: CharacterPose; elapsed: number };
   wasDowned: boolean;
+  posePaused?: boolean;
 };
 
 
@@ -200,7 +202,8 @@ export class RagdollPhysics {
         body,
       );
       bodies.set(part.name, body);
-      this.colliderOwners.set(collider.handle, id);
+      if (start.presentationOnly) collider.setEnabled(false);
+      else this.colliderOwners.set(collider.handle, id);
       return { name: part.name, body, collider };
     });
 
@@ -269,6 +272,11 @@ export class RagdollPhysics {
     rig.input = { ...input };
   }
 
+  setPosePaused(id: string, paused: boolean): void {
+    const rig = this.rigs.get(id);
+    if (rig) rig.posePaused = paused;
+  }
+
   prepareStep(delta: number): void {
     for (const rig of this.rigs.values()) {
       if (rig.powered && rig.input.downed && !rig.wasDowned) {
@@ -293,6 +301,7 @@ export class RagdollPhysics {
         rig.downedElapsed = undefined;
       }
       if (!rig.powered) continue;
+      if (rig.posePaused && rig.frame && !rig.input.discontinuity && !rig.recovery) continue;
       const previous = rig.frame;
       const input = { ...rig.input, position: rig.root, yaw: rig.yaw };
       const discontinuity = input.discontinuity || (!rig.recovery && previous && length({
