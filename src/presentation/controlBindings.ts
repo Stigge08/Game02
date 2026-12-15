@@ -21,6 +21,7 @@ function formatControlCode(code: string): string {
   if (code === "Space") return "Space";
   if (code === "Tab") return "Tab";
   if (code === "Escape") return "Esc";
+  if (code === "NumpadEnter") return "Numpad Enter";
   if (code.startsWith("Shift")) return "Shift";
   if (code.startsWith("Control")) return "Ctrl";
   if (code.startsWith("Digit")) return code.slice(5);
