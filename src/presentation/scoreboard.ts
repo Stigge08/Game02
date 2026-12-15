@@ -30,6 +30,7 @@ export type ScoreboardSource = {
 
 export type ScoreboardRow = {
   id: string;
+  team: number;
   name: string;
   bot: boolean;
   local: boolean;
@@ -58,7 +59,7 @@ function simulatedBonus(id: string, round: number): number {
     hash = Math.imul(hash, 16777619);
   }
   hash ^= round;
-  return 150 + ((hash >>> 0) % 351);
+  return 150 + ((hash >>> 0) % 351) + round * 7;
 }
 
 function kdRatio(kills: number, deaths: number): string {
@@ -78,6 +79,7 @@ export function buildScoreboardModel(
     a.team - b.team || Number(b.bot) - Number(a.bot) || b.kills - a.kills || a.id.localeCompare(b.id));
   const rows = sorted.map((player, index): ScoreboardRow => ({
     id: player.id,
+    team: player.team,
     name: player.id === localId ? "YOU" : player.bot ? `BOT ${index + 1}` : `PLAYER ${index + 1}`,
     bot: player.bot,
     local: player.id === localId,
@@ -104,14 +106,16 @@ export function buildScoreboardModel(
     const control = source.round.contested ? "OBJECTIVE CONTESTED"
       : source.round.owner === 1 ? "BLUE CONTROLS THE POINT"
       : source.round.owner === 2 ? "RED CONTROLS THE POINT" : "OBJECTIVE NEUTRAL";
+    const capture = source.round.capturingTeam === 1 ? ` · BLUE CAPTURING ${Math.round(Math.max(0, Math.min(1, source.round.captureProgress)) * 100)}%`
+      : source.round.capturingTeam === 2 ? ` · RED CAPTURING ${Math.round(Math.max(0, Math.min(1, source.round.captureProgress)) * 100)}%` : "";
     const outcome = source.round.winner === 1 ? " · BLUE WINS"
       : source.round.winner === 2 ? " · RED WINS" : "";
     return {
       title: "CHECKPOINT",
-      summary: `BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${outcome}`,
+      summary: `BLUE ${source.round.blue}  —  ${source.round.red} RED · ${control}${capture}${outcome}`,
       groups: [
-        { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 1) },
-        { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => sorted.find(player => player.id === row.id)?.team === 2) },
+        { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => row.team === 1) },
+        { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => row.team === 2) },
       ],
       note: "Team scores, kills and deaths are server-authoritative. PTS* is simulated.",
     };
@@ -164,6 +168,11 @@ export class MatchScoreboard {
     elements.menuButton.addEventListener("click", () => {
       this.openedFromMenu = true;
       this.setVisible(true);
+      elements.closeButton.focus();
+    });
+    elements.root.addEventListener("keydown", event => {
+      if (!this.openedFromMenu || event.key !== "Tab") return;
+      event.preventDefault();
       elements.closeButton.focus();
     });
     elements.holdButton.addEventListener("pointerdown", event => {
