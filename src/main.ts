@@ -1269,6 +1269,7 @@ const gameMenu = new GameMenu(
     settingsToolsTabButton,
     game,
     startScreen: getElement<HTMLElement>("#start-screen"),
+    canvas,
     playButton,
     playButtonLabel,
     resetSceneButton,
