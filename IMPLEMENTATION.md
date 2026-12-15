@@ -387,6 +387,7 @@ Implemented on `feature/live-hold-scoreboard` (pending review/merge).
 - Added a non-pausing live scoreboard overlay with separate Blue/Red rosters for Checkpoint and Base Destruction, and a non-competitive Training Range roster.
 - Player rows use a canonical SVG emblem for Assault, Medic, Support, Engineer or Recon, plus player/bot identity, local-player highlighting, kills, deaths and K/D.
 - Player roster, class, team, kills/deaths, Checkpoint scores and Base Destruction remaining base integrity are read from the current synchronized server state. Personal points are deterministic presentation-only simulated values (marked `PTS*`); no mock values are written to replicated state.
+- Human display names are not part of the current replicated player schema, so rows use generic Player/Bot labels. Assists, revives and support totals are omitted rather than fabricated because those statistics are not currently tracked.
 - Tab is the hold-to-view scoreboard key in every mode. The browser's default Tab focus traversal is prevented only during active gameplay; ordinary menu/dialog focus navigation is preserved. The Training Range panel moves to T.
 - Added a mobile press-and-hold scoreboard control, cancellation/release handling and a Deploy-menu access route. The overlay does not pause gameplay or acquire pointer lock.
 - Added model tests for mode-specific values, base integrity percentages, empty state and deterministic simulated points.
