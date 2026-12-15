@@ -158,9 +158,12 @@ export class MapPreview {
     if (this.disposed) return;
     const delta = this.lastTime ? Math.min((time-this.lastTime)/1000, 0.05) : 0;
     this.lastTime = time;
-    if (!this.dragging && !document.hidden && this.host.getBoundingClientRect().width > 0) {
-      this.azimuth += delta*0.16;
-      this.updateCamera();
+    if (!document.hidden && this.host.getBoundingClientRect().width > 0) {
+      // Keep rendering during pointer interaction; only automatic orbit pauses while dragging.
+      if (!this.dragging) {
+        this.azimuth += delta*0.16;
+        this.updateCamera();
+      }
       this.renderer.render(this.scene, this.camera);
     }
     this.frame = requestAnimationFrame(this.animate);
