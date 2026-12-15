@@ -73,11 +73,6 @@ function createElements(): MenuElements {
       value: "first-person",
       addEventListener: vi.fn(),
     } as unknown as HTMLSelectElement,
-    devModeButton: {
-      textContent: "",
-      addEventListener: vi.fn(),
-      setAttribute: vi.fn(),
-    } as unknown as HTMLButtonElement,
     devDiagnostics: {
       hidden: true,
     } as unknown as HTMLElement & { hidden: boolean },
@@ -111,7 +106,7 @@ describe("GameMenu", () => {
     elements.playerViewSelect.value = "third-person";
     listeners.get("change")!({} as Event);
     expect(onView).toHaveBeenCalledWith("third-person");
-    expect(elements.settingsToolsTabButton.hidden).toBe(true);
+    expect(elements.settingsToolsTabButton.hidden).toBe(false);
     elements.playerViewSelect.value = "invalid";
     expect(() => listeners.get("change")!({} as Event)).toThrow(RangeError);
   });
@@ -127,37 +122,18 @@ describe("GameMenu", () => {
     expect(elements.classPanel.hidden).toBe(false);
   });
 
-  it("gates diagnostics updates behind development mode", () => {
+  it("keeps Tools available and updates diagnostics without a mode toggle", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
 
-    menu.updateDiagnostics("FPS 60", "PHYSICS 1.0 ms");
-    expect(elements.devPerformance.textContent).not.toBe("FPS 60");
-
-    menu.setDevDiagnosticsVisible(true);
-    menu.updateDiagnostics("FPS 60", "PHYSICS 1.0 ms");
-    expect(elements.devModeButton.textContent).toBe("DEV MODE: ON");
     expect(elements.settingsToolsTabButton.hidden).toBe(false);
-    expect(elements.devDiagnostics.hidden).toBe(true);
-    expect(elements.settingsPlayerPanel.hidden).toBe(false);
+    menu.updateDiagnostics("FPS 60", "PHYSICS 1.0 ms");
     expect(elements.devPerformance.textContent).toBe("FPS 60");
     expect(elements.devPhysics.textContent).toBe("PHYSICS 1.0 ms");
-  });
 
-  it("keeps developer tools inside Settings and returns to Player settings when Developer Mode is disabled", () => {
-    const elements = createElements();
-    const menu = new GameMenu(elements, vi.fn());
-
-    menu.setDevDiagnosticsVisible(true);
-    expect(elements.settingsToolsTabButton.hidden).toBe(false);
     menu.selectSettingsSubtab("tools");
     expect(elements.settingsPlayerPanel.hidden).toBe(true);
     expect(elements.devDiagnostics.hidden).toBe(false);
-
-    menu.setDevDiagnosticsVisible(false);
-    expect(elements.settingsToolsTabButton.hidden).toBe(true);
-    expect(elements.settingsPlayerPanel.hidden).toBe(false);
-    expect(elements.devDiagnostics.hidden).toBe(true);
   });
 
   it("opens the single menu on Deploy when gameplay pauses", () => {
