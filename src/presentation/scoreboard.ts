@@ -175,6 +175,7 @@ export class MatchScoreboard {
       elements.menuSurface.removeAttribute("aria-modal");
       elements.root.setAttribute("role", "dialog");
       elements.root.setAttribute("aria-modal", "true");
+      elements.root.classList.add("match-scoreboard--modal");
       this.setVisible(true);
       elements.closeButton.focus();
     });
@@ -293,6 +294,7 @@ export class MatchScoreboard {
     else this.elements.menuSurface.removeAttribute("aria-modal");
     this.elements.root.removeAttribute("role");
     this.elements.root.removeAttribute("aria-modal");
+    this.elements.root.classList.remove("match-scoreboard--modal");
     this.openedFromMenu = false;
   }
 
