@@ -3510,3 +3510,74 @@ button {
     animation: none;
   }
 }
+
+
+/* Compact previews keep every class profile scannable; the active class expands below. */
+.class-option-toggle {
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 9px;
+}
+.class-option-toggle > strong,
+.class-option-role-summary,
+.class-option-profile-summary,
+.class-option-summary {
+  grid-column: 2;
+  min-width: 0;
+}
+.class-preview--thumbnail {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+  width: 64px;
+  min-height: 88px;
+  align-self: stretch;
+  border-color: #d8f5a733;
+}
+.class-preview--thumbnail .class-preview-art {
+  inset: 3% 2% 0;
+  width: 96%;
+  height: 97%;
+}
+.class-preview--thumbnail span {
+  top: 4px;
+  right: 4px;
+  width: 17px;
+  height: 17px;
+  font-size: 8px;
+}
+.class-option-role-summary {
+  margin-top: 3px;
+  color: #d3ddd5;
+  font: 9px/1.35 var(--mono);
+}
+.class-option-profile-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #9eaca3;
+  font: 7px/1.35 var(--mono);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.class-option[data-selected="true"] .class-option-toggle {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.class-option[data-selected="true"] .class-preview--thumbnail {
+  width: 72px;
+  min-height: 96px;
+}
+@media (max-width: 420px) {
+  .class-option-toggle {
+    grid-template-columns: 48px minmax(0, 1fr);
+    column-gap: 6px;
+  }
+  .class-preview--thumbnail {
+    width: 48px;
+    min-height: 78px;
+  }
+  .class-option-role-summary {
+    font-size: 8px;
+  }
+  .class-option-profile-summary {
+    font-size: 6px;
+  }
+}
