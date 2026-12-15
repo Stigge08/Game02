@@ -149,6 +149,7 @@ export type NetworkEvents = {
   onRemoteAlive?: (id: string, alive: boolean) => void;
   onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
+  onOnlineCount?: (count: number) => void;
   onRemoteJoin?: (id: string, pose: PoseMessage, actor?: { team: number; bot: boolean }) => void;
   onRemoteLeave?: (id: string) => void;
   onRemotePose?: (id: string, pose: PoseMessage) => void;
@@ -243,7 +244,7 @@ export class NetworkClient implements NetworkPort {
         const callback = target[key];
         if (!callback) return;
         return (...args: unknown[]) => {
-          if (this.statusValue === "online" || this.replaying) (callback as (...values: unknown[]) => void)(...args);
+          if (this.statusValue === "online" || this.replaying || key === "onOnlineCount") (callback as (...values: unknown[]) => void)(...args);
         };
       },
     });
@@ -591,6 +592,10 @@ export class NetworkClient implements NetworkPort {
       if (this.room !== room || generation !== this.generation) return;
       awaitingState = true;
       this.setStatus("synchronizing");
+    });
+    room.onMessage<{ count: number }>(MESSAGES.onlineCount, (message) => {
+      if (this.room !== room || generation !== this.generation || !Number.isInteger(message?.count) || message.count < 0) return;
+      this.events.onOnlineCount?.(message.count);
     });
     const callbacks = Callbacks.get(room);
     room.onMessage(MESSAGES.artilleryFeedback, (feedback: ArtilleryFeedback) => this.events.onArtilleryFeedback?.(feedback));

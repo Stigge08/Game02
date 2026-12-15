@@ -85,3 +85,8 @@ Read only the affected presentation module and its tests for a focused UI task.
 
 
 The Deploy flow is intentionally progressive: the mode sidebar remains visible throughout Deploy; only map information is shown before a map is selected; after selection, the map becomes a compact summary and class/loadout configuration is revealed. On narrow screens the mode navigation becomes a compact horizontal strip and stays sticky while the Deploy content scrolls. The primary Deploy action remains disabled until a map has been selected and the server session is ready. The current map metadata summary supplies factual tags (such as player capacity); no unsupported map details are fabricated.
+
+
+## Global online-player counter
+
+The Deploy/Settings menu displays connected human clients across active game rooms on the same game-server process. The count is server-originated and updates on join, leave and reconnect; bots are excluded. It is process-wide for this single-server prototype, not a cross-region or multi-server aggregate, and does not include players connected to other deployments.

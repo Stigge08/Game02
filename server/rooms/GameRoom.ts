@@ -133,6 +133,14 @@ const BLAST_FRACTURE_STRENGTH = 7;
 const BLAST_RAGDOLL_IMPULSE = 45;
 
 export class GameRoom extends Room<{ state: GameState }> {
+  private static readonly onlineRooms = new Set<GameRoom>();
+  private static readonly onlineHumans = new Set<string>();
+
+  private static publishOnlineCount(): void {
+    const message = { count: GameRoom.onlineHumans.size };
+    for (const room of GameRoom.onlineRooms) room.broadcast(MESSAGES.onlineCount, message);
+  }
+
   maxClients = MAX_PLAYERS;
   patchRate = 1000 / POSE_SEND_RATE;
   state = new GameState();
@@ -195,7 +203,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   pickSpawn = () => SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
 
   messages = {
-    [SESSION_MESSAGES.synchronize]: (client: Client) => this.sendSessionSnapshot(client),
+    [SESSION_MESSAGES.synchronize]: (client: Client) => {
+      this.sendSessionSnapshot(client);
+      client.send(MESSAGES.onlineCount, { count: GameRoom.onlineHumans.size });
+    },
     [MESSAGES.repairIntent]: (client: Client, target: unknown) => {
       const id = client.sessionId;
       if (target === null) {
@@ -2096,6 +2107,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
     }
     if (scenarioId !== this.scenario.id) throw new Error("Requested scenario does not match this room");
+    GameRoom.onlineRooms.add(this);
+    GameRoom.onlineHumans.add(client.sessionId);
     const player = new PlayerState();
     const defaultLoadout = getDefaultSoldierLoadout("assault");
     player.id = client.sessionId;
@@ -2120,6 +2133,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!player.alive) this.boxes?.setAlive(player.id, false);
       this.fillObjectiveBotSlots(spawns);
     }
+    GameRoom.publishOnlineCount();
     this.botDifficulty.set(client.sessionId, 10);
     this.stickyAmmo.set(client.sessionId, STICKY_BOMB_CAPACITY);
     client.send(MESSAGES.stickyAmmo, { ammo: STICKY_BOMB_CAPACITY });
@@ -2199,12 +2213,17 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onReconnect(client: Client): void {
+    GameRoom.onlineRooms.add(this);
+    GameRoom.onlineHumans.add(client.sessionId);
+    GameRoom.publishOnlineCount();
     this.dropped.delete(client.sessionId);
     if (!this.lastPoseAt.has(client.sessionId)) this.lastPoseAt.set(client.sessionId, Date.now());
     this.sendSessionSnapshot(client);
   }
 
   onDispose() {
+    GameRoom.onlineRooms.delete(this);
+    GameRoom.publishOnlineCount();
     this.artilleryShells.clear();
     this.artilleryPhysics?.clear();
     this.medicalKits?.clear();
@@ -2216,6 +2235,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onLeave(client: Client, _code: CloseCode) {
+    GameRoom.onlineHumans.delete(client.sessionId);
+    GameRoom.publishOnlineCount();
     const spawns = this.objectiveSpawns;
     if (spawns) {
       this.removeActor(client.sessionId);
