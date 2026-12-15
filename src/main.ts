@@ -1179,19 +1179,20 @@ async function startFreshSession(): Promise<void> {
   }
   await network.connectFresh();
 }
+async function requestFreshSession(): Promise<void> {
+  const confirmed = await confirmationDialog.confirm({
+    title: "Start a fresh session?",
+    message: "This leaves the current session and creates a new server-backed world. Other players may remain in the old room.",
+    confirmLabel: "Start fresh session",
+  });
+  if (confirmed) await startFreshSession();
+}
 async function navigateSession(href: string): Promise<void> {
   await network?.disconnect();
   window.location.href = href;
 }
 retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
-newSession.addEventListener("click", async () => {
-  const confirmed = await confirmationDialog.confirm({
-    title: "Start a new session?",
-    message: "The expired session cannot be recovered. A fresh server session will be created.",
-    confirmLabel: "Start new session",
-  });
-  if (confirmed) await startFreshSession();
-});
+newSession.addEventListener("click", () => void requestFreshSession());
 for (const id of ["session-range", "session-checkpoint", "session-base-destruction"]) {
   getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", async (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -1284,7 +1285,7 @@ const gameMenu = new GameMenu(
     TUNING.player.mouseSensitivity = value;
     persistPersonalSettings();
   },
-  () => void startFreshSession(),
+  () => void requestFreshSession(),
   (percent) => {
     botDifficultyPercent = percent;
     network?.sendBotDifficulty(percent);
