@@ -63,7 +63,8 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | G | Throw a carried hand grenade |
 | V | Quick punch; hit characters, nudge movable props, or strike cover |
 | I (hold) | Inspect the object under the crosshair |
-| Tab (hold) | Show the live match scoreboard; release to dismiss in every mode |\n| T | Toggle Training Range controls panel (Training Range only) |
+| Tab (hold) | Show the live match scoreboard; release to dismiss in every mode |
+| T | Toggle Training Range controls panel (Training Range only) |
 | B | Start/cancel the fixed 10-second benchmark |
 | Esc | Open Deploy / Settings |
 
