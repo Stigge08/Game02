@@ -26,7 +26,7 @@ describe("match scoreboard model", () => {
   it("shows base standing percentages instead of a capture score", () => {
     const model = buildScoreboardModel({
       ...source,
-      round: { ...source.round, blueBase: Math.ceil(BASE_BRICK_IDS[1].length / 2), redBase: 0 },
+      round: { ...source.round, blueBase: Math.round(BASE_BRICK_IDS[1].length / 2), redBase: 0 },
     }, "base-destruction", "local");
     expect(model.summary).toContain("BLUE BASE 50%");
     expect(model.summary).toContain("RED BASE 0%");
