@@ -32,7 +32,7 @@ export type ControlGroupId = "movement" | "combat" | "weapons" | "interaction" |
 
 export type ControlEntry = {
   action: string;
-  input: string;
+  input?: string;
   detail?: string;
   codes?: readonly string[];
   mouseButton?: number;
