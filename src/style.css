@@ -2147,3 +2147,5 @@ button {
 @media(max-width:720px){.asset-browser-toolbar{grid-template-columns:1fr}.asset-browser-detail{grid-template-columns:1fr}.asset-browser-detail-preview{min-height:180px}.asset-browser-grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}}
 
 .asset-browser-effect::after{content:"✦";position:absolute;inset:0;display:grid;place-items:center;color:#ffca69;font:68px/1 sans-serif;text-shadow:0 0 22px #ff7822aa}
+
+.asset-browser-intensity input{width:100%;accent-color:var(--lime)}

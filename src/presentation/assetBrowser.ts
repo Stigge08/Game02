@@ -36,6 +36,8 @@ export class AssetBrowser {
   private readonly playButton: HTMLButtonElement;
   private readonly loopInput: HTMLInputElement;
   private readonly speedSelect: HTMLSelectElement;
+  private readonly intensityInput: HTMLInputElement;
+  private intensityValue = 0.82;
   private readonly renderer?: THREE.WebGLRenderer;
   private readonly explosionEffects?: ExplosionEffects;
   private readonly fireEffect?: FireEffect;
@@ -70,6 +72,7 @@ export class AssetBrowser {
               <label>View <select id="asset-browser-view"><option value="third-person">Third Person / orbit view</option><option value="first-person">First Person / close view</option></select></label>
               <label>Animation <select id="asset-browser-animation" disabled><option>No authored clips</option></select></label>
               <label>Speed <select id="asset-browser-speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option><option value="2">2×</option></select></label>
+              <label class="asset-browser-intensity" hidden>Fire intensity <input id="asset-browser-intensity" type="range" min="0" max="100" value="82" /></label>
               <label class="asset-browser-loop"><input id="asset-browser-loop" type="checkbox" checked /> Loop clip</label>
               <button id="asset-browser-play" type="button" disabled>PLAY</button>
             </div><p class="asset-browser-detail-info">Loading metadata…</p>
@@ -90,6 +93,7 @@ export class AssetBrowser {
     this.playButton = host.querySelector("#asset-browser-play")!;
     this.loopInput = host.querySelector("#asset-browser-loop")!;
     this.speedSelect = host.querySelector("#asset-browser-speed")!;
+    this.intensityInput = host.querySelector("#asset-browser-intensity")!;
     const categorySelect = host.querySelector<HTMLSelectElement>("#asset-browser-category")!;
     for (const [id, label] of Object.entries(labels)) categorySelect.add(new Option(label, id));
     const classSelect = host.querySelector<HTMLSelectElement>("#asset-browser-class")!;
@@ -121,7 +125,7 @@ export class AssetBrowser {
     for (const record of this.records.values()) if (record.root) record.root.rotation.y += dt * 0.45;
     const selected = this.records.get(this.selectedId);
     if (selected?.entry.category === "effects" && this.playing) {
-      if (this.selectedId === "runtime-fire") this.fireEffect?.update(dt, 0.82);
+      if (this.selectedId === "runtime-fire") this.fireEffect?.update(dt, this.intensityValue);
       else {
         this.fireEffect?.update(0, 0);
         this.explosionEffects?.update(dt);
@@ -190,6 +194,7 @@ export class AssetBrowser {
     },{signal:this.abort.signal});
     this.loopInput.addEventListener("change",()=>this.playSelectedClip(),{signal:this.abort.signal});
     this.speedSelect.addEventListener("change",()=>{const rec=this.records.get(this.selectedId);if(rec?.mixer)rec.mixer.timeScale=Number(this.speedSelect.value);},{signal:this.abort.signal});
+    this.intensityInput.addEventListener("input",()=>{this.intensityValue=Number(this.intensityInput.value)/100;if(this.selectedId==="runtime-fire")this.fireEffect?.update(0,this.intensityValue);},{signal:this.abort.signal});
     this.viewSelect.addEventListener("change",()=>this.renderVisiblePreviews(),{signal:this.abort.signal});
   }
 
@@ -223,6 +228,7 @@ export class AssetBrowser {
     this.detailInfo.textContent=`${roleText} ${typeText} ${rec.entry.description}`;
     this.detailPreview.classList.toggle("asset-browser-procedural",rec.entry.category==="characters");
     this.detailPreview.classList.toggle("asset-browser-effect",rec.entry.category==="effects");
+    this.host.querySelector<HTMLElement>(".asset-browser-intensity")!.hidden=id!=="runtime-fire";
     this.populateAnimations(rec);this.playButton.disabled=!(rec.gltf?.animations.length||rec.entry.category==="effects");
     this.playButton.textContent=rec.entry.category==="effects"?"PAUSE FX":"PLAY";
     this.playing=true;this.viewSelect.value="third-person";
@@ -233,7 +239,7 @@ export class AssetBrowser {
 
   private startEffectPreview(id:string):void {
     this.effectAge=0;this.explosionEffects?.clear();this.fireEffect?.update(0,0);
-    if(id==="runtime-fire"){this.fireEffect?.update(0,0.82);return;}
+    if(id==="runtime-fire"){this.fireEffect?.update(0,this.intensityValue);return;}
     const visualPreset=id.includes("barrel")?"barrel":id.includes("launcher")?"launcher":undefined;
     this.explosionEffects?.play(visualPreset?{x:0,y:0,z:0,visualPreset}:{x:0,y:0,z:0});
   }
