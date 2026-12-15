@@ -119,7 +119,7 @@ export class PlaySessionMenu {
     this.mapCard.setAttribute("aria-label", `${selectedMap.name}. ${selectedMap.description} Selected map.`);
     this.mapPreview.setAttribute("aria-label", `${selectedMap.name} top-down schematic`);
     for (const preview of this.mapPreview.querySelectorAll<SVGGElement>("[data-map-preview]")) {
-      preview.hidden = preview.dataset.mapPreview !== selectedMap.preview;
+      preview.toggleAttribute("hidden", preview.dataset.mapPreview !== selectedMap.preview);
     }
     this.mapSelection.hidden = maps.length === 0;
     if (mode === BASE_DESTRUCTION_ROOM) get<HTMLElement>("#checkpoint-results-title").textContent = "Base Destruction results";
