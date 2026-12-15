@@ -244,7 +244,7 @@ export class NetworkClient implements NetworkPort {
         const callback = target[key];
         if (!callback) return;
         return (...args: unknown[]) => {
-          if (this.statusValue === "online" || this.replaying) (callback as (...values: unknown[]) => void)(...args);
+          if (this.statusValue === "online" || this.replaying || key === "onOnlineCount") (callback as (...values: unknown[]) => void)(...args);
         };
       },
     });
