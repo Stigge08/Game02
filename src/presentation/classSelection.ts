@@ -192,6 +192,23 @@ export class SoldierClassSelection {
 
       const title = document.createElement("strong");
       title.textContent = definition.name.toUpperCase();
+      const roleSummary = document.createElement("span");
+      roleSummary.className = "class-option-role-summary";
+      roleSummary.textContent = definition.role;
+      const strengthSummary = document.createElement("span");
+      strengthSummary.className = "class-option-profile-summary";
+      strengthSummary.textContent = `STRENGTH · ${CLASS_PROFILE_NOTES[definition.id].strengths}`;
+      const tradeoffSummary = document.createElement("span");
+      tradeoffSummary.className = "class-option-profile-summary";
+      tradeoffSummary.textContent = `TRADE-OFF · ${CLASS_PROFILE_NOTES[definition.id].tradeoffs}`;
+      const thumbnail = this.previewTemplate.content.cloneNode(true) as DocumentFragment;
+      const thumbnailArt = thumbnail.querySelector<HTMLElement>(".class-preview");
+      if (thumbnailArt) {
+        thumbnailArt.classList.add("class-preview--thumbnail");
+        thumbnailArt.dataset.classId = definition.id;
+        const thumbnailMark = thumbnailArt.querySelector<HTMLElement>(".class-preview-mark");
+        if (thumbnailMark) thumbnailMark.textContent = definition.name.slice(0, 1).toUpperCase();
+      }
       const loadout = getDefaultSoldierLoadout(definition.id);
       const weapons = document.createElement("span");
       weapons.className = "class-option-summary";
@@ -366,7 +383,7 @@ export class SoldierClassSelection {
       }
       details.append(copy);
 
-      button.append(title, weapons, tools);
+      button.append(thumbnail, title, roleSummary, strengthSummary, tradeoffSummary, weapons, tools);
       button.addEventListener("click", () => this.select(definition.id));
       card.append(button, details);
       this.optionsElement.append(card);
@@ -448,9 +465,9 @@ export class SoldierClassSelection {
       card?.querySelectorAll<HTMLButtonElement>(".class-tool-choice").forEach((choice) => {
         choice.setAttribute("aria-pressed", String(selectedTools.some((tool) => tool === choice.dataset.toolOptionId)));
       });
-      const preview = button.querySelector<HTMLElement>(".class-preview");
+      const preview = card?.querySelector<HTMLElement>(".class-option-details .class-preview");
       if (preview) preview.dataset.classId = id;
-      const mark = button.querySelector<HTMLElement>(".class-preview-mark");
+      const mark = preview?.querySelector<HTMLElement>(".class-preview-mark");
       if (mark) mark.textContent = optionDefinition?.name.slice(0, 1).toUpperCase() ?? "";
     }
   }
