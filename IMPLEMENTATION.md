@@ -417,7 +417,7 @@ Implemented on feature/progressive-deploy-map-flow-v2 (pending review/merge).
 - Reworked Deploy into a mode-scoped map gallery. The map card uses the existing rotating 3D preview, authored map name/description and factual summary tags from canonical map metadata.
 - No map is selected on entry. Selecting the map collapses the gallery to a compact preview/name/description summary and reveals class selection. Change Map returns to the gallery and hides class configuration.
 - Added a validated presentation state model and tests for initial map-first state, compatible map selection, invalid map rejection and returning to map selection.
-- Class details remain collapsed until map selection. Selected class details now show role, qualitative strengths/trade-offs, current class artwork and grouped weapon/optic, class equipment and protection configuration.
+- Class details remain hidden until map selection. All five class choices show compact class artwork, role, strengths/trade-offs and weapon/equipment summaries; the selected class expands with larger artwork and grouped weapon/optic, class equipment and protection configuration.
 - The Deploy action remains disabled until the player selects a map and the existing server session is ready.
 - Preserves the stylesheet-in-head loading fix and regression test already merged to main; this change does not replace that fix.
 
