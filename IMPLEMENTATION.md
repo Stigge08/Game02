@@ -432,3 +432,10 @@ Implemented on feature/progressive-deploy-map-flow-v2 (pending review/merge).
 - Preserves the stylesheet-in-head loading fix and regression test already merged to main; this change does not replace that fix.
 
 Verification not run for this branch: focused Deploy selection tests, full npm test, npm run check and npm run build. Main already contains a successful stylesheet regression test and build result for the flash fix, but that is not verification of these new UI changes. No browser or viewport review was run. Owner review remains for the existing 320×568, 390×844, 844×390, 768×1024, 1024×768 and 1440×900 matrix, including mode switching, gallery collapse/expand, class/loadout selection and session confirmation.
+
+
+### Global online-player counter (feature branch)
+
+- Added a live human-player total to the persistent menu tab strip. The authoritative server aggregates connected session IDs across active Training Range, Checkpoint and Base Destruction rooms and broadcasts count changes; bots are excluded. Join, leave and reconnect refresh the aggregate.
+- Scope is one running game-server process. A horizontally scaled deployment would require shared presence (e.g. Redis) before presenting this as a deployment-wide count.
+- Automated tests/build and owner browser/two-client validation have not yet been run for this branch.
