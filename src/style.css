@@ -3396,6 +3396,11 @@ button {
 .class-config-group .class-choice-list select {
   min-height: 38px;
 }
+.class-config-group .class-choice-list > * {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .deploy-utility-actions {
   display: flex;
   flex-wrap: wrap;
