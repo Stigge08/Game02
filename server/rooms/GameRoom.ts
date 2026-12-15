@@ -203,7 +203,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   pickSpawn = () => SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
 
   messages = {
-    [SESSION_MESSAGES.synchronize]: (client: Client) => this.sendSessionSnapshot(client),
+    [SESSION_MESSAGES.synchronize]: (client: Client) => {
+      this.sendSessionSnapshot(client);
+      client.send(MESSAGES.onlineCount, { count: GameRoom.onlineHumans.size });
+    },
     [MESSAGES.repairIntent]: (client: Client, target: unknown) => {
       const id = client.sessionId;
       if (target === null) {
