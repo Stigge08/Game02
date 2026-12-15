@@ -2422,17 +2422,28 @@ button {
     font-size: clamp(8px, 2vw, 10px);
   }
 
-  .session-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--ui-space-2);
+  .mode-selection-heading {
+    align-items: start;
+    flex-direction: column;
+    gap: 7px;
   }
 
-  .session-actions > :where(a, button) {
+  .mode-selection-note {
+    max-width: none;
+    text-align: left;
+  }
+
+  .mode-selection-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mode-card {
+    min-height: 112px;
+    padding: 13px;
+  }
+
+  .mode-card-footer {
     min-height: var(--ui-touch-target);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .class-option-details {
