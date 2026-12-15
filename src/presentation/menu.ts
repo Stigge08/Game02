@@ -16,10 +16,13 @@ export type MenuElements = {
   settingsButton: HTMLButtonElement;
   classTabButton: HTMLButtonElement;
   classPanel: HTMLElement & { hidden: boolean };
-  settingsPlayerPanel: HTMLElement & { hidden: boolean };
-  settingsPlayerTabButton: HTMLButtonElement;
+  settingsControlsPanel: HTMLElement & { hidden: boolean };
+  settingsGameplayPanel: HTMLElement & { hidden: boolean };
+  settingsControlsTabButton: HTMLButtonElement;
+  settingsGameplayTabButton: HTMLButtonElement;
   settingsToolsTabButton: HTMLButtonElement;
-  devDiagnostics: HTMLElement & { hidden: boolean };
+  controlsQuickAccessButton: HTMLButtonElement;
+  controlsDeployPanel: HTMLElement & { hidden: boolean };
   game: HTMLElement & { classList: DOMTokenList };
   playButton: HTMLButtonElement;
   playButtonLabel: HTMLElement;
@@ -29,12 +32,14 @@ export type MenuElements = {
   botDifficultyInput: HTMLInputElement;
   botDifficultyOutput: HTMLOutputElement;
   playerViewSelect: HTMLSelectElement;
+  devDiagnostics: HTMLElement;
   devPerformance: HTMLElement;
   devPhysics: HTMLElement;
 };
 
-export class GameMenu {
+type SettingsSection = "controls" | "gameplay" | "tools";
 
+export class GameMenu {
   constructor(
     private readonly elements: MenuElements,
     private readonly onSensitivityChange: (value: number) => void,
@@ -43,13 +48,16 @@ export class GameMenu {
     private readonly onPlayerViewChange: (mode: PlayerViewMode) => void = () => {},
   ) {
     this.bind();
-    this.selectSettingsSubtab("player");
+    this.selectSettingsSubtab("gameplay");
   }
 
-  openSettings(): void {
+  openSettings(section: SettingsSection = "gameplay"): void {
     this.elements.game.classList.add("menu-open");
     this.selectTab("settings");
+    this.selectSettingsSubtab(section);
   }
+
+  openControls(): void { this.openSettings("controls"); }
 
   closeSettings(): void {
     this.selectTab("class");
@@ -72,11 +80,20 @@ export class GameMenu {
     this.elements.playButton.setAttribute("aria-label", label);
   }
 
-  selectSettingsSubtab(tab: "player" | "tools"): void {
-    this.elements.settingsPlayerPanel.hidden = tab !== "player";
+  selectSettingsSubtab(tab: SettingsSection): void {
+    this.elements.settingsControlsPanel.hidden = tab !== "controls";
+    this.elements.settingsGameplayPanel.hidden = tab !== "gameplay";
     this.elements.devDiagnostics.hidden = tab !== "tools";
-    this.elements.settingsPlayerTabButton.setAttribute("aria-selected", String(tab === "player"));
+    this.elements.settingsControlsTabButton.setAttribute("aria-selected", String(tab === "controls"));
+    this.elements.settingsGameplayTabButton.setAttribute("aria-selected", String(tab === "gameplay"));
     this.elements.settingsToolsTabButton.setAttribute("aria-selected", String(tab === "tools"));
+  }
+
+  toggleDeployControls(): void {
+    const open = this.elements.controlsDeployPanel.hidden;
+    this.elements.controlsDeployPanel.hidden = !open;
+    this.elements.controlsQuickAccessButton.setAttribute("aria-expanded", String(open));
+    this.elements.controlsQuickAccessButton.textContent = open ? "HIDE CONTROLS" : "VIEW CONTROLS";
   }
 
   updateDiagnostics(performanceText: string, physicsText: string): void {
@@ -87,26 +104,43 @@ export class GameMenu {
   private bind(): void {
     this.elements.classTabButton.addEventListener("click", () => this.selectTab("class"));
     this.elements.settingsButton.addEventListener("click", () => this.openSettings());
-    this.elements.settingsPlayerTabButton.addEventListener("click", () => this.selectSettingsSubtab("player"));
+    this.elements.settingsControlsTabButton.addEventListener("click", () => this.selectSettingsSubtab("controls"));
+    this.elements.settingsGameplayTabButton.addEventListener("click", () => this.selectSettingsSubtab("gameplay"));
     this.elements.settingsToolsTabButton.addEventListener("click", () => this.selectSettingsSubtab("tools"));
+    this.elements.controlsQuickAccessButton.addEventListener("click", () => this.toggleDeployControls());
     this.elements.resetSceneButton.addEventListener("click", () => this.onResetScene());
-    for (const [button, tab] of [
-      [this.elements.classTabButton, "class"],
-      [this.elements.settingsButton, "settings"],
-    ] as const) {
+
+    const menuTabs = [
+      { id: "class" as const, button: this.elements.classTabButton },
+      { id: "settings" as const, button: this.elements.settingsButton },
+    ];
+    for (const { button, id } of menuTabs) {
       button.addEventListener("keydown", (event) => {
         const key = (event as KeyboardEvent).key;
         if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
         event.preventDefault();
-        const available = [
-          { id: "class" as const, button: this.elements.classTabButton },
-          { id: "settings" as const, button: this.elements.settingsButton },
-        ];
-        const current = available.findIndex((entry) => entry.id === tab);
-        const next = key === "Home" ? 0 : key === "End" ? available.length - 1
-          : (current + (key === "ArrowRight" ? 1 : available.length - 1)) % available.length;
-        available[next].button.focus();
-        this.selectTab(available[next].id);
+        const current = menuTabs.findIndex((entry) => entry.id === id);
+        const next = key === "Home" ? 0 : key === "End" ? menuTabs.length - 1
+          : (current + (key === "ArrowRight" ? 1 : menuTabs.length - 1)) % menuTabs.length;
+        menuTabs[next].button.focus();
+        this.selectTab(menuTabs[next].id);
+      });
+    }
+    const settingsTabs = [
+      { id: "controls" as const, button: this.elements.settingsControlsTabButton },
+      { id: "gameplay" as const, button: this.elements.settingsGameplayTabButton },
+      { id: "tools" as const, button: this.elements.settingsToolsTabButton },
+    ];
+    for (const { button, id } of settingsTabs) {
+      button.addEventListener("keydown", (event) => {
+        const key = (event as KeyboardEvent).key;
+        if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+        event.preventDefault();
+        const current = settingsTabs.findIndex((entry) => entry.id === id);
+        const next = key === "Home" ? 0 : key === "End" ? settingsTabs.length - 1
+          : (current + (key === "ArrowRight" ? 1 : settingsTabs.length - 1)) % settingsTabs.length;
+        settingsTabs[next].button.focus();
+        this.selectSettingsSubtab(settingsTabs[next].id);
       });
     }
     this.elements.sensitivityInput.addEventListener("input", () => {
