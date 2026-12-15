@@ -1453,6 +1453,7 @@ const HELMET_FADE_SECONDS = 0.35;
 
 let pointerLocked = false;
 let scoreboardKeyboardHeld = false;
+let scoreboardRefreshAt = 0;
 let aimHeld = false;
 let fireHeld = false;
 let stickyBombMode: "bomb" | "detonator" = "bomb";
@@ -3403,7 +3404,10 @@ function animate(now: number) {
   requestAnimationFrame(animate);
   damageIndicator.update(player.yaw, now);
   performanceMonitor.sample(now);
-  if (scoreboard.isVisible) scoreboard.update(network?.getScoreboardSnapshot(), network?.localId);
+  if (scoreboard.isVisible && now - scoreboardRefreshAt >= 200) {
+    scoreboardRefreshAt = now;
+    scoreboard.update(network?.getScoreboardSnapshot(), network?.localId);
+  }
   gameMenu.updateDiagnostics(
     performanceReadout.textContent ?? "FPS --",
     physicsReadout.textContent ??
