@@ -9,7 +9,7 @@ const ICONS: Record<SoldierClassId, { label: string; path: string; filled?: bool
 };
 
 export function classLabel(classId: string): string {
-  return ICONS[classId as SoldierClassId]?.label ?? "Unknown";
+  return Object.prototype.hasOwnProperty.call(ICONS, classId) ? ICONS[classId as SoldierClassId].label : "Unknown";
 }
 
 /** Canonical, accessible class emblem used by match roster surfaces. */
