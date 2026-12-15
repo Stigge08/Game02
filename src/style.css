@@ -1052,6 +1052,27 @@ button {
   backdrop-filter: blur(12px);
 }
 
+.online-player-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  padding: 0 10px;
+  color: #aebbb3;
+  font: 700 9px/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.online-player-count i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 8px #d7ed9f55;
+}
+
 .menu-tabs button {
   min-height: 38px;
   padding: 0 14px;
@@ -1802,6 +1823,12 @@ button {
 }
 
 @media (max-width: 600px) {
+  .online-player-count {
+    flex: 1 1 100%;
+    min-height: 28px;
+    margin-right: 0;
+    padding: 0 4px;
+  }
   .status-card {
     top: 16px;
     left: 16px;
