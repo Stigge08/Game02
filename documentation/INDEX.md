@@ -30,6 +30,10 @@ Use this page to find the one document that owns a topic. Read only the document
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
 
+## Visual references
+
+- [Game02 Art Reference Board](production/art-reference-board.md) — curated environment, natural landscape, weapon, mechanical-detail and destruction references with notes on what to borrow and what to avoid. External links are inspiration only, not licensed game assets.
+
 ## Developer tooling
 
 - [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering. The Settings > Tools area groups Options, Asset Browser and Character Rig subtabs.
