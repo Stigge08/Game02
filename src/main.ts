@@ -3150,7 +3150,7 @@ browserInput = new BrowserInputAdapter(
     return;
   }
   if (performanceMonitor.isBenchmarking) return;
-  if ([CONTROL_CODES.jump, CONTROL_CODES.crouchLeft, CONTROL_CODES.crouchRight].includes(event.code)) {
+  if (([CONTROL_CODES.jump, CONTROL_CODES.crouchLeft, CONTROL_CODES.crouchRight] as readonly string[]).includes(event.code)) {
     event.preventDefault();
   }
 
@@ -3163,7 +3163,7 @@ browserInput = new BrowserInputAdapter(
     } else setToast("PUNCH UNAVAILABLE");
     return;
   }
-  if (localPunchElapsed() !== undefined && [CONTROL_CODES.interact, CONTROL_CODES.grenade, CONTROL_CODES.deployable, CONTROL_CODES.reload].includes(event.code)) return;
+  if (localPunchElapsed() !== undefined && ([CONTROL_CODES.interact, CONTROL_CODES.grenade, CONTROL_CODES.deployable, CONTROL_CODES.reload] as readonly string[]).includes(event.code)) return;
   if (event.code === CONTROL_CODES.interact && beginRevive()) return;
   if (artilleryView.owner) {
     if (artilleryView.aiming) {
