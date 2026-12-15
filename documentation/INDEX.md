@@ -35,6 +35,10 @@ Use this page to find the one document that owns a topic. Read only the document
 - [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering. The Settings > Tools area groups Options, Asset Browser and Character Rig subtabs.
 - Implementation entry points: `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts` and the Character Rig showcase in `src/presentation/animationGallery.ts`.
 
+## Production UI
+
+- [Production UI, responsive menus and match scoreboard plan](plans/production-ui-mobile-scoreboard.md) — coordinated launch/deploy redesign, always-visible Settings and Tools, canonical controls legend, responsive overlays, and desktop/mobile hold-to-view scoreboard.
+
 ## Gameplay migration
 
 - [Global gameplay rules delivery plan](plans/global-gameplay-settings.md) — finite ammunition, resupply, melee, lifecycle camera, spotting and results.
