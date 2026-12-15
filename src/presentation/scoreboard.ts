@@ -59,7 +59,7 @@ function simulatedBonus(id: string, round: number): number {
     hash = Math.imul(hash, 16777619);
   }
   hash ^= round;
-  return 150 + ((hash >>> 0) % 351) + round * 7;
+  return 150 + ((hash >>> 0) % 351) + Math.max(0, round) * 351;
 }
 
 function kdRatio(kills: number, deaths: number): string {
