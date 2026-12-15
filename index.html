@@ -220,7 +220,7 @@
         <button id="scoreboard-hold" class="scoreboard-hold" type="button" aria-label="Hold to view scoreboard">HOLD SCOREBOARD</button>
       </section>
 
-      <section id="match-scoreboard" class="match-scoreboard" aria-hidden="true" aria-label="Live match scoreboard" hidden>
+      <section id="match-scoreboard" class="match-scoreboard" aria-hidden="true" aria-labelledby="scoreboard-title" aria-describedby="scoreboard-note" hidden>
         <div class="scoreboard-panel">
           <header class="scoreboard-header">
             <div>
@@ -260,7 +260,7 @@
       <section class="start-screen" id="start-screen" role="dialog" aria-modal="true" aria-hidden="false" aria-labelledby="menu-dialog-title">
         <div class="start-panel">
           <h1 id="menu-dialog-title" class="visually-hidden">Deploy and game settings</h1>
-          <nav class="menu-tabs" role="tablist" aria-label="Nebulizer menu">
+          <nav class="menu-tabs" role="group" aria-label="Menu sections">
             <button id="play-button" type="button" class="primary-action">
               <span id="play-button-label">ENTER RANGE</span
               ><b aria-hidden="true">↗</b>
@@ -268,18 +268,18 @@
             <button
               id="class-tab"
               type="button"
-              role="tab"
               aria-controls="class-panel"
-              aria-selected="true"
+              aria-pressed="true"
+              tabindex="0"
             >
               DEPLOY
             </button>
             <button
               id="settings-button"
               type="button"
-              role="tab"
               aria-controls="settings-panel"
-              aria-selected="false"
+              aria-pressed="false"
+              tabindex="-1"
             >
               SETTINGS
             </button>
@@ -347,7 +347,7 @@
           <section
             class="menu-panel class-panel"
             id="class-panel"
-            role="tabpanel"
+            role="region"
             aria-labelledby="class-tab"
           >
             <p>Select a profile, then deploy to the selected mode.</p>
@@ -453,15 +453,15 @@
           <section
             class="menu-panel settings-panel"
             id="settings-panel"
-            role="tabpanel"
+            role="region"
             aria-labelledby="settings-button"
             hidden
           >
             <div class="settings-heading"><span>SETTINGS</span></div>
             <nav class="settings-subtabs" role="tablist" aria-label="Settings sections">
-              <button id="settings-controls-tab" type="button" role="tab" aria-controls="settings-controls-panel" aria-selected="false">CONTROLS</button>
-              <button id="settings-gameplay-tab" type="button" role="tab" aria-controls="settings-gameplay-panel" aria-selected="true">GAMEPLAY</button>
-              <button id="settings-tools-tab" type="button" role="tab" aria-controls="dev-diagnostics" aria-selected="false">TOOLS</button>
+              <button id="settings-controls-tab" type="button" role="tab" tabindex="-1" aria-controls="settings-controls-panel" aria-selected="false">CONTROLS</button>
+              <button id="settings-gameplay-tab" type="button" role="tab" tabindex="0" aria-controls="settings-gameplay-panel" aria-selected="true">GAMEPLAY</button>
+              <button id="settings-tools-tab" type="button" role="tab" tabindex="-1" aria-controls="dev-diagnostics" aria-selected="false">TOOLS</button>
             </nav>
             <section id="settings-controls-panel" class="settings-subpanel controls-legend" role="tabpanel" aria-labelledby="settings-controls-tab" hidden>
               <p>Current gameplay bindings. This read-only reference shares its definitions with gameplay input; remapping is not implemented yet.</p>
@@ -518,16 +518,17 @@
                 id="dev-overview-tab"
                 type="button"
                 role="tab"
+                tabindex="0"
                 aria-controls="dev-overview-panel"
                 aria-selected="true"
               >
                 OPTIONS
               </button>
-              <button id="dev-asset-tab" type="button" role="tab"
+              <button id="dev-asset-tab" type="button" role="tab" tabindex="-1"
                 aria-controls="dev-asset-panel" aria-selected="false">
                 ASSET BROWSER
               </button>
-              <button id="dev-rig-tab" type="button" role="tab"
+              <button id="dev-rig-tab" type="button" role="tab" tabindex="-1"
                 aria-controls="dev-rig-panel" aria-selected="false">
                 CHARACTER RIG
               </button>
