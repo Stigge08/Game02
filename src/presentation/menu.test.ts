@@ -223,6 +223,25 @@ describe("categorized settings and controls access", () => {
     expect(elements.startScreen.removeAttribute).toHaveBeenCalledWith("aria-modal");
   });
 
+  it("wraps keyboard focus at the menu boundaries", () => {
+    const elements = createElements();
+    const first = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
+    const last = { closest: () => null, getAttribute: () => null, focus: vi.fn() };
+    elements.startScreen.querySelectorAll = vi.fn(() => [first, last]) as unknown as typeof elements.startScreen.querySelectorAll;
+    elements.startScreen.ownerDocument.activeElement = {} as Element;
+    elements.startScreen.contains = vi.fn(() => false);
+    const listeners = new Map<string, EventListener>();
+    elements.startScreen.addEventListener = vi.fn((type, listener) => listeners.set(type, listener as EventListener));
+    const menu = new GameMenu(elements, vi.fn());
+    menu.openDeployMenu();
+    const preventDefault = vi.fn();
+    listeners.get("keydown")?.({
+      key: "Tab", code: "Tab", shiftKey: true, preventDefault, stopPropagation: vi.fn(),
+    } as unknown as KeyboardEvent);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(last.focus).toHaveBeenCalledOnce();
+  });
+
   it("uses Escape as back navigation from Settings and keeps Deploy open", () => {
     const elements = createElements();
     const menu = new GameMenu(elements, vi.fn());
