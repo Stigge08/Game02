@@ -1,11 +1,12 @@
 import type { PlayerViewMode } from "./playerView.js";
+import { CONTROL_CODES } from "./controlBindings.js";
 
 export function handleRespawnShortcut(
   event: Pick<KeyboardEvent, "code" | "repeat" | "preventDefault">,
   promptVisible: boolean,
   requestRespawn: () => void,
 ): boolean {
-  if (!promptVisible || (event.code !== "Space" && event.code !== "Enter" && event.code !== "NumpadEnter")) return false;
+  if (!promptVisible || (event.code !== CONTROL_CODES.jump && event.code !== "Enter" && event.code !== "NumpadEnter")) return false;
   event.preventDefault();
   if (!event.repeat) requestRespawn();
   return true;
