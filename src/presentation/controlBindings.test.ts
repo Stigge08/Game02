@@ -13,6 +13,7 @@ describe("canonical control bindings", () => {
     expect(listed).toContain(CONTROL_CODES.crouchLeft);
     expect(listed).toContain(CONTROL_CODES.crouchRight);
     expect(listed).toContain(CONTROL_CODES.jump);
+    expect(listed).toContain(CONTROL_CODES.confirmRespawn);
     expect(listed).toContain(CONTROL_CODES.interact);
     expect(listed).toContain(CONTROL_CODES.deployable);
     expect(listed).toContain(CONTROL_CODES.grenade);
