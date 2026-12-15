@@ -40,7 +40,7 @@ function createElements(): MenuElements {
     } as unknown as HTMLButtonElement,
     settingsPlayerPanel: { hidden: false } as unknown as HTMLElement & { hidden: boolean },
     settingsPlayerTabButton: { addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
-    settingsToolsTabButton: { hidden: true, addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
+    settingsToolsTabButton: { hidden: false, addEventListener: vi.fn(), setAttribute: vi.fn() } as unknown as HTMLButtonElement,
     classPanel: {
       hidden: false,
     } as unknown as HTMLElement & { hidden: boolean },
@@ -96,7 +96,7 @@ describe("GameMenu", () => {
     expect(elements.game.classList.add).not.toHaveBeenCalledWith("menu-open");
   });
 
-  it("changes camera view from normal Settings without enabling Developer Mode", () => {
+  it("changes camera view from normal Settings", () => {
     const elements = createElements();
     const listeners = new Map<string, EventListener>();
     elements.playerViewSelect.addEventListener = vi.fn((type, listener) => listeners.set(type, listener as EventListener));
