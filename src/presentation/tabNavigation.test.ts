@@ -9,7 +9,7 @@ describe("tablist keyboard navigation", () => {
     ["ArrowLeft", 0, 2],
     ["Home", 2, 0],
     ["End", 0, 2],
-  ])("moves focus with %s", (key, current, expected) => {
+  ] as const)("moves focus with %s", (key, current, expected) => {
     const tabs = createTabs();
     const preventDefault = vi.fn();
     const next = moveTabFocus({ key, preventDefault }, tabs, current);
