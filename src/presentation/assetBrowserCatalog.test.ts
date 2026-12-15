@@ -10,6 +10,10 @@ describe("unified asset browser catalog", () => {
   });
   it("classifies authored model families from canonical ids and paths", () => {
     expect(getAssetCategory("assault-rifle")).toBe("weapons");
+    expect(getAssetCategory("grenade-launcher")).toBe("weapons");
+    expect(ASSET_CATALOG.filter((asset) => asset.category === "effects").map((asset) => asset.id)).toEqual([
+      "runtime-explosion-standard", "runtime-launcher-burst", "runtime-barrel-burst", "runtime-fire",
+    ]);
     expect(getAssetCategory("helmet-assault")).toBe("protection");
     expect(getAssetCategory("barrel-explosive")).toBe("props");
     expect(getAssetCategory("compact-artillery", "../../art/equipment/compact-artillery/compact-artillery.glb")).toBe("equipment");

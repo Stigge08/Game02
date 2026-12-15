@@ -1,13 +1,13 @@
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
 import { getSoldierArmorProfile } from "../../shared/soldierProtection.js";
-import { WEAPON_CATALOGUE } from "../../shared/weapons.js";
+import { WEAPON_CATALOGUE, LAUNCHER_CATALOGUE } from "../../shared/weapons.js";
 
 export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "effects" | "characters" | "other";
 export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string };
 
 const glbUrls = import.meta.glob<string>("../../art/**/*.glb", { eager: true, import: "default", query: "?url" });
-const weaponIds = new Set(WEAPON_CATALOGUE.map((weapon) => weapon.id));
+const weaponIds = new Set([...WEAPON_CATALOGUE, ...LAUNCHER_CATALOGUE].map((weapon) => weapon.id));
 const toolAssetIds: Record<string, readonly string[]> = {
   "breach-kit": ["breach-charge", "breach-detonator"],
   "medical-kit": ["medical-pack-standard"], "medical-kit-upgraded": ["medical-pack-upgraded"],
@@ -19,7 +19,7 @@ const toolAssetIds: Record<string, readonly string[]> = {
 
 export function getAssetCategory(id: string, source = ""): AssetCategory {
   const folder = source.toLowerCase();
-  if (folder.includes("/effects/") || /(^|-)effects?($|-)/.test(id)) return "effects";
+  if (folder.includes("/effects/") || id.startsWith("runtime-") || /(^|-)effects?($|-)/.test(id)) return "effects";
   if (id.startsWith("helmet-") || id.startsWith("armor-")) return "protection";
   if (weaponIds.has(id)) return "weapons";
   if (id.startsWith("barrel-") || id === "supply-locker") return "props";
@@ -55,6 +55,10 @@ export const ASSET_CATALOG: readonly AssetCatalogEntry[] = [
   { id: "procedural-soldier-rig", name: "Procedural Soldier Rig", category: "characters",
     source: "src/game/ragdoll.ts + animation showcase",
     description: "The soldier body is procedural rather than a standalone GLB. The retained rig showcase covers locomotion, transitions, downed and death states." },
+  { id: "runtime-explosion-standard", name: "Standard Explosion", category: "effects", source: "src/adapters/rendering/three/explosionEffects.ts", description: "Isolated preview of the same layered standard explosion renderer used by gameplay." },
+  { id: "runtime-launcher-burst", name: "Launcher Burst", category: "effects", source: "src/adapters/rendering/three/explosionEffects.ts", description: "Layered launcher visual preset from the live presentation effect system." },
+  { id: "runtime-barrel-burst", name: "Barrel Follow-up Explosion", category: "effects", source: "src/adapters/rendering/three/explosionEffects.ts", description: "Large two-stage barrel burst and smoke follow-up from the gameplay effect renderer." },
+  { id: "runtime-fire", name: "Fire & Embers", category: "effects", source: "src/adapters/rendering/three/fireEffect.ts", description: "Procedural flame, heat shimmer and ember preview from the live fire visual." },
   ...authoredEntries,
 ];
 

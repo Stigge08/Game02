@@ -39,7 +39,7 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 - Added a Vite-discovered catalog for authored GLB files, a procedural-soldier placeholder entry, category/search filters, a shared scissored WebGL renderer for rotating visible gallery tiles and a selected-asset inspector.
 - Class filtering derives from canonical `getDefaultSoldierLoadout` and fixed armor profiles; alternative-only gear is not mislabeled as default. The current character body is procedural and is explicitly not represented as a standalone GLB.
 - Authored clip dropdowns are populated from selected GLB animation tracks, with play/pause, loop and speed. First-/third-person modes currently change inspection framing and disclose that a shared export may be reused; they do not claim separate mesh assets.
-- The original Animations tab/gallery remains intact in parallel until parity and owner review. No standalone effect GLBs were present in the current art catalog; effect preview registration remains a follow-up when effects are exposed as authored assets.
+- The original Animations tab/gallery remains intact in parallel until parity and owner review. The art tree has no effect GLBs; the browser instead adds isolated preview entries for the existing runtime standard/launcher/barrel explosion presets and FireEffect renderer. These are live presentation previews, not standalone source art files.
 - Catalog tests were added for discovery, categories, default class associations and filtering. Execution evidence is pending; this workspace could not run local npm commands. No browser/gameplay/two-client playtest was performed.
 
 ## Planned or not implemented

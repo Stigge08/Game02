@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { ExplosionEffects } from "../adapters/rendering/three/explosionEffects.js";
+import { FireEffect } from "../adapters/rendering/three/fireEffect.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
 import { ASSET_CATALOG, getAssetClassIds, type AssetCatalogEntry, type AssetCategory, searchAssets } from "./assetBrowserCatalog.js";
 
@@ -7,9 +9,12 @@ type RecordAsset = { entry: AssetCatalogEntry; root?: THREE.Group; gltf?: GLTF; 
 const labels: Record<AssetCategory, string> = { weapons:"Weapons", protection:"Helmets & Armor", equipment:"Equipment & Deployables", props:"Props", effects:"Effects", characters:"Characters", other:"Other" };
 function disposeObject(root: THREE.Object3D) {
   root.traverse(node => {
-    if (!(node instanceof THREE.Mesh)) return;
-    node.geometry.dispose();
-    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+    let materials: THREE.Material[] = [];
+    if (node instanceof THREE.Mesh || node instanceof THREE.Points) {
+      node.geometry.dispose();
+      materials = Array.isArray(node.material) ? node.material : [node.material];
+    } else if (node instanceof THREE.Sprite) materials = [node.material];
+    for (const material of materials) {
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
       material.dispose();
     }
@@ -32,6 +37,9 @@ export class AssetBrowser {
   private readonly loopInput: HTMLInputElement;
   private readonly speedSelect: HTMLSelectElement;
   private readonly renderer?: THREE.WebGLRenderer;
+  private readonly explosionEffects?: ExplosionEffects;
+  private readonly fireEffect?: FireEffect;
+  private effectAge = 0;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
   private readonly loader = new GLTFLoader();
@@ -95,6 +103,9 @@ export class AssetBrowser {
       this.layer.append(renderer.domElement); this.renderer = renderer;
       this.scene.add(new THREE.HemisphereLight(0xffffff, 0x66715f, 2.2));
       const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(4,7,6); this.scene.add(key);
+      this.explosionEffects = new ExplosionEffects(this.scene);
+      this.fireEffect = new FireEffect();
+      this.scene.add(this.fireEffect.root);
     } catch (error) { this.status.textContent = `3D preview unavailable: ${String(error)}. Catalog filters remain usable.`; }
 
     this.buildCards(); this.selectAsset(this.selectedId); this.bind();
@@ -109,6 +120,19 @@ export class AssetBrowser {
     const dt = Math.min(delta, 0.05);
     for (const record of this.records.values()) if (record.root) record.root.rotation.y += dt * 0.45;
     const selected = this.records.get(this.selectedId);
+    if (selected?.entry.category === "effects" && this.playing) {
+      if (this.selectedId === "runtime-fire") this.fireEffect?.update(dt, 0.82);
+      else {
+        this.fireEffect?.update(0, 0);
+        this.explosionEffects?.update(dt);
+        this.effectAge += dt;
+        const restartAfter = this.selectedId === "runtime-explosion-standard" ? 1.45 : 3.05;
+        if (this.effectAge >= restartAfter) this.startEffectPreview(this.selectedId);
+      }
+    } else {
+      this.fireEffect?.update(0, 0);
+      this.explosionEffects?.clear();
+    }
     if (selected?.mixer && selected.action && this.playing && !selected.action.paused) {
       selected.mixer.timeScale = Number(this.speedSelect.value); selected.mixer.update(dt);
     }
@@ -121,6 +145,7 @@ export class AssetBrowser {
       record.mixer?.stopAllAction();
       if (record.root) { disposeObject(record.root); this.scene.remove(record.root); }
     }
+    disposeObject(this.scene);
     this.renderer?.dispose(); this.renderer?.forceContextLoss(); this.host.replaceChildren();
   }
 
@@ -130,7 +155,9 @@ export class AssetBrowser {
       const button = document.createElement("button"); button.type = "button"; button.className = "asset-browser-card";
       button.dataset.assetId = entry.id; button.setAttribute("aria-pressed", "false");
       const preview = document.createElement("span"); preview.className = "asset-browser-preview-target asset-browser-card-preview";
-      preview.dataset.previewAsset = entry.id; if (entry.category === "characters") preview.classList.add("asset-browser-procedural");
+      preview.dataset.previewAsset = entry.id;
+      if (entry.category === "characters") preview.classList.add("asset-browser-procedural");
+      if (entry.category === "effects") preview.classList.add("asset-browser-effect");
       const title = document.createElement("strong"); title.textContent = entry.name;
       const meta = document.createElement("small"); meta.textContent = labels[entry.category];
       button.append(preview,title,meta); button.addEventListener("click",()=>this.selectAsset(entry.id),{signal:this.abort.signal});
@@ -148,8 +175,14 @@ export class AssetBrowser {
     classFilter.addEventListener("change",filter,{signal:this.abort.signal});
     this.animationSelect.addEventListener("change",()=>this.playSelectedClip(),{signal:this.abort.signal});
     this.playButton.addEventListener("click",()=>{
-      this.playing=!this.playing; const rec=this.records.get(this.selectedId);
-      if(rec?.action) rec.action.paused=!this.playing; this.playButton.textContent=this.playing?"PAUSE":"PLAY";
+      const rec=this.records.get(this.selectedId);this.playing=!this.playing;
+      if(rec?.entry.category==="effects"){
+        if(this.playing)this.startEffectPreview(this.selectedId);
+        else{this.explosionEffects?.clear();this.fireEffect?.update(0,0);}
+        this.playButton.textContent=this.playing?"PAUSE FX":"PLAY FX";return;
+      }
+      if(rec?.action)rec.action.paused=!this.playing;
+      this.playButton.textContent=this.playing?"PAUSE":"PLAY";
     },{signal:this.abort.signal});
     this.loopInput.addEventListener("change",()=>this.playSelectedClip(),{signal:this.abort.signal});
     this.speedSelect.addEventListener("change",()=>{const rec=this.records.get(this.selectedId);if(rec?.mixer)rec.mixer.timeScale=Number(this.speedSelect.value);},{signal:this.abort.signal});
@@ -168,7 +201,9 @@ export class AssetBrowser {
   }
 
   private selectAsset(id:string):void {
-    const rec=this.records.get(id); if(!rec)return; this.selectedId=id;
+    const rec=this.records.get(id); if(!rec)return;
+    const previous=this.records.get(this.selectedId);previous?.mixer?.stopAllAction();rec.mixer?.stopAllAction();
+    this.selectedId=id;
     for(const [assetId,button] of this.cards)button.setAttribute("aria-pressed",String(assetId===id));
     this.detailPreview.dataset.previewAsset=id; this.detailName.textContent=rec.entry.name;
     this.detailMeta.textContent=`${labels[rec.entry.category]} · ${rec.entry.source}`;
@@ -178,11 +213,24 @@ export class AssetBrowser {
       ?"Weapon mesh. First-/third-person controls change inspection framing; the source GLB is shown and runtime may reuse one export for both."
       :rec.entry.category==="protection"?"Standalone protection mesh; socket fitting belongs to soldier presentation."
       :rec.entry.category==="characters"?"Procedural soldier body; no standalone character GLB is currently authored. The retained rig showcase remains below."
-      :rec.entry.category==="effects"?"Effect preview controls appear when authored clips are available."
+      :rec.entry.category==="effects"?"Runtime effect preview with replay/pause controls; the catalog exposes standard, launcher and barrel bursts plus fire/embers."
       :"Standalone authored model. Gameplay physics and behavior remain owned by runtime systems.";
     this.detailInfo.textContent=`${roleText} ${typeText} ${rec.entry.description}`;
-    this.populateAnimations(rec); this.playButton.disabled=!rec.gltf?.animations.length;
-    this.playButton.textContent="PLAY";this.playing=true;this.viewSelect.value="third-person";this.resizeRenderer();
+    this.detailPreview.classList.toggle("asset-browser-procedural",rec.entry.category==="characters");
+    this.detailPreview.classList.toggle("asset-browser-effect",rec.entry.category==="effects");
+    this.populateAnimations(rec);this.playButton.disabled=!(rec.gltf?.animations.length||rec.entry.category==="effects");
+    this.playButton.textContent=rec.entry.category==="effects"?"PAUSE FX":"PLAY";
+    this.playing=true;this.viewSelect.value="third-person";
+    if(rec.entry.category==="effects")this.startEffectPreview(id);
+    else{this.effectAge=0;this.explosionEffects?.clear();this.fireEffect?.update(0,0);}
+    this.resizeRenderer();
+  }
+
+  private startEffectPreview(id:string):void {
+    this.effectAge=0;this.explosionEffects?.clear();this.fireEffect?.update(0,0);
+    if(id==="runtime-fire"){this.fireEffect?.update(0,0.82);return;}
+    const visualPreset=id.includes("barrel")?"barrel":id.includes("launcher")?"launcher":undefined;
+    this.explosionEffects?.play(visualPreset?{x:0,y:0,z:0,visualPreset}:{x:0,y:0,z:0});
   }
 
   private populateAnimations(rec:RecordAsset):void {
@@ -207,7 +255,7 @@ export class AssetBrowser {
       while(cursor<queue.length&&!this.disposed){
         const rec=queue[cursor++];
         try{
-          const gltf=await this.loader.loadAsync(rec.entry.url!);if(this.disposed)return;
+          const gltf=await this.loader.loadAsync(rec.entry.url!);if(this.disposed){disposeObject(gltf.scene);return;}
           const root=new THREE.Group();root.name=`asset-preview:${rec.entry.id}`;root.add(gltf.scene);
           const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
           gltf.scene.position.sub(center);root.scale.setScalar(1.8/Math.max(size.x,size.y,size.z,0.001));
@@ -218,7 +266,12 @@ export class AssetBrowser {
     if(this.disposed)return;
     const failures=[...this.records.values()].filter(r=>r.error).length;
     this.status.textContent=`Catalog ${this.records.size} entries · ${this.loaded} GLB previews loaded${failures?` · ${failures} failed`:""}. Select an asset for clips and details.`;
-    const selected=this.records.get(this.selectedId);if(selected){this.populateAnimations(selected);this.playButton.disabled=!selected.gltf?.animations.length;if(selected.error)this.detailInfo.textContent+=` Preview error: ${selected.error}`;}
+    const selected=this.records.get(this.selectedId);if(selected){
+      this.populateAnimations(selected);
+      this.playButton.disabled=!(selected.gltf?.animations.length||selected.entry.category==="effects");
+      if(selected.entry.category==="effects")this.playButton.textContent=this.playing?"PAUSE FX":"PLAY FX";
+      if(selected.error)this.detailInfo.textContent+=` Preview error: ${selected.error}`;
+    }
     this.resizeRenderer();
   }
 
@@ -232,19 +285,28 @@ export class AssetBrowser {
     const canvas=renderer.domElement.getBoundingClientRect(),clip=this.scroll.getBoundingClientRect(),height=this.host.clientHeight;
     renderer.setScissorTest(false);renderer.clear();renderer.setScissorTest(true);
     for(const target of this.content.querySelectorAll<HTMLElement>("[data-preview-asset]")){
-      const id=target.dataset.previewAsset,rec=id?this.records.get(id):undefined;if(!rec?.root)continue;
+      const id=target.dataset.previewAsset,rec=id?this.records.get(id):undefined;if(!rec)continue;
+      const isEffect=rec.entry.category==="effects";
+      if(!rec.root&&!isEffect)continue;
+      if(isEffect&&id!==this.selectedId&&!target.hasAttribute("data-preview-detail"))continue;
       const r=target.getBoundingClientRect(),left=Math.max(r.left,clip.left,canvas.left),right=Math.min(r.right,clip.right,canvas.right),
         top=Math.max(r.top,clip.top,canvas.top),bottom=Math.min(r.bottom,clip.bottom,canvas.bottom);
       if(right<=left||bottom<=top)continue;
       const x=left-canvas.left,y=top-canvas.top,w=right-left,h=bottom-top;
       renderer.setViewport(x,height-y-h,w,h);renderer.setScissor(x,height-y-h,w,h);this.camera.aspect=w/h;
       const detail=target.hasAttribute("data-preview-detail"),first=detail&&this.viewSelect.value==="first-person";
-      const distance=first?2.1:detail?3.25:3.05;this.camera.position.set(first?0.12:0.85,first?0.2:0.62,distance);
+      const distance=isEffect?(detail?5.1:4.5):first?2.1:detail?3.25:3.05;
+      this.camera.position.set(first?0.12:0.85,first?0.2:0.62,distance);
       this.camera.lookAt(0,0,0);this.camera.updateProjectionMatrix();
-      for(const candidate of this.records.values())if(candidate.root)candidate.root.visible=candidate===rec;
+      for(const candidate of this.records.values())if(candidate.root)candidate.root.visible=!isEffect&&candidate===rec;
+      if(isEffect){
+        if(id==="runtime-fire"){this.explosionEffects?.clear();if(this.fireEffect)this.fireEffect.root.visible=true;}
+        else if(this.fireEffect)this.fireEffect.root.visible=false;
+      }else{this.explosionEffects?.clear();if(this.fireEffect)this.fireEffect.root.visible=false;}
       renderer.render(this.scene,this.camera);
     }
     for(const rec of this.records.values())if(rec.root)rec.root.visible=false;
+    if(this.selectedId!=="runtime-fire"&&this.fireEffect)this.fireEffect.root.visible=false;
     renderer.setScissorTest(false);
   }
 }

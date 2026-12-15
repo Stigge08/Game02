@@ -32,7 +32,7 @@ Developer controls are development-build-only. Gameplay testing uses repeatable 
 
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
 - **Animations:** the legacy isolated character/ragdoll showcase (temporarily retained while the unified browser is validated).
-- **Asset Browser:** dynamically discovers authored GLB files, previews models, exposes clip controls when clips are embedded, and filters assets using canonical class default loadouts.
+- **Asset Browser:** dynamically discovers authored GLB files, previews models, exposes clip controls when clips are embedded, filters assets using canonical class default loadouts, and previews runtime explosion presets/fire effects in isolation.
 
 The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Objective modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 

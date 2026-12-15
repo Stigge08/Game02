@@ -2145,3 +2145,5 @@ button {
 .asset-browser-card small{position:relative;z-index:3;color:#9eaca3;font:7px var(--mono)}
 .asset-browser-host :is(button,input,select):focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 @media(max-width:720px){.asset-browser-toolbar{grid-template-columns:1fr}.asset-browser-detail{grid-template-columns:1fr}.asset-browser-detail-preview{min-height:180px}.asset-browser-grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}}
+
+.asset-browser-effect::after{content:"✦";position:absolute;inset:0;display:grid;place-items:center;color:#ffca69;font:68px/1 sans-serif;text-shadow:0 0 22px #ff7822aa}
