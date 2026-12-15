@@ -229,7 +229,7 @@ The result should feel like one designed product, not a collection of unrelated 
 
 ### Phase 5 — In-game overlay and modal consistency
 
-**Implementation branch:** `feature/overlay-modal-consistency` (review and verification pending).
+**Implementation:** merged in PR #59. Automated and browser verification evidence remains pending.
 
 - Apply the shared design system to pause/deploy, loadout, connection, confirmation and results dialogs.
 - Standardize Escape/back, focus entry/restore, keyboard navigation and modal dismissal.
@@ -239,12 +239,18 @@ The result should feel like one designed product, not a collection of unrelated 
 
 ### Phase 6 — Live scoreboard and class icon system
 
+**Implementation branch:** `feature/live-hold-scoreboard` (implementation prepared; automated and owner browser verification pending).
+
 - Resolve Tab's current Training Range conflict and establish hold-to-view behavior in every mode.
 - Add a visible mobile press-and-hold scoreboard control plus menu access.
 - Define canonical class icon mapping and reuse it in the scoreboard (and class selection where practical).
 - Build a mode-aware scoreboard presentation model.
 - Use authoritative data for existing fields and a deterministic, clearly marked mock provider for untracked statistics.
 - Keep the scoreboard non-blocking and robust to blur, key release, touch cancellation, respawn, round end and menu transitions.
+- Prevent the browser's default Tab focus traversal only while the live gameplay scoreboard key is held; preserve ordinary Tab navigation in menus and dialogs.
+- Move the Training Range controls panel from Tab to T and update the canonical controls legend and README.
+- Use canonical SVG class emblems, authoritative player/team/kills/deaths data and mode-specific round values; isolate deterministic simulated points in the presentation model.
+- Add a visible mobile press-and-hold control and a Deploy-menu route to the scoreboard.
 
 **Exit gate:** correct live roster/class/team data appears; mode-specific team information is correct; simulated fields are clearly distinguished; desktop and touch interactions dismiss reliably.
 
