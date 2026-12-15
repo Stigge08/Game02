@@ -20,7 +20,8 @@ export const CONTROL_CODES = {
   grenade: "KeyG",
   melee: "KeyV",
   inspect: "KeyI",
-  trainingMenu: "Tab",
+  trainingMenu: "KeyT",
+  scoreboard: "Tab",
   benchmark: "KeyB",
   deployMenu: "Escape",
 } as const;
