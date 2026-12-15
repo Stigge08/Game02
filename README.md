@@ -29,7 +29,9 @@ This starts the game server and Vite together. Open the Vite URL and choose **En
 
 ## Play modes
 
-The Deploy menu links to three playable modes:
+The Deploy menu lets you choose a mode, review that mode's currently available map preview, and then choose a class/loadout. Each mode currently has one authored map.
+
+The three playable modes are:
 
 - **Training Range** — the default server-backed sandbox. Press Tab to choose a loadout or, as host, add, freeze, and clear bots and props.
 - **Checkpoint** — a 2v2 capture round for one to four humans, with bots filling empty slots. Capture the central point; first team to 60 wins. Open with `?mode=checkpoint`.
