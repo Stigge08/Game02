@@ -59,3 +59,10 @@ The animation gallery creates an isolated preview world and is excluded from pro
 - Isolated authored-asset viewer: `src/presentation/assetBrowser.ts`.
 
 Read only the affected presentation module and its tests for a focused UI task.
+
+## Live scoreboard controls
+
+- Tab is reserved for the non-pausing live scoreboard during gameplay. The browser's default focus traversal is prevented only while the gameplay canvas/session is active and Tab is held; menu and dialog Tab navigation remains available.
+- The Training Range host/loadout panel uses T instead. The canonical key is owned by `src/application/controlBindings.ts` and displayed through `src/presentation/controlBindings.ts`.
+- On touch layouts, a visible hold control opens the same scoreboard while pressed. Pointer release, cancellation, leaving the control, focus loss and menu transitions dismiss it. Deploy also provides an explicit scoreboard route for accessibility.
+- The scoreboard reads its roster and round snapshot from the live network client. It is presentation-only: it does not change server state, pause the room or acquire pointer lock.
