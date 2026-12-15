@@ -6,7 +6,7 @@ export function handleRespawnShortcut(
   promptVisible: boolean,
   requestRespawn: () => void,
 ): boolean {
-  if (!promptVisible || (event.code !== CONTROL_CODES.jump && event.code !== "Enter" && event.code !== "NumpadEnter")) return false;
+  if (!promptVisible || (event.code !== CONTROL_CODES.jump && event.code !== CONTROL_CODES.confirmRespawn && event.code !== CONTROL_CODES.confirmRespawnNumpad)) return false;
   event.preventDefault();
   if (!event.repeat) requestRespawn();
   return true;
