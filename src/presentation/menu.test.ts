@@ -241,6 +241,8 @@ describe("categorized settings and controls access", () => {
     const menu = new GameMenu(elements, vi.fn());
 
     menu.openSettings("controls");
+    expect(elements.classTabButton.setAttribute).toHaveBeenCalledWith("aria-pressed", "false");
+    expect(elements.settingsButton.setAttribute).toHaveBeenCalledWith("aria-pressed", "true");
     expect(elements.classTabButton.tabIndex).toBe(-1);
     expect(elements.settingsButton.tabIndex).toBe(0);
     expect(elements.settingsControlsTabButton.tabIndex).toBe(0);
