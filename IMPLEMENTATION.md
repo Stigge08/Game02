@@ -378,3 +378,17 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 - Added a shared native confirmation dialog for leaving an active or recoverable session when switching modes and for creating a fresh session (including the Tools reset action). Escape and Cancel abort the action; mode preferences are persisted only after confirmation; network disconnect/navigation occurs only after acceptance.
 - Applied shared responsive surface, focus and touch-target styling to confirmation and round-results dialogs. Confirmation keyboard input is isolated from gameplay handlers.
 - Added focused tests for confirmation resolution and menu focus/back state. Test execution, type-check, production build and browser review have not yet been run. Owner review remains for keyboard-only navigation, Escape cancellation, mode switching, fresh-session confirmation, results dismissal and mobile dialog sizing.
+
+
+### Production UI — Phase 6 live scoreboard implementation
+
+Implemented on `feature/live-hold-scoreboard` (pending review/merge).
+
+- Added a non-pausing live scoreboard overlay with separate Blue/Red rosters for Checkpoint and Base Destruction, and a non-competitive Training Range roster.
+- Player rows use a canonical SVG emblem for Assault, Medic, Support, Engineer or Recon, plus player/bot identity, local-player highlighting, kills, deaths and K/D.
+- Player roster, class, team, kills/deaths, Checkpoint scores and Base Destruction remaining base integrity are read from the current synchronized server state. Personal points are deterministic presentation-only simulated values (marked `PTS*`); no mock values are written to replicated state.
+- Tab is the hold-to-view scoreboard key in every mode. The browser's default Tab focus traversal is prevented only during active gameplay; ordinary menu/dialog focus navigation is preserved. The Training Range panel moves to T.
+- Added a mobile press-and-hold scoreboard control, cancellation/release handling and a Deploy-menu access route. The overlay does not pause gameplay or acquire pointer lock.
+- Added model tests for mode-specific values, base integrity percentages, empty state and deterministic simulated points.
+
+Verification not yet run on this branch: focused Vitest tests, `npm run check`, `npm run build`. No browser/mobile/two-client playtest was run. Owner review should verify Tab down/up, repeat, blur/focus loss, menu/dialog navigation, T panel access, scoreboard live updates, mode-specific data, mobile hold/release/cancel/leave and Deploy-menu close/focus behavior.
