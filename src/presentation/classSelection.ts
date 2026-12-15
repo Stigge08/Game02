@@ -35,6 +35,29 @@ function categoryLabel(category: string): string {
   return categoryNames[category] ?? category;
 }
 
+const CLASS_PROFILE_NOTES: Record<SoldierClassId, { strengths: string; tradeoffs: string }> = {
+  assault: {
+    strengths: "Flexible short-to-medium-range combat with dependable general-purpose weapon choices.",
+    tradeoffs: "Less specialized team utility than support-focused roles.",
+  },
+  medic: {
+    strengths: "Squad sustain and teammate recovery, supported by mobile close-range weapon preferences.",
+    tradeoffs: "The close-range focus gives up some reach compared with precision-oriented roles.",
+  },
+  support: {
+    strengths: "Sustained fire and lane suppression with light-machine-gun access.",
+    tradeoffs: "Sustained-fire weapons trade some handling and reload convenience for control.",
+  },
+  engineer: {
+    strengths: "Repairs, vehicle interaction and anti-vehicle responsibilities.",
+    tradeoffs: "A specialist utility role with weapon preferences centered on close engagements.",
+  },
+  recon: {
+    strengths: "Observation, target information and precision engagement.",
+    tradeoffs: "Positioning-dependent; most effective when using sightlines rather than leading every push.",
+  },
+};
+
 /** Pre-match role picker; the selected card expands with its full supported class/loadout details. */
 export class SoldierClassSelection {
   private selectedId = readSavedClass();
@@ -198,8 +221,48 @@ export class SoldierClassSelection {
       style.className = "class-option-style";
       style.textContent = definition.intent;
 
+      const facts = document.createElement("div");
+      facts.className = "class-profile-facts";
+      for (const [label, value] of [
+        ["STRENGTHS", CLASS_PROFILE_NOTES[definition.id].strengths],
+        ["WEAKNESSES / TRADE-OFFS", CLASS_PROFILE_NOTES[definition.id].tradeoffs],
+      ] as const) {
+        const fact = document.createElement("section");
+        fact.className = "class-profile-fact";
+        const heading = document.createElement("strong");
+        heading.textContent = label;
+        const description = document.createElement("p");
+        description.textContent = value;
+        fact.append(heading, description);
+        facts.append(fact);
+      }
+
       const choices = document.createElement("div");
-      choices.className = "class-choice-list";
+      choices.className = "class-config";
+      const weaponsGroup = document.createElement("section");
+      weaponsGroup.className = "class-config-group";
+      const weaponsHeading = document.createElement("h3");
+      weaponsHeading.textContent = "Weapons and optics";
+      const weaponChoices = document.createElement("div");
+      weaponChoices.className = "class-choice-list";
+      weaponsGroup.append(weaponsHeading, weaponChoices);
+
+      const equipmentGroup = document.createElement("section");
+      equipmentGroup.className = "class-config-group";
+      const equipmentHeading = document.createElement("h3");
+      equipmentHeading.textContent = "Class equipment";
+      const equipmentChoices = document.createElement("div");
+      equipmentChoices.className = "class-choice-list";
+      equipmentGroup.append(equipmentHeading, equipmentChoices);
+
+      const protectionGroup = document.createElement("section");
+      protectionGroup.className = "class-config-group";
+      const protectionHeading = document.createElement("h3");
+      protectionHeading.textContent = "Protection";
+      const protectionChoices = document.createElement("div");
+      protectionChoices.className = "class-choice-list";
+      protectionGroup.append(protectionHeading, protectionChoices);
+
       const primaryPicker = document.createElement("select");
       primaryPicker.dataset.primaryPicker = "";
       primaryPicker.setAttribute("aria-label", `${definition.name} primary weapon`);
@@ -210,8 +273,7 @@ export class SoldierClassSelection {
         return index === -1 ? recommended.length : index;
       };
       for (const weapon of [...PRIMARY_WEAPONS].sort((a, b) => optionOrder(a) - optionOrder(b))) {
-        const option = new Option(weapon.name, weapon.id);
-        primaryPicker.add(option);
+        primaryPicker.add(new Option(weapon.name, weapon.id));
       }
       primaryPicker.addEventListener("change", () => {
         const weapon = getPrimaryWeapon(primaryPicker.value);
@@ -255,7 +317,9 @@ export class SoldierClassSelection {
       const protection = document.createElement("span");
       const armor = getSoldierArmorProfile(definition.id);
       protection.textContent = `${armor.tier.toUpperCase()} ARMOR · ${armor.torsoReduction * 100}% TORSO · HELMET ${HELMET_REDUCTION.min * 100}–${HELMET_REDUCTION.max * 100}% ON FIRST HEAD HIT`;
-      choices.append(primaryPicker, opticPicker, primaryStats, launcherPicker, launcherStats, protection);
+      weaponChoices.append(primaryPicker, opticPicker, primaryStats, launcherPicker, launcherStats);
+      protectionChoices.append(protection);
+
       for (const option of loadout.toolOptions) {
         const builtIn = loadout.builtInToolOptionIds.some((id) => id === option.id);
         const choicesInGroup = builtIn ? loadout.builtInToolOptionIds.length
@@ -270,7 +334,7 @@ export class SoldierClassSelection {
             (builtIn ? this.builtInChoices : this.toolChoices).set(definition.id, option.id);
             this.select(definition.id, true);
           });
-          choices.append(choice);
+          equipmentChoices.append(choice);
           continue;
         }
         const chip = document.createElement("span");
@@ -279,15 +343,16 @@ export class SoldierClassSelection {
           : loadout.availableToolOptionIds.includes(option.id) ? "AVAILABLE" : "LOCKED";
         const capabilities = option.capabilities.length ? ` · ${option.capabilities.join("; ")}` : "";
         chip.textContent = `${builtIn ? status : `${status} · Q`} · ${option.name} — ${option.summary}${capabilities}`;
-        choices.append(chip);
+        equipmentChoices.append(chip);
       }
+      choices.append(weaponsGroup, equipmentGroup, protectionGroup);
 
       const categories = document.createElement("p");
       categories.className = "class-option-categories";
       const preferred = definition.primaryWeaponCategories.map(categoryLabel).join(", ");
       const alternatives = definition.alternativeWeaponCategories.map(categoryLabel).join(", ") || "none";
       categories.textContent = `PREFERRED · ${preferred}  /  ALTERNATIVES · ${alternatives}  /  DEPLOYABLE SLOTS · ${loadout.maxEquippedToolOptions}`;
-      copy.append(name, role, style, choices, categories);
+      copy.append(name, role, style, facts, choices, categories);
       const status = document.createElement("p");
       status.className = "class-option-categories";
       status.dataset.loadoutStatus = "";
