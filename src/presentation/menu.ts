@@ -1,5 +1,5 @@
 import type { PlayerViewMode } from "./playerView.js";
-import { CONTROL_CODES } from "./controlBindings.js";
+import { CONTROL_CODES } from "../application/controlBindings.js";
 
 export function handleRespawnShortcut(
   event: Pick<KeyboardEvent, "code" | "repeat" | "preventDefault">,
