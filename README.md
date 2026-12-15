@@ -13,11 +13,14 @@ npm start
 
 This starts the game server and Vite together. Open the Vite URL and choose **Enter Range** once the server session is ready. Click the game to capture the mouse; `Esc` opens Deploy and releases it. The room keeps running while the menu is open.
 
+For another device on the same network, run `npm run start:lan` instead and open a **Network** URL printed by Vite. Allow ports 5174 and 2567 through the host firewall if needed. LAN access has no authentication; use it only on a trusted network. Phone gameplay may be limited by desktop-oriented controls.
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `npm start` | Start client and local game server, including development scenarios |
+| `npm run start:lan` | Start both servers for access from the local network |
 | `npm run dev` | Start only the browser client; requires a running game server |
 | `npm run online` | Alias for the combined local launcher |
 | `npm run server` | Start only the Colyseus server |

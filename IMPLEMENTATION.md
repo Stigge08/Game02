@@ -27,6 +27,10 @@ See [mode documentation](documentation/modes/README.md) for entry URLs, rules an
 | Bots | Basic server-owned Training Range, Checkpoint and Base Destruction bots | No advanced tactical navigation, dynamic cover or squad AI |
 | Developer tools | Authorized server-owned fixtures, legacy-preset export, isolated animation rig showcase and unified authored-asset browser | Asset Browser is being introduced alongside the unchanged legacy Animations tab for parity/owner validation; arbitrary live map editing/tuning remains retired |
 
+### LAN launcher
+
+- `npm run start:lan` starts the game server and LAN-accessible Vite server together. A local HTTP check against the printed network address returned 200 on ports 5174 and 2567; phone access and gameplay remain untested.
+
 ### Unified Training Range verification
 
 - The retired Sparring room is no longer registered. The standard range starts with three bots and three spawned barrels; the host controls placement, freeze and clear. The panel toggles with Tab and has a Close button.

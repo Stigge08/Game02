@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/online.mjs",
+    "start:lan": "node scripts/online.mjs --lan",
     "dev": "vite --host 127.0.0.1",
     "dev:remote": "npm run dev -- --host 0.0.0.0 --port 5174 --strictPort",
     "build": "npm run check && vite build",
