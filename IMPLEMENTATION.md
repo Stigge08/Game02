@@ -660,3 +660,10 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Reworked the left sidebar into bounded library and Gameplay Markers rows. Collapsing Asset Library gives the marker tools the remaining vertical space; the asset list and marker list scroll independently. The right inspector remains independently scrollable.
 - Split Preview exposes a variant selector before Drop in Front or Place Manually. Compact one-click placement explicitly uses the first variant in each grouped family. Armor and Helmet each use one library entry with class-specific variants.
 - Added catalog coverage that the default Armor and Helmet entry IDs match the first selectable variant. Automated checks and browser verification have not yet been run for this correction; owner verification of scrolling, collapse/expand, and variant selection remains required.
+
+
+### Map Editor Split Preview sidebar regression
+
+- Fixed Split Preview overriding the left sidebar's grid layout with flex. The sidebar now keeps its Asset Library and Gameplay Markers rows in both normal and split-preview modes, including the collapsed-library layout.
+- Root cause was CSS display-mode override; this is a layout-only correction and does not change map data or asset selection behavior.
+- Automated checks and browser verification have not yet been run. Owner should confirm both sidebar sections remain visible and scrollable with Split Preview enabled.
