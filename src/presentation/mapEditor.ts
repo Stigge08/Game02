@@ -1132,31 +1132,81 @@ export class MapEditor {
 
   private deleteSelected(): void {
     if (!this.selectedIds.size) return;
-    for (const id of this.selectedIds) { const object = this.objects.get(id); if (!object) continue; this.scene.remove(object.root); this.fallingObjects.delete(object); this.objects.delete(id); }
+    const ids = new Set<string>();
+    for (const id of this.selectedIds) {
+      ids.add(id);
+      const object = this.objects.get(id);
+      if (object?.data.kind === "group") for (const child of this.getDescendantObjects(id)) ids.add(child.data.id);
+    }
+    for (const id of ids) {
+      const object = this.objects.get(id);
+      if (!object) continue;
+      this.scene.remove(object.root);
+      this.fallingObjects.delete(object);
+      this.objects.delete(id);
+    }
     this.selectObject(undefined, false, false); this.refreshStatus(); this.recordHistory();
   }
   private duplicateSelected(): void {
     if (!this.selectedIds.size) return;
-    const duplicates: PlacedObject[] = [];
-    for (const id of this.selectedIds) {
-      const source = this.objects.get(id); if (!source) continue;
-      const root = source.root.clone(true); root.position.x += 1.5;
-      const data: MapObjectData = structuredClone(source.data);
-      data.id = crypto.randomUUID();
-      data.position = vectorTuple(root.position);
-      if (data.kind === "structure-group" && data.structureGroup) {
-        const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
-        for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
-        previousAttachmentIds.forEach((oldId, index) => {
-          const visual = root.getObjectByName("hq-attachment-" + oldId);
-          if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
-        });
+    const selectedRoots = [...this.selectedIds].filter((id) => {
+      let parentId = this.objects.get(id)?.data.parentId;
+      while (parentId) {
+        if (this.selectedIds.has(parentId)) return false;
+        parentId = this.objects.get(parentId)?.data.parentId;
       }
-      const duplicate = { data, root, label: source.label + " Copy" };
-      this.objects.set(data.id, duplicate); root.userData.mapEditorId = data.id; this.scene.add(root); duplicates.push(duplicate);
-      if (this.selectedIds.size === 1) this.startDrop(duplicate);
+      return true;
+    });
+    const duplicates: PlacedObject[] = [];
+    const usedOutposts = new Set([...this.objects.values()].flatMap((object) => {
+      const match = object.data.kind === "group" ? /^Outpost_(\d+)$/.exec(object.data.name ?? "") : null;
+      return match ? [Number(match[1])] : [];
+    }));
+    let nextOutpost = 1;
+    const nextOutpostName = () => {
+      while (usedOutposts.has(nextOutpost)) nextOutpost++;
+      usedOutposts.add(nextOutpost);
+      return "Outpost_" + nextOutpost++;
+    };
+    for (const selectedRootId of selectedRoots) {
+      const rootObject = this.objects.get(selectedRootId);
+      if (!rootObject) continue;
+      const family = [rootObject, ...(rootObject.data.kind === "group" ? this.getDescendantObjects(selectedRootId) : [])];
+      const idMap = new Map(family.map((object) => [object.data.id, crypto.randomUUID()]));
+      for (const source of family) {
+        const root = source.data.kind === "group" ? new THREE.Group() : source.root.clone(true);
+        root.position.copy(source.root.position);
+        root.rotation.copy(source.root.rotation);
+        root.scale.copy(source.root.scale);
+        root.position.x += 1.5;
+        const data: MapObjectData = structuredClone(source.data);
+        data.id = idMap.get(source.data.id)!;
+        if (data.parentId && idMap.has(data.parentId)) data.parentId = idMap.get(data.parentId);
+        data.position = vectorTuple(root.position);
+        if (data.kind === "group" && /^Outpost_\d+$/.test(data.name ?? "")) data.name = nextOutpostName();
+        if (data.kind === "structure-group" && data.structureGroup) {
+          const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
+          for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
+          previousAttachmentIds.forEach((oldId, index) => {
+            const visual = root.getObjectByName("hq-attachment-" + oldId);
+            if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
+          });
+        }
+        const label = data.kind === "group" ? data.name! : source.label + " Copy";
+        const duplicate = { data, root, label };
+        this.objects.set(data.id, duplicate);
+        root.userData.mapEditorId = data.id;
+        this.scene.add(root);
+        duplicates.push(duplicate);
+        if (source === rootObject && this.selectedIds.size === 1 && data.kind !== "group") this.startDrop(duplicate);
+      }
     }
-    this.selectedIds.clear(); for (const duplicate of duplicates) this.selectedIds.add(duplicate.data.id);
+    this.selectedIds.clear();
+    for (const id of selectedRoots) {
+      const source = this.objects.get(id);
+      const duplicate = duplicates.find((item) => item.data.parentId === source?.data.parentId && item.data.name === source?.data.name && item.data.kind === source?.data.kind);
+      if (duplicate) this.selectedIds.add(duplicate.data.id);
+    }
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
@@ -1349,6 +1399,10 @@ export class MapEditor {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-structure-team]")) {
       button.addEventListener("click", () => void this.placeStructureGroup(Number(button.dataset.structureTeam) as 1 | 2), { signal: this.abort.signal });
     }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-create-team-group]")) {
+      button.addEventListener("click", () => this.createGroup(Number(button.dataset.createTeamGroup) as 1 | 2), { signal: this.abort.signal });
+    }
+    this.root.querySelector<HTMLButtonElement>("[data-create-group]")!.addEventListener("click", () => this.createGroup(), { signal: this.abort.signal });
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
