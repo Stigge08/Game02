@@ -1,5 +1,6 @@
 import {
   brickAdjacency,
+  brickBounds,
   connectedGroups,
   fractureMapStructures,
   type Brick,
@@ -77,6 +78,30 @@ export function validateMapBricks(label: string, bricks: readonly Brick[]): stri
     }
     if (!brick.componentId.trim() || !brick.materialId.trim()) {
       issues.push(`${label}: brick ${brick.key} is missing component or material identity`);
+    }
+  }
+  return issues;
+}
+
+/** Checks player-sized spawn clearance against the actual map geometry. */
+export function validateSpawnClearance(
+  label: string,
+  bricks: readonly Brick[],
+  spawns: readonly { x: number; y: number; z: number }[],
+  radius = 0.4,
+  height = 1.8,
+): string[] {
+  const issues: string[] = [];
+  const bounds = bricks.map((brick) => ({ brick, bounds: brickBounds(brick) }));
+  for (const [spawnIndex, spawn] of spawns.entries()) {
+    for (const { brick, bounds: box } of bounds) {
+      const overlaps = spawn.x + radius > box.minX && spawn.x - radius < box.maxX &&
+        spawn.z + radius > box.minZ && spawn.z - radius < box.maxZ &&
+        spawn.y + height > box.minY && spawn.y < box.maxY;
+      if (overlaps) {
+        issues.push(`${label}: spawn ${spawnIndex} overlaps structural brick ${brick.key}`);
+        break;
+      }
     }
   }
   return issues;
