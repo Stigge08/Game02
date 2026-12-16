@@ -55,3 +55,29 @@
 @media(max-width:900px){.map-editor-mode-compatibility{min-width:0}.map-editor-inspector{overflow:auto}}
 
 @media(max-width:900px){.map-editor-mode-compatibility{grid-column:1/-1}}
+
+
+/* Optional asset-library split view */
+.map-editor-library-content{display:block;min-height:0;flex:1;overflow:hidden}
+.map-editor-asset-preview{display:none}
+.map-editor-library.is-split-view{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.map-editor-library.is-split-view .map-editor-library-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,1fr);gap:10px}
+.map-editor-library.is-split-view .map-editor-library-list{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0}
+.map-editor-library.is-split-view .map-editor-asset-preview{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;padding:8px;background:#111a17;border:1px solid #405047;border-radius:4px}
+.map-editor-asset-preview .map-editor-panel-heading{gap:8px;margin:0 0 8px}
+.map-editor-asset-preview .map-editor-panel-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-editor-asset-preview canvas{display:block;width:100%;height:clamp(190px,32vh,360px);min-height:150px;background:#101817;border:1px solid #35443b}
+.map-editor-asset-preview p{flex:1;min-height:48px;max-height:120px;overflow:auto;color:#a8b8a7;font:10px/1.5 monospace}
+.map-editor-preview-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:0 0 auto}.map-editor-preview-actions button{width:100%;min-width:0;padding:8px 5px;font-size:9px}
+.map-editor-workspace.is-library-split{grid-template-columns:minmax(440px,42vw) minmax(0,1fr) minmax(210px,240px)}
+.map-editor-library .map-editor-panel-heading button{padding:6px 8px;font-size:9px}
+@media(max-width:1100px){
+  .map-editor-workspace.is-library-split{grid-template-columns:minmax(360px,44vw) minmax(0,1fr)}
+  .map-editor-workspace.is-library-split .map-editor-inspector{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .map-editor-workspace.is-library-split{grid-template-columns:minmax(0,1fr)}
+  .map-editor-workspace.is-library-split .map-editor-library{max-height:42vh}
+  .map-editor-library.is-split-view .map-editor-library-content{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .map-editor-asset-preview canvas{height:18vh;min-height:110px}
+}

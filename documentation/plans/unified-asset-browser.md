@@ -34,6 +34,15 @@ Initial categories, populated only where actual assets exist:
 
 Each catalog entry should expose a stable identifier, display name, asset type/category, source/reference, preview capabilities, associated representations and relevant metadata. Handle unsupported preview formats, missing assets and load failures gracefully.
 
+#### Category ownership and maintenance
+
+- Every asset added to the catalog must resolve to an intentional category. Do not leave an asset unclassified or rely on an accidental catch-all.
+- The category type and current classification rules are owned by `src/presentation/assetBrowserCatalog.ts`: extend `AssetCategory` when adding a category and add the corresponding rule to `getAssetCategory(id, source)`.
+- Classification can use a stable asset ID, its source folder, or both. Prefer a folder rule for a whole, consistently organised asset family; use an ID rule for exceptions or assets whose folder does not describe their role.
+- `other` is a valid category only when the asset has been reviewed and genuinely does not fit another category. It must not be used to hide missing classification rules.
+- When adding a category, update the category labels/filter options in `src/presentation/assetBrowser.ts` and `src/presentation/mapEditor.ts`, and add regression tests in `src/presentation/assetBrowserCatalog.test.ts`.
+- For a new asset, check that it appears in the intended category in both Asset Browser and Map Editor. A catalog entry's category is metadata; it does not change the asset's gameplay behavior or folder location.
+
 ### 2. Gallery
 
 - Responsive grid/list of asset cards.

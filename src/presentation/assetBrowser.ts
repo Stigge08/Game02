@@ -6,7 +6,7 @@ import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasse
 import { ASSET_CATALOG, getAssetClassIds, type AssetCatalogEntry, type AssetCategory, searchAssets } from "./assetBrowserCatalog.js";
 
 type RecordAsset = { entry: AssetCatalogEntry; root?: THREE.Group; gltf?: GLTF; mixer?: THREE.AnimationMixer; action?: THREE.AnimationAction; error?: string };
-const labels: Record<AssetCategory, string> = { weapons:"Weapons", protection:"Helmets & Armor", equipment:"Equipment & Deployables", props:"Props", effects:"Effects", characters:"Characters", other:"Other" };
+const labels: Record<AssetCategory, string> = { weapons:"Weapons", protection:"Helmets & Armor", equipment:"Equipment & Deployables", props:"Props", buildings:"Buildings", effects:"Effects", characters:"Characters", other:"Other" };
 function disposeObject(root: THREE.Object3D) {
   root.traverse(node => {
     let materials: THREE.Material[] = [];

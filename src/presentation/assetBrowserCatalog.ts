@@ -3,7 +3,7 @@ import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasse
 import { getSoldierArmorProfile } from "../../shared/soldierProtection.js";
 import { WEAPON_CATALOGUE, LAUNCHER_CATALOGUE } from "../../shared/weapons.js";
 
-export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "effects" | "characters" | "other";
+export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "buildings" | "effects" | "characters" | "other";
 export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string };
 
 const glbUrls = import.meta.glob<string>("../../art/**/*.glb", { eager: true, import: "default", query: "?url" });
@@ -19,6 +19,7 @@ const toolAssetIds: Record<string, readonly string[]> = {
 
 export function getAssetCategory(id: string, source = ""): AssetCategory {
   const folder = source.toLowerCase();
+  if (folder.includes("/environment/")) return "buildings";
   if (folder.includes("/effects/") || id.startsWith("runtime-") || /(^|-)effects?($|-)/.test(id)) return "effects";
   if (id.startsWith("helmet-") || id.startsWith("armor-")) return "protection";
   if (weaponIds.has(id)) return "weapons";

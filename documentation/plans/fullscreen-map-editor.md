@@ -51,3 +51,20 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - Keep the Gameplay Markers section in a dedicated, independently scrollable area at the bottom of the asset-library sidebar. The asset results scroll separately, so a large catalogue cannot push marker actions out of reach.
 - Allocate the central 3D viewport the remaining horizontal width. Sidebars use narrower bounded widths on desktop and responsive widths on smaller screens.
 - Marker placement behavior and the map file contract are unchanged.
+
+## Asset library split preview
+
+- The asset library can expand into a split view with the searchable asset list beside an isolated, automatically framed and slowly rotating 3D preview.
+- Selecting an item in split view previews it; **Drop in Front** and **Place Manually** provide separate placement actions. In the compact library view, selecting an asset continues to place it immediately.
+- The preview uses the existing catalog loader and cached source assets, with its own presentation scene and renderer. It does not mutate placed objects or gameplay state.
+- The catalog classifies assets under `art/environment/` as **Buildings**, separate from generic props and Other.
+- Every asset shown in the library must have an intentional category. Maintain category rules in `src/presentation/assetBrowserCatalog.ts`, in `AssetCategory` and `getAssetCategory(id, source)`. Add an ID- or source-folder rule for each new asset/family; use **Other** only for reviewed assets that genuinely do not fit an existing category.
+- When adding or changing a category, update the category filter labels in both `src/presentation/assetBrowser.ts` and `src/presentation/mapEditor.ts`, and cover the classification with tests in `src/presentation/assetBrowserCatalog.test.ts`.
+
+
+### Split-view placement actions
+
+- In Split Preview, selecting an asset only loads it into the preview; it does not place anything in the map.
+- **Drop in Front** creates the asset 12 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
+- **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel.
+- The compact library retains its existing one-click automatic placement behavior.

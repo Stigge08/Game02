@@ -5,9 +5,10 @@ import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type Cust
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
+type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
-  effects: "Effects", characters: "Characters", other: "Other",
+  effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
 };
 const libraryAssets = ASSET_CATALOG.filter((entry) => Boolean(entry.url));
 const vectorTuple = (value: THREE.Vector3): [number, number, number] => [value.x, value.y, value.z];
@@ -15,6 +16,12 @@ const vectorTuple = (value: THREE.Vector3): [number, number, number] => [value.x
 export class MapEditor {
   private readonly root = document.createElement("section");
   private readonly scene = new THREE.Scene();
+  private readonly previewScene = new THREE.Scene();
+  private readonly previewCamera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
+  private previewRenderer?: THREE.WebGLRenderer;
+  private previewRoot?: THREE.Object3D;
+  private previewEntry?: AssetCatalogEntry;
+  private previewAngle = 0;
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly loader = new GLTFLoader();
@@ -31,6 +38,9 @@ export class MapEditor {
   private readonly abort = new AbortController();
   private readonly clock = new THREE.Clock();
   private readonly canvas: HTMLCanvasElement;
+  private readonly previewCanvas: HTMLCanvasElement;
+  private readonly previewName: HTMLElement;
+  private readonly libraryPanel: HTMLElement;
   private readonly library: HTMLElement;
   private readonly hierarchy: HTMLElement;
   private readonly compatibility: HTMLElement;
@@ -43,6 +53,7 @@ export class MapEditor {
   private readonly selectionBox = new THREE.Box3();
   private selectionHelper?: THREE.BoxHelper;
   private selectedId?: string;
+  private pendingPlacement?: PendingPlacement;
   private dragObject?: PlacedObject;
   private dragOffset = new THREE.Vector3();
   private dragPointerX = 0;
@@ -75,10 +86,11 @@ export class MapEditor {
       '</header>' +
       '<div class="map-editor-workspace">' +
         '<aside class="map-editor-panel map-editor-library">' +
-          '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><small>FROM GAME02 ASSETS</small></div>' +
+          '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><button type="button" data-action="toggle-library-preview" aria-pressed="false">SPLIT PREVIEW</button></div>' +
           '<input data-search type="search" placeholder="Search assets…" aria-label="Search assets">' +
           '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
-          '<div class="map-editor-library-list"></div>' +
+          '<div class="map-editor-library-content"><div class="map-editor-library-list"></div>' +
+          '<section class="map-editor-asset-preview" aria-label="Selected asset preview"><div class="map-editor-panel-heading"><strong data-preview-name>Select an asset</strong><small>3D PREVIEW</small></div><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><div class="map-editor-preview-actions"><button type="button" data-action="drop-preview" disabled>DROP IN FRONT</button><button type="button" data-action="manual-preview" disabled>PLACE MANUALLY</button></div></section></div>' +
           '<section class="map-editor-marker-section" aria-label="Gameplay markers">' +
             '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
             '<div class="map-editor-marker-list">' +
@@ -109,8 +121,11 @@ export class MapEditor {
       '</div>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>';
     document.body.append(this.root);
-    this.canvas = this.root.querySelector("canvas")!;
+    this.canvas = this.root.querySelector(".map-editor-viewport canvas")!;
     this.canvas.tabIndex = 0;
+    this.previewCanvas = this.root.querySelector("[data-asset-preview]")!;
+    this.previewName = this.root.querySelector("[data-preview-name]")!;
+    this.libraryPanel = this.root.querySelector(".map-editor-library")!;
     this.library = this.root.querySelector(".map-editor-library-list")!;
     this.hierarchy = this.root.querySelector(".map-editor-hierarchy")!;
     this.compatibility = this.root.querySelector("[data-mode-compatibility]")!;
@@ -176,10 +191,171 @@ export class MapEditor {
       const meta = document.createElement("small");
       meta.textContent = categoryLabels[entry.category] + " · " + entry.id;
       button.append(title, meta);
-      button.addEventListener("click", () => void this.placeAsset(entry), { signal: this.abort.signal });
+      button.addEventListener("click", () => {
+        if (this.libraryPanel.classList.contains("is-split-view")) void this.selectPreviewAsset(entry);
+        else void this.placeAsset(entry);
+      }, { signal: this.abort.signal });
       this.library.append(button);
     }
     if (!entries.length) this.library.textContent = "No matching authored assets.";
+  }
+
+  private toggleLibraryPreview(button: HTMLButtonElement): void {
+    const enabled = !this.libraryPanel.classList.contains("is-split-view");
+    this.libraryPanel.classList.toggle("is-split-view", enabled);
+    this.root.querySelector(".map-editor-workspace")?.classList.toggle("is-library-split", enabled);
+    button.setAttribute("aria-pressed", String(enabled));
+    button.textContent = enabled ? "CLOSE PREVIEW" : "SPLIT PREVIEW";
+    if (enabled) {
+      if (!this.previewRenderer) {
+        this.previewRenderer = new THREE.WebGLRenderer({ canvas: this.previewCanvas, antialias: true, alpha: false });
+        this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        this.previewRenderer.setClearColor("#101817", 1);
+        this.previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.previewScene.background = new THREE.Color("#101817");
+        this.previewScene.add(new THREE.HemisphereLight("#e7f2e7", "#303c36", 2));
+        const key = new THREE.DirectionalLight("#fff0d4", 2.4);
+        key.position.set(5, 8, 6);
+        this.previewScene.add(key);
+      }
+      if (this.previewEntry) void this.selectPreviewAsset(this.previewEntry);
+    }
+    this.resize();
+  }
+
+  private async selectPreviewAsset(entry: AssetCatalogEntry): Promise<void> {
+    this.previewEntry = entry;
+    this.previewName.textContent = entry.name;
+    this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = "Loading preview…";
+    this.root.querySelector<HTMLButtonElement>('[data-action="drop-preview"]')!.disabled = true;
+    this.root.querySelector<HTMLButtonElement>('[data-action="manual-preview"]')!.disabled = true;
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        const gltf = await this.loader.loadAsync(entry.url!);
+        source = gltf.scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      if (this.disposed || this.previewEntry?.id !== entry.id) return;
+      if (!this.previewRenderer) this.toggleLibraryPreview(this.root.querySelector<HTMLButtonElement>('[data-action="toggle-library-preview"]')!);
+      if (this.previewRoot) this.previewScene.remove(this.previewRoot);
+      this.previewRoot = source.clone(true);
+      this.previewRoot.rotation.set(0, 0, 0);
+      this.previewRoot.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(this.previewRoot);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+      this.previewRoot.position.sub(center);
+      this.previewScene.add(this.previewRoot);
+      const distance = Math.max(sphere.radius * 2.8, 2.5);
+      this.previewCamera.position.set(distance * 0.85, distance * 0.58, distance);
+      this.previewCamera.near = Math.max(0.01, sphere.radius / 100);
+      this.previewCamera.far = Math.max(100, distance * 20);
+      this.previewCamera.lookAt(0, 0, 0);
+      this.previewCamera.updateProjectionMatrix();
+      this.previewAngle = 0;
+      this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = entry.description;
+      this.root.querySelector<HTMLButtonElement>('[data-action="drop-preview"]')!.disabled = false;
+      this.root.querySelector<HTMLButtonElement>('[data-action="manual-preview"]')!.disabled = false;
+      this.resize();
+    } catch (error) {
+      this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = "Preview failed: " + String(error);
+    }
+  }
+
+  private async placeAsset(entry: AssetCatalogEntry, mode: "drop" | "manual" = "drop"): Promise<void> {
+    if (!entry.url) return;
+    this.setStatus("LOADING " + entry.name.toUpperCase() + "…");
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        const gltf = await this.loader.loadAsync(entry.url);
+        source = gltf.scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      if (this.disposed) return;
+      this.cancelPendingPlacement();
+      const root = source.clone(true);
+      if (mode === "manual") {
+        const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+        root.traverse((node) => {
+          if (!(node instanceof THREE.Mesh)) return;
+          originalMaterials.set(node, node.material);
+          const materials = (Array.isArray(node.material) ? node.material : [node.material]).map((material) => {
+            const ghost = material.clone();
+            ghost.transparent = true;
+            ghost.opacity = 0.48;
+            ghost.depthWrite = false;
+            return ghost;
+          });
+          node.material = Array.isArray(node.material) ? materials : materials[0];
+        });
+        this.pendingPlacement = { entry, root, originalMaterials };
+        this.scene.add(root);
+        const viewport = this.canvas.getBoundingClientRect();
+        this.updatePendingPlacementFromScreen(viewport.left + viewport.width / 2, viewport.top + viewport.height / 2);
+        this.setStatus("POSITION " + entry.name.toUpperCase() + " · CLICK TO PLACE · ESC TO CANCEL");
+        return;
+      }
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      root.position.copy(this.camera.position.clone().addScaledVector(direction, 12));
+      root.updateMatrixWorld(true);
+      const data: MapObjectData = {
+        id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
+        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
+        scale: vectorTuple(root.scale),
+      };
+      const placed = { data, root, label: entry.name };
+      this.addPlacedObject(placed);
+      this.startDrop(placed);
+      this.setStatus("DROPPED " + entry.name.toUpperCase() + " IN FRONT");
+    } catch (error) {
+      this.setStatus("ASSET LOAD FAILED: " + String(error));
+    }
+  }
+
+  private cancelPendingPlacement(): void {
+    const pending = this.pendingPlacement;
+    if (!pending) return;
+    this.scene.remove(pending.root);
+    for (const [mesh, material] of pending.originalMaterials) {
+      const current = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const item of current) item.dispose();
+      mesh.material = material;
+    }
+    this.pendingPlacement = undefined;
+  }
+
+  private updatePendingPlacementFromScreen(clientX: number, clientY: number): void {
+    const pending = this.pendingPlacement;
+    if (!pending) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX >= rect.left && clientX <= rect.right ? clientX - rect.left : rect.width / 2;
+    const y = clientY >= rect.top && clientY <= rect.bottom ? clientY - rect.top : rect.height / 2;
+    this.raycaster.setFromCamera(new THREE.Vector2((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1), this.camera);
+    const supports = [...this.objects.values()].map((object) => object.root);
+    const hit = this.raycaster.intersectObjects([this.groundMesh, ...supports], true)[0];
+    if (!hit) return;
+    pending.root.position.set(hit.point.x, hit.point.y, hit.point.z);
+    const temporary: PlacedObject = {
+      data: { id: "", kind: "asset", assetId: pending.entry.id, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      root: pending.root, label: pending.entry.name,
+    };
+    this.settlePlacedObject(temporary);
+  }
+
+  private confirmPendingPlacement(): void {
+    const pending = this.pendingPlacement;
+    if (!pending) return;
+    this.cancelPendingPlacement();
+    const data: MapObjectData = {
+      id: crypto.randomUUID(), kind: "asset", assetId: pending.entry.id,
+      position: vectorTuple(pending.root.position), rotation: vectorTuple(pending.root.rotation),
+      scale: vectorTuple(pending.root.scale),
+    };
+    this.addPlacedObject({ data, root: pending.root, label: pending.entry.name });
+    this.setStatus("PLACED " + pending.entry.name.toUpperCase());
   }
 
   private async placeAsset(entry: AssetCatalogEntry): Promise<void> {
@@ -494,6 +670,9 @@ export class MapEditor {
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
+    this.root.querySelector('[data-action="toggle-library-preview"]')!.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement));
+    this.root.querySelector('[data-action="drop-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "drop"); });
+    this.root.querySelector('[data-action="manual-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "manual"); });
     this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
     this.fileInput.addEventListener("change", () => {
       const file = this.fileInput.files?.[0];
@@ -537,6 +716,7 @@ export class MapEditor {
       return;
     }
     if (event.button !== 0) return;
+    if (this.pendingPlacement) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
     const rect = this.canvas.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -571,6 +751,7 @@ export class MapEditor {
     const dy = event.clientY - this.pointerY;
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
+    if (this.pendingPlacement && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
     if (this.lookActive) {
       this.yaw -= dx * 0.004;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 0.25);
@@ -635,7 +816,7 @@ export class MapEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (event.code === "Escape") { event.preventDefault(); this.dispose(); return; }
+    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.dispose(); return; }
     const target = event.target as HTMLElement | null;
     if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
     if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
@@ -678,6 +859,11 @@ export class MapEditor {
     this.updateFallingObjects(delta);
     this.selectionHelper?.update();
     this.renderer.render(this.scene, this.camera);
+    if (this.previewRenderer && this.previewRoot && this.libraryPanel.classList.contains("is-split-view")) {
+      this.previewAngle += delta * 0.22;
+      this.previewRoot.rotation.y = this.previewAngle;
+      this.previewRenderer.render(this.previewScene, this.previewCamera);
+    }
     this.frame = requestAnimationFrame(this.animate);
   };
 
@@ -695,6 +881,12 @@ export class MapEditor {
   }
 
   private resize(): void {
+    const previewRect = this.previewCanvas.getBoundingClientRect();
+    if (this.previewRenderer && previewRect.width > 0 && previewRect.height > 0) {
+      this.previewRenderer.setSize(previewRect.width, previewRect.height, false);
+      this.previewCamera.aspect = previewRect.width / previewRect.height;
+      this.previewCamera.updateProjectionMatrix();
+    }
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     this.renderer.setSize(rect.width, rect.height, false);
@@ -707,7 +899,9 @@ export class MapEditor {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.abort.abort();
+    this.cancelPendingPlacement();
     this.renderer.dispose();
+    this.previewRenderer?.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>();
