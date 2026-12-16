@@ -4,7 +4,8 @@ import { getSoldierArmorProfile } from "../../shared/soldierProtection.js";
 import { WEAPON_CATALOGUE, LAUNCHER_CATALOGUE } from "../../shared/weapons.js";
 
 export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "buildings" | "effects" | "characters" | "other";
-export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string };
+export type AssetVariantOption = { id: string; label: string };
+export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string; variants?: readonly AssetVariantOption[] };
 
 const glbUrls = import.meta.glob<string>("../../art/**/*.glb", { eager: true, import: "default", query: "?url" });
 const weaponIds = new Set<string>([...WEAPON_CATALOGUE, ...LAUNCHER_CATALOGUE].map((weapon) => weapon.id));
@@ -62,6 +63,32 @@ export const ASSET_CATALOG: readonly AssetCatalogEntry[] = [
   { id: "runtime-fire", name: "Fire & Embers", category: "effects", source: "src/adapters/rendering/three/fireEffect.ts", description: "Procedural flame, heat shimmer and ember preview from the live fire visual." },
   ...authoredEntries,
 ];
+
+export function getAssetVariantGroup(assetId: string, assets: readonly AssetCatalogEntry[] = ASSET_CATALOG): { name: string; standardId: string; variants: readonly AssetVariantOption[] } | undefined {
+  const standardId = assetId.endsWith("-upgraded")
+    ? assetId.slice(0, -"upgraded".length) + "standard"
+    : assetId.endsWith("-standard") ? assetId : undefined;
+  if (!standardId) return undefined;
+  const upgradedId = standardId.replace(/-standard$/, "-upgraded");
+  const standard = assets.find((asset) => asset.id === standardId);
+  const upgraded = assets.find((asset) => asset.id === upgradedId);
+  if (!standard || !upgraded) return undefined;
+  return {
+    name: standard.name.replace(/\\s+Standard$/i, ""),
+    standardId,
+    variants: [{ id: standard.id, label: "Standard" }, { id: upgraded.id, label: "Upgraded" }],
+  };
+}
+
+/** The Map Editor shows one catalogue entry for each standard/upgraded asset family. */
+export function getMapEditorCatalog(assets: readonly AssetCatalogEntry[] = ASSET_CATALOG): AssetCatalogEntry[] {
+  return assets.filter((asset) => Boolean(asset.url)).flatMap((asset) => {
+    const group = getAssetVariantGroup(asset.id, assets);
+    if (!group) return [asset];
+    if (asset.id !== group.standardId) return [];
+    return [{ ...asset, name: group.name, variants: group.variants }];
+  });
+}
 
 export function searchAssets(query: string, category: AssetCategory | "all" = "all",
   classId: SoldierClassId | "all" = "all", assets: readonly AssetCatalogEntry[] = ASSET_CATALOG): AssetCatalogEntry[] {
