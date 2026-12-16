@@ -27,7 +27,7 @@ export const BASE_SPAWNS = { 1: spawns(1), 2: spawns(2) };
 export const baseSpawnYaw = (team: number) => team === 1 ? Math.PI : 0;
 
 export function baseBotRoute(team: Team, x: number) {
-  const lane = x < 0 ? -5 : 5;
+  const lane = x < 0 ? -7 : 7;
   const side = direction(team);
   return [point(lane, side * 13), point(lane, side * 4), point(lane, -side * 4), point(lane, -side * 8)];
 }
