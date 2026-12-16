@@ -490,7 +490,7 @@ export class MapEditor {
     this.objects.set(object.data.id, object);
     object.root.userData.mapEditorId = object.data.id;
     this.scene.add(object.root);
-    this.selectObject(object.data.id);
+    this.selectObject(object.data.id, false, false);
     this.refreshHierarchy();
     this.refreshStatus();
     if (recordHistory) this.recordHistory();
@@ -515,8 +515,9 @@ export class MapEditor {
   private updateTransformPivot(): void {
     const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
     if (!selected.length) { this.transformControls.detach(); return; }
-    this.selectionBox.makeEmpty(); for (const object of selected) this.selectionBox.expandByObject(object.root);
-    this.selectionBox.getCenter(this.transformPivot.position); this.transformPivot.rotation.set(0, 0, 0); this.transformPivot.scale.set(1, 1, 1);
+    if (selected.length === 1) this.transformPivot.position.copy(selected[0].root.position);
+    else { this.selectionBox.makeEmpty(); for (const object of selected) this.selectionBox.expandByObject(object.root); this.selectionBox.getCenter(this.transformPivot.position); }
+    this.transformPivot.rotation.set(0, 0, 0); this.transformPivot.scale.set(1, 1, 1);
     this.transformPivot.updateMatrixWorld(true); this.transformControls.attach(this.transformPivot);
   }
   private updateSelectionHelper(): void {
@@ -536,9 +537,9 @@ export class MapEditor {
     for (const [id, original] of this.transformStart.objects) {
       const object = this.objects.get(id); if (!object) continue;
       delta.clone().multiply(original).decompose(object.root.position, object.root.quaternion, object.root.scale);
-      object.root.updateMatrixWorld(true); this.syncData(object);
+      object.root.updateMatrixWorld(true); this.syncData(object, false);
     }
-    this.updateSelectionHelper();
+    this.refreshStatus(); this.updateSelectionHelper();
   }
 
   private renderInspector(): void {
@@ -575,11 +576,11 @@ export class MapEditor {
     }
   }
 
-  private syncData(object: PlacedObject): void {
+  private syncData(object: PlacedObject, refreshStatus = true): void {
     object.data.position = vectorTuple(object.root.position);
     object.data.rotation = vectorTuple(object.root.rotation);
     object.data.scale = vectorTuple(object.root.scale);
-    this.refreshStatus();
+    if (refreshStatus) this.refreshStatus();
   }
 
   private refreshHierarchy(): void {
@@ -628,7 +629,7 @@ export class MapEditor {
   private deleteSelected(): void {
     if (!this.selectedIds.size) return;
     for (const id of this.selectedIds) { const object = this.objects.get(id); if (!object) continue; this.scene.remove(object.root); this.fallingObjects.delete(object); this.objects.delete(id); }
-    this.selectObject(undefined, false); this.refreshStatus(); this.recordHistory();
+    this.selectObject(undefined, false, false); this.refreshStatus(); this.recordHistory();
   }
   private duplicateSelected(): void {
     if (!this.selectedIds.size) return;
@@ -642,7 +643,7 @@ export class MapEditor {
       if (this.selectedIds.size === 1) this.startDrop(duplicate);
     }
     this.selectedIds.clear(); for (const duplicate of duplicates) this.selectedIds.add(duplicate.data.id);
-    this.updateSelectionState(); this.refreshStatus(); this.recordHistory();
+    this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
   private saveMap(): void {
@@ -848,7 +849,8 @@ export class MapEditor {
       const start = this.dragSelectionStart; if (!start) return;
       const original = start.get(this.dragObject.data.id); if (!original) return;
       const dx = point.x + this.dragOffset.x - original.x, dz = point.z + this.dragOffset.z - original.z;
-      for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; this.settlePlacedObject(item); this.syncData(item); }
+      for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; if (start.size === 1) this.settlePlacedObject(item); this.syncData(item, false); }
+      this.refreshStatus();
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
     }
   }
@@ -923,13 +925,15 @@ export class MapEditor {
   private mirrorSelected(axis: "x" | "z"): void {
     const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object?.data.kind === "asset" ? [object] : []; });
     if (!selected.length) return;
-    for (const object of selected) { object.root.scale[axis] *= -1; object.root.updateMatrixWorld(true); this.syncData(object); }
+    for (const object of selected) { object.root.scale[axis] *= -1; object.root.updateMatrixWorld(true); this.syncData(object, false); }
+    this.refreshStatus();
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
     this.setStatus("MIRRORED " + selected.length + " ASSET(S) · " + axis.toUpperCase() + " AXIS");
   }
   private rotateSelected(amount: number): void {
     if (!this.selectedIds.size) return;
-    for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object); } }
+    for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object, false); } }
+    this.refreshStatus();
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
   }
 
