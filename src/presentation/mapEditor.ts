@@ -20,6 +20,10 @@ export class MapEditor {
   private readonly loader = new GLTFLoader();
   private readonly raycaster = new THREE.Raycaster();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly groundMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(500, 500),
+    new THREE.MeshStandardMaterial({ color: "#35443b", roughness: 1 }),
+  );
   private readonly objects = new Map<string, PlacedObject>();
   private readonly loadedAssets = new Map<string, THREE.Object3D>();
   private readonly keys = new Set<string>();
@@ -39,6 +43,9 @@ export class MapEditor {
   private selectedId?: string;
   private dragObject?: PlacedObject;
   private dragOffset = new THREE.Vector3();
+  private dragPointerX = 0;
+  private dragPointerY = 0;
+  private dragStarted = false;
   private lookActive = false;
   private pointerX = 0;
   private pointerY = 0;
@@ -80,7 +87,7 @@ export class MapEditor {
           '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
-          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · LEFT DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT / DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -124,14 +131,10 @@ export class MapEditor {
     const key = new THREE.DirectionalLight("#fff0d4", 2.2);
     key.position.set(12, 22, 8);
     this.scene.add(key);
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(500, 500),
-      new THREE.MeshStandardMaterial({ color: "#35443b", roughness: 1 }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.03;
-    ground.name = "editor-ground";
-    this.scene.add(ground);
+    this.groundMesh.rotation.x = -Math.PI / 2;
+    this.groundMesh.position.y = -0.03;
+    this.groundMesh.name = "editor-ground";
+    this.scene.add(this.groundMesh);
     const grid = new THREE.GridHelper(500, 250, "#a9b79c", "#66766a");
     grid.position.y = 0.005;
     this.scene.add(grid);
@@ -185,6 +188,7 @@ export class MapEditor {
       const position = this.camera.position.clone().addScaledVector(direction, 6);
       position.y = 0;
       root.position.copy(position);
+      this.settleAtSurface(root);
       root.updateMatrixWorld(true);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
@@ -236,6 +240,7 @@ export class MapEditor {
     this.camera.getWorldDirection(direction);
     root.position.copy(this.camera.position.clone().addScaledVector(direction, 6));
     root.position.y = 0;
+    this.settleAtSurface(root);
     const label = this.markerLabel(type);
     const data: MapObjectData = {
       id: crypto.randomUUID(), kind: "marker", markerType: type,
@@ -465,8 +470,16 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { this.dragObject = undefined; this.lookActive = false; });
-    this.canvas.addEventListener("pointercancel", () => { this.dragObject = undefined; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointercancel", () => { this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      const zoom = THREE.MathUtils.clamp(event.deltaY, -200, 200) * 0.025;
+      this.camera.position.addScaledVector(direction, -zoom);
+      this.camera.position.y = Math.max(0.5, this.camera.position.y);
+    }, { passive: false, signal: this.abort.signal });
     window.addEventListener("keydown", (event) => this.onKeyDown(event), { signal: this.abort.signal });
     window.addEventListener("keyup", (event) => this.keys.delete(event.code), { signal: this.abort.signal });
     window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
@@ -490,6 +503,7 @@ export class MapEditor {
     const targets = [...this.objects.values()].map((object) => object.root);
     const hit = this.raycaster.intersectObjects(targets, true)[0];
     if (!hit) {
+      this.dragObject = undefined;
       this.selectObject(undefined);
       return;
     }
@@ -502,6 +516,9 @@ export class MapEditor {
     const point = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
       this.dragObject = selected;
+      this.dragStarted = false;
+      this.dragPointerX = event.clientX;
+      this.dragPointerY = event.clientY;
       this.dragOffset.copy(selected.root.position).sub(point);
     }
   }
@@ -518,6 +535,10 @@ export class MapEditor {
       return;
     }
     if (!this.dragObject) return;
+    if (!this.dragStarted) {
+      if (Math.hypot(event.clientX - this.dragPointerX, event.clientY - this.dragPointerY) < 4) return;
+      this.dragStarted = true;
+    }
     const rect = this.canvas.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -525,11 +546,43 @@ export class MapEditor {
     ), this.camera);
     const point = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
-      this.dragObject.root.position.copy(point.add(this.dragOffset));
+      this.dragObject.root.position.x = point.x + this.dragOffset.x;
+      this.dragObject.root.position.z = point.z + this.dragOffset.z;
+      this.settlePlacedObject(this.dragObject);
       this.syncData(this.dragObject);
       this.updateSelectionHelper();
       this.renderInspector();
     }
+  }
+
+  private settleAtSurface(root: THREE.Object3D): void {
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(root);
+    const bottomOffset = root.position.y - bounds.min.y;
+    const origin = new THREE.Vector3(root.position.x, 1000, root.position.z);
+    this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
+    const supports = [
+      this.groundMesh,
+      ...[...this.objects.values()].map((object) => object.root),
+    ];
+    const support = this.raycaster.intersectObjects(supports, true)[0];
+    root.position.y = (support?.point.y ?? 0) + bottomOffset;
+    root.updateMatrixWorld(true);
+  }
+
+  private settlePlacedObject(object: PlacedObject): void {
+    object.root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(object.root);
+    const bottomOffset = object.root.position.y - bounds.min.y;
+    const origin = new THREE.Vector3(object.root.position.x, 1000, object.root.position.z);
+    this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
+    const supports = [
+      this.groundMesh,
+      ...[...this.objects.values()].filter((other) => other !== object).map((other) => other.root),
+    ];
+    const support = this.raycaster.intersectObjects(supports, true)[0];
+    object.root.position.y = (support?.point.y ?? 0) + bottomOffset;
+    object.root.updateMatrixWorld(true);
   }
 
   private onKeyDown(event: KeyboardEvent): void {
