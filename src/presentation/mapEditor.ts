@@ -11,6 +11,8 @@ type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string }
 type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
+type MapSaveFileHandle = { createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
+type MapSavePickerWindow = Window & { showSaveFilePicker?: (options: { suggestedName: string; types: Array<{ description: string; accept: Record<string, string[]> }> }) => Promise<MapSaveFileHandle> };
 const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
   effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
@@ -85,6 +87,7 @@ export class MapEditor {
   private disposed = false;
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
+  private saveFileHandle?: MapSaveFileHandle;
   private savedSnapshot = "";
   private historyCurrent?: MapEditorHistoryState;
   private readonly undoHistory: MapEditorHistoryState[] = [];
@@ -975,7 +978,7 @@ export class MapEditor {
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
-  private saveMap(): void {
+  private async saveMap(): Promise<void> {
     for (const [object, fall] of this.fallingObjects) {
       object.root.position.y = fall.targetY;
       this.fallingObjects.delete(object);
@@ -989,14 +992,37 @@ export class MapEditor {
       scale: vectorTuple(root.scale),
     }));
     const blob = new Blob([JSON.stringify(this.map, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    this.savedSnapshot = this.getMapSnapshot();
-    this.setStatus("SAVED LOCAL MAP FILE");
+    const filename = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
+    try {
+      const pickerWindow = window as MapSavePickerWindow;
+      if (pickerWindow.showSaveFilePicker) {
+        this.saveFileHandle ??= await pickerWindow.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: "Game02 map", accept: { "application/json": [".game02map.json", ".json"] } }],
+        });
+        const writable = await this.saveFileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.setStatus("DOWNLOADED MAP · THIS BROWSER CANNOT CONFIRM OVERWRITES");
+        this.savedSnapshot = this.getMapSnapshot();
+        return;
+      }
+      this.savedSnapshot = this.getMapSnapshot();
+      this.setStatus("SAVED LOCAL MAP FILE");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        this.setStatus("SAVE CANCELLED");
+        return;
+      }
+      this.setStatus("MAP SAVE FAILED: " + String(error));
+    }
   }
 
   private async loadMapFile(file: File): Promise<void> {
@@ -1004,7 +1030,7 @@ export class MapEditor {
       const parsed = parseCustomMap(JSON.parse(await file.text()));
       this.clearObjects();
       this.map = parsed;
-      this.mapName.value = parsed.name;
+      this.saveFileHandle = undefined;
       for (const data of parsed.objects) {
         if (data.kind === "marker") {
           this.placeMarkerFromData(data);
@@ -1025,6 +1051,8 @@ export class MapEditor {
         if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) await this.addStructureAttachmentVisual(placed, attachment);
         this.addPlacedObject(placed, false);
       }
+      this.map = parsed;
+      this.mapName.value = parsed.name;
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
       this.setStatus("LOADED " + parsed.name.toUpperCase());
