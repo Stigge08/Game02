@@ -101,3 +101,11 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - **Force Gravity** is enabled by default in Transform Tools. When enabled, new asset drops fall onto their supporting surface, manual placement previews settle onto the surface under the pointer, and transforms are constrained so the selected geometry cannot extend below ground level.
 - Disable **Force Gravity** to stop active editor drops and allow intentional below-ground placement. Re-enable it to lift the current selection above ground if necessary; it applies to future placements and transforms as well.
 - This is a local editor placement aid only. It does not change the map file format or runtime physics.
+
+
+## Recent editor usability additions
+
+- Standard/upgraded authored asset pairs are grouped into one Map Editor library entry. The placed asset exposes a variant selector in Properties; the selected model ID is saved with the map. Every `*-standard` / `*-upgraded` pair is grouped automatically.
+- Objective markers show a vertical wireframe capture volume as well as the ground radius; both dimensions follow the marker settings.
+- Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently.
+- A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 2.
