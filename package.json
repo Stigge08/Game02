@@ -16,7 +16,7 @@
     "online:share": "tsx scripts/onlineShare.ts",
     "benchmark:m4": "tsx server/benchmarks/roomTick.ts",
     "benchmark:fracture": "tsx server/benchmarks/clientFracture.ts",
-    "test": "vitest run",
+    "test": "vitest run --no-file-parallelism",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
