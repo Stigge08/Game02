@@ -213,3 +213,5 @@
 @media (min-width: 761px) {
   .map-editor-library.is-split-view .map-editor-library-list { height: auto; }
 }
+
+.map-editor-library.is-split-view .map-editor-library-list { height: auto; }
