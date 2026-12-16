@@ -3,10 +3,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
 import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType } from "./mapEditorData.js";
+import { nextSelection } from "./mapEditorSelection.js";
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedId?: string };
+type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 const categoryLabels: Record<AssetCategory, string> = {
@@ -58,8 +59,12 @@ export class MapEditor {
   private readonly selectionBox = new THREE.Box3();
   private snapEnabled = true;
   private transformMode: "translate" | "rotate" = "translate";
-  private selectionHelper?: THREE.BoxHelper;
+  private selectionHelper?: THREE.Box3Helper;
+  private readonly selectedIds = new Set<string>();
   private selectedId?: string;
+  private readonly transformPivot = new THREE.Object3D();
+  private transformStart?: { pivot: THREE.Matrix4; objects: Map<string, THREE.Matrix4> };
+  private dragSelectionStart?: Map<string, THREE.Vector3>;
   private pendingPlacement?: PendingPlacement;
   private pendingMarker?: PendingMarkerPlacement;
   private dragObject?: PlacedObject;
@@ -120,7 +125,7 @@ export class MapEditor {
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
-          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT · SHIFT+CLICK ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -158,28 +163,21 @@ export class MapEditor {
     this.transformControls.setMode(this.transformMode);
     this.transformControls.setSize(0.85);
     this.applyTransformSnapping();
-    this.scene.add(this.transformControls.getHelper());
+    this.scene.add(this.transformControls.getHelper()); this.scene.add(this.transformPivot);
     this.transformControls.addEventListener("dragging-changed", (event) => {
       if (event.value) {
-        this.lookActive = false;
-        this.dragObject = undefined;
-        this.dragStarted = false;
-      }
+        this.lookActive = false; this.dragObject = undefined; this.dragStarted = false;
+        this.transformPivot.updateMatrixWorld(true);
+        this.transformStart = { pivot: this.transformPivot.matrixWorld.clone(), objects: new Map([...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); if (!object) return []; object.root.updateMatrixWorld(true); return [[id, object.root.matrixWorld.clone()] as [string, THREE.Matrix4]]; })) };
+      } else this.transformStart = undefined;
     });
-    this.transformControls.addEventListener("objectChange", () => {
-      const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
-      if (!selected) return;
-      this.syncData(selected);
-      this.updateSelectionHelper();
-    });
+    this.transformControls.addEventListener("objectChange", () => this.applyGroupTransform());
     this.transformControls.addEventListener("mouseUp", () => {
-      const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
-      if (!selected) return;
-      this.settlePlacedObject(selected);
-      this.syncData(selected);
-      this.updateSelectionHelper();
-      this.renderInspector();
-      this.recordHistory();
+      const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
+      if (!selected.length) return;
+      if (selected.length === 1) this.settlePlacedObject(selected[0]);
+      for (const object of selected) this.syncData(object);
+      this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setClearColor("#172321", 1);
@@ -498,40 +496,56 @@ export class MapEditor {
     if (recordHistory) this.recordHistory();
   }
 
-  private selectObject(id?: string, updateHistorySelection = true): void {
-    this.selectedId = id;
-    if (updateHistorySelection && this.historyCurrent) this.historyCurrent.selectedId = id;
-    const selectedForGizmo = id ? this.objects.get(id) : undefined;
-    if (selectedForGizmo) this.transformControls.attach(selectedForGizmo.root);
-    else this.transformControls.detach();
-    if (this.selectionHelper) {
-      this.scene.remove(this.selectionHelper);
-      this.selectionHelper.geometry.dispose();
-      (this.selectionHelper.material as THREE.Material).dispose();
-      this.selectionHelper = undefined;
+  private selectObject(id?: string, additive = false, updateHistorySelection = true): void {
+    const next = nextSelection([...this.selectedIds], id, additive);
+    this.selectedIds.clear(); for (const selectedId of next) if (this.objects.has(selectedId)) this.selectedIds.add(selectedId);
+    this.updateSelectionState(updateHistorySelection);
+  }
+  private updateSelectionState(updateHistorySelection = true): void {
+    this.selectedId = [...this.selectedIds].at(-1);
+    if (updateHistorySelection && this.historyCurrent) this.historyCurrent.selectedIds = [...this.selectedIds];
+    this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.refreshHierarchy();
+    const has = this.selectedIds.size > 0;
+    this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!.disabled = !has;
+    this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.disabled = !has;
+    const mirrorable = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "asset");
+    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-x"]')!.disabled = !mirrorable;
+    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-z"]')!.disabled = !mirrorable;
+  }
+  private updateTransformPivot(): void {
+    const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
+    if (!selected.length) { this.transformControls.detach(); return; }
+    this.selectionBox.makeEmpty(); for (const object of selected) this.selectionBox.expandByObject(object.root);
+    this.selectionBox.getCenter(this.transformPivot.position); this.transformPivot.rotation.set(0, 0, 0); this.transformPivot.scale.set(1, 1, 1);
+    this.transformPivot.updateMatrixWorld(true); this.transformControls.attach(this.transformPivot);
+  }
+  private updateSelectionHelper(): void {
+    if (!this.selectedIds.size) {
+      if (this.selectionHelper) { this.scene.remove(this.selectionHelper); this.selectionHelper.geometry.dispose(); (this.selectionHelper.material as THREE.Material).dispose(); this.selectionHelper = undefined; }
+      return;
     }
-    const selected = id ? this.objects.get(id) : undefined;
-    if (selected) {
-      this.selectionHelper = new THREE.BoxHelper(selected.root, "#d5ed9c");
-      this.scene.add(this.selectionHelper);
+    this.selectionBox.makeEmpty(); for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.selectionBox.expandByObject(object.root); }
+    if (!this.selectionHelper) { this.selectionHelper = new THREE.Box3Helper(this.selectionBox, "#d5ed9c"); this.scene.add(this.selectionHelper); }
+    else this.selectionHelper.box.copy(this.selectionBox);
+    this.selectionHelper.updateMatrixWorld(true);
+  }
+  private applyGroupTransform(): void {
+    if (!this.transformStart) return;
+    this.transformPivot.updateMatrixWorld(true);
+    const delta = this.transformPivot.matrixWorld.clone().multiply(this.transformStart.pivot.clone().invert());
+    for (const [id, original] of this.transformStart.objects) {
+      const object = this.objects.get(id); if (!object) continue;
+      delta.clone().multiply(original).decompose(object.root.position, object.root.quaternion, object.root.scale);
+      object.root.updateMatrixWorld(true); this.syncData(object);
     }
-    this.renderInspector();
-    this.refreshHierarchy();
-    const duplicate = this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!;
-    const remove = this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!;
-    duplicate.disabled = !selected;
-    remove.disabled = !selected;
-    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-x"]')!.disabled = !selected || selected.data.kind !== "asset";
-    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-z"]')!.disabled = !selected || selected.data.kind !== "asset";
+    this.updateSelectionHelper();
   }
 
   private renderInspector(): void {
-    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+    const selected = this.selectedIds.size === 1 && this.selectedId ? this.objects.get(this.selectedId) : undefined;
     this.inspector.replaceChildren();
-    if (!selected) {
-      this.inspector.textContent = "Select an object to edit its transform.";
-      return;
-    }
+    if (this.selectedIds.size > 1) { const heading = document.createElement("strong"); heading.className = "map-editor-selection-count"; heading.textContent = this.selectedIds.size + " OBJECTS SELECTED"; const note = document.createElement("p"); note.textContent = "Move or rotate the group with the gizmo. Numeric properties are available for single-object selection."; this.inspector.append(heading, note); return; }
+    if (!selected) { this.inspector.textContent = "Select an object to edit its transform."; return; }
     const heading = document.createElement("strong");
     heading.className = "map-editor-selected-name";
     heading.textContent = selected.label;
@@ -574,9 +588,9 @@ export class MapEditor {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "map-editor-hierarchy-item";
-      button.classList.toggle("is-selected", object.data.id === this.selectedId);
+      button.classList.toggle("is-selected", this.selectedIds.has(object.data.id));
       button.textContent = object.label;
-      button.addEventListener("click", () => this.selectObject(object.data.id), { signal: this.abort.signal });
+      button.addEventListener("click", (event) => this.selectObject(object.data.id, (event as MouseEvent).shiftKey), { signal: this.abort.signal });
       this.hierarchy.append(button);
     }
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
@@ -611,35 +625,24 @@ export class MapEditor {
 
   private setStatus(message: string): void { this.status.textContent = message; }
 
-  private updateSelectionHelper(): void {
-    if (!this.selectionHelper || !this.selectedId) return;
-    const selected = this.objects.get(this.selectedId);
-    if (selected) this.selectionHelper.setFromObject(selected.root);
-  }
-
   private deleteSelected(): void {
-    if (!this.selectedId) return;
-    const object = this.objects.get(this.selectedId);
-    if (!object) return;
-    this.scene.remove(object.root);
-    this.fallingObjects.delete(object);
-    this.objects.delete(this.selectedId);
-    this.selectObject(undefined, false);
-    this.refreshStatus();
-    this.recordHistory();
+    if (!this.selectedIds.size) return;
+    for (const id of this.selectedIds) { const object = this.objects.get(id); if (!object) continue; this.scene.remove(object.root); this.fallingObjects.delete(object); this.objects.delete(id); }
+    this.selectObject(undefined, false); this.refreshStatus(); this.recordHistory();
   }
-
   private duplicateSelected(): void {
-    if (!this.selectedId) return;
-    const source = this.objects.get(this.selectedId);
-    if (!source) return;
-    const root = source.root.clone(true);
-    root.position.x += 1.5;
-    const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
-    const duplicate = { data, root, label: source.label + " Copy" };
-    this.addPlacedObject(duplicate, false);
-    this.startDrop(duplicate);
-    this.recordHistory();
+    if (!this.selectedIds.size) return;
+    const duplicates: PlacedObject[] = [];
+    for (const id of this.selectedIds) {
+      const source = this.objects.get(id); if (!source) continue;
+      const root = source.root.clone(true); root.position.x += 1.5;
+      const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
+      const duplicate = { data, root, label: source.label + " Copy" };
+      this.objects.set(data.id, duplicate); root.userData.mapEditorId = data.id; this.scene.add(root); duplicates.push(duplicate);
+      if (this.selectedIds.size === 1) this.startDrop(duplicate);
+    }
+    this.selectedIds.clear(); for (const duplicate of duplicates) this.selectedIds.add(duplicate.data.id);
+    this.updateSelectionState(); this.refreshStatus(); this.recordHistory();
   }
 
   private saveMap(): void {
@@ -764,8 +767,8 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
-    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
@@ -805,17 +808,15 @@ export class MapEditor {
     let root: THREE.Object3D | null = hit.object;
     while (root && !root.userData.mapEditorId) root = root.parent;
     if (!root?.userData.mapEditorId) return;
-    this.selectObject(root.userData.mapEditorId as string);
-    const selected = this.objects.get(this.selectedId!);
-    if (!selected) return;
-    this.fallingObjects.delete(selected);
+    const hitId = root.userData.mapEditorId as string;
+    this.selectObject(hitId, event.shiftKey || this.selectedIds.has(hitId));
+    if (!this.selectedIds.has(hitId)) return;
+    const selected = this.objects.get(hitId); if (!selected) return;
+    for (const id of this.selectedIds) { const item = this.objects.get(id); if (item) this.fallingObjects.delete(item); }
     const point = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
-      this.dragObject = selected;
-      this.dragStarted = false;
-      this.dragPointerX = event.clientX;
-      this.dragPointerY = event.clientY;
-      this.dragOffset.copy(selected.root.position).sub(point);
+      this.dragObject = selected; this.dragStarted = false; this.dragPointerX = event.clientX; this.dragPointerY = event.clientY; this.dragOffset.copy(selected.root.position).sub(point);
+      this.dragSelectionStart = new Map([...this.selectedIds].flatMap((id) => { const item = this.objects.get(id); return item ? [[id, item.root.position.clone()] as [string, THREE.Vector3]] : []; }));
     }
   }
 
@@ -844,12 +845,11 @@ export class MapEditor {
     ), this.camera);
     const point = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
-      this.dragObject.root.position.x = point.x + this.dragOffset.x;
-      this.dragObject.root.position.z = point.z + this.dragOffset.z;
-      this.settlePlacedObject(this.dragObject);
-      this.syncData(this.dragObject);
-      this.updateSelectionHelper();
-      this.renderInspector();
+      const start = this.dragSelectionStart; if (!start) return;
+      const original = start.get(this.dragObject.data.id); if (!original) return;
+      const dx = point.x + this.dragOffset.x - original.x, dz = point.z + this.dragOffset.z - original.z;
+      for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; this.settlePlacedObject(item); this.syncData(item); }
+      this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
     }
   }
 
@@ -899,8 +899,8 @@ export class MapEditor {
     if (event.code === "KeyD" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.duplicateSelected(); return; }
     if (event.code === "KeyG") { this.setTransformMode("translate"); return; }
     if (event.code === "KeyR") { this.setTransformMode("rotate"); return; }
-    if (event.code === "KeyQ" && this.selectedId) this.rotateSelected(-Math.PI / 12);
-    if (event.code === "KeyE" && this.selectedId) this.rotateSelected(Math.PI / 12);
+    if (event.code === "KeyQ" && this.selectedIds.size) this.rotateSelected(-Math.PI / 12);
+    if (event.code === "KeyE" && this.selectedIds.size) this.rotateSelected(Math.PI / 12);
     this.keys.add(event.code);
   }
 
@@ -921,25 +921,16 @@ export class MapEditor {
   }
 
   private mirrorSelected(axis: "x" | "z"): void {
-    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
-    if (!selected || selected.data.kind !== "asset") return;
-    selected.root.scale[axis] *= -1;
-    selected.root.updateMatrixWorld(true);
-    this.syncData(selected);
-    this.updateSelectionHelper();
-    this.renderInspector();
-    this.recordHistory();
-    this.setStatus("MIRRORED " + selected.label.toUpperCase() + " · " + axis.toUpperCase() + " AXIS");
+    const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object?.data.kind === "asset" ? [object] : []; });
+    if (!selected.length) return;
+    for (const object of selected) { object.root.scale[axis] *= -1; object.root.updateMatrixWorld(true); this.syncData(object); }
+    this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
+    this.setStatus("MIRRORED " + selected.length + " ASSET(S) · " + axis.toUpperCase() + " AXIS");
   }
-
   private rotateSelected(amount: number): void {
-    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
-    if (!selected) return;
-    selected.root.rotation.y += amount;
-    this.syncData(selected);
-    this.updateSelectionHelper();
-    this.renderInspector();
-    this.recordHistory();
+    if (!this.selectedIds.size) return;
+    for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object); } }
+    this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
   }
 
   private updateCamera(): void {
@@ -964,7 +955,7 @@ export class MapEditor {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     this.moveCamera(delta);
     this.updateFallingObjects(delta);
-    this.selectionHelper?.update();
+    this.selectionHelper?.updateMatrixWorld(true);
     this.renderer.render(this.scene, this.camera);
     if (this.previewRenderer && this.previewRoot && this.libraryPanel.classList.contains("is-split-view")) {
       this.previewAngle += delta * 0.22;
@@ -1005,7 +996,7 @@ export class MapEditor {
   private cloneHistoryState(state: MapEditorHistoryState): MapEditorHistoryState {
     return {
       mapName: state.mapName,
-      selectedId: state.selectedId,
+      selectedIds: [...state.selectedIds],
       objects: state.objects.map((object) => ({
         data: JSON.parse(JSON.stringify(object.data)) as MapObjectData,
         root: object.root.clone(true),
@@ -1030,7 +1021,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedId: this.selectedId };
+    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds] };
   }
 
   private updateHistoryButtons(): void {
@@ -1051,7 +1042,7 @@ export class MapEditor {
     const next = this.captureHistoryState();
     const simplify = (state: MapEditorHistoryState) => ({
       mapName: state.mapName,
-      selectedId: state.selectedId,
+      selectedIds: [...state.selectedIds],
       objects: state.objects.map(({ data, label }) => ({ data, label })),
     });
     if (this.historyCurrent && JSON.stringify(simplify(this.historyCurrent)) === JSON.stringify(simplify(next))) return;
@@ -1077,8 +1068,8 @@ export class MapEditor {
       this.objects.set(object.data.id, object);
       this.scene.add(object.root);
     }
-    this.selectObject(state.selectedId && this.objects.has(state.selectedId) ? state.selectedId : undefined);
-    this.refreshHierarchy();
+    this.selectedIds.clear(); for (const id of state.selectedIds) if (this.objects.has(id)) this.selectedIds.add(id);
+    this.updateSelectionState(false); this.refreshHierarchy();
     this.refreshStatus();
   }
 
@@ -1128,7 +1119,7 @@ export class MapEditor {
     cancelAnimationFrame(this.frame);
     this.abort.abort();
     this.cancelPendingPlacement();
-    this.transformControls.dispose();
+    this.transformControls.dispose(); this.scene.remove(this.transformPivot);
     this.renderer.dispose();
     this.previewRenderer?.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
