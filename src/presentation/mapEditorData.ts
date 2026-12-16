@@ -12,12 +12,26 @@ export type MapMarkerConfig =
   | { kind: "ammo-crate"; variant: PackVariant }
   | { kind: "medical-crate"; variant: PackVariant }
   | { kind: "objective"; radius: number; occupancyHeight: number };
+export type StructureAttachment = {
+  id: string;
+  kind: "ammo" | "medical";
+  position: [number, number, number];
+  rotation: [number, number, number];
+  scale: [number, number, number];
+};
+export type StructureGroupData = {
+  team: 1 | 2;
+  profileId: "radar-hq";
+  components: StructuralComponent[];
+  attachments: StructureAttachment[];
+};
 export type MapObjectData = {
   id: string;
-  kind: "asset" | "marker";
+  kind: "asset" | "marker" | "structure-group";
   assetId?: string;
   markerType?: GameplayMarkerType;
   markerConfig?: MapMarkerConfig;
+  structureGroup?: StructureGroupData;
   position: [number, number, number];
   rotation: [number, number, number];
   scale: [number, number, number];
