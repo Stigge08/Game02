@@ -123,7 +123,8 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Groups are created from a multi-selection and can be nested by grouping objects already inside a parent group. Group membership controls hierarchy and shared transforms; Team Ownership is a separate property.
 - Selecting a group and moving or rotating it applies the same world-space transform to the group and all descendants. Selecting a child allows independent editing. Deleting or duplicating a group also deletes or duplicates its nested contents, preserving hierarchy and generating new IDs.
 - The editor-side ownership model is authoring metadata only. When custom maps gain runtime support, every team-owned destructible structure must feed the same aggregate team-destruction calculation used by Base Destruction today. Preserve its six-building-per-team aggregation and existing 75% collapse threshold; grouping must not introduce per-building team-loss counters or replace the shared calculation.
-- Available Modes is displayed in a top strip and the Hierarchy remains on the right. With no world object selected, the left panel shows Asset Library and Gameplay Markers; selecting an object replaces them with Object Details, and clearing selection restores the library.
+- Available Modes is a full-width horizontal footer below the editor workspace. The Hierarchy remains on the right. With no world object selected, the left panel shows Asset Library and Gameplay Markers; selecting an object replaces them with full-width Object Details and Transform Tools in that same left panel, and clearing selection restores the library.
+- The left sidebar uses its compact width when Split Preview is closed. Enabling Split Preview widens the sidebar and lays out the asset list and 3D preview side by side.
 
 ## Team-owned HQ structure groups
 
