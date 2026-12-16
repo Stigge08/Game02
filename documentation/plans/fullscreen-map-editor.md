@@ -45,3 +45,9 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 ## Verification
 
 Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, unsupported versions, invalid transforms and derived mode compatibility. Test execution, type-check, build and browser interaction have not been run for the compatibility update. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
+
+## Marker and workspace layout correction
+
+- Keep the Gameplay Markers section in a dedicated, independently scrollable area at the bottom of the asset-library sidebar. The asset results scroll separately, so a large catalogue cannot push marker actions out of reach.
+- Allocate the central 3D viewport the remaining horizontal width. Sidebars use narrower bounded widths on desktop and responsive widths on smaller screens.
+- Marker placement behavior and the map file contract are unchanged.
