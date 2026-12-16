@@ -132,6 +132,7 @@ export class MapEditor {
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
+          '<div class="map-editor-inspector-content">' +
           '<div class="map-editor-panel-heading"><strong>HIERARCHY</strong><small data-object-count>0 OBJECTS</small></div>' +
           '<div class="map-editor-hierarchy"></div>' +
           '<div class="map-editor-inspector-divider"></div>' +
@@ -142,6 +143,7 @@ export class MapEditor {
           '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
           '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
           '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
+          '</div>' +
         '</aside>' +
       '</div>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>';
