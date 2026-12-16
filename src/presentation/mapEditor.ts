@@ -644,28 +644,6 @@ export class MapEditor {
     });
   }
 
-  private createGroup(teamOwner?: 1 | 2): void {
-    const parentId = teamOwner === undefined ? this.getActiveParentGroupId() : undefined;
-    let name: string;
-    if (teamOwner !== undefined) {
-      name = "Team " + teamOwner;
-      const existing = [...this.objects.values()].find((object) =>
-        object.data.kind === "group" && object.data.parentId === undefined &&
-        resolveMapObjectTeam(this.getMapObjects(), object.data.id) === teamOwner);
-      if (existing) { this.selectObject(existing.data.id); this.setStatus(name.toUpperCase() + " GROUP SELECTED"); return; }
-    } else {
-      name = this.getNextOutpostName();
-    }
-    const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "group", name,
-      ...(parentId ? { parentId } : {}),
-      ...(teamOwner !== undefined ? { teamOwner } : {}),
-      position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
-    };
-    this.addPlacedObject({ data, root: new THREE.Group(), label: name });
-    this.setStatus("CREATED " + name.toUpperCase() + (parentId ? " IN GROUP" : ""));
-  }
-
   private groupSelectedObjects(): void {
     if (this.selectedIds.size < 2) return;
     const roots = [...this.selectedIds].filter((id) => {
