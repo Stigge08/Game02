@@ -1288,7 +1288,7 @@ export class MapEditor {
         data.id = idMap.get(source.data.id)!;
         if (data.parentId && idMap.has(data.parentId)) data.parentId = idMap.get(data.parentId);
         data.position = vectorTuple(root.position);
-        if (/^Outpost_\d+$/i.test(data.name ?? "") || (!data.name && /outpost/i.test(source.label))) data.name = nextOutpostName();
+        data.name = this.getNextObjectName(source.data.name ?? source.label);
         if (data.kind === "structure-group" && data.structureGroup) {
           const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
           for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
