@@ -530,6 +530,12 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Scope is one running game-server process. A horizontally scaled deployment would require shared presence (e.g. Redis) before presenting this as a deployment-wide count.
 - Automated tests/build and owner browser/two-client validation have not yet been run for this branch.
 
+### Map Editor marker access and workspace layout
+
+- Moved Gameplay Markers into a dedicated bounded section with its own scrolling, separate from the independently scrollable asset catalogue. The marker controls remain reachable even when the asset list is long.
+- Narrowed the desktop sidebars so the 3D viewport receives the remaining horizontal space, with responsive sidebar sizing.
+- Marker placement now reports the placed marker name in the viewport status. Automated checks and browser interaction have not been run; owner review remains needed for all marker types, long asset lists and narrow layouts.
+
 ### Map Editor placement and camera controls
 
 - Added mouse-wheel camera zoom. Clicking an object selects it; pointer movement beyond a small threshold starts dragging so a simple selection click does not move it.
