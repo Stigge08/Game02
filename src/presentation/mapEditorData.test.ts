@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType): MapObjectData => ({
   id, kind: "marker", markerType, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
@@ -9,7 +9,7 @@ describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
     const map = createEmptyMap("Test layout");
     expect(map.name).toBe("Test layout");
-    expect(map.formatVersion).toBe(3);
+    expect(map.formatVersion).toBe(4);
     expect(map.objects).toEqual([]);
     expect(map.id).toBeTruthy();
   });
@@ -23,14 +23,14 @@ describe("custom map file data", () => {
       ],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(3);
+    expect(migrated.formatVersion).toBe(4);
     expect(migrated.objects[0].markerConfig).toEqual({ kind: "bot-spawn", team: 1, classId: "assault" });
     expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
   });
 
   it("migrates version 2 maps without changing their gameplay objects", () => {
     const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [marker("team", "team-1-spawn")] };
-    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 3 });
+    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 4 });
   });
 
   it("round-trips a team-owned HQ with optional attached supply lockers", () => {
@@ -134,6 +134,44 @@ describe("custom map file data", () => {
       { id: "hq-red", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(2), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     ]);
     expect(ready.find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
+  });
+
+
+  it("round-trips nested groups and resolves inherited team ownership", () => {
+    const map = createEmptyMap();
+    map.objects.push(
+      { id: "team-1", kind: "group", name: "Team 1", teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "outpost-1", kind: "group", name: "Outpost_1", parentId: "team-1", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "outpost-2", kind: "group", name: "Outpost_2", parentId: "team-1", position: [8, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "locker", kind: "asset", assetId: "supply-locker", parentId: "outpost-1", position: [1, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const parsed = parseCustomMap(JSON.parse(JSON.stringify(map)));
+    expect(parsed).toEqual(map);
+    expect(resolveMapObjectTeam(parsed.objects, "outpost-1")).toBe(1);
+    expect(resolveMapObjectTeam(parsed.objects, "locker")).toBe(1);
+    expect(resolveMapObjectTeam(parsed.objects, "outpost-2")).toBe(1);
+  });
+
+  it("allows nested groups to override inherited ownership or remain unassigned", () => {
+    const objects: MapObjectData[] = [
+      { id: "team-1", kind: "group", name: "Team 1", teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "neutral", kind: "group", name: "Neutral", parentId: "team-1", teamOwner: null, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "team-2", kind: "group", name: "Team 2", parentId: "neutral", teamOwner: 2, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ];
+    expect(resolveMapObjectTeam(objects, "neutral")).toBeNull();
+    expect(resolveMapObjectTeam(objects, "team-2")).toBe(2);
+  });
+
+  it("rejects missing parents, non-group parents and cyclic group hierarchies", () => {
+    const base = { formatVersion: 4, id: "map", name: "Map" };
+    const group = { id: "group", kind: "group", name: "Group", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    const child = { id: "child", kind: "group", name: "Child", parentId: "missing", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    expect(() => parseCustomMap({ ...base, objects: [group, child] })).toThrow(/invalid parent group/);
+    const asset = { id: "asset", kind: "asset", assetId: "crate", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    expect(() => parseCustomMap({ ...base, objects: [asset, { ...child, parentId: "asset" }] })).toThrow(/invalid parent group/);
+    const a = { ...group, id: "a", parentId: "b" };
+    const b = { ...group, id: "b", parentId: "a" };
+    expect(() => parseCustomMap({ ...base, objects: [a, b] })).toThrow(/cycle/);
   });
 
   it("allows one map to qualify for multiple modes", () => {
