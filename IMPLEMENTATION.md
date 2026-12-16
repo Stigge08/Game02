@@ -736,3 +736,13 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Kept all three Available Modes status cards side by side; narrow layouts use horizontal scrolling rather than a vertical stack.
 - Widened the default left workspace column and explicitly stretched Asset Library, Gameplay Markers, Object Details, form controls and Split Preview content to fill the available panel width.
 - Split Preview retains equal-width asset-list and preview columns. Automated tests, type-check, build and browser layout checks have not been run; owner review remains required at desktop and narrow widths.
+
+
+### Map Editor generic team-owned buildings and split workspace
+
+- Removed the Team 1/Team 2 HQ placement actions. Team Ownership remains available on every selected object/group; any authored asset catalog entry categorized as a building can satisfy one side's Base Destruction building requirement.
+- Base Destruction authoring compatibility now requires the existing Team 1 and Team 2 spawn markers plus at least one building assigned (directly or through inherited group ownership) to each team. Legacy Radar HQ structure groups remain accepted for old map files; the HQ is no longer a special requirement.
+- Added data tests for a generic non-HQ building assigned to each team, the one-building-per-team threshold, and inherited team ownership.
+- Split View now has context-specific content: with no object selected it divides the Asset Library into a full-height asset list and 3D preview; with an object selected it divides Object Details and Transform Tools into two full-height columns. Both controls share the same state and update their labels when selection changes. The preview canvas grows to fill its pane rather than retaining a fixed partial-height canvas.
+- This remains authoring-content validation only. Custom-map structural damage, team-wide server aggregation and collapse still belong to the later runtime map-construction phase. Existing official Base Destruction aggregation is unchanged.
+- Verification not run: `npm test`, `npm run check`, `npm run build`, or browser layout interaction. Owner browser review remains required for both split-view contexts and Base Destruction mode readiness with ordinary building assets.
