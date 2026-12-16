@@ -634,7 +634,7 @@ export class MapEditor {
     };
     if (config.kind === "bot-spawn") {
       addSelect("BOT TEAM", String(config.team), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, team: Number(value) as 1 | 2 }));
-      addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item) => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
+      addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item): [string, string] => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
     } else if (config.kind === "ammo-crate" || config.kind === "medical-crate") {
       addSelect("SUPPLY VARIANT", config.variant, [["standard", "Standard"], ["upgraded", "Upgraded"]], (value) => update({ ...config, variant: value as "standard" | "upgraded" }));
     } else if (config.kind === "objective") {
