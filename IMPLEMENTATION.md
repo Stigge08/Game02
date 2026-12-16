@@ -62,6 +62,14 @@ Player muzzle effects use shared explosion-style fire and smoke textures with we
 - The former Animations tab is consolidated into Asset Browser; its procedural rig showcase and controls are retained as a section below the authored-asset gallery (the underlying `animationGallery.ts` implementation is reused). The art tree has no effect GLBs; the browser instead adds isolated preview entries for the existing runtime standard/launcher/barrel explosion presets and FireEffect renderer. These are live presentation previews, not standalone source art files.
 - Catalog tests were added for discovery, categories, default class associations and filtering. Execution evidence is pending; this workspace could not run local npm commands. No browser/gameplay/two-client playtest was performed.
 
+## Full-screen local Map Editor — initial implementation
+
+- Added a full-screen editor launched from Settings > Tools. It is separate from the gameplay scene and uses the existing authored-asset catalogue rather than a second asset inventory.
+- The initial workspace supports authored GLB placement, player/team/bot spawn markers, ammo/medical supply markers, objective markers, selection, ground-plane dragging, numeric position/rotation/scale editing, Q/E rotation, hierarchy, duplicate/delete and local JSON save/open.
+- Added a versioned map-file parser and focused tests for empty-map creation, asset/spawn transform round-tripping, unsupported versions and invalid transforms.
+- Local map files reference catalogue asset IDs; no model binaries are copied into the map. The editor does not upload maps, change official map definitions or mutate active server-owned worlds.
+- Automated tests, type-check and production build have not been executed in this environment. Browser verification of full-screen layout, camera controls, model loading and save/open remains pending owner playtest. Runtime gameplay construction and map-server validation are future phases.
+
 ## Planned or not implemented
 
 - Class-assigned helmets and three fixed armor profiles — see [class system](documentation/systems/soldier-classes-weapons.md).

@@ -38,8 +38,9 @@ Use this page to find the one document that owns a topic. Read only the document
 
 ## Developer tooling
 
-- [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering. The Settings > Tools area groups Options, Asset Browser and Character Rig subtabs.
-- Implementation entry points: `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts` and the Character Rig showcase in `src/presentation/animationGallery.ts`.
+- [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering.
+- [Full-screen Map Editor plan](plans/fullscreen-map-editor.md) — local custom-map authoring, asset placement and the versioned map-file contract.
+- Implementation entry points: `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts`, `src/presentation/mapEditor.ts` and the Character Rig showcase in `src/presentation/animationGallery.ts`.
 
 ## Production UI
 
