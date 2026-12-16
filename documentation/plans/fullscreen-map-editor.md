@@ -28,7 +28,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 
 Version 3 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or gameplay marker type, and position/rotation/scale tuples. Configurable markers store typed settings: bot team/class, supply variant, and objective capture-zone dimensions. A structure-group object stores its team, the canonical radar-hq structural profile, the explicit structural component array (stable component IDs, kinds, local positions, sizes, material IDs, integrity, anchoring and optional roll), and zero or more typed supply-locker attachments with stable IDs and local transforms. Version 1 and 2 files migrate to version 3 in memory. Asset models are referenced by catalog ID; model binaries are not copied into map files. The parser accepts version 1 and 2 files and migrates them to version 3 in memory, applying canonical defaults to markers that did not previously store configuration.
 
-The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the marker list and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction requires both Team 1 and Team 2 destructible HQ structure groups. Attached ammo/medical lockers are optional and do not affect mode compatibility. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
+The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the map's gameplay objects and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction requires both Team 1 and Team 2 destructible HQ structure groups. Attached ammo/medical lockers are optional and do not affect mode compatibility. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
 
 ## Next phases
 
@@ -46,7 +46,7 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 
 ## Verification
 
-Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1 migration, typed marker configuration, invalid transforms/settings and derived mode compatibility. The current gameplay-marker configuration change has not yet been verified by running tests, type-check, build or browser interaction. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
+Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1 migration, typed marker configuration, invalid transforms/settings and derived mode compatibility. The HQ structure-group data-contract tests have been added but have not yet been run; type-check, build and browser interaction also remain unverified for this increment. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
 
 ## Marker and workspace layout correction
 
