@@ -127,7 +127,7 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
-  const hqGroups = objects.filter((object) => object.kind === "structure-group" && object.structureGroup);
+  const hqGroups = objects.filter((object) => object.kind === "structure-group" && object.structureGroup?.profileId === "radar-hq" && object.structureGroup.components.length > 0);
   const baseMissing = requirements([
     { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
