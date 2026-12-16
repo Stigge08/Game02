@@ -313,3 +313,23 @@
 .map-editor-library.is-split-view.is-library-collapsed {
   grid-template-rows: auto minmax(0, 1fr);
 }
+
+.map-editor-attachment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 64px 30px;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.map-editor-attachment-row strong {
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+.map-editor-attachment-row input {
+  min-width: 0;
+  width: 100%;
+}
+.map-editor-attachment-row button {
+  min-width: 28px;
+  padding: 4px;
+}
