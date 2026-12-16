@@ -211,7 +211,7 @@ export class MapEditor {
       if (event.value) {
         this.lookActive = false; this.dragObject = undefined; this.dragStarted = false;
         this.transformPivot.updateMatrixWorld(true);
-        this.transformStart = { pivot: this.transformPivot.matrixWorld.clone(), objects: new Map([...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); if (!object) return []; object.root.updateMatrixWorld(true); return [[id, object.root.matrixWorld.clone()] as [string, THREE.Matrix4]]; })) };
+        this.transformStart = { pivot: this.transformPivot.matrixWorld.clone(), objects: new Map(this.getTransformTargets().map((object) => { object.root.updateMatrixWorld(true); return [object.data.id, object.root.matrixWorld.clone()] as [string, THREE.Matrix4]; })) };
       } else this.transformStart = undefined;
     });
     this.transformControls.addEventListener("objectChange", () => this.applyGroupTransform());
@@ -583,6 +583,73 @@ export class MapEditor {
     return "#d4dca0";
   }
 
+  private getMapObjects(): MapObjectData[] {
+    return [...this.objects.values()].map(({ data }) => data);
+  }
+
+  private getActiveParentGroupId(): string | undefined {
+    if (!this.selectedId) return undefined;
+    const selected = this.objects.get(this.selectedId);
+    if (!selected) return undefined;
+    if (selected.data.kind === "group") return selected.data.id;
+    return selected.data.parentId;
+  }
+
+  private getDescendantObjects(groupId: string): PlacedObject[] {
+    const result: PlacedObject[] = [];
+    const pending = [groupId];
+    while (pending.length) {
+      const parentId = pending.pop()!;
+      for (const object of this.objects.values()) {
+        if (object.data.parentId !== parentId) continue;
+        result.push(object);
+        if (object.data.kind === "group") pending.push(object.data.id);
+      }
+    }
+    return result;
+  }
+
+  private getTransformTargets(): PlacedObject[] {
+    const ids = new Set<string>();
+    for (const id of this.selectedIds) {
+      ids.add(id);
+      const selected = this.objects.get(id);
+      if (selected?.data.kind === "group") {
+        for (const child of this.getDescendantObjects(id)) ids.add(child.data.id);
+      }
+    }
+    return [...ids].flatMap((id) => {
+      const object = this.objects.get(id);
+      return object ? [object] : [];
+    });
+  }
+
+  private createGroup(teamOwner?: 1 | 2): void {
+    const parentId = teamOwner === undefined ? this.getActiveParentGroupId() : undefined;
+    let name: string;
+    if (teamOwner !== undefined) {
+      name = "Team " + teamOwner;
+      const existing = [...this.objects.values()].find((object) => object.data.kind === "group" && object.data.name === name && object.data.parentId === undefined);
+      if (existing) { this.selectObject(existing.data.id); this.setStatus(name.toUpperCase() + " GROUP SELECTED"); return; }
+    } else {
+      const used = new Set([...this.objects.values()].flatMap((object) => {
+        const match = object.data.kind === "group" ? /^Outpost_(\d+)$/.exec(object.data.name ?? "") : null;
+        return match ? [Number(match[1])] : [];
+      }));
+      let next = 1;
+      while (used.has(next)) next++;
+      name = "Outpost_" + next;
+    }
+    const data: MapObjectData = {
+      id: crypto.randomUUID(), kind: "group", name,
+      ...(parentId ? { parentId } : {}),
+      ...(teamOwner !== undefined ? { teamOwner } : {}),
+      position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    };
+    this.addPlacedObject({ data, root: new THREE.Group(), label: name });
+    this.setStatus("CREATED " + name.toUpperCase() + (parentId ? " IN GROUP" : ""));
+  }
+
   private addPlacedObject(object: PlacedObject, recordHistory = true): void {
     this.objects.set(object.data.id, object);
     object.root.userData.mapEditorId = object.data.id;
@@ -613,8 +680,8 @@ export class MapEditor {
   private updateTransformPivot(): void {
     const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
     if (!selected.length) { this.transformControls.detach(); return; }
-    if (selected.length === 1) this.transformPivot.position.copy(selected[0].root.position);
-    else { this.selectionBox.makeEmpty(); for (const object of selected) this.selectionBox.expandByObject(object.root); this.selectionBox.getCenter(this.transformPivot.position); }
+    if (selected.length === 1 && selected[0].data.kind !== "group") this.transformPivot.position.copy(selected[0].root.position);
+    else { this.selectionBox.makeEmpty(); for (const object of this.getTransformTargets()) this.selectionBox.expandByObject(object.root); if (this.selectionBox.isEmpty()) this.transformPivot.position.copy(selected[0].root.position); else this.selectionBox.getCenter(this.transformPivot.position); }
     this.transformPivot.rotation.set(0, 0, 0); this.transformPivot.scale.set(1, 1, 1);
     this.transformPivot.updateMatrixWorld(true); this.transformControls.attach(this.transformPivot);
   }
@@ -675,9 +742,60 @@ export class MapEditor {
       row.append(input);
       this.inspector.append(row);
     }
+    this.renderTeamOwnershipConfig(selected);
+    if (selected.data.kind === "group") this.renderGroupConfig(selected);
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
     if (selected.data.kind === "structure-group" && selected.data.structureGroup) this.renderStructureGroupConfig(selected);
+  }
+
+  private renderTeamOwnershipConfig(selected: PlacedObject): void {
+    const row = document.createElement("label");
+    row.className = "map-editor-number-field";
+    row.textContent = "TEAM OWNERSHIP";
+    const select = document.createElement("select");
+    select.append(new Option("Inherit from parent", "inherit"), new Option("Team 1", "1"), new Option("Team 2", "2"), new Option("Unassigned", "none"));
+    select.value = selected.data.teamOwner === undefined ? "inherit" :
+      selected.data.teamOwner === null ? "none" : String(selected.data.teamOwner);
+    select.addEventListener("change", () => {
+      selected.data.teamOwner = select.value === "inherit" ? undefined :
+        select.value === "none" ? null : Number(select.value) as 1 | 2;
+      const effectiveTeam = resolveMapObjectTeam(this.getMapObjects(), selected.data.id);
+      if (selected.data.kind === "structure-group" && selected.data.structureGroup && effectiveTeam !== null) {
+        selected.data.structureGroup.team = effectiveTeam;
+        selected.label = "Team " + effectiveTeam + " HQ";
+      }
+      this.refreshHierarchy(); this.refreshStatus(); this.recordHistory();
+    }, { signal: this.abort.signal });
+    row.append(select);
+    this.inspector.append(row);
+  }
+
+  private renderGroupConfig(selected: PlacedObject): void {
+    const nameRow = document.createElement("label");
+    nameRow.className = "map-editor-number-field";
+    nameRow.textContent = "GROUP NAME";
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.maxLength = 48;
+    nameInput.value = selected.data.name ?? selected.label;
+    nameInput.addEventListener("change", () => {
+      const name = nameInput.value.trim();
+      if (!name) { nameInput.value = selected.data.name ?? selected.label; return; }
+      selected.data.name = name;
+      selected.label = name;
+      this.refreshHierarchy(); this.recordHistory();
+    }, { signal: this.abort.signal });
+    nameRow.append(nameInput);
+    this.inspector.append(nameRow);
+    const addChild = document.createElement("button");
+    addChild.type = "button";
+    addChild.textContent = "＋ ADD CHILD GROUP";
+    addChild.addEventListener("click", () => this.createGroup(), { signal: this.abort.signal });
+    this.inspector.append(addChild);
+    const note = document.createElement("p");
+    note.textContent = "Moving this group moves every nested group and object with it. Child objects can still be selected and edited independently.";
+    this.inspector.append(note);
   }
 
   private renderStructureGroupConfig(selected: PlacedObject): void {
