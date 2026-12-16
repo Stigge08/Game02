@@ -545,6 +545,7 @@ export class MapEditor {
       delta.clone().multiply(original).decompose(object.root.position, object.root.quaternion, object.root.scale);
       object.root.updateMatrixWorld(true); this.syncData(object, false);
     }
+    if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
     this.refreshStatus(); this.updateSelectionHelper();
   }
 
@@ -755,7 +756,7 @@ export class MapEditor {
       button.addEventListener("click", () => this.setTransformMode(button.dataset.transform === "rotate" ? "rotate" : "translate"), { signal: this.abort.signal });
     }
     this.forceGravityInput.addEventListener("change", () => {
-      if (!this.forceGravityInput.checked) return;
+      if (!this.forceGravityInput.checked) { this.fallingObjects.clear(); return;
       this.keepSelectionAboveGround();
       for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.syncData(object, false); }
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
