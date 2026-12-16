@@ -771,7 +771,7 @@ export class MapEditor {
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
     this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
-    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
