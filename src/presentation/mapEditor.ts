@@ -646,6 +646,7 @@ export class MapEditor {
     }
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
+    if (selected.data.kind === "structure-group" && selected.data.structureGroup) this.renderStructureGroupConfig(selected);
   }
 
   private renderStructureGroupConfig(selected: PlacedObject): void {
@@ -1022,6 +1023,33 @@ export class MapEditor {
     }
   }
 
+  private async placeStructureGroup(team: 1 | 2): Promise<void> {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === "radar-hq");
+    if (!entry?.url) { this.setStatus("RADAR HQ ASSET IS UNAVAILABLE"); return; }
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        source = (await this.loader.loadAsync(entry.url)).scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      const root = source.clone(true);
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
+      const data: MapObjectData = {
+        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(team),
+        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
+      };
+      const placed = { data, root, label: "Team " + team + " HQ" };
+      this.addPlacedObject(placed);
+      if (this.forceGravityInput.checked) this.startDrop(placed);
+      this.setStatus("PLACED TEAM " + team + " DESTRUCTIBLE HQ · ADD LOCKERS IN PROPERTIES");
+    } catch (error) {
+      this.setStatus("HQ STRUCTURE LOAD FAILED: " + String(error));
+    }
+  }
+
   private placeMarkerFromData(data: MapObjectData): void {
     const type = data.markerType ?? "player-spawn";
     const root = this.createMarkerRoot(type, false, data.markerConfig ?? defaultMarkerConfig(type));
@@ -1112,6 +1140,9 @@ export class MapEditor {
     });
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-marker]")) {
       button.addEventListener("click", () => this.beginMarkerPlacement(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-structure-team]")) {
+      button.addEventListener("click", () => void this.placeStructureGroup(Number(button.dataset.structureTeam) as 1 | 2), { signal: this.abort.signal });
     }
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
