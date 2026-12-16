@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { ARENA_BOXES, TRAINING_RANGE_MAP, type ArenaBox } from "../../shared/arena.js";
 import { ARENA_BRICKS, type Brick } from "../../shared/fracture.js";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_MAP } from "../../shared/checkpoint.js";
-import { BASE_BOXES, BASE_BRICKS, BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction.js";
+import { BASE_AUTHORED_COLORS, BASE_BOXES, BASE_BRICKS, BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction.js";
 import { CHECKPOINT_ROOM, BASE_DESTRUCTION_ROOM } from "../../shared/playSession.js";
+import { WINDOW_GLASS_MATERIAL_ID } from "../../shared/structures.js";
 
 type MapGeometry = { boxes: readonly ArenaBox[]; bricks: readonly Brick[] };
 
@@ -14,6 +15,9 @@ function geometryForMode(mode: string | undefined): MapGeometry {
 }
 
 function materialColor(id: string): THREE.Color {
+  const authored = BASE_AUTHORED_COLORS[id];
+  if (authored !== undefined) return new THREE.Color(authored);
+  if (id === WINDOW_GLASS_MATERIAL_ID) return new THREE.Color("#b9e8e1");
   if (id.includes("base-1")) return new THREE.Color("#397fa7");
   if (id.includes("base-2")) return new THREE.Color("#a84d4a");
   if (id.includes("boundary")) return new THREE.Color("#46534f");
@@ -61,8 +65,8 @@ export class MapPreview {
     this.scene.background = new THREE.Color("#111b1b");
 
     const positions = [
-      ...data.boxes.map(box => ({ position: box.position, size: box.size, materialId: box.materialId })),
-      ...data.bricks.map(brick => ({ position: brick.position, size: brick.size, materialId: brick.materialId })),
+      ...data.boxes.map(box => ({ position: box.position, size: box.size, materialId: box.materialId, roll: undefined })),
+      ...data.bricks,
     ];
     let minX = -10, maxX = 10, minZ = -10, maxZ = 10, maxY = 3;
     if (positions.length) {
@@ -91,18 +95,19 @@ export class MapPreview {
     ground.position.set(centerX, -0.035, centerZ);
     this.scene.add(ground);
 
-    const boxGroups = new Map<string, { size: readonly number[]; color: THREE.Color; matrices: THREE.Matrix4[] }>();
+    const boxGroups = new Map<string, { size: readonly number[]; color: THREE.Color; glass: boolean; matrices: THREE.Matrix4[] }>();
     for (const item of positions) {
       const materialId = "materialId" in item ? item.materialId : "";
       const key = `${materialId}|${dimensionsKey(item.size)}`;
       let group = boxGroups.get(key);
       if (!group) {
-        group = { size: item.size, color: materialColor(materialId), matrices: [] };
+        group = { size: item.size, color: materialColor(materialId), glass: materialId === WINDOW_GLASS_MATERIAL_ID, matrices: [] };
         boxGroups.set(key, group);
       }
+      const halfRoll = (item.roll ?? 0) / 2;
       const matrix = new THREE.Matrix4().compose(
         new THREE.Vector3(...item.position),
-        new THREE.Quaternion(),
+        new THREE.Quaternion(0, 0, Math.sin(halfRoll), Math.cos(halfRoll)),
         new THREE.Vector3(1,1,1),
       );
       group.matrices.push(matrix);
@@ -110,7 +115,10 @@ export class MapPreview {
     // Boxes and fracture bricks share the same source dimensions/positions used by the game.
     for (const group of boxGroups.values()) {
       const geometry = new THREE.BoxGeometry(...group.size as [number, number, number]);
-      const material = new THREE.MeshStandardMaterial({ color: group.color, roughness: 0.86, metalness: 0.02, flatShading: true });
+      const material = new THREE.MeshStandardMaterial({
+        color: group.color, roughness: 0.86, metalness: 0.02, flatShading: true,
+        ...(group.glass ? { transparent: true, opacity: 0.42, depthWrite: false } : {}),
+      });
       const mesh = new THREE.InstancedMesh(geometry, material, group.matrices.length);
       group.matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
       mesh.instanceMatrix.needsUpdate = true;

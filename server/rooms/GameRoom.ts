@@ -32,6 +32,8 @@ import {
   type ExplosionMessage,
   type FractureMessage,
   type HitMessage,
+  type HqLadderIntent,
+  type HqLadderPose,
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
@@ -41,8 +43,7 @@ import {
   type WeaponEffectMessage,
 } from "../../shared/protocol.js";
 import { BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, RANGE_RESUPPLY_STATIONS, SHOT_BLOCKERS, boxBounds, type Aabb } from "../../shared/arena.js";
-import { EXPLOSIVE_RULES, GRENADE_CAPACITY, isAdhesiveBomb, proximityBombCanTrigger } from "../../shared/explosives.js";
-import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
+import { EXPLOSIVE_RULES, GRENADE_CAPACITY, isAdhesiveBomb, proximityBombCanTrigger, STRUCTURAL_BLAST_MULTIPLIERS, type BlastSource } from "../../shared/explosives.js";
 import {
   brickColliderBounds,
   BrickIntegrity,
@@ -53,9 +54,8 @@ import {
 } from "../../shared/fracture.js";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import {
-  BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_MAX_FEET_Y, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
+  BASE_AMMO_STATIONS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_MAX_FEET_Y, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
   baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw, baseStationStanding, getBaseBrickAdjacency,
-  hqStairsStanding, useHqStairAssist,
 } from "../../shared/baseDestruction.js";
 import { SPARRING_PATROL, TEAMS, areAllies, type Team } from "../../shared/playSession.js";
 import { damageBearing } from "../../shared/damageBearing.js";
@@ -72,6 +72,7 @@ import { separateFromHostiles } from "../../shared/actorSeparation.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
 import { nearestBlocker, paddedMeleeContact, playerBounds, prepareShot, rayBoxDistance, rayPoint, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
+import { moveOnHqLadder, startHqClimb, type HqClimb } from "./hqLadder.js";
 import { SettledRubble } from "./settledRubble.js";
 import { validatePose } from "./poseValidation.js";
 import {
@@ -159,7 +160,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   protected readonly mode: "range" | "checkpoint" | "base-destruction" = "range";
   private staticBlockers = SHOT_BLOCKERS;
   private brickColliders = BRICK_COLLIDERS;
-  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; standing: boolean; move?: Vec3; hqRoute?: boolean }>();
+  private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; standing: boolean; move?: Vec3 }>();
   private botSequence = 0;
   private decisionElapsed = 0;
   private host = "";
@@ -179,6 +180,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly selectedWeapon = new Map<string, number>();
   private readonly lastMedicalKitFeedback = new Map<string, string>();
   private readonly lastPoseAt = new Map<string, number>();
+  private readonly hqClimbers = new Map<string, HqClimb>();
   private readonly lastShotAt = new Map<string, number>();
   private readonly nextRepairAt = new Map<string, number>();
   private readonly repairIntents = new Map<string, { target: RepairTarget; expires: number }>();
@@ -265,29 +267,35 @@ export class GameRoom extends Room<{ state: GameState }> {
       const now = Date.now();
       const lastAt = this.lastPoseAt.get(client.sessionId);
       this.lastPoseAt.set(client.sessionId, now);
+      const elapsed = lastAt === undefined ? 0 : (now - lastAt) / 1000;
       const pose = validatePose(
         lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
-        lastAt === undefined ? 0 : (now - lastAt) / 1000,
+        elapsed,
         this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
+      const ladder = this.mode === "base-destruction"
+        ? this.advanceHqClimb(client, player, pose.yaw, operating ? undefined : message.hqLadder, elapsed)
+        : undefined;
+      const accepted = ladder ?? pose;
       if (!operating) {
-        player.x = pose.x;
-        player.y = pose.y;
-        player.z = pose.z;
+        player.x = accepted.x;
+        player.y = accepted.y;
+        player.z = accepted.z;
       }
       player.yaw = pose.yaw;
       player.pitch = pose.pitch;
       player.crouching = operating || (message.crouching ?? false);
       const poseDelta = lastAt === undefined ? 0 : Math.max((now - lastAt) / 1000, 1 / 120);
-      const inferredVerticalVelocity = poseDelta > 0 ? (pose.y - previousY) / poseDelta : 0;
-      player.verticalVelocity = message.verticalVelocity ?? inferredVerticalVelocity;
-      player.grounded = message.grounded ?? (pose.y <= 0.08 && inferredVerticalVelocity <= 0.75);
+      const inferredVerticalVelocity = poseDelta > 0 ? (accepted.y - previousY) / poseDelta : 0;
+      player.verticalVelocity = ladder ? inferredVerticalVelocity : message.verticalVelocity ?? inferredVerticalVelocity;
+      player.grounded = ladder ? !ladder.mounted && ladder.y <= 0.08
+        : message.grounded ?? (pose.y <= 0.08 && inferredVerticalVelocity <= 0.75);
       player.aiming = message.aiming ?? false;
       player.equippedWeapon = message.equippedWeapon ?? 0;
-      this.boxes?.setPose(client.sessionId, operating ? player : pose);
+      this.boxes?.setPose(client.sessionId, operating ? player : { ...accepted, yaw: pose.yaw, pitch: pose.pitch });
     },
     [MESSAGES.grab]: (client: Client, message: GrabMessage) => {
       const player = this.state.players.get(client.sessionId);
@@ -468,6 +476,28 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     client.send(MESSAGES.classLoadoutConfirmed, this.classLoadoutOf(player));
     this.sendInventory(player.id);
+  }
+
+  private advanceHqClimb(client: Client, player: PlayerState, yaw: number,
+    intent: HqLadderIntent | undefined, elapsed: number): HqLadderPose | undefined {
+    const sim = this.boxes;
+    if (!sim) return;
+    const feet = { x: player.x, y: player.y, z: player.z };
+    const isIntact = (index: number) => this.bricks.isIntact(index);
+    const previous = this.hqClimbers.get(player.id);
+    const active = this.state.round.active && !this.state.round.winner &&
+      intent !== undefined && intent !== "release";
+    const climb = previous ?? (active ? startHqClimb(feet, yaw, intent, isIntact) : undefined);
+    if (!climb) return;
+    if (!previous) sim.teleportPlayer(player.id, feet);
+    const motion = active && climb.ladder.supports.every(isIntact)
+      ? moveOnHqLadder(climb, feet, intent, elapsed, (delta) => sim.moveSoldier(player.id, delta))
+      : { feet, mounted: false };
+    if (motion.mounted) this.hqClimbers.set(player.id, climb);
+    else this.hqClimbers.delete(player.id);
+    const result = { ...motion.feet, mounted: motion.mounted };
+    client.send(MESSAGES.hqLadderPose, result);
+    return result;
   }
 
   private applyLoadout(player: PlayerState, loadout: SessionLoadout): WeaponSystem {
@@ -1052,12 +1082,25 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (changes.some((change) => change.value <= 0)) {
       this.refreshShotBlockers();
       if (this.boxes) this.rubble.schedule(changes, this.bricks.bricks, this.bricks.adjacency, this.boxes, strength);
+      for (const [id, { ladder }] of this.hqClimbers) {
+        if (ladder.supports.every((index) => this.bricks.isIntact(index))) continue;
+        this.hqClimbers.delete(id);
+        const player = this.state.players.get(id);
+        if (player) this.clients.getById(id)?.send(MESSAGES.hqLadderPose, {
+          x: player.x, y: player.y, z: player.z, mounted: false,
+        } satisfies HqLadderPose);
+      }
     }
   }
 
   private refreshShotBlockers(): void {
     const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
-    this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...intact, ...this.rubble.blockers());
+    const staticBlockers = this.mode === "base-destruction" ? this.staticBlockers.filter((_, index) => {
+      const standing = baseStationStanding(BASE_AMMO_STATIONS[index], (brick) => this.bricks.isIntact(brick));
+      this.boxes?.sandbox.setStaticColliderEnabled(index, standing);
+      return standing;
+    }) : this.staticBlockers;
+    this.shotBlockers.splice(0, this.shotBlockers.length, ...staticBlockers, ...intact, ...this.rubble.blockers());
   }
 
   private damageRubble(hits: readonly [string, number][], boxes: BoxSim): void {
@@ -1083,7 +1126,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const lost = { 1: 0, 2: 0 };
     for (const change of changes) {
       const team = BASE_TEAM_BY_BRICK[change.index];
-      if (team !== undefined && change.previous > 0 && change.value <= 0) lost[team]++;
+      if (team !== undefined && this.bricks.bricks[change.index].kind !== "pane" && change.previous > 0 && change.value <= 0) lost[team]++;
     }
     for (const team of TEAMS) {
       if (!lost[team]) continue;
@@ -1094,7 +1137,8 @@ export class GameRoom extends Room<{ state: GameState }> {
         continue;
       }
       round[key] = 0;
-      this.publishBrickChanges(this.bricks.detach(BASE_BRICK_IDS[team]), BASE_CENTERS[team], BLAST_FRACTURE_STRENGTH);
+      const base = BASE_BRICKS.filter(({ index }) => BASE_TEAM_BY_BRICK[index] === team).map(({ index }) => index);
+      this.publishBrickChanges(this.bricks.detach(base), BASE_CENTERS[team], BLAST_FRACTURE_STRENGTH);
     }
   }
 
@@ -1164,6 +1208,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.cancelRevivesFor(victim.id);
     const killer = this.state.players.get(killerId);
     if (killer && killer.id !== victim.id) killer.kills += 1;
+    this.hqClimbers.delete(victim.id);
     this.boxes?.setAlive(victim.id, false);
     this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
     this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
@@ -1457,12 +1502,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!this.host) this.state.round.host = this.host = player.id;
   }
 
-  private botBrain(actor: PlayerState, reactionOffset: number, hqRoute = false): SparringBrain {
+  private botBrain(actor: PlayerState, reactionOffset: number): SparringBrain {
     const team = actor.team === 2 ? 2 : 1;
     const spawn = this.actorSpawns.get(actor.id) ?? actor;
-    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x, hqRoute)
+    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
       : this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL;
-    return new SparringBrain(route, reactionOffset, hqRoute ? 0.14 : undefined);
+    return new SparringBrain(route, reactionOffset);
   }
 
   private visibleOpponent(actor: PlayerState, players: readonly PlayerState[]): { id: string; point: Vec3 } | undefined {
@@ -1496,13 +1541,6 @@ export class GameRoom extends Room<{ state: GameState }> {
       const actor = this.state.players.get(id);
       const inventory = this.firearmAmmo.get(id);
       if (!actor?.alive || actor.downed || bot.standing || !inventory || !this.boxes) continue;
-      if (this.mode === "base-destruction" && (this.actorSpawns.get(id)?.x ?? 0) > 0) {
-        const hqRoute = hqStairsStanding(actor.team === 2 ? 2 : 1, (index) => this.bricks.isIntact(index));
-        if (bot.hqRoute !== hqRoute) {
-          bot.hqRoute = hqRoute;
-          bot.brain = this.botBrain(actor, bot.reactionOffset, hqRoute);
-        }
-      }
       const visible = this.visibleOpponent(actor, players);
       const leader = this.standardTraining ? this.state.players.get(this.state.training.host) : undefined;
       const point = this.mode === "checkpoint" && Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) < CHECKPOINT_POINT.radius
@@ -1557,9 +1595,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const scale = walking ? Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length) : 0;
       const horizontal = separateFromHostiles(actor, { x: x * scale, z: z * scale }, delta, this.state.players.values());
       if (horizontal.x === 0 && horizontal.z === 0 && (this.mode !== "base-destruction" || actor.y <= 0.02)) continue;
-      const stairAssist = this.mode === "base-destruction" &&
-        useHqStairAssist(actor, (index) => this.bricks.isIntact(index));
-      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta }, stairAssist);
+      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta });
       if (!feet) continue;
       Object.assign(actor, feet);
       if (walking && !actor.aiming) {
@@ -1668,15 +1704,16 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Shared blast outcome for player explosives and target-carried impact grenades. */
   private applyExplosion(
     position: Vec3, owner: string, sourceCollider?: number, impulseMultiplier = 1,
-    visualPreset?: ExplosionMessage["visualPreset"],
+    blastSource: BlastSource = "standard",
   ): void {
     const boxes = this.boxes;
     if (!boxes) throw new Error("Cannot apply an explosion before physics initialization");
 
+      const visualPreset = blastSource === "barrel" || blastSource === "launcher" ? blastSource : undefined;
       this.broadcast(MESSAGES.explosion, {
         ...position, impulseMultiplier, ...(visualPreset ? { visualPreset } : {}),
       } satisfies ExplosionMessage);
-      const structuralMultiplier = visualPreset === "barrel" ? EXPLOSIVE_BARREL.structuralDamageMultiplier : 1;
+      const structuralMultiplier = STRUCTURAL_BLAST_MULTIPLIERS[blastSource];
       const brickHits = brickBlastHits(position, this.bricks,
         (index, point) => boxes.brickBlastExposed(position, index, point, sourceCollider),
         structuralMultiplier);
@@ -1770,8 +1807,8 @@ export class GameRoom extends Room<{ state: GameState }> {
           killed: result.killed,
         } satisfies HitMessage);
       }
-    }, ({ position, owner, sourceCollider, impulseMultiplier, visualPreset }) =>
-      this.applyExplosion(position, owner, sourceCollider, impulseMultiplier, visualPreset));
+    }, ({ position, owner, sourceCollider, impulseMultiplier, source }) =>
+      this.applyExplosion(position, owner, sourceCollider, impulseMultiplier, source));
     if (this.canFight()) boxes.detonateProximityBombs((owner, point) => {
       const source = this.state.players.get(owner);
       if (!source) return false;
@@ -2120,10 +2157,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.selectedWeapon.set(id, 0);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
+    this.hqClimbers.delete(id);
     const bot = this.bots.get(id);
     if (bot) {
       bot.brain = this.botBrain(player, bot.reactionOffset);
-      bot.hqRoute = undefined;
       bot.move = undefined;
       player.yaw = this.mode === "base-destruction" ? baseSpawnYaw(player.team) : player.team === 1 ? 0 : Math.PI;
       player.pitch = 0;
@@ -2149,7 +2186,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.mode === "base-destruction") this.restoreBaseIntegrity();
     if (this.boxes) this.rubble.clear(this.boxes);
     this.state.rubble.clear();
-    this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
+    this.refreshShotBlockers();
     for (const key of this.state.bricks.keys()) this.boxes?.setBrickIntact(Number(key), true);
     this.state.bricks.clear();
     this.boxes?.clearExplosives();
@@ -2317,6 +2354,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   onLeave(client: Client, _code: CloseCode) {
+    this.hqClimbers.delete(client.sessionId);
     GameRoom.onlineHumans.delete(client.sessionId);
     GameRoom.publishOnlineCount();
     const spawns = this.objectiveSpawns;

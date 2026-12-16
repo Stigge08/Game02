@@ -1,7 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PLAYER_GROUP, PLAYER_QUERY_GROUP } from "./physicsGroups";
 import type { PhysicsPlayerPort } from "../application/ports/physics.js";
-import { HQ_STAIR_ASSIST } from "../../shared/baseDestruction.js";
 
 type Position = { x: number; y: number; z: number };
 // Flush floor spawns can stall cylinder sweeps; preserve the controller's contact gap.
@@ -13,7 +12,6 @@ export class PhysicsPlayer implements PhysicsPlayerPort {
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly collisionFilter?: (collider: RAPIER.Collider) => boolean;
   private height: number;
-  private stairAssist = false;
 
   constructor(
     private readonly world: RAPIER.World,
@@ -21,7 +19,6 @@ export class PhysicsPlayer implements PhysicsPlayerPort {
     private readonly radius: number,
     height: number,
     isColliderEnabled?: (handle: number) => boolean,
-    private readonly allowStairAssist?: (feet: Position) => boolean,
   ) {
     this.collisionFilter = isColliderEnabled && ((collider) => isColliderEnabled(collider.handle));
     this.height = height;
@@ -76,17 +73,6 @@ export class PhysicsPlayer implements PhysicsPlayerPort {
       this.world.propagateModifiedBodyPositionsToColliders();
     }
 
-    const stairAssist = this.allowStairAssist?.({ ...position, y: position.y - height / 2 }) ?? false;
-    if (stairAssist !== this.stairAssist) {
-      this.stairAssist = stairAssist;
-      if (stairAssist) {
-        this.controller.enableAutostep(HQ_STAIR_ASSIST.height, HQ_STAIR_ASSIST.minWidth, false);
-        this.controller.enableSnapToGround(HQ_STAIR_ASSIST.height);
-      } else {
-        this.controller.disableAutostep();
-        this.controller.disableSnapToGround();
-      }
-    }
     this.controller.computeColliderMovement(
       this.collider, delta, undefined, PLAYER_QUERY_GROUP,
       this.collisionFilter,

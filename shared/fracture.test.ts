@@ -10,6 +10,7 @@ import {
   fractureComponent,
   fractureStructure,
 } from "./fracture.js";
+import { SMALL_REMNANT_MAX_BRICKS } from "./rubble.js";
 import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, TEST_STRUCTURE, type StructuralComponent } from "./structures.js";
 
 const wall: StructuralComponent = {
@@ -71,14 +72,50 @@ describe("brick integrity", () => {
     expect(integrity.applyDamages([{ index: 2, damage: 10 }])).toEqual([]);
   });
 
-  it("keeps the test hut standing after a small breach but tips it off a single corner", () => {
+  it("keeps a pane attached to its sill without letting it support the header", () => {
+    const bricks = fractureStructure([
+      { ...wall, id: "sill", position: [0, 0.5, 0], size: [0.4, 1, 0.2] },
+      { ...wall, id: "glass", kind: "pane", position: [0, 1.325, 0], size: [0.4, 0.65, 0.04] },
+      { ...wall, id: "header", position: [0, 1.85, 0], size: [0.6, 0.4, 0.2] },
+      { ...wall, id: "jamb", position: [0.45, 0.925, 0], size: [0.3, 1.85, 0.2] },
+    ]);
+    const integrity = new BrickIntegrity(bricks);
+    const destroy = (id: string) => integrity.applyDamages(bricks.filter(({ componentId }) => componentId === id)
+      .map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })));
+    const panes = bricks.filter(({ kind }) => kind === "pane");
+    const header = bricks.filter(({ componentId }) => componentId === "header");
+    expect(panes).toHaveLength(1);
+    destroy("jamb");
+    expect(header.every(({ index }) => integrity.value(index) === BRICK_DETACHED)).toBe(true);
+    expect(integrity.isIntact(panes[0].index)).toBe(true);
+    destroy("sill");
+    expect(integrity.value(panes[0].index)).toBe(BRICK_DESTROYED);
+  });
+
+  it("clears an isolated grounded stub but preserves a larger section and unrelated cover", () => {
+    const cut = SMALL_REMNANT_MAX_BRICKS;
+    const bricks = fractureStructure([
+      { ...wall, id: "low-wall", position: [0, 0.125, 0], size: [(2 * cut + 2) * 0.25, 0.25, 0.25] },
+      { ...wall, id: "standalone", position: [0, 0.125, 2], size: [0.25, 0.25, 0.25] },
+    ]);
+    const integrity = new BrickIntegrity(bricks);
+    integrity.applyDamages([{ index: cut, damage: 1 }]);
+    expect(bricks.every(({ index }) => integrity.isIntact(index))).toBe(true);
+    const changes = integrity.applyDamages([{ index: cut, damage: bricks[cut].maxIntegrity }]);
+    expect(changes).toHaveLength(cut + 1);
+    expect(changes.every(({ value }) => value === BRICK_DESTROYED)).toBe(true);
+    expect(bricks.slice(0, cut + 1).every(({ index }) => !integrity.isIntact(index))).toBe(true);
+    expect(bricks.slice(cut + 1).every(({ index }) => integrity.isIntact(index))).toBe(true);
+  });
+
+  it("keeps the test hut standing after a small breach but clears its last footing after a tip", () => {
     const bricks = fractureStructure(TEST_STRUCTURE.components);
     const integrity = new BrickIntegrity(bricks);
     const roof = bricks.filter((brick) => brick.kind === "roof").map((brick) => brick.index);
     const holders = bricks.filter((brick) => brick.kind !== "roof" && brick.grounded).map((brick) => brick.index);
     expect(integrity.applyDamages([{ index: holders[1], damage: 999 }]).filter(({ index }) => roof.includes(index))).toEqual([]);
     const collapse = integrity.applyDamages(holders.slice(2).map((index) => ({ index, damage: 999 })));
-    expect(integrity.isIntact(holders[0])).toBe(true);
+    expect(integrity.value(holders[0])).toBe(BRICK_DESTROYED);
     expect(roof.every((index) => integrity.value(index) === BRICK_DETACHED)).toBe(true);
     const tip = collapse.find((change) => change.collapse)!.collapse!;
     expect(tip.x).toBeGreaterThan(0);

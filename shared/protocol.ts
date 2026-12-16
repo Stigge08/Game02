@@ -27,6 +27,7 @@ export const MESSAGES = {
   sentryAction: "sentryAction",
   sentryFeedback: "sentryFeedback",
   pose: "pose",
+  hqLadderPose: "hq-ladder-pose",
   shot: "shot",
   weaponEffect: "weaponEffect",
   hit: "hit",
@@ -124,6 +125,9 @@ export const MAX_VERTICAL_SPEED = 12;
 
 export const MAX_PITCH = Math.PI * 0.48;
 
+export type HqLadderIntent = "up" | "down" | "hold" | "release";
+export type HqLadderPose = { x: number; y: number; z: number; mounted: boolean };
+
 export type PoseMessage = {
   x: number;
   y: number;
@@ -136,6 +140,7 @@ export type PoseMessage = {
   verticalVelocity?: number;
   aiming?: boolean;
   equippedWeapon?: -1 | 0 | 1 | 2;
+  hqLadder?: HqLadderIntent;
 };
 
 const POSE_KEYS = ["x", "y", "z", "yaw", "pitch"] as const;
@@ -148,6 +153,8 @@ export function isPoseMessage(message: unknown): message is PoseMessage {
     (pose.crouching === undefined || typeof pose.crouching === "boolean") &&
     (pose.grounded === undefined || typeof pose.grounded === "boolean") &&
     (pose.aiming === undefined || typeof pose.aiming === "boolean") &&
+    (pose.hqLadder === undefined || pose.hqLadder === "up" || pose.hqLadder === "down" ||
+      pose.hqLadder === "hold" || pose.hqLadder === "release") &&
     (pose.equippedWeapon === undefined ||
       (Number.isInteger(pose.equippedWeapon) && (pose.equippedWeapon as number) >= -1 && (pose.equippedWeapon as number) <= 2)) &&
     (pose.verticalVelocity === undefined ||

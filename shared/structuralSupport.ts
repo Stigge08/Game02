@@ -52,14 +52,18 @@ function overhang(center: Point, contacts: readonly Contact[]): Point {
 
 export class StructuralSupport {
   private readonly masses: number[];
+  private readonly adjacency: readonly number[][];
 
   constructor(
     private readonly bricks: readonly Brick[],
     private readonly bounds: readonly Aabb[],
-    private readonly adjacency: readonly number[][],
+    adjacency: readonly number[][],
     private readonly tolerance: number,
   ) {
     this.masses = bricks.map(({ size: [x, y, z], materialId }) => x * y * z * structuralDensity(materialId));
+    this.adjacency = bricks.some(({ kind }) => kind === "pane")
+      ? adjacency.map((neighbors, index) => bricks[index].kind === "pane" ? [] : neighbors.filter((neighbor) => bricks[neighbor].kind !== "pane"))
+      : adjacency;
   }
 
   *collapse(values: readonly number[], destroyed: readonly number[]): Iterable<Collapse> {

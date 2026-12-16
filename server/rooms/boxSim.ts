@@ -5,14 +5,13 @@ import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { blastImpulsePoint } from "../../src/game/blastImpulse.js";
 import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
-import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type ExplosiveKind } from "../../shared/explosives.js";
+import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type BlastSource, type ExplosiveKind } from "../../shared/explosives.js";
 import { attachBomb, followBombAttachment, releaseBombAttachment, type BombAttachment } from "../../src/game/bombAttachment.js";
-import { EYE_HEIGHT, GRAB_REACH, PLAYER_BODY_HEIGHT, PLAYER_BODY_RADIUS, type ExplosionMessage } from "../../shared/protocol.js";
+import { EYE_HEIGHT, GRAB_REACH, PLAYER_BODY_HEIGHT, PLAYER_BODY_RADIUS } from "../../shared/protocol.js";
 import { nearestBlocker, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
-import { HQ_STAIR_ASSIST } from "../../shared/baseDestruction.js";
 import { transitionPortableDeployable, type PortableDeployableState } from "../../shared/portableDeployables.js";
 import { PLAYER_QUERY_GROUP } from "../../src/game/physicsGroups.js";
 import type { LAUNCHER_CATALOGUE, LauncherId } from "../../shared/weapons.js";
@@ -46,7 +45,7 @@ export type BoxSnapshot = {
 export type TargetImpact = { targetId: string; damage: number; boxId: string; credit?: string };
 export type Explosion = {
   position: Vec3; owner: string; sourceCollider?: number; impulseMultiplier: number;
-  visualPreset?: ExplosionMessage["visualPreset"];
+  source: BlastSource;
 };
 export type ExplosiveSnapshot = {
   id: string; kind: ExplosiveKind; x: number; y: number; z: number; holder: string;
@@ -73,6 +72,8 @@ export class BoxSim {
   private readonly lastToucher: (string | undefined)[];
   readonly barrels: ExplosiveBarrels;
   private readonly characterController: RAPIER.KinematicCharacterController;
+  private readonly blastTransparentColliders = new Set<number>();
+  private readonly brickCount: number;
   private readonly impactAt = new Map<number, number>();
   private readonly events = new RAPIER.EventQueue(true);
   private readonly explosives = new Map<number, {
@@ -104,10 +105,13 @@ export class BoxSim {
   };
   private speeds: number[];
   private elapsed = 0;
-  private stairAssist = false;
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[],
-    private readonly brickBase: number, private readonly brickCount: number, boxes: typeof BOXES) {
+    private readonly brickBase: number, bricks: readonly Aabb[], boxes: typeof BOXES) {
+    this.brickCount = bricks.length;
+    bricks.forEach(({ blocksBlast }, index) => {
+      if (blocksBlast === false) this.blastTransparentColliders.add(sandbox.staticColliders[brickBase + index].handle);
+    });
     this.barrels = new ExplosiveBarrels(boxes);
     this.characterController = sandbox.world.createCharacterController(0.01);
     this.characterController.setApplyImpulsesToDynamicBodies(true);
@@ -119,22 +123,12 @@ export class BoxSim {
 
   static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
     arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES): Promise<BoxSim> {
-    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length, bricks.length, boxes);
+    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length, bricks, boxes);
   }
 
-  moveSoldier(id: string, delta: Vec3, stairAssist = false): Vec3 | undefined {
+  moveSoldier(id: string, delta: Vec3): Vec3 | undefined {
     const player = this.players.get(id);
     if (!player?.alive) return undefined;
-    if (stairAssist !== this.stairAssist) {
-      this.stairAssist = stairAssist;
-      if (stairAssist) {
-        this.characterController.enableAutostep(HQ_STAIR_ASSIST.height, HQ_STAIR_ASSIST.minWidth, false);
-        this.characterController.enableSnapToGround(HQ_STAIR_ASSIST.height);
-      } else {
-        this.characterController.disableAutostep();
-        this.characterController.disableSnapToGround();
-      }
-    }
     this.characterController.computeColliderMovement(player.collider, delta, undefined, PLAYER_QUERY_GROUP,
       (collider) => this.sandbox.isColliderEnabled(collider.handle));
     const movement = this.characterController.computedMovement();
@@ -142,6 +136,7 @@ export class BoxSim {
     const next = { x: current.x + movement.x, y: current.y + movement.y, z: current.z + movement.z };
     player.body.setTranslation(next, true);
     player.body.setNextKinematicTranslation(next);
+    this.sandbox.world.propagateModifiedBodyPositionsToColliders();
     return { ...next, y: next.y - PLAYER_BODY_HEIGHT / 2 };
   }
 
@@ -254,6 +249,16 @@ export class BoxSim {
     if (player) player.pose = pose;
   }
 
+  teleportPlayer(id: string, feet: Vec3): void {
+    const player = this.players.get(id);
+    if (!player) return;
+    player.pose = { ...player.pose, ...feet };
+    const center = { x: feet.x, y: feet.y + PLAYER_BODY_HEIGHT / 2, z: feet.z };
+    player.body.setTranslation(center, true);
+    player.body.setNextKinematicTranslation(center);
+    this.sandbox.world.propagateModifiedBodyPositionsToColliders();
+  }
+
   /** A dead player drops what they hold and stops blocking or pushing boxes. */
   setAlive(id: string, alive: boolean, feet?: Vec3): void {
     const player = this.players.get(id);
@@ -264,12 +269,7 @@ export class BoxSim {
       player.grab.drop();
       this.releaseStickyBomb(id);
     }
-    if (feet) {
-      player.pose = { ...feet, yaw: player.pose.yaw, pitch: player.pose.pitch };
-      const center = { x: feet.x, y: feet.y + PLAYER_BODY_HEIGHT / 2, z: feet.z };
-      player.body.setTranslation(center, true);
-      player.body.setNextKinematicTranslation(center);
-    }
+    if (feet) this.teleportPlayer(id, feet);
   }
 
   holderOf(index: number): string {
@@ -586,7 +586,7 @@ export class BoxSim {
         new RAPIER.Ray(origin, { x: x / distance, y: y / distance, z: z / distance }),
         distance - 0.001, true, undefined, undefined, undefined, excludeBody,
         (collider) => collider.handle !== excludeCollider && collider.handle !== additionalExcludeCollider && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
-          !this.explosives.has(collider.handle) &&
+          !this.explosives.has(collider.handle) && !this.blastTransparentColliders.has(collider.handle) &&
           ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
       );
       if (hit) return 0;
@@ -640,17 +640,16 @@ export class BoxSim {
 
   private explode(
     position: Vec3, owner: string, onExplosion: (explosion: Explosion) => void,
-    sourceBody?: RAPIER.RigidBody, projectilePreset?: "launcher",
+    sourceBody?: RAPIER.RigidBody, source: BlastSource = "standard",
   ): void {
     this.applyBlastImpulse(position, owner, sourceBody);
     const fromBarrel = sourceBody && this.sandbox.boxBarrels[this.sandbox.bodies.indexOf(sourceBody)] === "explosive";
-    const visualPreset = fromBarrel ? "barrel" : projectilePreset;
     onExplosion({
       position,
       owner,
       ...(sourceBody ? { sourceCollider: sourceBody.collider(0).handle } : {}),
       impulseMultiplier: this.blastImpulseMultiplier(sourceBody),
-      ...(visualPreset ? { visualPreset } : {}),
+      source: fromBarrel ? "barrel" : source,
     });
   }
 
@@ -845,7 +844,7 @@ export class BoxSim {
       if (hit && explosive.kind === "impactGrenade") {
         this.explode(position, explosive.owner, onExplosion, undefined, "launcher");
       } else if (explosive.kind === "grenade") {
-        this.explode(position, explosive.owner, onExplosion);
+        this.explode(position, explosive.owner, onExplosion, undefined, "grenade");
       }
     }
     for (const index of this.barrels.step(timestep)) this.detonateBarrel(index, onExplosion);

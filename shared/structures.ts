@@ -7,13 +7,17 @@ export type StructuralMaterial = {
 
 export type StructuralComponent = {
   id: string;
-  kind: "support" | "wall" | "roof";
+  kind: "support" | "wall" | "roof" | "pane";
   position: [number, number, number];
   size: [number, number, number];
+  roll?: number;
   materialId: string;
   maxIntegrity: number;
   anchored: boolean;
 };
+
+export const WINDOW_GLASS_MATERIAL_ID = "material-window-glass";
+export const WINDOW_PANE_INTEGRITY = 1;
 
 export type StructuralConnection = { a: string; b: string };
 

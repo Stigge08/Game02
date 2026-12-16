@@ -1,5 +1,6 @@
 import type { Aabb } from "./arena.js";
-import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, type StructuralComponent } from "./structures.js";
+import { SMALL_REMNANT_MAX_BRICKS } from "./rubble.js";
+import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, WINDOW_PANE_INTEGRITY, type StructuralComponent } from "./structures.js";
 import { StructuralSupport, type CollapseMotion } from "./structuralSupport.js";
 
 type Vector = { x: number; y: number; z: number };
@@ -17,7 +18,7 @@ export const MAX_FRACTURE_PIECES = 256;
 export const FRACTURE_PIECE_LIFETIME = 20;
 /** Remaining seconds over which a piece shrinks away before removal. */
 export const FRACTURE_FADE_SECONDS = 1;
-const BRICK_INTEGRITY: Record<StructuralComponent["kind"], number> = { support: 120, wall: 80, roof: 80 };
+const BRICK_INTEGRITY: Record<StructuralComponent["kind"], number> = { support: 120, wall: 80, roof: 80, pane: WINDOW_PANE_INTEGRITY };
 const GROUND_TOLERANCE = 0.05;
 const CONTACT_TOLERANCE = 0.03;
 
@@ -33,6 +34,7 @@ export type Brick = {
   materialId: string;
   position: [number, number, number];
   size: [number, number, number];
+  roll?: number;
   maxIntegrity: number;
   grounded: boolean;
 };
@@ -43,10 +45,12 @@ export type BrickHit = { index: number; damage: number };
 export function fractureComponent(component: StructuralComponent, firstIndex = 0,
     brickSize: number | readonly [number, number, number] = BRICK_SIZE,
     maxIntegrity = BRICK_INTEGRITY[component.kind]): Brick[] {
-  const counts = component.size.map((extent, axis) =>
-    Math.max(1, Math.round(extent / (typeof brickSize === "number" ? brickSize : brickSize[axis])))) as [number, number, number];
+  const counts = component.kind === "pane" ? [1, 1, 1] : component.size.map((extent, axis) =>
+    Math.max(1, Math.round(extent / (typeof brickSize === "number" ? brickSize : brickSize[axis]))));
   const size = component.size.map((extent, axis) => extent / counts[axis]) as [number, number, number];
   const min = component.position.map((center, axis) => center - component.size[axis] / 2);
+  const roll = component.roll;
+  const cos = Math.cos(roll ?? 0), sin = Math.sin(roll ?? 0);
   const bricks: Brick[] = [];
   for (let iy = 0; iy < counts[1]; iy += 1) {
     for (let iz = 0; iz < counts[2]; iz += 1) {
@@ -56,6 +60,11 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
           min[1] + size[1] * (iy + 0.5),
           min[2] + size[2] * (iz + 0.5),
         ];
+        if (roll) {
+          const dx = position[0] - component.position[0], dy = position[1] - component.position[1];
+          position[0] = component.position[0] + dx * cos - dy * sin;
+          position[1] = component.position[1] + dx * sin + dy * cos;
+        }
         bricks.push({
           index: firstIndex + bricks.length,
           key: `${component.id}/${ix},${iy},${iz}`,
@@ -64,8 +73,9 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
           materialId: component.materialId,
           position,
           size,
+          ...(roll ? { roll } : {}),
           maxIntegrity,
-          grounded: position[1] - size[1] / 2 <= GROUND_TOLERANCE,
+          grounded: component.kind !== "pane" && position[1] - (Math.abs(sin) * size[0] + Math.abs(cos) * size[1]) / 2 <= GROUND_TOLERANCE,
         });
       }
     }
@@ -79,17 +89,38 @@ export function fractureStructure(components: readonly StructuralComponent[]): B
   return bricks;
 }
 
-export function brickBounds(brick: Pick<Brick, "position" | "size">): Aabb {
+export function brickBounds(brick: Pick<Brick, "position" | "size" | "roll">): Aabb {
   const [x, y, z] = brick.position;
   const [sx, sy, sz] = brick.size;
-  return { minX: x - sx / 2, maxX: x + sx / 2, minY: y - sy / 2, maxY: y + sy / 2, minZ: z - sz / 2, maxZ: z + sz / 2 };
+  const cos = brick.roll ? Math.abs(Math.cos(brick.roll)) : 1, sin = brick.roll ? Math.abs(Math.sin(brick.roll)) : 0;
+  const ex = (sx * cos + sy * sin) / 2, ey = (sx * sin + sy * cos) / 2;
+  return { minX: x - ex, maxX: x + ex, minY: y - ey, maxY: y + ey, minZ: z - sz / 2, maxZ: z + sz / 2 };
 }
 
 export function brickColliderBounds(brick: Brick): Aabb {
   const { minX, maxX, minY, maxY, minZ, maxZ } = brickBounds(brick);
   // Rapier's float32 cuboids can leave ray-sized gaps between mathematically flush bricks.
   const seam = 0.00005;
-  return { minX: minX - seam, maxX: maxX + seam, minY: minY - seam, maxY: maxY + seam, minZ: minZ - seam, maxZ: maxZ + seam };
+  const bounds: Aabb = { minX: minX - seam, maxX: maxX + seam, minY: minY - seam, maxY: maxY + seam, minZ: minZ - seam, maxZ: maxZ + seam };
+  if (brick.kind === "pane") bounds.blocksBlast = false;
+  if (!brick.roll) return bounds;
+  const [x, y, z] = brick.position;
+  const [sx, sy, sz] = brick.size.map((extent) => extent + seam * 2);
+  return { ...bounds, oriented: { x, y, z, sx, sy, sz, qx: 0, qz: Math.sin(brick.roll / 2), qw: Math.cos(brick.roll / 2) } };
+}
+
+function pitchedNeighbors(a: Brick, b: Brick, overlapZ: number): boolean {
+  const dx = b.position[0] - a.position[0], dy = b.position[1] - a.position[1];
+  const angleA = a.roll ?? 0, angleB = b.roll ?? 0;
+  const radius = (brick: Brick, axis: number) => {
+    const angle = axis - (brick.roll ?? 0);
+    return (Math.abs(Math.cos(angle)) * brick.size[0] + Math.abs(Math.sin(angle)) * brick.size[1]) / 2;
+  };
+  const axes = angleA === angleB ? [angleA, angleA + Math.PI / 2] : [angleA, angleA + Math.PI / 2, angleB, angleB + Math.PI / 2];
+  const overlaps = axes.map((axis) => radius(a, axis) + radius(b, axis) - Math.abs(dx * Math.cos(axis) + dy * Math.sin(axis)));
+  if (overlaps.some((overlap) => overlap < -CONTACT_TOLERANCE)) return false;
+  const xyTouch = overlaps.filter((overlap) => overlap <= CONTACT_TOLERANCE).length;
+  return overlapZ <= CONTACT_TOLERANCE ? xyTouch === 0 : xyTouch <= 1;
 }
 
 /** Bricks are connected when they share a face: touching on one axis and overlapping on the other two. */
@@ -110,7 +141,7 @@ export function brickAdjacency(bricks: readonly Brick[]): number[][] {
       const z = Math.min(ba.maxZ, bb.maxZ) - Math.max(ba.minZ, bb.minZ);
       if (z < -CONTACT_TOLERANCE) continue;
       const faceAxes = Number(x <= CONTACT_TOLERANCE) + Number(y <= CONTACT_TOLERANCE) + Number(z <= CONTACT_TOLERANCE);
-      if (faceAxes !== 1) continue;
+      if (bricks[a].roll || bricks[b].roll ? !pitchedNeighbors(bricks[a], bricks[b], z) : faceAxes !== 1) continue;
       neighbors[a].push(b);
       neighbors[b].push(a);
     }
@@ -188,7 +219,9 @@ export class BrickIntegrity {
   }
 
   detach(indexes: readonly number[]): BrickChange[] {
-    return this.write(indexes.filter((index) => this.isIntact(index)).map((index) => ({ index, value: BRICK_DETACHED })));
+    return this.write(indexes.filter((index) => this.isIntact(index)).map((index) => ({
+      index, value: this.bricks[index].kind === "pane" ? BRICK_DESTROYED : BRICK_DETACHED,
+    })));
   }
 
   get intactCount(): number {
@@ -229,7 +262,7 @@ export class BrickIntegrity {
       this.values[index] = value;
       changes.push({ index, value, previous });
     }
-    const destroyed = changes.filter((change) => change.value === BRICK_DESTROYED).map(({ index }) => index);
+    const destroyed = changes.filter(({ index, value }) => value === BRICK_DESTROYED && this.bricks[index].kind !== "pane").map(({ index }) => index);
     if (destroyed.length) {
       changes.push(...this.detachUnsupported());
       this.support ??= new StructuralSupport(this.bricks, this.bricks.map(brickBounds), this.adjacency, CONTACT_TOLERANCE);
@@ -242,6 +275,8 @@ export class BrickIntegrity {
         changes.push(...detached);
       }
       if (failed) changes.push(...this.detachUnsupported());
+      const remnants = this.clearSmallRemnants(changes);
+      if (remnants.length) changes.push(...remnants, ...this.detachUnsupported());
     }
     return changes;
   }
@@ -277,6 +312,32 @@ export class BrickIntegrity {
     return changes;
   }
 
+  private clearSmallRemnants(changes: readonly BrickChange[]): BrickChange[] {
+    const cleared: BrickChange[] = [];
+    const structural = (index: number) => this.values[index] > 0 && this.bricks[index].kind !== "pane";
+    // Only islands next to a fresh break can be debris; keep authored standalone cover.
+    for (const { index, value } of changes) {
+      if (value > 0 || this.bricks[index].kind === "pane") continue;
+      for (const neighbor of this.adjacency[index]) {
+        if (!structural(neighbor)) continue;
+        const group = new Set([neighbor]);
+        for (const member of group) {
+          for (const next of this.adjacency[member]) {
+            if (structural(next)) group.add(next);
+            if (group.size > SMALL_REMNANT_MAX_BRICKS) break;
+          }
+          if (group.size > SMALL_REMNANT_MAX_BRICKS) break;
+        }
+        if (group.size > SMALL_REMNANT_MAX_BRICKS) continue;
+        for (const member of group) {
+          cleared.push({ index: member, value: BRICK_DESTROYED, previous: this.values[member] });
+          this.values[member] = BRICK_DESTROYED;
+        }
+      }
+    }
+    return cleared;
+  }
+
   private detachUnsupported(): BrickChange[] {
     const supported = new Set<number>();
     const queue: number[] = [];
@@ -290,20 +351,30 @@ export class BrickIntegrity {
       for (const neighbor of this.adjacency[queue[i]]) {
         if (supported.has(neighbor) || this.values[neighbor] <= 0) continue;
         supported.add(neighbor);
-        queue.push(neighbor);
+        if (this.bricks[neighbor].kind !== "pane") queue.push(neighbor);
       }
     }
     const changes: BrickChange[] = [];
     this.values.forEach((previous, index) => {
       if (previous <= 0 || supported.has(index)) return;
-      this.values[index] = BRICK_DETACHED;
-      changes.push({ index, value: BRICK_DETACHED, previous });
+      const value = this.bricks[index].kind === "pane" ? BRICK_DESTROYED : BRICK_DETACHED;
+      this.values[index] = value;
+      changes.push({ index, value, previous });
     });
     return changes;
   }
 }
 
 export function closestPointOnBrick(brick: Brick, point: Vector): Vector {
+  if (brick.roll) {
+    const [x, y, z] = brick.position;
+    const [sx, sy, sz] = brick.size;
+    const dx = point.x - x, dy = point.y - y;
+    const sin = Math.sin(brick.roll), cos = Math.cos(brick.roll);
+    const localX = Math.max(-sx / 2, Math.min(sx / 2, dx * cos + dy * sin));
+    const localY = Math.max(-sy / 2, Math.min(sy / 2, dy * cos - dx * sin));
+    return { x: x + localX * cos - localY * sin, y: y + localX * sin + localY * cos, z: Math.max(z - sz / 2, Math.min(z + sz / 2, point.z)) };
+  }
   const bounds = brickBounds(brick);
   return {
     x: Math.max(bounds.minX, Math.min(point.x, bounds.maxX)),

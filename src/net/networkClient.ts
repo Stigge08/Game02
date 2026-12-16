@@ -21,6 +21,7 @@ import {
   type ExplosionMessage,
   type FractureMessage,
   type HitMessage,
+  type HqLadderPose,
   type PoseMessage,
   type RespawnedMessage,
   type ShotMessage,
@@ -147,6 +148,7 @@ export type NetworkEvents = {
   onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
+  onHqLadderPose?: (pose: HqLadderPose) => void;
   /** Current helmet visibility for local and remote soldiers, replayed on world sync. */
   onPlayerHelmet?: (id: string, equipped: boolean) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
@@ -192,6 +194,7 @@ function poseOf(source: Omit<PoseMessage, "equippedWeapon"> & { equippedWeapon?:
     crouching: source.crouching ?? false,
     ...(source.grounded === undefined ? {} : { grounded: source.grounded }),
     ...(source.verticalVelocity === undefined ? {} : { verticalVelocity: source.verticalVelocity }),
+    ...(source.hqLadder === undefined ? {} : { hqLadder: source.hqLadder }),
     aiming: source.aiming ?? false,
     equippedWeapon: source.equippedWeapon === -1 || source.equippedWeapon === 1 || source.equippedWeapon === 2
       ? source.equippedWeapon : 0,
@@ -207,6 +210,7 @@ function samePose(a: PoseMessage, b: PoseMessage): boolean {
     Math.abs(a.pitch - b.pitch) < POSE_EPSILON &&
     (a.crouching ?? false) === (b.crouching ?? false) &&
     (a.grounded ?? null) === (b.grounded ?? null) &&
+    a.hqLadder === b.hqLadder &&
     Math.abs((a.verticalVelocity ?? 0) - (b.verticalVelocity ?? 0)) < POSE_EPSILON &&
     (a.aiming ?? false) === (b.aiming ?? false) &&
     (a.equippedWeapon ?? 0) === (b.equippedWeapon ?? 0)
@@ -507,7 +511,7 @@ export class NetworkClient implements NetworkPort {
     this.sinceSend += delta;
     if (this.sinceSend < 1 / POSE_SEND_RATE) return;
     this.sinceSend = 0;
-    if (this.lastSent && samePose(this.lastSent, pose)) return;
+    if (pose.hqLadder === undefined && this.lastSent && samePose(this.lastSent, pose)) return;
     const sent = poseOf(pose);
     this.lastSent = sent;
     const room = this.room;
@@ -602,6 +606,7 @@ export class NetworkClient implements NetworkPort {
     });
     const callbacks = Callbacks.get(room);
     room.onMessage(MESSAGES.artilleryFeedback, (feedback: ArtilleryFeedback) => this.events.onArtilleryFeedback?.(feedback));
+    room.onMessage(MESSAGES.hqLadderPose, (pose: HqLadderPose) => this.events.onHqLadderPose?.(pose));
     room.onMessage(MESSAGES.deployableDepleted, (point: { x: number; y: number; z: number }) => this.events.onDeployableDepleted?.(point));
     room.onMessage(MESSAGES.damageBearing, (bearing: unknown) => {
       if (typeof bearing === "number" && Number.isFinite(bearing)) this.events.onDamageBearing?.(bearing);

@@ -10,9 +10,11 @@ function jitter(index: number): number {
   return 0.93 + (value - Math.floor(value)) * 0.1;
 }
 
-/** All structural bricks in one instanced draw call; destroyed bricks collapse to zero scale. */
+/** Opaque bricks and transparent panes have separate instance batches driven by the same brick state. */
 export class BrickRenderer {
   readonly mesh: THREE.InstancedMesh;
+  readonly paneMesh?: THREE.InstancedMesh;
+  private readonly slots: { mesh: THREE.InstancedMesh; instance: number }[];
   private readonly baseColors: THREE.Color[];
   private readonly matrices: THREE.Matrix4[];
   private readonly color = new THREE.Color();
@@ -22,18 +24,32 @@ export class BrickRenderer {
     private readonly bricks: readonly Brick[],
     colorFor: (materialId: string) => THREE.ColorRepresentation,
     material: THREE.Material,
+    glassMaterial: THREE.Material,
   ) {
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, bricks.length);
+    const paneCount = bricks.filter(({ kind }) => kind === "pane").length;
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    this.mesh = new THREE.InstancedMesh(geometry, material, bricks.length - paneCount);
     this.mesh.name = "structure-bricks";
+    if (paneCount) {
+      this.paneMesh = new THREE.InstancedMesh(geometry, glassMaterial, paneCount);
+      this.paneMesh.name = "window-panes";
+      this.paneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(this.paneMesh);
+    }
+    let opaque = 0, pane = 0;
+    this.slots = bricks.map(({ kind }) => kind === "pane" && this.paneMesh
+      ? { mesh: this.paneMesh, instance: pane++ }
+      : { mesh: this.mesh, instance: opaque++ });
     this.baseColors = bricks.map((brick) => new THREE.Color(colorFor(brick.materialId)).multiplyScalar(jitter(brick.index)));
     this.matrices = bricks.map((brick) => new THREE.Matrix4().compose(
       new THREE.Vector3(...brick.position),
-      new THREE.Quaternion(),
+      new THREE.Quaternion(0, 0, Math.sin((brick.roll ?? 0) / 2), Math.cos((brick.roll ?? 0) / 2)),
       new THREE.Vector3(...brick.size),
     ));
     bricks.forEach((brick) => {
-      this.mesh.setMatrixAt(brick.index, this.matrices[brick.index]);
-      this.mesh.setColorAt(brick.index, this.baseColors[brick.index]);
+      const { mesh, instance } = this.slots[brick.index];
+      mesh.setMatrixAt(instance, this.matrices[brick.index]);
+      mesh.setColorAt(instance, this.baseColors[brick.index]);
     });
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
@@ -43,12 +59,13 @@ export class BrickRenderer {
   setBrick(index: number, value: number): void {
     const brick = this.bricks[index];
     if (!brick) throw new RangeError(`Unknown brick: ${index}`);
-    this.mesh.setMatrixAt(index, value > 0 ? this.matrices[index] : HIDDEN);
+    const { mesh, instance } = this.slots[index];
+    mesh.setMatrixAt(instance, value > 0 ? this.matrices[index] : HIDDEN);
     const damage = value > 0 ? 1 - value / brick.maxIntegrity : 0;
     this.color.copy(this.baseColors[index]).lerp(DAMAGE_COLOR, damage * 0.7);
-    this.mesh.setColorAt(index, this.color);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    mesh.setColorAt(instance, this.color);
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   setBrickPosition(index: number, position: readonly [number, number, number], visible = true): void {
@@ -56,24 +73,28 @@ export class BrickRenderer {
     if (!brick) throw new RangeError(`Unknown brick: ${index}`);
     const matrix = this.matrices[index];
     matrix.setPosition(...position);
-    this.mesh.setMatrixAt(index, visible ? matrix : HIDDEN);
-    this.mesh.instanceMatrix.needsUpdate = true;
+    const { mesh, instance } = this.slots[index];
+    mesh.setMatrixAt(instance, visible ? matrix : HIDDEN);
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   isVisible(index: number): boolean {
+    const { mesh, instance } = this.slots[index];
     const matrix = new THREE.Matrix4();
-    this.mesh.getMatrixAt(index, matrix);
+    mesh.getMatrixAt(instance, matrix);
     return matrix.determinant() !== 0;
   }
 
   dispose(): void {
     this.mesh.removeFromParent();
+    this.paneMesh?.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.dispose();
+    this.paneMesh?.dispose();
   }
 }
 
-/** Draws fracture pieces with one instanced mesh per primitive type (cuboid, ball, cylinder, cone). */
+/** Draws fracture pieces with one instanced mesh per shape. */
 export class FracturePieceRenderer {
   private readonly meshes: Record<PieceShape["kind"], THREE.InstancedMesh>;
   private readonly colors = new Map<string, THREE.Color>();
@@ -82,17 +103,18 @@ export class FracturePieceRenderer {
   private readonly position = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
   private readonly scale = new THREE.Vector3();
-  private readonly identity = new THREE.Quaternion();
+  private readonly partRotation = new THREE.Quaternion();
 
   constructor(
     scene: THREE.Scene,
     private readonly colorFor: (materialId: string) => THREE.ColorRepresentation,
     material: THREE.Material,
+    glassMaterial: THREE.Material,
     cuboidCapacity: number,
     primitiveCapacity: number,
   ) {
-    const create = (geometry: THREE.BufferGeometry, capacity: number, name: string) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    const create = (geometry: THREE.BufferGeometry, capacity: number, name: string, finish = material) => {
+      const mesh = new THREE.InstancedMesh(geometry, finish, capacity);
       mesh.name = name;
       mesh.count = 0;
       mesh.frustumCulled = false;
@@ -103,6 +125,7 @@ export class FracturePieceRenderer {
     };
     this.meshes = {
       cuboid: create(new THREE.BoxGeometry(1, 1, 1), cuboidCapacity, "fracture-cuboids"),
+      shard: create(new THREE.CylinderGeometry(0.5, 0.5, 1, 3).rotateX(Math.PI / 2), primitiveCapacity, "fracture-glass", glassMaterial),
       ball: create(new THREE.SphereGeometry(1, 8, 6), primitiveCapacity, "fracture-balls"),
       cylinder: create(new THREE.CylinderGeometry(1, 1, 2, 8), primitiveCapacity, "fracture-cylinders"),
       cone: create(new THREE.ConeGeometry(1, 2, 8), primitiveCapacity, "fracture-cones"),
@@ -110,7 +133,7 @@ export class FracturePieceRenderer {
   }
 
   update(pieces: Iterable<FracturePiece>): void {
-    const counts: Record<PieceShape["kind"], number> = { cuboid: 0, ball: 0, cylinder: 0, cone: 0 };
+    const counts: Record<PieceShape["kind"], number> = { cuboid: 0, shard: 0, ball: 0, cylinder: 0, cone: 0 };
     for (const piece of pieces) {
       const translation = piece.body.translation();
       const rotation = piece.body.rotation();
@@ -126,10 +149,11 @@ export class FracturePieceRenderer {
         if (index >= mesh.instanceMatrix.count) continue;
         counts[part.shape.kind] += 1;
         const shape = part.shape;
-        if (shape.kind === "cuboid") this.scale.set(shape.half[0] * 2, shape.half[1] * 2, shape.half[2] * 2);
+        if ("half" in shape) this.scale.set(shape.half[0] * 2, shape.half[1] * 2, shape.half[2] * 2);
         else if (shape.kind === "ball") this.scale.setScalar(shape.radius);
         else this.scale.set(shape.radius, shape.halfHeight, shape.radius);
-        this.local.compose(this.position.set(...part.offset), this.identity, this.scale);
+        const halfRoll = (part.roll ?? 0) / 2;
+        this.local.compose(this.position.set(...part.offset), this.partRotation.set(0, 0, Math.sin(halfRoll), Math.cos(halfRoll)), this.scale);
         mesh.setMatrixAt(index, this.local.premultiply(this.body));
         mesh.setColorAt(index, this.colorOf(part.materialId));
       }

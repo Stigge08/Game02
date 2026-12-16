@@ -3,6 +3,22 @@ import { describe, expect, it, vi } from "vitest";
 import { WorldInspector } from "./worldInspector";
 
 describe("world inspector", () => {
+  it("identifies an ammo locker through its visible model instead of its hidden proxy", () => {
+    const inspector = new WorldInspector();
+    const camera = new PerspectiveCamera();
+    const geometry = new BoxGeometry();
+    const proxy = new Mesh(geometry, new MeshBasicMaterial({ visible: false }));
+    const model = new Group();
+    model.position.z = -3;
+    model.add(new Mesh(geometry, new MeshBasicMaterial()));
+    inspector.register(proxy, { objectId: "ammo-locker", materialId: "steel", clonedMaterial: false });
+    inspector.setVisualRoot(proxy, model);
+    inspector.setHeld(true);
+    expect(inspector.inspect(camera)?.objectId).toBe("ammo-locker");
+    model.visible = false;
+    expect(inspector.inspect(camera)).toBeUndefined();
+  });
+
   it("only inspects while held and selects the nearest visible registered object", () => {
     const inspector = new WorldInspector();
     const camera = new PerspectiveCamera();

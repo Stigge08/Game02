@@ -57,6 +57,15 @@ Avoid making the whole scene uniformly brown or grey. Separate materials through
 
 Lighting should support the fast day/night cycle and changing match atmosphere. Preserve readable player and objective silhouettes at all times. Sun direction, long shadows, overcast light, muzzle flashes, fires and practical lamps can add drama, but gameplay visibility takes precedence over cinematic darkness.
 
+### Building identity
+
+The [Field Outpost](../art/environment/field-outpost/field-outpost.blend) is Game02's visual benchmark for new and revised buildings and structures. Its identity comes from traditional construction fitted with practical military hardware, not from making every site look like the same outpost.
+
+- **Use grounded materials.** The outpost's warm lime plaster, exposed clay-brick plinth, dark timber and terracotta pantiles are the reference palette for traditional buildings. Adapt the silhouette, roof form and materials to each structure's role and terrain.
+- **Show how it is built and used.** Make supports, lintels, openings and roof junctions legible. Use practical details such as bolted frames, conduit, vents, lamps and visible repairs. Keep wear and small details subordinate to the main shapes.
+- **Mark teams without repainting buildings.** Keep the main materials neutral. Use small unit plates or restrained trim for team colour, and keep safety markings distinct.
+- **Design art and destruction together.** Start in Blender using the [destructible building workflow](production/assets-and-licenses.md#blender-first-destructible-buildings). Match visible openings and supports to gameplay geometry, and mount detail in sections that can break away with their supporting bricks.
+
 ### Environment and structural detail
 
 Buildings and structures should feel constructed, maintained, modified and damaged. Give major surfaces layered depth and a believable assembly:

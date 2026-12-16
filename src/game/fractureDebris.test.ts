@@ -3,13 +3,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { FractureDebris, MAX_FRACTURE_PIECES, chipParts } from "./fractureDebris.js";
 import { DEBRIS_GROUP, PLAYER_GROUP } from "./physicsGroups.js";
-import { BASE_BRICKS, BASE_CENTERS } from "../../shared/baseDestruction.js";
-import { fractureComponent, type Brick } from "../../shared/fracture.js";
+import { BASE_BRICKS, BASE_BUILDINGS } from "../../shared/baseDestruction.js";
+import { FRACTURE_PIECE_LIFETIME, fractureComponent, type Brick } from "../../shared/fracture.js";
+import { SMALL_REMNANT_MAX_BRICKS } from "../../shared/rubble.js";
 
 const column: Brick[] = fractureComponent({
   id: "column", kind: "wall", position: [0, 6, 0], size: [0.5, 2, 0.5],
   materialId: "material-structure-wall", maxIntegrity: 100, anchored: false,
 });
+const island = column.slice(0, SMALL_REMNANT_MAX_BRICKS + 1).map(({ index }) => index);
 
 function world(): RAPIER.World {
   const created = new RAPIER.World({ x: 0, y: -21, z: 0 });
@@ -33,6 +35,19 @@ describe("fracture debris", () => {
       }
     }
     expect(new Set(chipParts(column[1], 8).concat(chipParts(column[2], 8)).map((chip) => chip.part.shape.kind)).size).toBeGreaterThan(1);
+  });
+
+  it("shatters a whole window into thin, nonblocking glass fragments", () => {
+    const physics = world();
+    try {
+      const pane = BASE_BRICKS.find(({ kind }) => kind === "pane")!;
+      const debris = new FractureDebris(physics, BASE_BRICKS);
+      expect(debris.spawnDestroyed([pane.index])).toBeGreaterThan(4);
+      for (const piece of debris.values()) {
+        expect(piece.parts[0].shape.kind).toBe("shard");
+        expect(piece.body.collider(0).collisionGroups()).toBe(DEBRIS_GROUP);
+      }
+    } finally { physics.free(); }
   });
 
   it("launches CCD chips away from the impact in the debris collision group", () => {
@@ -66,41 +81,54 @@ describe("fracture debris", () => {
     const physics = world();
     const events = new RAPIER.EventQueue(true);
     const debris = new FractureDebris(physics, column);
-    debris.spawnIsland([0, 1, 2, 3]);
+    debris.spawnIsland(island);
     expect(debris.size).toBe(1);
-    expect([...debris.values()][0].body.numColliders()).toBe(4);
+    expect([...debris.values()][0].body.numColliders()).toBe(island.length);
     for (let i = 0; i < 120 && debris.size === 1; i += 1) {
       physics.step(events);
       debris.afterStep(events, physics.timestep);
     }
-    expect(debris.size).toBe(4);
+    expect(debris.size).toBe(island.length);
   });
 
   it("starts a tipping island rotating toward the unsupported side rather than away from the blast", () => {
     const physics = world();
     try {
       const debris = new FractureDebris(physics, column);
-      debris.spawnIsland([0, 1, 2, 3], { origin: { x: 1, y: 6, z: 0 }, strength: 8 }, { x: 1, z: 0 });
+      debris.spawnIsland(island, { origin: { x: 1, y: 6, z: 0 }, strength: 8 }, { x: 1, z: 0 });
       const [piece] = debris.values();
       expect(piece.body.linvel().x).toBeGreaterThan(0);
       expect(piece.body.angvel().z).toBeLessThan(0);
     } finally { physics.free(); }
   });
 
-  it("keeps a light section together after a gentle landing", () => {
+  it("turns a small detached section into nonblocking chips that expire", () => {
+    const physics = world();
+    try {
+      const debris = new FractureDebris(physics, column);
+      const small = island.slice(0, SMALL_REMNANT_MAX_BRICKS);
+      debris.spawnIsland(small);
+      expect(debris.size).toBeGreaterThan(small.length);
+      expect([...debris.values()].every(({ body }) => body.collider(0).collisionGroups() === DEBRIS_GROUP)).toBe(true);
+      debris.step(FRACTURE_PIECE_LIFETIME);
+      expect(debris.size).toBe(0);
+    } finally { physics.free(); }
+  });
+
+  it("keeps a larger section together after a gentle landing", () => {
     const physics = world();
     const events = new RAPIER.EventQueue(true);
     try {
-      const bricks = column.slice(0, 2).map((brick) => ({ ...brick, position: [brick.position[0], 0.39, brick.position[2]] as Brick["position"] }));
+      const bricks = island.map((index): Brick => ({ ...column[index], position: [index * 0.25, 0.16, 0] }));
       const debris = new FractureDebris(physics, bricks);
-      debris.spawnIsland([0, 1]);
+      debris.spawnIsland(island);
       for (let i = 0; i < 80; i++) {
         physics.step(events);
         debris.afterStep(events, physics.timestep);
       }
       const [piece] = debris.values();
       expect(debris.size).toBe(1);
-      expect(piece.body.numColliders()).toBe(2);
+      expect(piece.body.numColliders()).toBe(island.length);
       expect(piece.body.translation().y).toBeLessThan(0.2);
     } finally {
       events.free();
@@ -113,7 +141,7 @@ describe("fracture debris", () => {
     const events = new RAPIER.EventQueue(true);
     try {
       const debris = new FractureDebris(physics, BASE_BRICKS);
-      const wall = BASE_BRICKS.find((brick) => brick.componentId === "base-2-hq-0-rear-1")!;
+      const wall = BASE_BRICKS.find((brick) => brick.componentId === "base-2-hq-office-rear-window-sill")!;
       const roof = BASE_BRICKS.filter((brick) => brick.componentId === "base-2-hq-roof");
       expect(debris.spawnDestroyed([wall.index])).toBe(4);
       for (const piece of debris.values()) {
@@ -122,7 +150,9 @@ describe("fracture debris", () => {
       }
       debris.clear();
       debris.spawnIsland(roof.map((brick) => brick.index));
-      expect([...debris.values()][0].body.translation().z).toBeCloseTo(BASE_CENTERS[2].z);
+      const roofPart = BASE_BUILDINGS.find(({ id }) => id === "base-2-hq")!.parts.find(({ id }) => id === "base-2-hq-roof")!;
+      expect([...debris.values()][0].body.translation().z).toBeCloseTo(roofPart.position[2]);
+      expect([...debris.values()][0].body.collider(0).rotation().z).toBeCloseTo(Math.sin(roof[0].roll! / 2));
       for (let i = 0; i < 120 && debris.size === 1; i += 1) {
         physics.step(events);
         debris.afterStep(events, physics.timestep);
