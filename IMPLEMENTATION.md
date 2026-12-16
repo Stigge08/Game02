@@ -542,3 +542,11 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added a Buildings catalog category for assets discovered under `art/environment/`. This currently includes `field-outpost`, `radar-hq` and the `base-hq-facade` kit; the latter is a modular building-art asset rather than a complete standalone HQ.
 - Added catalog classification regression assertions. Tests, type-check, build and browser preview/layout checks have not yet been run.
 - Documented category ownership and the maintenance rule: every catalog asset must resolve to an intentional category. Add or adjust rules in `src/presentation/assetBrowserCatalog.ts` (`AssetCategory` and `getAssetCategory`), keep both UI filter lists in sync, and add catalog classification tests. **Other** is reserved for reviewed exceptions, not missing rules.
+
+
+### Map Editor split-view placement workflow
+
+- Split Preview now offers separate **Drop in Front** and **Place Manually** actions. Selecting an asset only previews it.
+- Drop in Front positions the asset 12 metres along the editor camera's forward direction before editor gravity settles it onto a support surface.
+- Place Manually shows a translucent world preview that follows the pointer over the ground or existing placed objects; a viewport click confirms placement and Escape cancels.
+- Compact library selection retains automatic placement. Automated tests, type-check, build and browser interaction have not been run for this update.
