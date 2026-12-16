@@ -7,7 +7,7 @@ import "./mapEditor.css";
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
 const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
-  effects: "Effects", characters: "Characters", other: "Other",
+  effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
 };
 const libraryAssets = ASSET_CATALOG.filter((entry) => Boolean(entry.url));
 const vectorTuple = (value: THREE.Vector3): [number, number, number] => [value.x, value.y, value.z];
@@ -15,6 +15,12 @@ const vectorTuple = (value: THREE.Vector3): [number, number, number] => [value.x
 export class MapEditor {
   private readonly root = document.createElement("section");
   private readonly scene = new THREE.Scene();
+  private readonly previewScene = new THREE.Scene();
+  private readonly previewCamera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
+  private previewRenderer?: THREE.WebGLRenderer;
+  private previewRoot?: THREE.Object3D;
+  private previewEntry?: AssetCatalogEntry;
+  private previewAngle = 0;
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly loader = new GLTFLoader();
@@ -31,6 +37,9 @@ export class MapEditor {
   private readonly abort = new AbortController();
   private readonly clock = new THREE.Clock();
   private readonly canvas: HTMLCanvasElement;
+  private readonly previewCanvas: HTMLCanvasElement;
+  private readonly previewName: HTMLElement;
+  private readonly libraryPanel: HTMLElement;
   private readonly library: HTMLElement;
   private readonly hierarchy: HTMLElement;
   private readonly compatibility: HTMLElement;
@@ -75,10 +84,11 @@ export class MapEditor {
       '</header>' +
       '<div class="map-editor-workspace">' +
         '<aside class="map-editor-panel map-editor-library">' +
-          '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><small>FROM GAME02 ASSETS</small></div>' +
+          '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><button type="button" data-action="toggle-library-preview" aria-pressed="false">SPLIT PREVIEW</button></div>' +
           '<input data-search type="search" placeholder="Search assets…" aria-label="Search assets">' +
           '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
-          '<div class="map-editor-library-list"></div>' +
+          '<div class="map-editor-library-content"><div class="map-editor-library-list"></div>' +
+          '<section class="map-editor-asset-preview" aria-label="Selected asset preview"><div class="map-editor-panel-heading"><strong data-preview-name>Select an asset</strong><small>3D PREVIEW</small></div><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><button type="button" data-action="place-preview" disabled>PLACE ASSET</button></section></div>' +
           '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
           '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
           '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
@@ -105,8 +115,11 @@ export class MapEditor {
       '</div>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>';
     document.body.append(this.root);
-    this.canvas = this.root.querySelector("canvas")!;
+    this.canvas = this.root.querySelector(".map-editor-viewport canvas")!;
     this.canvas.tabIndex = 0;
+    this.previewCanvas = this.root.querySelector("[data-asset-preview]")!;
+    this.previewName = this.root.querySelector("[data-preview-name]")!;
+    this.libraryPanel = this.root.querySelector(".map-editor-library")!;
     this.library = this.root.querySelector(".map-editor-library-list")!;
     this.hierarchy = this.root.querySelector(".map-editor-hierarchy")!;
     this.compatibility = this.root.querySelector("[data-mode-compatibility]")!;
