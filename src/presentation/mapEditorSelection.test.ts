@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextSelection } from "./mapEditorSelection";
+import { intersectsScreenRect, nextSelection } from "./mapEditorSelection";
 
 describe("map editor multi-selection", () => {
   it("replaces selection on a normal click", () => { expect(nextSelection(["a", "b"], "c", false)).toEqual(["c"]); expect(nextSelection(["a"], undefined, false)).toEqual([]); });
@@ -9,8 +9,7 @@ describe("map editor multi-selection", () => {
 
 
 describe("map editor box selection", () => {
-  it("selects objects whose projected bounds overlap the drag rectangle", async () => {
-    const { intersectsScreenRect } = await import("./mapEditorSelection");
+  it("selects objects whose projected bounds overlap the drag rectangle", () => {
     const selection = { left: 20, top: 20, right: 80, bottom: 80 };
     expect(intersectsScreenRect({ left: 70, top: 70, right: 100, bottom: 100 }, selection)).toBe(true);
     expect(intersectsScreenRect({ left: 81, top: 20, right: 100, bottom: 40 }, selection)).toBe(false);
