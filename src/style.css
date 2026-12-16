@@ -1090,29 +1090,6 @@ button {
   color: var(--lime);
 }
 
-.menu-tabs .map-editor-launch-action {
-  min-height: 34px;
-  margin: 2px 0;
-  padding: 0 12px;
-  border: 1px solid #d5ed9c;
-  border-radius: 3px;
-  background: #d5ed9c;
-  color: #17221a;
-  font: 800 9px var(--mono);
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.menu-tabs .map-editor-launch-action:hover:not(:disabled) {
-  background: #e4f7bd;
-  border-color: #e4f7bd;
-}
-
-.menu-tabs .map-editor-launch-action:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-
 .menu-tabs button:focus-visible,
 .class-option-toggle:focus-visible {
   outline: 2px solid var(--lime);
