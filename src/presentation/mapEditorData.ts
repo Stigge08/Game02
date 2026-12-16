@@ -5,7 +5,7 @@ import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 
-export const MAP_FILE_FORMAT_VERSION = 4;
+export const MAP_FILE_FORMAT_VERSION = 5;
 
 export type GameplayMarkerType = "player-spawn" | "team-1-spawn" | "team-2-spawn" | "bot-spawn" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
@@ -43,11 +43,14 @@ export type MapObjectData = {
   rotation: [number, number, number];
   scale: [number, number, number];
 };
+export type MapBoundsData = { mode: "auto" | "manual"; minX: number; maxX: number; minZ: number; maxZ: number; padding: number };
+
 export type CustomMapData = {
   formatVersion: number;
   id: string;
   name: string;
   objects: MapObjectData[];
+  bounds: MapBoundsData;
 };
 
 export type MapModeId = "training-range" | "checkpoint" | "base-destruction";
@@ -173,6 +176,7 @@ export function createEmptyMap(name = "Untitled Map"): CustomMapData {
     id: crypto.randomUUID(),
     name,
     objects: [],
+    bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 },
   };
 }
 
@@ -184,13 +188,31 @@ function isVector3(value: unknown): value is [number, number, number] {
 export function parseCustomMap(value: unknown): CustomMapData {
   if (!value || typeof value !== "object") throw new Error("Map file must contain a JSON object.");
   const candidate = value as Record<string, unknown>;
-  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
-    throw new Error("Unsupported map file version. Expected version 1, 2, 3 or " + MAP_FILE_FORMAT_VERSION + ".");
+  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== 4 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
+    throw new Error("Unsupported map file version. Expected version 1, 2, 3, 4 or " + MAP_FILE_FORMAT_VERSION + ".");
   }
   if (typeof candidate.id !== "string" || !candidate.id.trim() ||
       typeof candidate.name !== "string" || !candidate.name.trim() ||
       !Array.isArray(candidate.objects)) {
     throw new Error("Map metadata or object list is invalid.");
+  }
+  const rawBounds = candidate.bounds;
+  let bounds: MapBoundsData = { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 };
+  if (rawBounds !== undefined) {
+    if (!rawBounds || typeof rawBounds !== "object") throw new Error("Map bounds are invalid.");
+    const value = rawBounds as Record<string, unknown>;
+    const numbers = [value.minX, value.maxX, value.minZ, value.maxZ, value.padding];
+    if ((value.mode !== "auto" && value.mode !== "manual") ||
+        numbers.some((part) => typeof part !== "number" || !Number.isFinite(part)) ||
+        (value.minX as number) >= (value.maxX as number) ||
+        (value.minZ as number) >= (value.maxZ as number) ||
+        (value.padding as number) < 0 || (value.padding as number) > 500 ||
+        (value.maxX as number) - (value.minX as number) > 10000 ||
+        (value.maxZ as number) - (value.minZ as number) > 10000) {
+      throw new Error("Map bounds contain invalid dimensions or padding.");
+    }
+    bounds = { mode: value.mode, minX: value.minX as number, maxX: value.maxX as number,
+      minZ: value.minZ as number, maxZ: value.maxZ as number, padding: value.padding as number };
   }
   const objects = candidate.objects.map((item, index): MapObjectData => {
     if (!item || typeof item !== "object") throw new Error("Map object " + index + " is invalid.");
@@ -295,5 +317,5 @@ export function parseCustomMap(value: unknown): CustomMapData {
       cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
     }
   }
-  return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects };
+  return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds };
 }
