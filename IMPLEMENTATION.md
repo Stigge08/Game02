@@ -648,8 +648,8 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 
 ### Map Editor asset variants and collapsible panels
 
-- Grouped authored `*-standard` / `*-upgraded` model pairs into one Map Editor library entry, and grouped the sentry standard/light/heavy models into one Sentry Gun entry. The selected asset exposes a variant selector; switching replaces the model and saves the exact selected asset ID. The full catalog still retains all source models for other tools and class-loadout references.
+- Grouped authored `*-standard` / `*-upgraded` model pairs, sentry variants, all armor models and all helmet models into single Map Editor library entries. Compact placement uses the first variant by default; Split Preview exposes a variant selector before Drop in Front or Place Manually. Properties continues to allow changing the placed model variant, and the exact selected asset ID is saved. The full catalog retains all source models for other tools and class-loadout references.
 - Added a vertical wireframe capture-volume preview to objective markers. Its radius and height update with the configured values, alongside the existing ground ring.
-- Added independent minimize/expand controls to Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties.
+- Added independent minimize/expand controls to Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties. Minimizing Asset Library expands Gameplay Markers into the freed vertical space; asset results and the right-side inspector have bounded independent scrolling.
 - Added `documentation/map-editor-v1-example.json`, a legacy-format marker-only map that can be opened to verify version 1 migration to version 2.
-- Automated tests, type-check, build and browser interaction have not yet been run for this revision. Owner review remains necessary for variant swapping/save/reopen/undo, the objective volume dimensions, and each collapsible section at desktop and narrow widths.
+- Automated tests, type-check, build and browser interaction have not yet been run for this revision. Owner review remains necessary for variant selection before placement, swapping/save/reopen/undo, objective volume dimensions, scrolling and collapsing/expanding sections at desktop and narrow widths.
