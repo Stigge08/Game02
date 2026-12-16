@@ -261,7 +261,7 @@
 }
 @media (max-width: 900px) {
   .map-editor-library {
-    grid-template-rows: minmax(0, 58%) minmax(100px, 42%);
+    grid-template-rows: minmax(0, 58%) minmax(0, 42%);
   }
   .map-editor-library.is-library-collapsed {
     grid-template-rows: auto minmax(0, 1fr);
