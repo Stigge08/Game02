@@ -172,6 +172,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
     const markerConfig = markerType ? parseMarkerConfig(markerType, object.markerConfig, index) : undefined;
     let structureGroup: StructureGroupData | undefined;
     if (object.kind === "structure-group") {
+      if (object.assetId !== "radar-hq") throw new Error("Map object " + index + " has an unsupported HQ visual asset.");
       const group = object.structureGroup as Record<string, unknown> | undefined;
       if (!group || (group.team !== 1 && group.team !== 2) || group.profileId !== "radar-hq" ||
           !Array.isArray(group.components) || group.components.length === 0 || !Array.isArray(group.attachments)) {
