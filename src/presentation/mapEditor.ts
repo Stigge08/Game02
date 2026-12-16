@@ -118,10 +118,6 @@ export class MapEditor {
           '<button type="button" data-action="close">CLOSE EDITOR</button>' +
         '</div>' +
       '</header>' +
-      '<section class="map-editor-modebar map-editor-collapsible" data-collapsible="available-modes">' +
-        '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP CONTENT CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
-        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section></div>' +
-      '</section>' +
       '<div class="map-editor-workspace">' +
         '<aside class="map-editor-panel map-editor-library">' +
           '<div class="map-editor-library-tools">' +
@@ -156,6 +152,10 @@ export class MapEditor {
           '<section class="map-editor-collapsible map-editor-selected-details" data-collapsible="properties">' +
             '<div class="map-editor-panel-heading"><strong>OBJECT DETAILS</strong><div class="map-editor-heading-actions"><small>SELECTION</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Object Details" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body"><div class="map-editor-properties">Select an object to edit its transform.</div><div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div></div>' +
+            '<section class="map-editor-collapsible" data-collapsible="transform-tools">' +
+              '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><div class="map-editor-heading-actions"><small>GIZMO</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Transform Tools" title="Minimize">−</button></div></div>' +
+              '<div class="map-editor-collapsible-body"><div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div></div>' +
+            '</section>' +
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
@@ -171,14 +171,14 @@ export class MapEditor {
               '<div class="map-editor-collapsible-body"><div class="map-editor-hierarchy"></div></div>' +
             '</section>' +
             '<div class="map-editor-inspector-divider"></div>' +
-            '<section class="map-editor-collapsible" data-collapsible="transform-tools">' +
-              '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><div class="map-editor-heading-actions"><small>GIZMO</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Transform Tools" title="Minimize">−</button></div></div>' +
-              '<div class="map-editor-collapsible-body"><div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div></div>' +
-            '</section>' +
             '<div class="map-editor-inspector-divider"></div>' +
           '</div>' +
         '</aside>' +
       '</div>' +
+      '<section class="map-editor-modebar map-editor-collapsible" data-collapsible="available-modes">' +
+        '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP CONTENT CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
+        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section></div>' +
+      '</section>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>';
     document.body.append(this.root);
     this.canvas = this.root.querySelector(".map-editor-viewport canvas")!;

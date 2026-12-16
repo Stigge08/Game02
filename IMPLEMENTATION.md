@@ -721,3 +721,18 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - The left panel is now contextual: no placed-object selection shows Asset Library and Gameplay Markers; selecting an object or group replaces those sections with Object Details; clearing selection restores the library. Available Modes remains at the top and Hierarchy remains on the right.
 - New assets, gameplay markers, HQ structures, groups and duplicated objects receive unique sequential names based on their type. Legacy unnamed objects receive names when loaded.
 - Automated tests, type-check, build and browser interaction have not been run for this correction. Owner review remains necessary for panel switching, ownership inheritance/overrides, grouping and unique names after duplicate/save/reopen.
+
+### Map Editor workspace layout refinement
+
+- Moved Available Modes from above the workspace to a full-width horizontal footer below the viewport and side panels. The mode status cards stretch across the available width.
+- Moved Transform Tools into the left contextual Object Details panel. Both Object Details and Transform Tools are shown only while a placed object/group is selected; the right panel remains dedicated to Hierarchy.
+- With no selection, the left panel shows Asset Library and Gameplay Markers. Selecting an object hides those sections and gives Object Details the full left-panel width; clearing selection restores the library and markers.
+- Restored the compact left sidebar width when Split Preview is closed. Split Preview widens the sidebar and displays the asset list and 3D preview side by side.
+- Automated tests, type-check, build and browser interaction have not been run for this layout refinement. Owner review remains necessary at desktop and narrower viewport sizes.
+
+
+### Map Editor panel fill and horizontal mode cards
+
+- Kept all three Available Modes status cards side by side; narrow layouts use horizontal scrolling rather than a vertical stack.
+- Widened the default left workspace column and explicitly stretched Asset Library, Gameplay Markers, Object Details, form controls and Split Preview content to fill the available panel width.
+- Split Preview retains equal-width asset-list and preview columns. Automated tests, type-check, build and browser layout checks have not been run; owner review remains required at desktop and narrow widths.
