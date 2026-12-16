@@ -692,7 +692,7 @@ export class MapEditor {
       }
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
-      this.setStatus("LOADED  + parsed.name.toUpperCase());
+      this.setStatus("LOADED " + parsed.name.toUpperCase());
     } catch (error) {
       this.setStatus("MAP LOAD FAILED: " + String(error));
     }
