@@ -667,3 +667,12 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Fixed Split Preview overriding the left sidebar's grid layout with flex. The sidebar now keeps its Asset Library and Gameplay Markers rows in both normal and split-preview modes, including the collapsed-library layout.
 - Root cause was CSS display-mode override; this is a layout-only correction and does not change map data or asset selection behavior.
 - Automated checks and browser verification have not yet been run. Owner should confirm both sidebar sections remain visible and scrollable with Split Preview enabled.
+
+
+### Map Editor team-owned HQ structure groups
+
+- Added version 3 map data for Team 1/Team 2 Radar HQ structure groups. Each group stores its exported structural component data and supports optional attached ammo/medical lockers with stable IDs and HQ-local transforms.
+- Added Team 1/Team 2 HQ placement actions, editable team ownership, optional locker creation/removal and local X/Z positioning in Properties. Attached locker visuals are parented to the HQ; duplicating a group creates independent attachment IDs.
+- Base Destruction authoring compatibility now requires both team spawns and both team-owned HQ groups. Attached lockers are optional; standalone supply markers are unchanged.
+- Version 1 and version 2 maps migrate to version 3. Added data-contract tests for migration, group/attachment round-tripping, invalid component data, duplicate attachment IDs and Base Destruction compatibility.
+- Scope boundary: custom HQ groups are not yet constructed by the authoritative server. Structural damage, collapse and server-side attached-locker lifecycle for custom maps remain part of runtime map construction. Tests, type-check, build and browser playtesting have not yet been run for this increment.
