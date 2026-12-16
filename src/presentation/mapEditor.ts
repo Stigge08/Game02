@@ -1370,7 +1370,7 @@ export class MapEditor {
       for (const data of loadOrder) {
         if (data.kind === "group") {
           let label = data.name ?? "Group";
-          if (/^Outpost$/i.test(label) || (/^Outpost_\d+$/i.test(label) && this.hasObjectName(label))) {
+          if (!data.name || this.hasObjectName(label)) {
             label = this.getNextObjectName(label);
             data.name = label;
           }
@@ -1398,7 +1398,7 @@ export class MapEditor {
         root.scale.set(...data.scale);
         const baseLabel = data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name;
         let label = data.name ?? this.getNextObjectName(baseLabel);
-        if (data.name && (/^Outpost$/i.test(data.name) || (/^Outpost_\d+$/i.test(data.name) && this.hasOutpostName(data.name)))) {
+        if (data.name && this.hasObjectName(data.name)) {
           label = this.getNextObjectName(data.name);
           data.name = label;
         } else if (!data.name && label !== baseLabel) data.name = label;
