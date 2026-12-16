@@ -4,7 +4,7 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
 import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
-import { nextSelection } from "./mapEditorSelection.js";
+import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
@@ -60,6 +60,7 @@ export class MapEditor {
   private readonly mapName: HTMLInputElement;
   private readonly snapInput: HTMLInputElement;
   private readonly forceGravityInput: HTMLInputElement;
+  private readonly selectionOverlay: HTMLElement;
   private readonly selectionBox = new THREE.Box3();
   private snapEnabled = true;
   private transformMode: "translate" | "rotate" = "translate";
@@ -79,6 +80,11 @@ export class MapEditor {
   private dragStarted = false;
   private lookActive = false;
   private panActive = false;
+  private selectionToolActive = false;
+  private boxSelectionStart?: THREE.Vector2;
+  private boxSelectionCurrent?: THREE.Vector2;
+  private boxSelectionAdditive = false;
+  private cameraView: "free" | "top" | "side" = "free";
   private pointerX = 0;
   private pointerY = 0;
   private yaw = Math.PI * 0.25;
@@ -142,7 +148,9 @@ export class MapEditor {
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
-          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · CLICK SELECT · SHIFT+CLICK ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
+          '<div class="map-editor-selection-rectangle" aria-hidden="true"></div>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · BOX SELECT OR CLICK/DRAG · SHIFT ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -187,6 +195,7 @@ export class MapEditor {
     this.mapName = this.root.querySelector("[data-map-name]")!;
     this.snapInput = this.root.querySelector("[data-snap]")!;
     this.forceGravityInput = this.root.querySelector("[data-force-gravity]")!;
+    this.selectionOverlay = this.root.querySelector(".map-editor-selection-rectangle")!;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement);
     this.transformControls.setMode(this.transformMode);
@@ -490,10 +499,23 @@ export class MapEditor {
     const x = clientX >= rect.left && clientX <= rect.right ? clientX - rect.left : rect.width / 2;
     const y = clientY >= rect.top && clientY <= rect.bottom ? clientY - rect.top : rect.height / 2;
     this.raycaster.setFromCamera(new THREE.Vector2((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1), this.camera);
-    const supports = [...this.objects.values()].map((object) => object.root);
-    const hit = this.raycaster.intersectObjects([this.groundMesh, ...supports], true)[0];
-    if (!hit) return;
     const root = pendingAsset?.root ?? pendingMarker!.root;
+    if (pendingMarker?.type === "objective") {
+      const point = new THREE.Vector3();
+      if (!this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
+        const sidePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        if (!this.raycaster.ray.intersectPlane(sidePlane, point)) return;
+      }
+      root.position.set(point.x, 0, point.z);
+      return;
+    }
+    const supports = [...this.objects.values()].map((object) => object.root);
+    const intersections = this.raycaster.intersectObjects([this.groundMesh, ...supports], true);
+    const objectHits = intersections.filter((item) => item.object !== this.groundMesh);
+    const hit = this.cameraView === "top"
+      ? objectHits[objectHits.length - 1] ?? intersections.find((item) => item.object === this.groundMesh)
+      : intersections[0];
+    if (!hit) return;
     root.position.set(hit.point.x, hit.point.y, hit.point.z);
     const temporary: PlacedObject = {
       data: {
@@ -1124,6 +1146,8 @@ export class MapEditor {
     this.root.querySelector('[data-action="drop-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "drop"); });
     this.root.querySelector('[data-action="manual-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "manual"); });
     this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
+    this.root.querySelector<HTMLButtonElement>('[data-action="toggle-box-select"]')!.addEventListener("click", () => this.setSelectionTool(!this.selectionToolActive));
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-view]")) button.addEventListener("click", () => this.setCameraView(button.dataset.view as "free" | "top" | "side"));
     this.root.querySelector('[data-action="mirror-x"]')!.addEventListener("click", () => this.mirrorSelected("x"));
     this.root.querySelector('[data-action="mirror-z"]')!.addEventListener("click", () => this.mirrorSelected("z"));
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-transform]")) {
@@ -1160,8 +1184,8 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; });
-    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; });
+    this.canvas.addEventListener("pointerup", (event) => { if (this.boxSelectionStart) this.finishBoxSelection(event); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
+    this.canvas.addEventListener("pointercancel", () => { this.cancelBoxSelection(); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
@@ -1173,7 +1197,7 @@ export class MapEditor {
     window.addEventListener("keydown", (event) => this.onKeyDown(event), { signal: this.abort.signal });
     window.addEventListener("keyup", (event) => this.keys.delete(event.code), { signal: this.abort.signal });
     window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
-    window.addEventListener("blur", () => { this.keys.clear(); this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; }, { signal: this.abort.signal });
+    window.addEventListener("blur", () => { this.keys.clear(); this.lookActive = false; this.panActive = false; this.cancelBoxSelection(); this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; }, { signal: this.abort.signal });
   }
 
   private onPointerDown(event: PointerEvent): void {
@@ -1191,8 +1215,10 @@ export class MapEditor {
       this.lookActive = true;
       return;
     }
-    if (event.button !== 0 || this.transformControls.axis !== null) return;
+    if (event.button !== 0) return;
     if (this.pendingPlacement || this.pendingMarker) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
+    if (this.selectionToolActive) { const point = this.pointerToCanvas(event.clientX, event.clientY); this.boxSelectionStart = point; this.boxSelectionCurrent = point.clone(); this.boxSelectionAdditive = event.shiftKey; this.updateSelectionOverlay(); return; }
+    if (this.transformControls.axis !== null) return;
     const rect = this.canvas.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -1228,6 +1254,7 @@ export class MapEditor {
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
     if (this.transformControls.dragging) return;
+    if (this.boxSelectionStart) { this.boxSelectionCurrent = this.pointerToCanvas(event.clientX, event.clientY); this.updateSelectionOverlay(); return; }
     if (this.panActive) {
       const panSpeed = Math.max(this.camera.position.y, 1) * 0.004;
       const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -1238,6 +1265,7 @@ export class MapEditor {
     }
     if ((this.pendingPlacement || this.pendingMarker) && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
     if (this.lookActive) {
+      this.cameraView = "free"; this.updateViewButtons();
       this.yaw -= dx * 0.004;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 0.25);
       this.updateCamera();
@@ -1268,10 +1296,11 @@ export class MapEditor {
   }
 
   private startDrop(object: PlacedObject): void {
+    if (object.data.kind === "marker" && object.data.markerType === "objective") { object.root.position.y = 0; this.syncData(object); return; }
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
-    const origin = new THREE.Vector3(object.root.position.x, 1000, object.root.position.z);
+    const origin = new THREE.Vector3(object.root.position.x, object.root.position.y + 0.05, object.root.position.z);
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
       this.groundMesh,
@@ -1310,10 +1339,11 @@ export class MapEditor {
 
   private settlePlacedObject(object: PlacedObject): void {
     this.fallingObjects.delete(object);
+    if (object.data.kind === "marker" && object.data.markerType === "objective") { object.root.position.y = 0; object.root.updateMatrixWorld(true); return; }
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
-    const origin = new THREE.Vector3(object.root.position.x, 1000, object.root.position.z);
+    const origin = new THREE.Vector3(object.root.position.x, object.root.position.y + 0.05, object.root.position.z);
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
       this.groundMesh,
@@ -1368,6 +1398,112 @@ export class MapEditor {
     for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object, false); } }
     this.refreshStatus();
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
+  }
+
+
+  private pointerToCanvas(clientX: number, clientY: number): THREE.Vector2 {
+    const rect = this.canvas.getBoundingClientRect();
+    return new THREE.Vector2(clientX - rect.left, clientY - rect.top);
+  }
+
+  private updateSelectionOverlay(): void {
+    if (!this.boxSelectionStart || !this.boxSelectionCurrent) return;
+    const left = Math.min(this.boxSelectionStart.x, this.boxSelectionCurrent.x);
+    const top = Math.min(this.boxSelectionStart.y, this.boxSelectionCurrent.y);
+    const width = Math.abs(this.boxSelectionCurrent.x - this.boxSelectionStart.x);
+    const height = Math.abs(this.boxSelectionCurrent.y - this.boxSelectionStart.y);
+    Object.assign(this.selectionOverlay.style, { display: "block", left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
+  }
+
+  private cancelBoxSelection(): void {
+    this.boxSelectionStart = undefined;
+    this.boxSelectionCurrent = undefined;
+    this.selectionOverlay.style.display = "none";
+  }
+
+  private finishBoxSelection(event: PointerEvent): void {
+    const start = this.boxSelectionStart;
+    if (!start) return;
+    const end = this.pointerToCanvas(event.clientX, event.clientY);
+    const moved = start.distanceTo(end) >= 4;
+    const additive = this.boxSelectionAdditive;
+    this.cancelBoxSelection();
+    const canvasRect = this.canvas.getBoundingClientRect();
+    this.camera.updateMatrixWorld(true);
+    if (!moved) {
+      this.raycaster.setFromCamera(new THREE.Vector2((start.x / canvasRect.width) * 2 - 1, -(start.y / canvasRect.height) * 2 + 1), this.camera);
+      const hit = this.raycaster.intersectObjects([...this.objects.values()].map((object) => object.root), true)[0];
+      let root: THREE.Object3D | null = hit?.object ?? null;
+      while (root && !root.userData.mapEditorId) root = root.parent;
+      this.selectObject(root?.userData.mapEditorId as string | undefined, additive);
+      return;
+    }
+    const selectionRect: SelectionScreenRect = {
+      left: Math.min(start.x, end.x), top: Math.min(start.y, end.y),
+      right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y),
+    };
+    const next = new Set(additive ? this.selectedIds : []);
+    for (const object of this.objects.values()) {
+      object.root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(object.root);
+      const corners = [
+        new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.max.z),
+        new THREE.Vector3(bounds.min.x, bounds.max.y, bounds.min.z), new THREE.Vector3(bounds.min.x, bounds.max.y, bounds.max.z),
+        new THREE.Vector3(bounds.max.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.min.y, bounds.max.z),
+        new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.max.z),
+      ].map((point) => point.project(this.camera));
+      if (corners.every((point) => point.z > 1)) continue;
+      const projected: SelectionScreenRect = {
+        left: Math.min(...corners.map((point) => (point.x + 1) * 0.5 * canvasRect.width)),
+        right: Math.max(...corners.map((point) => (point.x + 1) * 0.5 * canvasRect.width)),
+        top: Math.min(...corners.map((point) => (1 - point.y) * 0.5 * canvasRect.height)),
+        bottom: Math.max(...corners.map((point) => (1 - point.y) * 0.5 * canvasRect.height)),
+      };
+      if (intersectsScreenRect(projected, selectionRect)) next.add(object.data.id);
+    }
+    this.selectedIds.clear();
+    for (const id of next) if (this.objects.has(id)) this.selectedIds.add(id);
+    this.updateSelectionState();
+    this.setStatus("SELECTED " + this.selectedIds.size + " OBJECT(S)");
+  }
+
+  private setSelectionTool(active: boolean): void {
+    this.selectionToolActive = active;
+    const button = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-box-select"]')!;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+    button.textContent = active ? "BOX SELECT ✓" : "BOX SELECT";
+    this.canvas.style.cursor = active ? "crosshair" : "grab";
+    this.setStatus(active ? "BOX SELECTION · DRAG TO SELECT · SHIFT ADDS" : "OBJECT SELECTION · CLICK OR DRAG OBJECTS");
+  }
+
+  private setCameraView(view: "free" | "top" | "side"): void {
+    this.cameraView = view;
+    if (view === "top") {
+      this.camera.position.set(0, 40, 0);
+      this.yaw = 0;
+      this.pitch = -Math.PI / 2 + 0.001;
+    } else if (view === "side") {
+      this.camera.position.set(0, 5, 35);
+      this.yaw = 0;
+      this.pitch = 0;
+    } else {
+      this.camera.position.set(13, 11, 15);
+      this.yaw = Math.PI * 0.25;
+      this.pitch = -0.42;
+    }
+    this.updateCamera();
+    this.camera.updateMatrixWorld(true);
+    this.updateViewButtons();
+    this.setStatus(view === "top" ? "TOP-DOWN VIEW" : view === "side" ? "HORIZONTAL SIDE VIEW" : "FREE 3D VIEW");
+  }
+
+  private updateViewButtons(): void {
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-view]")) {
+      const active = button.dataset.view === this.cameraView;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
   }
 
   private updateCamera(): void {
