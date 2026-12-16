@@ -46,10 +46,16 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 
 Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, unsupported versions, invalid transforms and derived mode compatibility. Test execution, type-check, build and browser interaction have not been run for the compatibility update. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
 
+## Marker and workspace layout correction
+
+- Keep the Gameplay Markers section in a dedicated, independently scrollable area at the bottom of the asset-library sidebar. The asset results scroll separately, so a large catalogue cannot push marker actions out of reach.
+- Allocate the central 3D viewport the remaining horizontal width. Sidebars use narrower bounded widths on desktop and responsive widths on smaller screens.
+- Marker placement behavior and the map file contract are unchanged.
+
 ## Asset library split preview
 
 - The asset library can expand into a split view with the searchable asset list beside an isolated, automatically framed and slowly rotating 3D preview.
-- Selecting an item in split view previews it; **Place Asset** performs the placement explicitly. In the compact library view, selecting an asset continues to place it immediately.
+- Selecting an item in split view previews it; **Drop in Front** and **Place Manually** provide separate placement actions. In the compact library view, selecting an asset continues to place it immediately.
 - The preview uses the existing catalog loader and cached source assets, with its own presentation scene and renderer. It does not mutate placed objects or gameplay state.
 - The catalog classifies assets under `art/environment/` as **Buildings**, separate from generic props and Other.
 - Every asset shown in the library must have an intentional category. Maintain category rules in `src/presentation/assetBrowserCatalog.ts`, in `AssetCategory` and `getAssetCategory(id, source)`. Add an ID- or source-folder rule for each new asset/family; use **Other** only for reviewed assets that genuinely do not fit an existing category.

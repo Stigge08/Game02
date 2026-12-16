@@ -91,14 +91,18 @@ export class MapEditor {
           '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
           '<div class="map-editor-library-content"><div class="map-editor-library-list"></div>' +
           '<section class="map-editor-asset-preview" aria-label="Selected asset preview"><div class="map-editor-panel-heading"><strong data-preview-name>Select an asset</strong><small>3D PREVIEW</small></div><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><div class="map-editor-preview-actions"><button type="button" data-action="drop-preview" disabled>DROP IN FRONT</button><button type="button" data-action="manual-preview" disabled>PLACE MANUALLY</button></div></section></div>' +
-          '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
-          '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
-          '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
-          '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
-          '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
-          '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
-          '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
-          '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+          '<section class="map-editor-marker-section" aria-label="Gameplay markers">' +
+            '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
+            '<div class="map-editor-marker-list">' +
+              '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
+              '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
+              '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
+              '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
+              '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
+              '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
+              '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+            '</div>' +
+          '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT / DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
@@ -351,6 +355,36 @@ export class MapEditor {
     };
     this.addPlacedObject({ data, root: pending.root, label: pending.entry.name });
     this.setStatus("PLACED " + pending.entry.name.toUpperCase());
+  }
+
+  private async placeAsset(entry: AssetCatalogEntry): Promise<void> {
+    if (!entry.url) return;
+    this.setStatus("LOADING " + entry.name.toUpperCase() + "…");
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        const gltf = await this.loader.loadAsync(entry.url);
+        source = gltf.scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      const root = source.clone(true);
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      const position = this.camera.position.clone().addScaledVector(direction, 6);
+      root.position.copy(position);
+      root.updateMatrixWorld(true);
+      const data: MapObjectData = {
+        id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
+        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
+        scale: vectorTuple(root.scale),
+      };
+      const placed = { data, root, label: entry.name };
+      this.addPlacedObject(placed);
+      this.startDrop(placed);
+      this.setStatus("PLACED " + entry.name.toUpperCase());
+    } catch (error) {
+      this.setStatus("ASSET LOAD FAILED: " + String(error));
+    }
   }
 
   private markerLabel(type: GameplayMarkerType): string {
