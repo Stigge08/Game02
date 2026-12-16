@@ -507,3 +507,18 @@
 .map-editor-library-tools.is-library-collapsed {
   grid-template-rows: auto minmax(0, 1fr);
 }
+
+.map-editor-inspector-content > [data-collapsible="hierarchy"] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.map-editor-inspector-content > [data-collapsible="hierarchy"] > .map-editor-collapsible-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.map-editor-selected-details .map-editor-properties > button {
+  grid-column: 1 / -1;
+}
