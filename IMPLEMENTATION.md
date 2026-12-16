@@ -472,5 +472,5 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 ### Map Editor placement and camera controls
 
 - Added mouse-wheel camera zoom. Clicking an object selects it; pointer movement beyond a small threshold starts dragging so a simple selection click does not move it.
-- Newly placed assets and gameplay markers settle onto the ground or the highest intersected surface of another placed object. Dragged objects recalculate their support height as they move, keeping them on the ground or on top of nearby objects. This is editor placement behavior only; it does not add runtime physics or server gameplay entities.
+- Newly placed assets fall vertically under editor gravity and land on the ground or the highest intersected surface of another placed object. Gameplay markers are placed directly on a support surface. Dragged objects recalculate their support height as they move, keeping them on the ground or on top of nearby objects. This is editor placement behavior only; it does not add runtime physics or server gameplay entities.
 - No automated tests, type-check, build or browser playtest were run for this update. Owner browser review remains necessary for wheel direction/sensitivity, selecting without moving, drag placement on uneven/overlapping assets, and saved transforms.
