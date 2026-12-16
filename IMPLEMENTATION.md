@@ -544,7 +544,7 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 
 ### Map Editor split asset preview and building category
 
-- Added an optional **Split Preview** mode to the Map Editor asset library. The searchable list remains alongside an isolated 3D preview; selecting an asset previews it and the explicit Place Asset action adds it to the map. The compact library retains its existing one-click placement behavior.
+- Added an optional **Split Preview** mode to the Map Editor asset library. The searchable list remains alongside an isolated 3D preview; selecting an asset only previews it; **Drop in Front** places it automatically and **Place Manually** lets the user position and confirm it in the world. The compact library retains its existing one-click placement behavior.
 - Added a Buildings catalog category for assets discovered under `art/environment/`. This currently includes `field-outpost`, `radar-hq` and the `base-hq-facade` kit; the latter is a modular building-art asset rather than a complete standalone HQ.
 - Added catalog classification regression assertions. Tests, type-check, build and browser preview/layout checks have not yet been run.
 - Documented category ownership and the maintenance rule: every catalog asset must resolve to an intentional category. Add or adjust rules in `src/presentation/assetBrowserCatalog.ts` (`AssetCategory` and `getAssetCategory`), keep both UI filter lists in sync, and add catalog classification tests. **Other** is reserved for reviewed exceptions, not missing rules.
