@@ -68,7 +68,7 @@
 .map-editor-asset-preview .map-editor-panel-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .map-editor-asset-preview canvas{display:block;width:100%;height:clamp(190px,32vh,360px);min-height:150px;background:#101817;border:1px solid #35443b}
 .map-editor-asset-preview p{flex:1;min-height:48px;max-height:120px;overflow:auto;color:#a8b8a7;font:10px/1.5 monospace}
-.map-editor-asset-preview button{width:100%;flex:0 0 auto}
+.map-editor-preview-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:0 0 auto}.map-editor-preview-actions button{width:100%;min-width:0;padding:8px 5px;font-size:9px}
 .map-editor-workspace.is-library-split{grid-template-columns:minmax(440px,42vw) minmax(0,1fr) minmax(210px,240px)}
 .map-editor-library .map-editor-panel-heading button{padding:6px 8px;font-size:9px}
 @media(max-width:1100px){
