@@ -11,7 +11,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Full-screen Three.js workspace, independent from the gameplay scene and physics.
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
 - Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Bot spawns configure team and soldier class; ammo/medical supplies configure standard or upgraded variants; objective markers configure capture radius and occupancy height. Objective radius is shown by the marker ring. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
-- Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
+- Navigate with WASD, right mouse look, middle-mouse hold-and-drag pan across the map, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. The optional **Force Gravity** toggle keeps placed/transformed objects above the ground; when disabled, placement and transforms can intentionally move objects below ground and ongoing editor drops stop. Dragged single objects settle onto the surface beneath them while the option is enabled.
 - Q/E rotate the selection in 15° steps.
@@ -19,23 +19,23 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Edit position, rotation and scale numerically.
 - Mirror selected authored assets across their local X or Z axis. Mirroring is stored as a signed scale in the existing version 1 transform data; gameplay markers are not mirrorable.
 - Multi-selection with Shift-click in the viewport or hierarchy; grouped manual dragging, Move/Rotate gizmos, Q/E rotation, mirroring of selected authored assets, duplication and deletion.
-- Save a versioned JSON map file locally and open a previously exported file. Closing with unsaved map changes prompts for confirmation from either the Close Editor button or Escape.
+- Save a versioned JSON map file locally and open a previously exported file. Where the browser supports the File System Access API, saving uses a native file picker that prompts before overwriting an existing file and reuses the chosen file for subsequent saves of the same map. Browsers without that API fall back to downloads and cannot guarantee overwrite behavior. Loading a map updates the Map Name field after all its assets finish loading. Closing with unsaved map changes prompts for confirmation from either the Close Editor button or Escape.
 - Show live, derived compatibility checks for Training Range, Checkpoint and Base Destruction. A map can qualify for multiple modes; the list is recalculated from its gameplay markers rather than manually assigned.
 - Keep Base Destruction incomplete until the map format can represent team-owned destructible HQ structures.
 - No server upload, multiplayer editing, or official-map mutation.
 
 ## Map file contract
 
-Version 2 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or gameplay marker type, and position/rotation/scale tuples. Configurable markers store typed settings: bot team/class, supply variant, and objective capture-zone dimensions. Asset models are referenced by catalog ID; model binaries are not copied into map files. The parser accepts version 1 files and migrates them to version 2 in memory, applying canonical defaults to markers that did not previously store configuration.
+Version 3 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or gameplay marker type, and position/rotation/scale tuples. Configurable markers store typed settings: bot team/class, supply variant, and objective capture-zone dimensions. A structure-group object stores its team, the canonical radar-hq structural profile, the explicit structural component array (stable component IDs, kinds, local positions, sizes, material IDs, integrity, anchoring and optional roll), and zero or more typed supply-locker attachments with stable IDs and local transforms. Version 1 and 2 files migrate to version 3 in memory. Asset models are referenced by catalog ID; model binaries are not copied into map files. The parser accepts version 1, 2 and 3 files and migrates version 1 and 2 files to version 3 in memory, applying canonical defaults to markers that did not previously store configuration.
 
-The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the marker list and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction also requires team-owned destructible HQ structure data, which version 1 cannot represent, so it remains unavailable. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
+The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the map's gameplay objects and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction requires both Team 1 and Team 2 destructible HQ structure groups. Attached ammo/medical lockers are optional and do not affect mode compatibility. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
 
 ## Next phases
 
 1. **Owner UX review:** verify fullscreen layout, camera controls, selection/drag behavior, asset coverage and local save/load in a browser.
 2. **Placement workflow:** move/rotate gizmos, optional snapping, undo/redo and grouped multi-selection are implemented; owner browser review remains.
-3. **Gameplay entities:** typed marker configuration is implemented for bot team/class, supply variants and objective/capture-zone dimensions. Next, add team-owned destructible structure groups with explicit structural component data. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
-4. **Runtime map construction:** define a shared engine-neutral map schema and build the same map on client presentation and authoritative server gameplay. Keep Three.js/Rapier/Colyseus types out of `shared/`.
+3. **Gameplay entities:** typed marker configuration and team-owned destructible HQ structure groups are implemented. HQ groups serialize their structural component data and may own optional ammo/medical locker attachments. Standalone supply markers remain independent. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
+4. **Runtime map construction:** extend the shared engine-neutral map schema/runtime so HQ groups, structural components and attached supply lockers construct consistently in client presentation and authoritative server gameplay. Preserve server ownership of integrity, collapse and attached-equipment lifecycle. Keep Three.js/Rapier/Colyseus types out of `shared/`.
 5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients. Only modes whose complete runtime requirements are met may be selected.
 6. **Existing-map variants:** import authored maps and save edits as separate custom files without overwriting official definitions.
 7. **Publishing:** design an explicit server upload/review flow separately; never infer publication from local save.
@@ -46,7 +46,7 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 
 ## Verification
 
-Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1 migration, typed marker configuration, invalid transforms/settings and derived mode compatibility. The current gameplay-marker configuration change has not yet been verified by running tests, type-check, build or browser interaction. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
+Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1 migration, typed marker configuration, invalid transforms/settings and derived mode compatibility. The HQ structure-group data-contract tests have been added but have not yet been run; type-check, build and browser interaction also remain unverified for this increment. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
 
 ## Marker and workspace layout correction
 
@@ -110,4 +110,13 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Upgradeable authored asset families are grouped into one Map Editor library entry: every `*-standard` / `*-upgraded` pair is grouped automatically; sentry models share one Sentry Gun entry; all armor models share one Armor entry; and all helmet models share one Helmet entry. In compact mode, placing a grouped entry uses its first (default) variant. Split Preview lets the user choose a variant before dropping or manually placing it. The placed asset also exposes a variant selector in Properties; the selected model ID is saved with the map.
 - Objective markers show a vertical wireframe capture volume as well as the ground radius; both dimensions follow the marker settings.
 - Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently. Minimizing Asset Library gives the Gameplay Markers section the freed space. Asset results and the right-side inspector have independent vertical scrolling.
-- A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 2.
+- A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 3.
+
+
+## Team-owned HQ structure groups
+
+- The editor can place a Team 1 or Team 2 Radar HQ as a typed structure-group, not merely as a decorative asset. The map file carries the complete exported structural component profile in HQ-local coordinates, including integrity, material, component kind, anchoring and optional roll.
+- A group can have zero or more attached ammo or medical lockers. Each attachment has a stable ID and local position/rotation/scale; the editor loads the authored `supply-locker` Blender/GLB asset and parents a clone to the HQ. Ammo versus medical behavior remains typed in the attachment data. Attachment positions are editable in the Properties inspector. Duplicating an HQ gives its attachments new IDs.
+- Team ownership is editable in Properties. Both team HQ groups plus both team spawn types are required for Base Destruction authoring compatibility. Lockers are optional and are not a mode requirement.
+- Standalone ammo/medical crate markers remain unchanged and independent.
+- This is currently an authoring/file-format feature. It does not yet load custom structures into the authoritative game server, apply structural damage to custom HQs, or enforce locker disablement on collapse. Those lifecycle rules belong to the later runtime map-construction phase.

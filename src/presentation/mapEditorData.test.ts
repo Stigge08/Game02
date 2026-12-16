@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType): MapObjectData => ({
   id, kind: "marker", markerType, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
@@ -9,7 +9,7 @@ describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
     const map = createEmptyMap("Test layout");
     expect(map.name).toBe("Test layout");
-    expect(map.formatVersion).toBe(2);
+    expect(map.formatVersion).toBe(3);
     expect(map.objects).toEqual([]);
     expect(map.id).toBeTruthy();
   });
@@ -23,9 +23,49 @@ describe("custom map file data", () => {
       ],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(2);
+    expect(migrated.formatVersion).toBe(3);
     expect(migrated.objects[0].markerConfig).toEqual({ kind: "bot-spawn", team: 1, classId: "assault" });
     expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
+  });
+
+  it("migrates version 2 maps without changing their gameplay objects", () => {
+    const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [marker("team", "team-1-spawn")] };
+    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 3 });
+  });
+
+  it("round-trips a team-owned HQ with optional attached supply lockers", () => {
+    const map = createEmptyMap();
+    map.objects.push({
+      id: "hq-blue", kind: "structure-group", assetId: "radar-hq",
+      structureGroup: {
+        ...createStructureGroupData(1),
+        attachments: [
+          { id: "ammo-locker", kind: "ammo", position: [-2.3, 0, -1.4], rotation: [0, 0, 0], scale: [1, 1, 1] },
+          { id: "medical-locker", kind: "medical", position: [-1.2, 0, -1.4], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        ],
+      },
+      position: [4, 0, 8], rotation: [0, 0.5, 0], scale: [1, 1, 1],
+    });
+    expect(parseCustomMap(JSON.parse(JSON.stringify(map)))).toEqual(map);
+  });
+
+  it("rejects malformed HQ components, attachments and duplicate attachment ids", () => {
+    const base = {
+      id: "hq", kind: "structure-group", assetId: "radar-hq",
+      structureGroup: createStructureGroupData(1),
+      position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    };
+    const invalidComponent = structuredClone(base);
+    invalidComponent.structureGroup.components[0].maxIntegrity = 0;
+    expect(() => parseCustomMap({ formatVersion: 3, id: "m", name: "Map", objects: [invalidComponent] }))
+      .toThrow(/invalid HQ structural component/);
+    const duplicateAttachment = structuredClone(base);
+    duplicateAttachment.structureGroup.attachments = [
+      { id: "same", kind: "ammo", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "same", kind: "medical", position: [1, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ];
+    expect(() => parseCustomMap({ formatVersion: 3, id: "m", name: "Map", objects: [duplicateAttachment] }))
+      .toThrow(/duplicate HQ attachment ids/);
   });
 
   it("round-trips configured bot, supply and objective markers", () => {
@@ -79,16 +119,21 @@ describe("custom map file data", () => {
     expect(modes.find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
   });
 
-  it("keeps Base Destruction unavailable until destructible HQ structure data exists", () => {
+  it("requires both team-owned destructible HQ groups for Base Destruction", () => {
     const modes = evaluateMapModeCompatibility([
       marker("blue", "team-1-spawn"),
       marker("red", "team-2-spawn"),
     ]);
     const base = modes.find((mode) => mode.id === "base-destruction");
     expect(base?.compatible).toBe(false);
-    expect(base?.missingRequirements).toContain(
-      "Team-owned destructible HQ structures are not supported by the current map format yet.",
-    );
+    expect(base?.missingRequirements).toContain("Add a Team 1 destructible HQ structure.");
+    expect(base?.missingRequirements).toContain("Add a Team 2 destructible HQ structure.");
+    const ready = evaluateMapModeCompatibility([
+      marker("blue", "team-1-spawn"), marker("red", "team-2-spawn"),
+      { id: "hq-blue", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(1), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq-red", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(2), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ]);
+    expect(ready.find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
   });
 
   it("allows one map to qualify for multiple modes", () => {

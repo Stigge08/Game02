@@ -667,3 +667,29 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Fixed Split Preview overriding the left sidebar's grid layout with flex. The sidebar now keeps its Asset Library and Gameplay Markers rows in both normal and split-preview modes, including the collapsed-library layout.
 - Root cause was CSS display-mode override; this is a layout-only correction and does not change map data or asset selection behavior.
 - Automated checks and browser verification have not yet been run. Owner should confirm both sidebar sections remain visible and scrollable with Split Preview enabled.
+
+
+### Map Editor team-owned HQ structure groups
+
+- Added version 3 map data for Team 1/Team 2 Radar HQ structure groups. Each group stores its exported structural component data and supports optional attached ammo/medical lockers with stable IDs and HQ-local transforms.
+- Added Team 1/Team 2 HQ placement actions, editable team ownership, optional locker creation/removal and local X/Z positioning in Properties. Attached locker visuals are parented to the HQ; duplicating a group creates independent attachment IDs.
+- Base Destruction authoring compatibility now requires both team spawns and both team-owned HQ groups. Attached lockers are optional; standalone supply markers are unchanged.
+- Version 1 and version 2 maps migrate to version 3. Added data-contract tests for migration, group/attachment round-tripping, invalid component data, duplicate attachment IDs and Base Destruction compatibility.
+- Scope boundary: custom HQ groups are not yet constructed by the authoritative server. Structural damage, collapse and server-side attached-locker lifecycle for custom maps remain part of runtime map construction. Tests, type-check, build and browser playtesting have not yet been run for this increment.
+
+
+### Map Editor camera pan and authored HQ lockers
+
+- Added middle-mouse hold-and-drag camera panning across the map. Right mouse remains camera look, the wheel remains zoom, and left mouse selection/object dragging is unchanged.
+- Replaced the temporary geometry used for attached HQ lockers with clones of the existing authored `supply-locker` Blender/GLB asset. Ammo and medical attachment kinds remain separate data so their future runtime behavior can differ while sharing the current static locker model.
+- Removed a duplicate HQ placement method discovered while reviewing the open HQ Structure Groups branch; the retained implementation includes Team 1's mirrored orientation and the disposed-editor guard.
+- Verification not run for this update: `npm test`, `npm run check`, `npm run build`, or browser interaction. Owner review remains necessary for middle-mouse pan direction/sensitivity, interaction with pending placement and selection, and supply-locker model placement/orientation in both HQ orientations.
+
+
+### Map Editor map-file loading and saving
+
+- Loading a map now updates the Map Name field after all referenced assets and attached locker models have loaded successfully.
+- Saving uses the browser File System Access save picker when available. The picker prompts before replacing an existing file; the selected handle is reused for subsequent saves of the same filename. Creating or loading another map clears that target, and renaming the map prompts for a new target.
+- Browsers without the save picker fall back to downloads; those browsers may rename duplicate downloads and cannot guarantee overwrite behavior.
+- Fixed the map parser to accept version 2 as well as versions 1 and 3. Version 2 maps migrate to version 3 in memory; the existing v2 migration test covers the legacy marker format.
+- Verification not run for this update: `npm test`, `npm run check`, `npm run build`, or browser file-picker testing.

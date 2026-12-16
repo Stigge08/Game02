@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig } from "./mapEditorData.js";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { nextSelection } from "./mapEditorSelection.js";
 import "./mapEditor.css";
@@ -11,6 +11,8 @@ type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string }
 type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
+type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
+type MapSavePickerWindow = Window & { showSaveFilePicker?: (options: { suggestedName: string; types: Array<{ description: string; accept: Record<string, string[]> }> }) => Promise<MapSaveFileHandle> };
 const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
   effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
@@ -76,6 +78,7 @@ export class MapEditor {
   private dragPointerY = 0;
   private dragStarted = false;
   private lookActive = false;
+  private panActive = false;
   private pointerX = 0;
   private pointerY = 0;
   private yaw = Math.PI * 0.25;
@@ -84,6 +87,7 @@ export class MapEditor {
   private disposed = false;
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
+  private saveFileHandle?: MapSaveFileHandle;
   private savedSnapshot = "";
   private historyCurrent?: MapEditorHistoryState;
   private readonly undoHistory: MapEditorHistoryState[] = [];
@@ -132,11 +136,13 @@ export class MapEditor {
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
               '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+              '<button type="button" data-structure-team="1" class="map-editor-place-marker">＋ Team 1 HQ structure</button>' +
+              '<button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
             '</div></div>' +
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
-          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT · SHIFT+CLICK ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · CLICK SELECT · SHIFT+CLICK ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -644,6 +650,135 @@ export class MapEditor {
     }
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
+    if (selected.data.kind === "structure-group" && selected.data.structureGroup) this.renderStructureGroupConfig(selected);
+  }
+
+  private renderStructureGroupConfig(selected: PlacedObject): void {
+    const group = selected.data.structureGroup!;
+    const heading = document.createElement("strong");
+    heading.className = "map-editor-selected-name";
+    heading.textContent = "HQ STRUCTURE";
+    this.inspector.append(heading);
+    const teamRow = document.createElement("label");
+    teamRow.className = "map-editor-number-field";
+    teamRow.textContent = "TEAM OWNERSHIP";
+    const teamSelect = document.createElement("select");
+    teamSelect.append(new Option("Team 1", "1"), new Option("Team 2", "2"));
+    teamSelect.value = String(group.team);
+    teamSelect.addEventListener("change", () => {
+      group.team = Number(teamSelect.value) as 1 | 2;
+      selected.label = "Team " + group.team + " HQ";
+      this.refreshHierarchy(); this.refreshStatus(); this.recordHistory();
+    }, { signal: this.abort.signal });
+    teamRow.append(teamSelect); this.inspector.append(teamRow);
+
+    const attachmentHeading = document.createElement("strong");
+    attachmentHeading.className = "map-editor-selected-name";
+    attachmentHeading.textContent = "ATTACHED SUPPLY LOCKERS · " + group.attachments.length;
+    this.inspector.append(attachmentHeading);
+    const addAttachment = async (kind: StructureAttachment["kind"]) => {
+      const attachment: StructureAttachment = {
+        id: crypto.randomUUID(), kind,
+        position: [-2.35 + group.attachments.length * 1.1, 0, -3.27],
+        rotation: [0, 0, 0], scale: [1, 1, 1],
+      };
+      group.attachments.push(attachment);
+      try {
+        await this.addStructureAttachmentVisual(selected, attachment);
+      } catch (error) {
+        group.attachments = group.attachments.filter((item) => item.id !== attachment.id);
+        this.setStatus("SUPPLY LOCKER ASSET LOAD FAILED: " + String(error));
+        this.renderInspector();
+        return;
+      }
+      if (this.objects.get(selected.data.id) !== selected) return;
+      this.recordHistory();
+      this.renderInspector();
+    };
+    const addAmmo = document.createElement("button");
+    addAmmo.type = "button"; addAmmo.textContent = "＋ ADD AMMO LOCKER";
+    addAmmo.addEventListener("click", () => { void addAttachment("ammo"); }, { signal: this.abort.signal });
+    const addMedical = document.createElement("button");
+    addMedical.type = "button"; addMedical.textContent = "＋ ADD MEDICAL LOCKER";
+    addMedical.addEventListener("click", () => { void addAttachment("medical"); }, { signal: this.abort.signal });
+    this.inspector.append(addAmmo, addMedical);
+
+    for (const attachment of group.attachments) {
+      const row = document.createElement("div");
+      row.className = "map-editor-attachment-row";
+      const label = document.createElement("strong");
+      label.textContent = attachment.kind.toUpperCase() + " LOCKER";
+      const x = document.createElement("input"); x.type = "number"; x.step = "0.1"; x.value = String(attachment.position[0]); x.setAttribute("aria-label", "Locker local X");
+      const z = document.createElement("input"); z.type = "number"; z.step = "0.1"; z.value = String(attachment.position[2]); z.setAttribute("aria-label", "Locker local Z");
+      const update = () => {
+        const nextX = Number(x.value), nextZ = Number(z.value);
+        if (!Number.isFinite(nextX) || !Number.isFinite(nextZ)) return;
+        attachment.position[0] = nextX; attachment.position[2] = nextZ;
+        const visual = selected.root.getObjectByName("hq-attachment-" + attachment.id);
+        visual?.position.set(...attachment.position);
+        this.recordHistory();
+      };
+      x.addEventListener("change", update, { signal: this.abort.signal });
+      z.addEventListener("change", update, { signal: this.abort.signal });
+      const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×";
+      remove.title = "Remove attached locker";
+      remove.addEventListener("click", () => {
+        group.attachments = group.attachments.filter((item) => item.id !== attachment.id);
+        const visual = selected.root.getObjectByName("hq-attachment-" + attachment.id);
+        if (visual) selected.root.remove(visual);
+        this.recordHistory(); this.renderInspector();
+      }, { signal: this.abort.signal });
+      row.append(label, x, z, remove); this.inspector.append(row);
+    }
+    const note = document.createElement("p");
+    note.textContent = "Attached lockers share this HQ's team ownership and structural lifecycle. They are optional; standalone supply markers remain independent.";
+    this.inspector.append(note);
+  }
+
+  private async addStructureAttachmentVisual(selected: PlacedObject, attachment: StructureAttachment): Promise<void> {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === "supply-locker");
+    if (!entry?.url) throw new Error("The authored supply-locker asset is unavailable.");
+    let source = this.loadedAssets.get(entry.id);
+    if (!source) {
+      source = (await this.loader.loadAsync(entry.url)).scene;
+      this.loadedAssets.set(entry.id, source);
+    }
+    if (this.disposed) return;
+    const root = source.clone(true);
+    root.name = "hq-attachment-" + attachment.id;
+    root.position.set(...attachment.position);
+    root.rotation.set(...attachment.rotation);
+    root.scale.set(...attachment.scale);
+    selected.root.add(root);
+  }
+
+  private async placeStructureGroup(team: 1 | 2): Promise<void> {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === "radar-hq");
+    if (!entry?.url) { this.setStatus("RADAR HQ ASSET IS UNAVAILABLE"); return; }
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        source = (await this.loader.loadAsync(entry.url)).scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      if (this.disposed) return;
+      const root = source.clone(true);
+      root.scale.z = team === 1 ? -1 : 1;
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
+      const data: MapObjectData = {
+        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(team),
+        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
+      };
+      const placed = { data, root, label: "Team " + team + " HQ" };
+      this.addPlacedObject(placed);
+      if (this.forceGravityInput.checked) this.startDrop(placed);
+      this.setStatus("PLACED TEAM " + team + " DESTRUCTIBLE HQ · ADD LOCKERS IN PROPERTIES");
+    } catch (error) {
+      this.setStatus("HQ STRUCTURE LOAD FAILED: " + String(error));
+    }
   }
 
   private renderAssetVariantConfig(selected: PlacedObject): void {
@@ -824,7 +959,17 @@ export class MapEditor {
     for (const id of this.selectedIds) {
       const source = this.objects.get(id); if (!source) continue;
       const root = source.root.clone(true); root.position.x += 1.5;
-      const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
+      const data: MapObjectData = structuredClone(source.data);
+      data.id = crypto.randomUUID();
+      data.position = vectorTuple(root.position);
+      if (data.kind === "structure-group" && data.structureGroup) {
+        const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
+        for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
+        previousAttachmentIds.forEach((oldId, index) => {
+          const visual = root.getObjectByName("hq-attachment-" + oldId);
+          if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
+        });
+      }
       const duplicate = { data, root, label: source.label + " Copy" };
       this.objects.set(data.id, duplicate); root.userData.mapEditorId = data.id; this.scene.add(root); duplicates.push(duplicate);
       if (this.selectedIds.size === 1) this.startDrop(duplicate);
@@ -833,7 +978,7 @@ export class MapEditor {
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
-  private saveMap(): void {
+  private async saveMap(): Promise<void> {
     for (const [object, fall] of this.fallingObjects) {
       object.root.position.y = fall.targetY;
       this.fallingObjects.delete(object);
@@ -847,14 +992,38 @@ export class MapEditor {
       scale: vectorTuple(root.scale),
     }));
     const blob = new Blob([JSON.stringify(this.map, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    this.savedSnapshot = this.getMapSnapshot();
-    this.setStatus("SAVED LOCAL MAP FILE");
+    const filename = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
+    try {
+      const pickerWindow = window as MapSavePickerWindow;
+      if (pickerWindow.showSaveFilePicker) {
+        if (this.saveFileHandle && this.saveFileHandle.name !== filename) this.saveFileHandle = undefined;
+        this.saveFileHandle ??= await pickerWindow.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: "Game02 map", accept: { "application/json": [".game02map.json", ".json"] } }],
+        });
+        const writable = await this.saveFileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.setStatus("DOWNLOADED MAP · THIS BROWSER CANNOT CONFIRM OVERWRITES");
+        this.savedSnapshot = this.getMapSnapshot();
+        return;
+      }
+      this.savedSnapshot = this.getMapSnapshot();
+      this.setStatus("SAVED LOCAL MAP FILE");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        this.setStatus("SAVE CANCELLED");
+        return;
+      }
+      this.setStatus("MAP SAVE FAILED: " + String(error));
+    }
   }
 
   private async loadMapFile(file: File): Promise<void> {
@@ -862,7 +1031,7 @@ export class MapEditor {
       const parsed = parseCustomMap(JSON.parse(await file.text()));
       this.clearObjects();
       this.map = parsed;
-      this.mapName.value = parsed.name;
+      this.saveFileHandle = undefined;
       for (const data of parsed.objects) {
         if (data.kind === "marker") {
           this.placeMarkerFromData(data);
@@ -879,8 +1048,12 @@ export class MapEditor {
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
-        this.addPlacedObject({ data, root, label: getAssetVariantGroup(entry.id)?.name ?? entry.name }, false);
+        const placed = { data, root, label: data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name };
+        if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) await this.addStructureAttachmentVisual(placed, attachment);
+        this.addPlacedObject(placed, false);
       }
+      this.map = parsed;
+      this.mapName.value = parsed.name;
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
       this.setStatus("LOADED " + parsed.name.toUpperCase());
@@ -934,6 +1107,7 @@ export class MapEditor {
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
       if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
       this.clearObjects();
+      this.saveFileHandle = undefined;
       this.map = createEmptyMap();
       this.mapName.value = this.map.name;
       this.refreshStatus();
@@ -980,11 +1154,14 @@ export class MapEditor {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-marker]")) {
       button.addEventListener("click", () => this.beginMarkerPlacement(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
     }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-structure-team]")) {
+      button.addEventListener("click", () => void this.placeStructureGroup(Number(button.dataset.structureTeam) as 1 | 2), { signal: this.abort.signal });
+    }
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
-    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; });
+    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
@@ -996,6 +1173,7 @@ export class MapEditor {
     window.addEventListener("keydown", (event) => this.onKeyDown(event), { signal: this.abort.signal });
     window.addEventListener("keyup", (event) => this.keys.delete(event.code), { signal: this.abort.signal });
     window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
+    window.addEventListener("blur", () => { this.keys.clear(); this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; }, { signal: this.abort.signal });
   }
 
   private onPointerDown(event: PointerEvent): void {
@@ -1003,6 +1181,12 @@ export class MapEditor {
     this.canvas.setPointerCapture(event.pointerId);
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
+    if (event.button === 1) {
+      event.preventDefault();
+      this.panActive = true;
+      this.canvas.style.cursor = "grabbing";
+      return;
+    }
     if (event.button === 2) {
       this.lookActive = true;
       return;
@@ -1044,6 +1228,14 @@ export class MapEditor {
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
     if (this.transformControls.dragging) return;
+    if (this.panActive) {
+      const panSpeed = Math.max(this.camera.position.y, 1) * 0.004;
+      const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      this.camera.position.addScaledVector(right, -dx * panSpeed);
+      this.camera.position.addScaledVector(forward, dy * panSpeed);
+      return;
+    }
     if ((this.pendingPlacement || this.pendingMarker) && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
     if (this.lookActive) {
       this.yaw -= dx * 0.004;
@@ -1252,8 +1444,8 @@ export class MapEditor {
 
   private captureHistoryState(): MapEditorHistoryState {
     const objects = [...this.objects.values()].map((object) => {
-      const data = {
-        ...object.data,
+      const data: MapObjectData = {
+        ...structuredClone(object.data),
         position: vectorTuple(object.root.position),
         rotation: vectorTuple(object.root.rotation),
         scale: vectorTuple(object.root.scale),
