@@ -187,7 +187,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
             !Array.isArray(component.size) || !isVector3(component.size) || component.size.some((part) => part <= 0) ||
             typeof component.materialId !== "string" || !component.materialId.trim() ||
             typeof component.maxIntegrity !== "number" || !Number.isFinite(component.maxIntegrity) || component.maxIntegrity <= 0 ||
-            (component.anchored !== undefined && typeof component.anchored !== "boolean") ||
+            typeof component.anchored !== "boolean" ||
             (component.roll !== undefined && (typeof component.roll !== "number" || !Number.isFinite(component.roll)))) {
           throw new Error("Map object " + index + " has invalid HQ structural component data.");
         }
