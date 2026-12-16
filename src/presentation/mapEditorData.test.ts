@@ -41,7 +41,7 @@ describe("custom map file data", () => {
   it("round-trips a team-owned HQ with optional attached supply lockers", () => {
     const map = createEmptyMap();
     map.objects.push({
-      id: "hq-blue", kind: "structure-group", assetId: "radar-hq",
+      id: "hq-blue", kind: "structure-group", assetId: "radar-hq", teamOwner: 1,
       structureGroup: {
         ...createStructureGroupData(1),
         attachments: [
