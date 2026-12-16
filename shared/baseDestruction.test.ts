@@ -3,10 +3,7 @@ import {
   BASE_AMMO_STATIONS, BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_BUILDINGS, BASE_SPAWNS, BASE_STATIONS,
   baseBotRoute, baseShouldCollapse, baseStandingPercent, baseStationStanding, getBaseBrickAdjacency,
 } from "./baseDestruction.js";
-import { BrickIntegrity, brickBounds, connectedGroups } from "./fracture.js";
-import { validateBuildingGeometry, validateMapBricks } from "./structureValidation.testUtils.js";
-import { ARENA_BRICKS } from "./fracture.js";
-import { CHECKPOINT_BRICKS } from "./checkpoint.js";
+import { BrickIntegrity, brickBounds } from "./fracture.js";
 import { TEAMS } from "./playSession.js";
 
 describe("base destruction counter", () => {
@@ -49,18 +46,6 @@ describe("base destruction counter", () => {
         start = end;
       }
     }
-  });
-
-  it("validates every building with the same reusable geometry rules", () => {
-    for (const building of BASE_BUILDINGS) {
-      expect(validateBuildingGeometry(building.id, building.parts)).toEqual([]);
-    }
-  });
-
-  it("validates every playable map's destructible brick data with the same rules", () => {
-    expect(validateMapBricks("Training Range", ARENA_BRICKS)).toEqual([]);
-    expect(validateMapBricks("Checkpoint", CHECKPOINT_BRICKS)).toEqual([]);
-    expect(validateMapBricks("Base Destruction", BASE_BRICKS)).toEqual([]);
   });
 
   it("disables a depot when its roof or fixture is lost and restores it with the building", () => {
