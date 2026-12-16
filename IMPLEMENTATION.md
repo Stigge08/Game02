@@ -535,3 +535,9 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added mouse-wheel camera zoom. Clicking an object selects it; pointer movement beyond a small threshold starts dragging so a simple selection click does not move it.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the highest intersected surface of another placed object. Gameplay markers are placed directly on a support surface. Dragged objects recalculate their support height as they move, keeping them on the ground or on top of nearby objects. This is editor placement behavior only; it does not add runtime physics or server gameplay entities.
 - No automated tests, type-check, build or browser playtest were run for this update. Owner browser review remains necessary for wheel direction/sensitivity, selecting without moving, drag placement on uneven/overlapping assets, and saved transforms.
+
+### Map Editor marker access and horizontal workspace
+
+- Separated the Gameplay Markers controls from the asset-results scroll area. Marker actions now remain visible in a dedicated bounded section while the asset catalogue scrolls independently.
+- Reduced the desktop side-panel widths and made the central 3D viewport consume the remaining workspace width; added responsive sidebar sizing for smaller screens.
+- This is a presentation-only correction. Automated tests, type-check, build and browser layout/marker interaction have not been run. Owner review remains necessary at desktop and narrow viewport sizes, including adding each marker type while the asset catalogue contains many entries.
