@@ -608,6 +608,7 @@ export class MapEditor {
       }
       this.syncData(selected);
       this.recordHistory();
+      this.renderInspector();
     };
     const addSelect = (label: string, value: string, options: Array<[string, string]>, onChange: (value: string) => void) => {
       const row = document.createElement("label");
