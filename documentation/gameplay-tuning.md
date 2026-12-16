@@ -16,7 +16,7 @@ Edit the linked source files, not this guide. Weapon stats live in the weapon ca
 | Blast radius for players and props | [`BLAST_RADIUS`](../shared/explosives.ts#L37) |
 | Fraction of firearm damage that applies to bricks | [`FIREARM_BRICK_DAMAGE_FACTOR`](../shared/fracture.ts#L13) |
 
-For example, to make only barrels break more walls, raise `structuralDamageMultiplier` in the barrel settings. At the blast center, structural damage is the base damage multiplied by the source multiplier, before distance falloff. Don't change the base damage unless you want to affect other explosions too.
+For example, to make only barrels break more walls, raise `structuralDamageMultiplier` in the barrel settings. At the blast center, structural damage is the base damage multiplied by the source multiplier, before distance falloff. Automated tests read these canonical values and the shared falloff function; don't duplicate tuned damage numbers in test assertions. Don't change the base damage unless you want to affect other explosions too.
 
 ## Objects and structures
 
