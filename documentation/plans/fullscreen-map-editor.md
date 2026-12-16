@@ -33,7 +33,7 @@ The parser rejects unsupported versions, malformed metadata, unknown object kind
 ## Next phases
 
 1. **Owner UX review:** verify fullscreen layout, camera controls, selection/drag behavior, asset coverage and local save/load in a browser.
-2. **Placement workflow:** complete the initial move/rotate gizmos and optional translation/rotation snapping; undo/redo is implemented; grouped multi-selection is the current editor increment.
+2. **Placement workflow:** move/rotate gizmos, optional snapping, undo/redo and grouped multi-selection are implemented; owner browser review remains.
 3. **Gameplay entities:** add typed ammo/medical supply placements, bot spawns, objective/capture-zone configuration and team-owned destructible structure groups. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
 4. **Runtime map construction:** define a shared engine-neutral map schema and build the same map on client presentation and authoritative server gameplay. Keep Three.js/Rapier/Colyseus types out of `shared/`.
 5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients. Only modes whose complete runtime requirements are met may be selected.
@@ -76,7 +76,7 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 
 - Added Move and Rotate gizmos for the selected object, with inspector controls and G/R shortcuts. G is used for Move rather than W so it does not conflict with the editor camera's WASD navigation.
 - Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting surface when a gizmo drag ends.
-- This is editor-only presentation and does not change the version 1 map contract or server gameplay authority. Undo/redo and multi-selection remain outstanding.
+- This is editor-only presentation and does not change the version 1 map contract or server gameplay authority. Undo/redo and multi-selection are implemented; owner browser review remains.
 - Automated tests, type-check, build and browser interaction have not been run for this increment. Owner review remains necessary for axis dragging, snap increments, stacked-object settling and save/reopen transform fidelity.
 
 
