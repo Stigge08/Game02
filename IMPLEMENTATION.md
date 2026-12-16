@@ -584,3 +584,10 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Moved the **Map Editor** launcher out of Settings > Tools and into the main menu navigation immediately beside **Settings**. It is now directly accessible whenever the Deploy/Settings menu is open.
 - The button reuses the existing dynamic Map Editor import and close callback; it disables while the editor is active and is restored/focused when the editor closes. Added a focused menu regression test for its placement beside Settings.
 - Test execution, type-check, build and browser review have not yet been run for this addition.
+
+
+### Map Editor close confirmation
+
+- Added dirty-state comparison using the current map name and live placed-object transforms. Both **Close Editor** and Escape request confirmation before discarding unsaved changes; declining the dialog leaves the editor open.
+- Saving, successfully loading a map, or resetting to a new map updates the clean baseline. Escape still cancels an active placement first.
+- Automated tests, type-check, build and browser verification have not been run for this change.
