@@ -673,7 +673,7 @@ export class MapEditor {
     const has = this.selectedIds.size > 0;
     this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!.disabled = !has;
     this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.disabled = !has;
-    const mirrorable = this.getTransformTargets().some((object) => object.data.kind === "asset");
+    const mirrorable = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "asset");
     this.root.querySelector<HTMLButtonElement>('[data-action="mirror-x"]')!.disabled = !mirrorable;
     this.root.querySelector<HTMLButtonElement>('[data-action="mirror-z"]')!.disabled = !mirrorable;
   }
@@ -1599,7 +1599,7 @@ export class MapEditor {
   }
 
   private mirrorSelected(axis: "x" | "z"): void {
-    const selected = this.getTransformTargets().filter((object) => object.data.kind === "asset");
+    const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object?.data.kind === "asset" ? [object] : []; });
     if (!selected.length) return;
     for (const object of selected) { object.root.scale[axis] *= -1; object.root.updateMatrixWorld(true); this.syncData(object, false); }
     this.refreshStatus();
