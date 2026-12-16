@@ -701,3 +701,23 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Force Gravity now searches for the nearest support beneath the current object placement height instead of raycasting from above the entire scene. This allows objects below roofs to settle on interior floors and detects sloped support surfaces. Top view placement can click through overhead geometry to lower authored surfaces.
 - Objective markers bypass obstruction raycasts and always snap to the ground plane, independent of the Force Gravity toggle.
 - Added unit coverage for screen-rectangle intersection. Automated tests, type-check, build and browser interaction have not yet been run. Owner review remains necessary for box selection in all views, placing inside roofed structures, sloped supports, and objective placement through obstructions.
+
+
+### Map Editor nested team hierarchy and workspace layout
+
+- Advanced the custom map format to version 4. Added non-rendering group nodes with editable names, parent-group references and Team Ownership overrides (inherit, Team 1, Team 2 or explicitly unassigned). Versions 1–3 migrate to version 4 in memory.
+- Added Team 1 and Team 2 group creation plus sequential unique Outpost_1, Outpost_2, Outpost_3 child groups and unique labels for repeated Outpost assets. Assets, gameplay markers and HQ structures placed while a group is selected are assigned beneath that group.
+- Rebuilt the hierarchy as a nested, collapsible tree. Selecting and transforming a group applies the transform to its descendants; child objects remain independently selectable/editable. Existing multi-selections can be grouped or moved into a selected group while preserving effective ownership. Group deletion and duplication include nested contents.
+- Team ownership resolves through parent groups and is used by Base Destruction authoring compatibility for HQ structures. Existing runtime Base Destruction aggregation (all six buildings per team and the 75% collapse threshold) is unchanged; custom-map runtime aggregation remains future work.
+- Moved Available Modes to a top strip, moved selected-object details into the left split panel beside Asset Library/Gameplay Markers, and kept the hierarchy on the right.
+- Added data-contract tests for nested-group round-tripping, inherited/overridden/unassigned ownership, invalid parent references/cycles, version 3 migration and inherited HQ team compatibility.
+- Verification not run: npm test, npm run check, npm run build, or browser interaction. Owner browser review is needed for the split-panel layout, nested group transforms, child overrides, duplication/deletion and save/reopen behavior.
+
+
+### Map Editor ownership and contextual left panel correction
+
+- Removed Team 1 group, Team 2 group and Add Child Group from Gameplay Markers. Grouping is performed by selecting existing objects and choosing **Create Group from Selection**; selected objects can also be moved into an existing selected group. No empty team/group markers are placed in the map.
+- Team Ownership remains a property on each selected object or group: inherit, Team 1, Team 2 or unassigned. Group membership controls nesting and shared transforms; team ownership is independent and inherited by children unless overridden.
+- The left panel is now contextual: no placed-object selection shows Asset Library and Gameplay Markers; selecting an object or group replaces those sections with Object Details; clearing selection restores the library. Available Modes remains at the top and Hierarchy remains on the right.
+- New assets, gameplay markers, HQ structures, groups and duplicated objects receive unique sequential names based on their type. Legacy unnamed objects receive names when loaded.
+- Automated tests, type-check, build and browser interaction have not been run for this correction. Owner review remains necessary for panel switching, ownership inheritance/overrides, grouping and unique names after duplicate/save/reopen.

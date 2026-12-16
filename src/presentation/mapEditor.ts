@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment } from "./mapEditorData.js";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
@@ -66,6 +66,7 @@ export class MapEditor {
   private transformMode: "translate" | "rotate" = "translate";
   private selectionHelper?: THREE.Box3Helper;
   private readonly selectedIds = new Set<string>();
+  private readonly collapsedGroupIds = new Set<string>();
   private selectedId?: string;
   private readonly transformPivot = new THREE.Object3D();
   private transformStart?: { pivot: THREE.Matrix4; objects: Map<string, THREE.Matrix4> };
@@ -117,8 +118,13 @@ export class MapEditor {
           '<button type="button" data-action="close">CLOSE EDITOR</button>' +
         '</div>' +
       '</header>' +
+      '<section class="map-editor-modebar map-editor-collapsible" data-collapsible="available-modes">' +
+        '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP CONTENT CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
+        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section></div>' +
+      '</section>' +
       '<div class="map-editor-workspace">' +
         '<aside class="map-editor-panel map-editor-library">' +
+          '<div class="map-editor-library-tools">' +
           '<section class="map-editor-collapsible map-editor-library-main" data-collapsible="asset-library">' +
             '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><div class="map-editor-heading-actions"><button type="button" data-action="toggle-library-preview" aria-pressed="false">SPLIT PREVIEW</button><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Asset Library" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body">' +
@@ -146,6 +152,11 @@ export class MapEditor {
               '<button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
             '</div></div>' +
           '</section>' +
+          '</div>' +
+          '<section class="map-editor-collapsible map-editor-selected-details" data-collapsible="properties">' +
+            '<div class="map-editor-panel-heading"><strong>OBJECT DETAILS</strong><div class="map-editor-heading-actions"><small>SELECTION</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Object Details" title="Minimize">−</button></div></div>' +
+            '<div class="map-editor-collapsible-body"><div class="map-editor-properties">Select an object to edit its transform.</div><div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div></div>' +
+          '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
@@ -160,20 +171,11 @@ export class MapEditor {
               '<div class="map-editor-collapsible-body"><div class="map-editor-hierarchy"></div></div>' +
             '</section>' +
             '<div class="map-editor-inspector-divider"></div>' +
-            '<section class="map-editor-collapsible" data-collapsible="available-modes">' +
-              '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP CONTENT CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
-              '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section></div>' +
-            '</section>' +
-            '<div class="map-editor-inspector-divider"></div>' +
             '<section class="map-editor-collapsible" data-collapsible="transform-tools">' +
               '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><div class="map-editor-heading-actions"><small>GIZMO</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Transform Tools" title="Minimize">−</button></div></div>' +
               '<div class="map-editor-collapsible-body"><div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div></div>' +
             '</section>' +
             '<div class="map-editor-inspector-divider"></div>' +
-            '<section class="map-editor-collapsible" data-collapsible="properties">' +
-              '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><div class="map-editor-heading-actions"><small>TRANSFORM</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Properties" title="Minimize">−</button></div></div>' +
-              '<div class="map-editor-collapsible-body"><div class="map-editor-properties">Select an object to edit its transform.</div><div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div></div>' +
-            '</section>' +
           '</div>' +
         '</aside>' +
       '</div>' +
@@ -206,15 +208,15 @@ export class MapEditor {
       if (event.value) {
         this.lookActive = false; this.dragObject = undefined; this.dragStarted = false;
         this.transformPivot.updateMatrixWorld(true);
-        this.transformStart = { pivot: this.transformPivot.matrixWorld.clone(), objects: new Map([...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); if (!object) return []; object.root.updateMatrixWorld(true); return [[id, object.root.matrixWorld.clone()] as [string, THREE.Matrix4]]; })) };
+        this.transformStart = { pivot: this.transformPivot.matrixWorld.clone(), objects: new Map(this.getTransformTargets().map((object) => { object.root.updateMatrixWorld(true); return [object.data.id, object.root.matrixWorld.clone()] as [string, THREE.Matrix4]; })) };
       } else this.transformStart = undefined;
     });
     this.transformControls.addEventListener("objectChange", () => this.applyGroupTransform());
     this.transformControls.addEventListener("mouseUp", () => {
-      const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
+      const selected = this.getTransformTargets();
       if (!selected.length) return;
-      if (this.forceGravityInput.checked && selected.length === 1) this.settlePlacedObject(selected[0]);
-
+      const selectedRoot = this.selectedIds.size === 1 && this.selectedId ? this.objects.get(this.selectedId) : undefined;
+      if (this.forceGravityInput.checked && selectedRoot && selectedRoot.data.kind !== "group") this.settlePlacedObject(selectedRoot);
       if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
       for (const object of selected) this.syncData(object);
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
@@ -403,12 +405,14 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       root.updateMatrixWorld(true);
+      const hierarchyLabel = this.getNextObjectName(/outpost/i.test(assetLabel) ? "Outpost" : assetLabel);
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
+        id: crypto.randomUUID(), kind: "asset", assetId: entry.id, parentId: this.getActiveParentGroupId(),
+        ...(hierarchyLabel !== assetLabel ? { name: hierarchyLabel } : {}),
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
         scale: vectorTuple(root.scale),
       };
-      const placed = { data, root, label: assetLabel };
+      const placed = { data, root, label: hierarchyLabel };
       this.addPlacedObject(placed, false);
       if (this.forceGravityInput.checked) this.startDrop(placed);
       this.recordHistory();
@@ -536,12 +540,14 @@ export class MapEditor {
     const pendingAsset = this.pendingPlacement;
     if (pendingAsset) {
       this.cancelPendingPlacement();
+      const baseLabel = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
+      const label = this.getNextObjectName(/outpost/i.test(baseLabel) ? "Outpost" : baseLabel);
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id,
+        id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id, parentId: this.getActiveParentGroupId(),
+        ...(label !== baseLabel ? { name: label } : {}),
         position: vectorTuple(pendingAsset.root.position), rotation: vectorTuple(pendingAsset.root.rotation),
         scale: vectorTuple(pendingAsset.root.scale),
       };
-      const label = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
       this.addPlacedObject({ data, root: pendingAsset.root, label });
       this.setStatus("PLACED " + label.toUpperCase());
       return;
@@ -551,7 +557,7 @@ export class MapEditor {
     this.scene.remove(pendingMarker.root);
     this.pendingMarker = undefined;
     const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type,
+      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type, parentId: this.getActiveParentGroupId(), name: this.getNextObjectName(pendingMarker.label),
       ...(defaultMarkerConfig(pendingMarker.type) ? { markerConfig: defaultMarkerConfig(pendingMarker.type) } : {}),
       position: vectorTuple(pendingMarker.root.position), rotation: vectorTuple(pendingMarker.root.rotation),
       scale: vectorTuple(pendingMarker.root.scale),
@@ -578,6 +584,157 @@ export class MapEditor {
     return "#d4dca0";
   }
 
+  private getMapObjects(): MapObjectData[] {
+    return [...this.objects.values()].map(({ data }) => data);
+  }
+
+  private getNextObjectName(baseLabel: string): string {
+    const stem = baseLabel.trim().replace(/_\d+$/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "") || "Object";
+    const used = new Set<number>();
+    for (const object of this.objects.values()) {
+      const name = object.data.name ?? object.label;
+      const prefix = stem.toLowerCase() + "_";
+      if (!name.toLowerCase().startsWith(prefix)) continue;
+      const suffix = Number(name.slice(prefix.length));
+      if (Number.isInteger(suffix) && suffix > 0) used.add(suffix);
+    }
+    let next = 1;
+    while (used.has(next)) next++;
+    return stem + "_" + next;
+  }
+
+  private hasObjectName(name: string): boolean {
+    return [...this.objects.values()].some((object) => (object.data.name ?? object.label).toLowerCase() === name.toLowerCase());
+  }
+
+  private getActiveParentGroupId(): string | undefined {
+    if (!this.selectedId) return undefined;
+    const selected = this.objects.get(this.selectedId);
+    if (!selected) return undefined;
+    if (selected.data.kind === "group") return selected.data.id;
+    return selected.data.parentId;
+  }
+
+  private getDescendantObjects(groupId: string): PlacedObject[] {
+    const result: PlacedObject[] = [];
+    const pending = [groupId];
+    while (pending.length) {
+      const parentId = pending.pop()!;
+      for (const object of this.objects.values()) {
+        if (object.data.parentId !== parentId) continue;
+        result.push(object);
+        if (object.data.kind === "group") pending.push(object.data.id);
+      }
+    }
+    return result;
+  }
+
+  private getTransformTargets(): PlacedObject[] {
+    const ids = new Set<string>();
+    for (const id of this.selectedIds) {
+      ids.add(id);
+      const selected = this.objects.get(id);
+      if (selected?.data.kind === "group") {
+        for (const child of this.getDescendantObjects(id)) ids.add(child.data.id);
+      }
+    }
+    return [...ids].flatMap((id) => {
+      const object = this.objects.get(id);
+      return object ? [object] : [];
+    });
+  }
+
+  private groupSelectedObjects(): void {
+    if (this.selectedIds.size < 2) return;
+    const roots = [...this.selectedIds].filter((id) => {
+      let parentId = this.objects.get(id)?.data.parentId;
+      while (parentId) {
+        if (this.selectedIds.has(parentId)) return false;
+        parentId = this.objects.get(parentId)?.data.parentId;
+      }
+      return true;
+    }).flatMap((id) => {
+      const object = this.objects.get(id);
+      return object ? [object] : [];
+    });
+    if (roots.length < 2) return;
+    const before = this.getMapObjects();
+    const effectiveTeams = roots.map((object) => resolveMapObjectTeam(before, object.data.id));
+    const commonParentId = roots.every((object) => object.data.parentId === roots[0].data.parentId)
+      ? roots[0].data.parentId : undefined;
+    const sameTeam = effectiveTeams.every((team) => team === effectiveTeams[0]);
+    const parentTeam = commonParentId ? resolveMapObjectTeam(before, commonParentId) : null;
+    const groupOwner: MapTeamOwner | undefined = commonParentId !== undefined
+      ? undefined
+      : sameTeam ? effectiveTeams[0] : null;
+    const effectiveGroupTeam = commonParentId !== undefined ? parentTeam : groupOwner ?? null;
+    this.selectionBox.makeEmpty();
+    for (const object of roots) this.selectionBox.expandByObject(object.root);
+    const center = new THREE.Vector3();
+    if (this.selectionBox.isEmpty()) {
+      for (const object of roots) center.add(object.root.position);
+      center.divideScalar(roots.length);
+    } else this.selectionBox.getCenter(center);
+    const name = this.getNextObjectName("Group");
+    const data: MapObjectData = {
+      id: crypto.randomUUID(), kind: "group", name,
+      ...(commonParentId ? { parentId: commonParentId } : {}),
+      ...(groupOwner !== undefined ? { teamOwner: groupOwner } : {}),
+      position: vectorTuple(center), rotation: [0, 0, 0], scale: [1, 1, 1],
+    };
+    const group: PlacedObject = { data, root: new THREE.Group(), label: name };
+    group.root.position.copy(center);
+    group.root.userData.mapEditorId = data.id;
+    this.objects.set(data.id, group);
+    this.scene.add(group.root);
+    for (const object of roots) {
+      const previousTeam = resolveMapObjectTeam(before, object.data.id);
+      object.data.parentId = data.id;
+      object.data.teamOwner = previousTeam === effectiveGroupTeam ? undefined : previousTeam;
+      if (object.data.kind === "structure-group" && object.data.structureGroup && previousTeam !== null) {
+        object.data.structureGroup.team = previousTeam;
+      }
+    }
+    this.selectObject(data.id, false, false);
+    this.refreshStatus();
+    this.recordHistory();
+    this.setStatus("GROUPED " + roots.length + " OBJECTS IN " + name.toUpperCase());
+  }
+
+  private moveSelectionIntoGroup(groupId: string): void {
+    const target = this.objects.get(groupId);
+    if (!target || target.data.kind !== "group") return;
+    const descendants = new Set(this.getDescendantObjects(groupId).map((object) => object.data.id));
+    const before = this.getMapObjects();
+    const targetTeam = resolveMapObjectTeam(before, groupId);
+    const movingRoots = [...this.selectedIds].filter((id) => id !== groupId && !descendants.has(id)).filter((id) => {
+      let parentId = this.objects.get(id)?.data.parentId;
+      while (parentId) {
+        if (this.selectedIds.has(parentId)) return false;
+        parentId = this.objects.get(parentId)?.data.parentId;
+      }
+      return true;
+    });
+    let moved = 0;
+    for (const id of movingRoots) {
+      const object = this.objects.get(id);
+      if (!object) continue;
+      if (object.data.kind === "group" && this.getDescendantObjects(id).some((child) => child.data.id === groupId)) continue;
+      const previousTeam = resolveMapObjectTeam(before, id);
+      object.data.parentId = groupId;
+      object.data.teamOwner = previousTeam === targetTeam ? undefined : previousTeam;
+      if (object.data.kind === "structure-group" && object.data.structureGroup && previousTeam !== null) {
+        object.data.structureGroup.team = previousTeam;
+      }
+      moved++;
+    }
+    if (!moved) { this.setStatus("NO OBJECTS COULD BE MOVED INTO THIS GROUP"); return; }
+    this.selectObject(groupId, false, false);
+    this.refreshStatus();
+    this.recordHistory();
+    this.setStatus("MOVED " + moved + " OBJECTS INTO " + target.label.toUpperCase());
+  }
+
   private addPlacedObject(object: PlacedObject, recordHistory = true): void {
     this.objects.set(object.data.id, object);
     object.root.userData.mapEditorId = object.data.id;
@@ -599,6 +756,7 @@ export class MapEditor {
     if (updateHistorySelection && this.historyCurrent) this.historyCurrent.selectedIds = [...this.selectedIds];
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.refreshHierarchy();
     const has = this.selectedIds.size > 0;
+    this.root.querySelector<HTMLElement>(".map-editor-library")?.classList.toggle("has-selection", has);
     this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!.disabled = !has;
     this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.disabled = !has;
     const mirrorable = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "asset");
@@ -608,8 +766,8 @@ export class MapEditor {
   private updateTransformPivot(): void {
     const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
     if (!selected.length) { this.transformControls.detach(); return; }
-    if (selected.length === 1) this.transformPivot.position.copy(selected[0].root.position);
-    else { this.selectionBox.makeEmpty(); for (const object of selected) this.selectionBox.expandByObject(object.root); this.selectionBox.getCenter(this.transformPivot.position); }
+    if (selected.length === 1 && selected[0].data.kind !== "group") this.transformPivot.position.copy(selected[0].root.position);
+    else { this.selectionBox.makeEmpty(); for (const object of this.getTransformTargets()) this.selectionBox.expandByObject(object.root); if (this.selectionBox.isEmpty()) this.transformPivot.position.copy(selected[0].root.position); else this.selectionBox.getCenter(this.transformPivot.position); }
     this.transformPivot.rotation.set(0, 0, 0); this.transformPivot.scale.set(1, 1, 1);
     this.transformPivot.updateMatrixWorld(true); this.transformControls.attach(this.transformPivot);
   }
@@ -618,7 +776,7 @@ export class MapEditor {
       if (this.selectionHelper) { this.scene.remove(this.selectionHelper); this.selectionHelper.geometry.dispose(); (this.selectionHelper.material as THREE.Material).dispose(); this.selectionHelper = undefined; }
       return;
     }
-    this.selectionBox.makeEmpty(); for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.selectionBox.expandByObject(object.root); }
+    this.selectionBox.makeEmpty(); for (const object of this.getTransformTargets()) this.selectionBox.expandByObject(object.root);
     if (!this.selectionHelper) { this.selectionHelper = new THREE.Box3Helper(this.selectionBox, "#d5ed9c"); this.scene.add(this.selectionHelper); }
     else this.selectionHelper.box.copy(this.selectionBox);
     this.selectionHelper.updateMatrixWorld(true);
@@ -636,14 +794,40 @@ export class MapEditor {
     this.refreshStatus(); this.updateSelectionHelper();
   }
 
+  private getDisplayLabel(object: PlacedObject, mapObjects = this.getMapObjects()): string {
+    if (object.data.kind === "structure-group") {
+      const team = resolveMapObjectTeam(mapObjects, object.data.id);
+      return object.data.name ?? (team === null ? "Unassigned HQ" : "Team " + team + " HQ");
+    }
+    return object.data.name ?? object.label;
+  }
+
   private renderInspector(): void {
     const selected = this.selectedIds.size === 1 && this.selectedId ? this.objects.get(this.selectedId) : undefined;
     this.inspector.replaceChildren();
-    if (this.selectedIds.size > 1) { const heading = document.createElement("strong"); heading.className = "map-editor-selection-count"; heading.textContent = this.selectedIds.size + " OBJECTS SELECTED"; const note = document.createElement("p"); note.textContent = "Move or rotate the group with the gizmo. Numeric properties are available for single-object selection."; this.inspector.append(heading, note); return; }
+    if (this.selectedIds.size > 1) {
+      const heading = document.createElement("strong");
+      heading.className = "map-editor-selection-count";
+      heading.textContent = this.selectedIds.size + " OBJECTS SELECTED";
+      const note = document.createElement("p");
+      note.textContent = "Move or rotate the selection with the gizmo. Grouping keeps the selected objects connected in the hierarchy.";
+      const action = document.createElement("button");
+      action.type = "button";
+      const selectedGroups = [...this.selectedIds].filter((id) => this.objects.get(id)?.data.kind === "group");
+      if (selectedGroups.length === 1) {
+        action.textContent = "MOVE SELECTED INTO THIS GROUP";
+        action.addEventListener("click", () => this.moveSelectionIntoGroup(selectedGroups[0]), { signal: this.abort.signal });
+      } else {
+        action.textContent = "CREATE GROUP FROM SELECTION";
+        action.addEventListener("click", () => this.groupSelectedObjects(), { signal: this.abort.signal });
+      }
+      this.inspector.append(heading, note, action);
+      return;
+    }
     if (!selected) { this.inspector.textContent = "Select an object to edit its transform."; return; }
     const heading = document.createElement("strong");
     heading.className = "map-editor-selected-name";
-    heading.textContent = selected.label;
+    heading.textContent = this.getDisplayLabel(selected);
     this.inspector.append(heading);
     const fields: Array<{ label: string; key: "position" | "rotation" | "scale"; axis: "x" | "y" | "z" }> = [];
     for (const key of ["position", "rotation", "scale"] as const) {
@@ -660,19 +844,79 @@ export class MapEditor {
       input.addEventListener("change", () => {
         const value = Number(input.value);
         if (!Number.isFinite(value)) return;
-        selected.root[field.key][field.axis] = value;
+        if (selected.data.kind === "group") {
+          selected.root.updateMatrixWorld(true);
+          const before = selected.root.matrixWorld.clone();
+          selected.root[field.key][field.axis] = value;
+          selected.root.updateMatrixWorld(true);
+          const delta = selected.root.matrixWorld.clone().multiply(before.invert());
+          for (const child of this.getDescendantObjects(selected.data.id)) {
+            child.root.updateMatrixWorld(true);
+            delta.clone().multiply(child.root.matrixWorld).decompose(child.root.position, child.root.quaternion, child.root.scale);
+            this.syncData(child, false);
+          }
+        } else {
+          selected.root[field.key][field.axis] = value;
+        }
 
         if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
         this.syncData(selected);
+        this.updateTransformPivot();
         this.updateSelectionHelper();
         this.recordHistory();
       }, { signal: this.abort.signal });
       row.append(input);
       this.inspector.append(row);
     }
+    this.renderTeamOwnershipConfig(selected);
+    if (selected.data.kind === "group") this.renderGroupConfig(selected);
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
     if (selected.data.kind === "structure-group" && selected.data.structureGroup) this.renderStructureGroupConfig(selected);
+  }
+
+  private renderTeamOwnershipConfig(selected: PlacedObject): void {
+    const row = document.createElement("label");
+    row.className = "map-editor-number-field";
+    row.textContent = "TEAM OWNERSHIP";
+    const select = document.createElement("select");
+    select.append(new Option("Inherit from parent", "inherit"), new Option("Team 1", "1"), new Option("Team 2", "2"), new Option("Unassigned", "none"));
+    select.value = selected.data.teamOwner === undefined ? "inherit" :
+      selected.data.teamOwner === null ? "none" : String(selected.data.teamOwner);
+    select.addEventListener("change", () => {
+      selected.data.teamOwner = select.value === "inherit" ? undefined :
+        select.value === "none" ? null : Number(select.value) as 1 | 2;
+      const effectiveTeam = resolveMapObjectTeam(this.getMapObjects(), selected.data.id);
+      if (selected.data.kind === "structure-group" && selected.data.structureGroup && effectiveTeam !== null) {
+        selected.data.structureGroup.team = effectiveTeam;
+        selected.label = "Team " + effectiveTeam + " HQ";
+      }
+      this.refreshHierarchy(); this.refreshStatus(); this.recordHistory();
+    }, { signal: this.abort.signal });
+    row.append(select);
+    this.inspector.append(row);
+  }
+
+  private renderGroupConfig(selected: PlacedObject): void {
+    const nameRow = document.createElement("label");
+    nameRow.className = "map-editor-number-field";
+    nameRow.textContent = "GROUP NAME";
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.maxLength = 48;
+    nameInput.value = selected.data.name ?? selected.label;
+    nameInput.addEventListener("change", () => {
+      const name = nameInput.value.trim();
+      if (!name) { nameInput.value = selected.data.name ?? selected.label; return; }
+      selected.data.name = name;
+      selected.label = name;
+      this.refreshHierarchy(); this.recordHistory();
+    }, { signal: this.abort.signal });
+    nameRow.append(nameInput);
+    this.inspector.append(nameRow);
+    const note = document.createElement("p");
+    note.textContent = "Moving this group moves every nested group and object with it. Child objects can still be selected and edited independently.";
+    this.inspector.append(note);
   }
 
   private renderStructureGroupConfig(selected: PlacedObject): void {
@@ -681,19 +925,6 @@ export class MapEditor {
     heading.className = "map-editor-selected-name";
     heading.textContent = "HQ STRUCTURE";
     this.inspector.append(heading);
-    const teamRow = document.createElement("label");
-    teamRow.className = "map-editor-number-field";
-    teamRow.textContent = "TEAM OWNERSHIP";
-    const teamSelect = document.createElement("select");
-    teamSelect.append(new Option("Team 1", "1"), new Option("Team 2", "2"));
-    teamSelect.value = String(group.team);
-    teamSelect.addEventListener("change", () => {
-      group.team = Number(teamSelect.value) as 1 | 2;
-      selected.label = "Team " + group.team + " HQ";
-      this.refreshHierarchy(); this.refreshStatus(); this.recordHistory();
-    }, { signal: this.abort.signal });
-    teamRow.append(teamSelect); this.inspector.append(teamRow);
-
     const attachmentHeading = document.createElement("strong");
     attachmentHeading.className = "map-editor-selected-name";
     attachmentHeading.textContent = "ATTACHED SUPPLY LOCKERS · " + group.attachments.length;
@@ -790,8 +1021,9 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq",
-        structureGroup: createStructureGroupData(team),
+        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq", parentId: this.getActiveParentGroupId(), name: this.getNextObjectName("Team_" + team + "_HQ"),
+        teamOwner: this.getActiveParentGroupId() ? undefined : team,
+        structureGroup: createStructureGroupData(resolveMapObjectTeam(this.getMapObjects(), this.getActiveParentGroupId() ?? "") ?? team),
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
       };
       const placed = { data, root, label: "Team " + team + " HQ" };
@@ -929,15 +1161,52 @@ export class MapEditor {
 
   private refreshHierarchy(): void {
     this.hierarchy.replaceChildren();
+    const mapObjects = this.getMapObjects();
+    const children = new Map<string, PlacedObject[]>();
+    const roots: PlacedObject[] = [];
     for (const object of this.objects.values()) {
+      const parentId = object.data.parentId;
+      if (!parentId) roots.push(object);
+      else {
+        const list = children.get(parentId) ?? [];
+        list.push(object);
+        children.set(parentId, list);
+      }
+    }
+    const renderNode = (object: PlacedObject, depth: number): void => {
+      const nested = children.get(object.data.id) ?? [];
+      const row = document.createElement("div");
+      row.className = "map-editor-hierarchy-node" + (object.data.kind === "group" ? " is-group" : "");
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "map-editor-hierarchy-toggle";
+      toggle.textContent = nested.length ? (this.collapsedGroupIds.has(object.data.id) ? "＋" : "−") : "·";
+      toggle.disabled = nested.length === 0;
+      toggle.setAttribute("aria-label", (this.collapsedGroupIds.has(object.data.id) ? "Expand " : "Collapse ") + object.label);
+      toggle.addEventListener("click", () => {
+        if (this.collapsedGroupIds.has(object.data.id)) this.collapsedGroupIds.delete(object.data.id);
+        else this.collapsedGroupIds.add(object.data.id);
+        this.refreshHierarchy();
+      }, { signal: this.abort.signal });
       const button = document.createElement("button");
       button.type = "button";
       button.className = "map-editor-hierarchy-item";
       button.classList.toggle("is-selected", this.selectedIds.has(object.data.id));
-      button.textContent = object.label;
-      button.addEventListener("click", (event) => { if ((event as MouseEvent).shiftKey) this.selectObject(object.data.id, true); else if (!this.selectedIds.has(object.data.id)) this.selectObject(object.data.id); }, { signal: this.abort.signal });
-      this.hierarchy.append(button);
-    }
+      button.textContent = this.getDisplayLabel(object, mapObjects);
+      button.style.paddingLeft = (6 + depth * 12) + "px";
+      const team = resolveMapObjectTeam(mapObjects, object.data.id);
+      if (team !== null) button.dataset.team = String(team);
+      button.addEventListener("click", (event) => {
+        if ((event as MouseEvent).shiftKey) this.selectObject(object.data.id, true);
+        else if (!this.selectedIds.has(object.data.id)) this.selectObject(object.data.id);
+      }, { signal: this.abort.signal });
+      row.append(toggle, button);
+      this.hierarchy.append(row);
+      if (object.data.kind === "group" && !this.collapsedGroupIds.has(object.data.id)) {
+        for (const child of nested) renderNode(child, depth + 1);
+      }
+    };
+    for (const object of roots) renderNode(object, 0);
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
   }
 
@@ -972,31 +1241,69 @@ export class MapEditor {
 
   private deleteSelected(): void {
     if (!this.selectedIds.size) return;
-    for (const id of this.selectedIds) { const object = this.objects.get(id); if (!object) continue; this.scene.remove(object.root); this.fallingObjects.delete(object); this.objects.delete(id); }
+    const ids = new Set<string>();
+    for (const id of this.selectedIds) {
+      ids.add(id);
+      const object = this.objects.get(id);
+      if (object?.data.kind === "group") for (const child of this.getDescendantObjects(id)) ids.add(child.data.id);
+    }
+    for (const id of ids) {
+      const object = this.objects.get(id);
+      if (!object) continue;
+      this.scene.remove(object.root);
+      this.fallingObjects.delete(object);
+      this.objects.delete(id);
+    }
     this.selectObject(undefined, false, false); this.refreshStatus(); this.recordHistory();
   }
   private duplicateSelected(): void {
     if (!this.selectedIds.size) return;
-    const duplicates: PlacedObject[] = [];
-    for (const id of this.selectedIds) {
-      const source = this.objects.get(id); if (!source) continue;
-      const root = source.root.clone(true); root.position.x += 1.5;
-      const data: MapObjectData = structuredClone(source.data);
-      data.id = crypto.randomUUID();
-      data.position = vectorTuple(root.position);
-      if (data.kind === "structure-group" && data.structureGroup) {
-        const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
-        for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
-        previousAttachmentIds.forEach((oldId, index) => {
-          const visual = root.getObjectByName("hq-attachment-" + oldId);
-          if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
-        });
+    const selectedRoots = [...this.selectedIds].filter((id) => {
+      let parentId = this.objects.get(id)?.data.parentId;
+      while (parentId) {
+        if (this.selectedIds.has(parentId)) return false;
+        parentId = this.objects.get(parentId)?.data.parentId;
       }
-      const duplicate = { data, root, label: source.label + " Copy" };
-      this.objects.set(data.id, duplicate); root.userData.mapEditorId = data.id; this.scene.add(root); duplicates.push(duplicate);
-      if (this.selectedIds.size === 1) this.startDrop(duplicate);
+      return true;
+    });
+    const duplicates: PlacedObject[] = [];
+    const selectedDuplicateIds: string[] = [];
+    for (const selectedRootId of selectedRoots) {
+      const rootObject = this.objects.get(selectedRootId);
+      if (!rootObject) continue;
+      const family = [rootObject, ...(rootObject.data.kind === "group" ? this.getDescendantObjects(selectedRootId) : [])];
+      const idMap = new Map(family.map((object) => [object.data.id, crypto.randomUUID()]));
+      for (const source of family) {
+        const root = source.data.kind === "group" ? new THREE.Group() : source.root.clone(true);
+        root.position.copy(source.root.position);
+        root.rotation.copy(source.root.rotation);
+        root.scale.copy(source.root.scale);
+        root.position.x += 1.5;
+        const data: MapObjectData = structuredClone(source.data);
+        data.id = idMap.get(source.data.id)!;
+        if (data.parentId && idMap.has(data.parentId)) data.parentId = idMap.get(data.parentId);
+        data.position = vectorTuple(root.position);
+        data.name = this.getNextObjectName(source.data.name ?? source.label);
+        if (data.kind === "structure-group" && data.structureGroup) {
+          const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
+          for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
+          previousAttachmentIds.forEach((oldId, index) => {
+            const visual = root.getObjectByName("hq-attachment-" + oldId);
+            if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
+          });
+        }
+        const label = data.name ?? source.label + " Copy";
+        const duplicate = { data, root, label };
+        this.objects.set(data.id, duplicate);
+        root.userData.mapEditorId = data.id;
+        this.scene.add(root);
+        duplicates.push(duplicate);
+        if (source === rootObject) selectedDuplicateIds.push(data.id);
+        if (source === rootObject && this.selectedIds.size === 1 && data.kind !== "group") this.startDrop(duplicate);
+      }
     }
-    this.selectedIds.clear(); for (const duplicate of duplicates) this.selectedIds.add(duplicate.data.id);
+    this.selectedIds.clear();
+    for (const id of selectedDuplicateIds) this.selectedIds.add(id);
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
@@ -1054,7 +1361,21 @@ export class MapEditor {
       this.clearObjects();
       this.map = parsed;
       this.saveFileHandle = undefined;
-      for (const data of parsed.objects) {
+      const loadOrder = [...parsed.objects].sort((a, b) => Number(b.kind === "group") - Number(a.kind === "group"));
+      for (const data of loadOrder) {
+        if (data.kind === "group") {
+          let label = data.name ?? "Group";
+          if (!data.name || this.hasObjectName(label)) {
+            label = this.getNextObjectName(label);
+            data.name = label;
+          }
+          const root = new THREE.Group();
+          root.position.set(...data.position);
+          root.rotation.set(...data.rotation);
+          root.scale.set(...data.scale);
+          this.addPlacedObject({ data, root, label }, false);
+          continue;
+        }
         if (data.kind === "marker") {
           this.placeMarkerFromData(data);
           continue;
@@ -1070,7 +1391,13 @@ export class MapEditor {
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
-        const placed = { data, root, label: data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name };
+        const baseLabel = data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name;
+        let label = data.name ?? this.getNextObjectName(/outpost/i.test(baseLabel) ? "Outpost" : baseLabel);
+        if (data.name && this.hasObjectName(data.name)) {
+          label = this.getNextObjectName(data.name);
+          data.name = label;
+        } else if (!data.name && label !== baseLabel) data.name = label;
+        const placed = { data, root, label };
         if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) await this.addStructureAttachmentVisual(placed, attachment);
         this.addPlacedObject(placed, false);
       }
@@ -1086,6 +1413,7 @@ export class MapEditor {
 
   private placeMarkerFromData(data: MapObjectData): void {
     const type = data.markerType ?? "player-spawn";
+    if (!data.name) data.name = this.getNextObjectName(this.markerLabel(type));
     const root = this.createMarkerRoot(type, false, data.markerConfig ?? defaultMarkerConfig(type));
     root.position.set(...data.position);
     root.rotation.set(...data.rotation);
@@ -1113,7 +1441,7 @@ export class MapEditor {
         body.hidden = collapsed;
         section.classList.toggle("is-collapsed", collapsed);
         if (section.classList.contains("map-editor-library-main")) {
-          this.libraryPanel.classList.toggle("is-library-collapsed", collapsed);
+          this.root.querySelector(".map-editor-library-tools")?.classList.toggle("is-library-collapsed", collapsed);
           this.resize();
         }
         button.textContent = collapsed ? "+" : "−";
@@ -1156,7 +1484,7 @@ export class MapEditor {
     this.forceGravityInput.addEventListener("change", () => {
       if (!this.forceGravityInput.checked) { this.fallingObjects.clear(); return; }
       this.keepSelectionAboveGround();
-      for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.syncData(object, false); }
+      for (const object of this.getTransformTargets()) this.syncData(object, false);
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
     }, { signal: this.abort.signal });
     this.snapInput.addEventListener("change", () => {
@@ -1317,10 +1645,7 @@ export class MapEditor {
   }
 
   private keepSelectionAboveGround(): void {
-    const selected = [...this.selectedIds].flatMap((id) => {
-      const object = this.objects.get(id);
-      return object ? [object] : [];
-    });
+    const selected = this.getTransformTargets();
     if (!selected.length) return;
     const bounds = new THREE.Box3();
     for (const object of selected) {
@@ -1395,7 +1720,20 @@ export class MapEditor {
   }
   private rotateSelected(amount: number): void {
     if (!this.selectedIds.size) return;
-    for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object, false); } }
+    const groupSelected = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "group");
+    if (groupSelected) {
+      const pivot = this.transformPivot.position.clone();
+      const delta = new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
+        .multiply(new THREE.Matrix4().makeRotationY(amount))
+        .multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+      for (const object of this.getTransformTargets()) {
+        object.root.updateMatrixWorld(true);
+        delta.clone().multiply(object.root.matrixWorld).decompose(object.root.position, object.root.quaternion, object.root.scale);
+        this.syncData(object, false);
+      }
+    } else {
+      for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object, false); } }
+    }
     this.refreshStatus();
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
   }
