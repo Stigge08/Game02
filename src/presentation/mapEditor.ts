@@ -177,8 +177,7 @@ export class MapEditor {
       if (!selected.length) return;
       if (selected.length === 1) this.settlePlacedObject(selected[0]);
       for (const object of selected) this.syncData(object);
-      this.transformPivot.position.x += dx; this.transformPivot.position.z += dz; this.transformPivot.updateMatrixWorld(true);
-      this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
+      this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setClearColor("#172321", 1);
@@ -854,7 +853,8 @@ export class MapEditor {
       const dx = point.x + this.dragOffset.x - original.x, dz = point.z + this.dragOffset.z - original.z;
       for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; if (start.size === 1) this.settlePlacedObject(item); this.syncData(item, false); }
       this.refreshStatus();
-      this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
+      this.transformPivot.position.x += dx; this.transformPivot.position.z += dz; this.transformPivot.updateMatrixWorld(true);
+      this.updateSelectionHelper(); this.renderInspector();
     }
   }
 
