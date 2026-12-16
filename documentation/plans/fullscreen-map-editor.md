@@ -19,7 +19,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Edit position, rotation and scale numerically.
 - Mirror selected authored assets across their local X or Z axis. Mirroring is stored as a signed scale in the existing version 1 transform data; gameplay markers are not mirrorable.
 - Hierarchy, duplicate and delete.
-- Save a versioned JSON map file locally and open a previously exported file.
+- Save a versioned JSON map file locally and open a previously exported file. Closing with unsaved map changes prompts for confirmation from either the Close Editor button or Escape.
 - Show live, derived compatibility checks for Training Range, Checkpoint and Base Destruction. A map can qualify for multiple modes; the list is recalculated from its gameplay markers rather than manually assigned.
 - Keep Base Destruction incomplete until the map format can represent team-owned destructible HQ structures.
 - No server upload, multiplayer editing, or official-map mutation.
