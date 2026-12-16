@@ -765,3 +765,85 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* The left sidebar is a single full-width column; its internal sections never
+   become sibling half-width columns when Split Preview is enabled. */
+.map-editor-library {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-library-tools {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+}
+.map-editor-library-main,
+.map-editor-marker-section {
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.map-editor-library-main {
+  flex: 1 1 58%;
+}
+.map-editor-marker-section {
+  flex: 0 1 42%;
+  max-height: 42%;
+}
+.map-editor-library-main > .map-editor-collapsible-body,
+.map-editor-library-content {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.map-editor-library.is-split-view .map-editor-library-content {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+.map-editor-library.is-split-view .map-editor-library-list,
+.map-editor-library.is-split-view .map-editor-asset-preview {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+}
+.map-editor-library.is-split-view .map-editor-asset-preview > .map-editor-collapsible-body {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-library.has-selection .map-editor-selected-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.map-editor-library.has-selection .map-editor-selected-details > .map-editor-collapsible-body,
+.map-editor-library.has-selection .map-editor-selected-details .map-editor-properties {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+}
+.map-editor-selected-details .map-editor-panel-heading {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-selected-details .map-editor-heading-actions {
+  flex-shrink: 0;
+}
