@@ -65,6 +65,21 @@ export const ASSET_CATALOG: readonly AssetCatalogEntry[] = [
 ];
 
 export function getAssetVariantGroup(assetId: string, assets: readonly AssetCatalogEntry[] = ASSET_CATALOG): { name: string; standardId: string; variants: readonly AssetVariantOption[] } | undefined {
+  const sentryIds = ["sentry-standard", "sentry-light", "sentry-heavy"];
+  if (sentryIds.includes(assetId)) {
+    const sentryAssets = sentryIds.map((id) => assets.find((asset) => asset.id === id));
+    if (sentryAssets.every((asset): asset is AssetCatalogEntry => Boolean(asset))) {
+      return {
+        name: "Sentry Gun",
+        standardId: "sentry-standard",
+        variants: [
+          { id: "sentry-standard", label: "Standard" },
+          { id: "sentry-light", label: "Light" },
+          { id: "sentry-heavy", label: "Heavy" },
+        ],
+      };
+    }
+  }
   const standardId = assetId.endsWith("-upgraded")
     ? assetId.slice(0, -"upgraded".length) + "standard"
     : assetId.endsWith("-standard") ? assetId : undefined;
