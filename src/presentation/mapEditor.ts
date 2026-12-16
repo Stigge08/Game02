@@ -177,7 +177,8 @@ export class MapEditor {
       if (!selected.length) return;
       if (selected.length === 1) this.settlePlacedObject(selected[0]);
       for (const object of selected) this.syncData(object);
-      this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
+      this.transformPivot.position.x += dx; this.transformPivot.position.z += dz; this.transformPivot.updateMatrixWorld(true);
+      this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setClearColor("#172321", 1);
@@ -502,7 +503,8 @@ export class MapEditor {
     this.updateSelectionState(updateHistorySelection);
   }
   private updateSelectionState(updateHistorySelection = true): void {
-    this.selectedId = [...this.selectedIds].at(-1);
+    const selectedList = [...this.selectedIds];
+    this.selectedId = selectedList[selectedList.length - 1];
     if (updateHistorySelection && this.historyCurrent) this.historyCurrent.selectedIds = [...this.selectedIds];
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.refreshHierarchy();
     const has = this.selectedIds.size > 0;
@@ -768,7 +770,7 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
