@@ -701,3 +701,14 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Force Gravity now searches for the nearest support beneath the current object placement height instead of raycasting from above the entire scene. This allows objects below roofs to settle on interior floors and detects sloped support surfaces. Top view placement can click through overhead geometry to lower authored surfaces.
 - Objective markers bypass obstruction raycasts and always snap to the ground plane, independent of the Force Gravity toggle.
 - Added unit coverage for screen-rectangle intersection. Automated tests, type-check, build and browser interaction have not yet been run. Owner review remains necessary for box selection in all views, placing inside roofed structures, sloped supports, and objective placement through obstructions.
+
+
+### Map Editor nested team hierarchy and workspace layout
+
+- Advanced the custom map format to version 4. Added non-rendering group nodes with editable names, parent-group references and Team Ownership overrides (inherit, Team 1, Team 2 or explicitly unassigned). Versions 1–3 migrate to version 4 in memory.
+- Added Team 1 and Team 2 group creation plus sequential unique Outpost_1, Outpost_2, Outpost_3 child groups and unique labels for repeated Outpost assets. Assets, gameplay markers and HQ structures placed while a group is selected are assigned beneath that group.
+- Rebuilt the hierarchy as a nested, collapsible tree. Selecting and transforming a group applies the transform to its descendants; child objects remain independently selectable/editable. Group deletion and duplication include nested contents.
+- Team ownership resolves through parent groups and is used by Base Destruction authoring compatibility for HQ structures. Existing runtime Base Destruction aggregation (all six buildings per team and the 75% collapse threshold) is unchanged; custom-map runtime aggregation remains future work.
+- Moved Available Modes to a top strip, moved selected-object details into the left split panel beside Asset Library/Gameplay Markers, and kept the hierarchy on the right.
+- Added data-contract tests for nested-group round-tripping, inherited/overridden/unassigned ownership, invalid parent references/cycles, version 3 migration and inherited HQ team compatibility.
+- Verification not run: npm test, npm run check, npm run build, or browser interaction. Owner browser review is needed for the split-panel layout, nested group transforms, child overrides, duplication/deletion and save/reopen behavior.
