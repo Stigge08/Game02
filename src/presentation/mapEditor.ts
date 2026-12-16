@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment } from "./mapEditorData.js";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
