@@ -1143,6 +1143,7 @@ export class MapEditor {
     window.addEventListener("keydown", (event) => this.onKeyDown(event), { signal: this.abort.signal });
     window.addEventListener("keyup", (event) => this.keys.delete(event.code), { signal: this.abort.signal });
     window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
+    window.addEventListener("blur", () => { this.keys.clear(); this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; }, { signal: this.abort.signal });
   }
 
   private onPointerDown(event: PointerEvent): void {
