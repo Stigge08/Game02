@@ -607,3 +607,9 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added additive/toggle selection with Shift-click in the viewport and hierarchy, combined selection bounds, and a shared transform pivot for grouped Move/Rotate gizmos.
 - Manual dragging, gizmo transforms, duplication, deletion and Q/E rotation operate on the selected group. Mirror X/Z applies only to selected authored assets; gameplay markers are skipped. Numeric properties remain available for a single selection.
 - Added focused tests for the selection-state helper. Full tests, type-check, build and browser verification have not yet been run.
+
+
+### Map Editor Shift-selection camera fix
+
+- Removed Shift as the camera-descend input. Shift-click can now add/remove objects in the viewport and hierarchy without also moving the editor camera downward.
+- No test/build/browser playtest has been run for this small input correction.
