@@ -78,3 +78,8 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting surface when a gizmo drag ends.
 - This is editor-only presentation and does not change the version 1 map contract or server gameplay authority. Undo/redo and multi-selection remain outstanding.
 - Automated tests, type-check, build and browser interaction have not been run for this increment. Owner review remains necessary for axis dragging, snap increments, stacked-object settling and save/reopen transform fidelity.
+
+
+## Undo and redo
+
+The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. Undo/redo covers object placement, deletion, duplication, completed object transforms (including gizmo, numeric properties, rotation shortcuts and mirroring), and map-name changes. Use the toolbar buttons or Ctrl/Cmd+Z and Ctrl/Cmd+Y; Ctrl/Cmd+Shift+Z also redoes. Loading a map or starting a new map establishes a fresh history baseline. History is session-local and does not change the version 1 JSON map format.
