@@ -409,7 +409,7 @@ export class MapEditor {
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       root.updateMatrixWorld(true);
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
+        id: crypto.randomUUID(), kind: "asset", assetId: entry.id, parentId: this.getActiveParentGroupId(),
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
         scale: vectorTuple(root.scale),
       };
@@ -542,7 +542,7 @@ export class MapEditor {
     if (pendingAsset) {
       this.cancelPendingPlacement();
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id,
+        id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id, parentId: this.getActiveParentGroupId(),
         position: vectorTuple(pendingAsset.root.position), rotation: vectorTuple(pendingAsset.root.rotation),
         scale: vectorTuple(pendingAsset.root.scale),
       };
@@ -556,7 +556,7 @@ export class MapEditor {
     this.scene.remove(pendingMarker.root);
     this.pendingMarker = undefined;
     const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type,
+      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type, parentId: this.getActiveParentGroupId(),
       ...(defaultMarkerConfig(pendingMarker.type) ? { markerConfig: defaultMarkerConfig(pendingMarker.type) } : {}),
       position: vectorTuple(pendingMarker.root.position), rotation: vectorTuple(pendingMarker.root.rotation),
       scale: vectorTuple(pendingMarker.root.scale),
@@ -913,8 +913,9 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq",
-        structureGroup: createStructureGroupData(team),
+        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq", parentId: this.getActiveParentGroupId(),
+        teamOwner: this.getActiveParentGroupId() ? undefined : team,
+        structureGroup: createStructureGroupData(resolveMapObjectTeam(this.getMapObjects(), this.getActiveParentGroupId() ?? "") ?? team),
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
       };
       const placed = { data, root, label: "Team " + team + " HQ" };
@@ -1214,6 +1215,14 @@ export class MapEditor {
       this.map = parsed;
       this.saveFileHandle = undefined;
       for (const data of parsed.objects) {
+        if (data.kind === "group") {
+          const root = new THREE.Group();
+          root.position.set(...data.position);
+          root.rotation.set(...data.rotation);
+          root.scale.set(...data.scale);
+          this.addPlacedObject({ data, root, label: data.name ?? "Group" }, false);
+          continue;
+        }
         if (data.kind === "marker") {
           this.placeMarkerFromData(data);
           continue;
