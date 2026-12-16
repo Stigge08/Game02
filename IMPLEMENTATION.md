@@ -706,7 +706,7 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 ### Map Editor nested team hierarchy and workspace layout
 
 - Advanced the custom map format to version 4. Added non-rendering group nodes with editable names, parent-group references and Team Ownership overrides (inherit, Team 1, Team 2 or explicitly unassigned). Versions 1–3 migrate to version 4 in memory.
-- Added Team 1 and Team 2 group creation plus sequential unique Outpost_1, Outpost_2, Outpost_3 child groups. Assets, gameplay markers and HQ structures placed while a group is selected are assigned beneath that group.
+- Added Team 1 and Team 2 group creation plus sequential unique Outpost_1, Outpost_2, Outpost_3 child groups and unique labels for repeated Outpost assets. Assets, gameplay markers and HQ structures placed while a group is selected are assigned beneath that group.
 - Rebuilt the hierarchy as a nested, collapsible tree. Selecting and transforming a group applies the transform to its descendants; child objects remain independently selectable/editable. Group deletion and duplication include nested contents.
 - Team ownership resolves through parent groups and is used by Base Destruction authoring compatibility for HQ structures. Existing runtime Base Destruction aggregation (all six buildings per team and the 75% collapse threshold) is unchanged; custom-map runtime aggregation remains future work.
 - Moved Available Modes to a top strip, moved selected-object details into the left split panel beside Asset Library/Gameplay Markers, and kept the hierarchy on the right.
