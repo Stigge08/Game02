@@ -10,7 +10,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 
 - Full-screen Three.js workspace, independent from the gameplay scene and physics.
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
-- Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers.
+- Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Gameplay marker controls remain in a dedicated, independently scrollable section; scrolling a long asset catalogue must not hide them.
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; dragging begins only after pointer movement, avoiding accidental movement on selection.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
