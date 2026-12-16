@@ -6,6 +6,7 @@ import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type Cust
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
+type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedId?: string };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 const categoryLabels: Record<AssetCategory, string> = {
@@ -76,10 +77,15 @@ export class MapEditor {
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
   private savedSnapshot = "";
+  private historyCurrent?: MapEditorHistoryState;
+  private readonly undoHistory: MapEditorHistoryState[] = [];
+  private readonly redoHistory: MapEditorHistoryState[] = [];
+  private readonly historyLimit = 50;
 
   constructor(onClose: () => void = () => {}) {
     this.onClose = onClose;
     this.savedSnapshot = this.getMapSnapshot();
+    this.historyCurrent = this.captureHistoryState();
     this.root.className = "map-editor";
     this.root.setAttribute("role", "application");
     this.root.setAttribute("aria-label", "Map editor");
@@ -89,7 +95,7 @@ export class MapEditor {
         '<label class="map-editor-map-name">MAP NAME <input data-map-name value="Untitled Map" maxlength="64"></label>' +
         '<div class="map-editor-actions">' +
           '<button type="button" data-action="new">NEW</button><button type="button" data-action="open">OPEN</button>' +
-          '<button type="button" data-action="save" class="is-primary">SAVE MAP</button><span class="map-editor-separator"></span>' +
+          '<button type="button" data-action="save" class="is-primary">SAVE MAP</button><button type="button" data-action="undo" disabled title="Undo (Ctrl+Z)">UNDO</button><button type="button" data-action="redo" disabled title="Redo (Ctrl+Y)">REDO</button><span class="map-editor-separator"></span>' +
           '<button type="button" data-action="close">CLOSE EDITOR</button>' +
         '</div>' +
       '</header>' +
@@ -173,6 +179,7 @@ export class MapEditor {
       this.syncData(selected);
       this.updateSelectionHelper();
       this.renderInspector();
+      this.recordHistory();
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setClearColor("#172321", 1);
@@ -347,8 +354,9 @@ export class MapEditor {
         scale: vectorTuple(root.scale),
       };
       const placed = { data, root, label: entry.name };
-      this.addPlacedObject(placed);
+      this.addPlacedObject(placed, false);
       this.startDrop(placed);
+      this.recordHistory();
       this.setStatus("DROPPED " + entry.name.toUpperCase() + " 20M IN FRONT");
     } catch (error) {
       this.setStatus("ASSET LOAD FAILED: " + String(error));
@@ -480,13 +488,14 @@ export class MapEditor {
     return "#d4dca0";
   }
 
-  private addPlacedObject(object: PlacedObject): void {
+  private addPlacedObject(object: PlacedObject, recordHistory = true): void {
     this.objects.set(object.data.id, object);
     object.root.userData.mapEditorId = object.data.id;
     this.scene.add(object.root);
     this.selectObject(object.data.id);
     this.refreshHierarchy();
     this.refreshStatus();
+    if (recordHistory) this.recordHistory();
   }
 
   private selectObject(id?: string): void {
@@ -544,6 +553,7 @@ export class MapEditor {
         selected.root[field.key][field.axis] = value;
         this.syncData(selected);
         this.updateSelectionHelper();
+        this.recordHistory();
       }, { signal: this.abort.signal });
       row.append(input);
       this.inspector.append(row);
@@ -615,6 +625,7 @@ export class MapEditor {
     this.objects.delete(this.selectedId);
     this.selectObject(undefined);
     this.refreshStatus();
+    this.recordHistory();
   }
 
   private duplicateSelected(): void {
@@ -625,8 +636,9 @@ export class MapEditor {
     root.position.x += 1.5;
     const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
     const duplicate = { data, root, label: source.label + " Copy" };
-    this.addPlacedObject(duplicate);
+    this.addPlacedObject(duplicate, false);
     this.startDrop(duplicate);
+    this.recordHistory();
   }
 
   private saveMap(): void {
@@ -675,10 +687,11 @@ export class MapEditor {
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
-        this.addPlacedObject({ data, root, label: entry.name });
+        this.addPlacedObject({ data, root, label: entry.name }, false);
       }
       this.savedSnapshot = this.getMapSnapshot();
-      this.setStatus("LOADED " + parsed.name.toUpperCase());
+      this.resetHistory();
+      this.setStatus("LOADED  + parsed.name.toUpperCase());
     } catch (error) {
       this.setStatus("MAP LOAD FAILED: " + String(error));
     }
@@ -690,7 +703,7 @@ export class MapEditor {
     root.position.set(...data.position);
     root.rotation.set(...data.rotation);
     root.scale.set(...data.scale);
-    this.addPlacedObject({ data, root, label: this.markerLabel(type) });
+    this.addPlacedObject({ data, root, label: this.markerLabel(type) }, false);
   }
 
   private clearObjects(): void {
@@ -706,6 +719,8 @@ export class MapEditor {
   private bind(): void {
     this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.requestClose());
     this.root.querySelector('[data-action="save"]')!.addEventListener("click", () => this.saveMap());
+    this.root.querySelector('[data-action="undo"]')!.addEventListener("click", () => this.undo());
+    this.root.querySelector('[data-action="redo"]')!.addEventListener("click", () => this.redo());
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
       if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
       this.clearObjects();
@@ -713,6 +728,7 @@ export class MapEditor {
       this.mapName.value = this.map.name;
       this.refreshStatus();
       this.savedSnapshot = this.getMapSnapshot();
+      this.resetHistory();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
@@ -739,6 +755,7 @@ export class MapEditor {
     this.mapName.addEventListener("change", () => {
       this.map.name = this.mapName.value.trim() || "Untitled Map";
       this.refreshStatus();
+      this.recordHistory();
     });
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-marker]")) {
       button.addEventListener("click", () => this.beginMarkerPlacement(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
@@ -875,6 +892,8 @@ export class MapEditor {
     if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.requestClose(); return; }
     const target = event.target as HTMLElement | null;
     if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
+    if ((event.ctrlKey || event.metaKey) && event.code === "KeyZ") { event.preventDefault(); if (event.shiftKey) this.redo(); else this.undo(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.code === "KeyY") { event.preventDefault(); this.redo(); return; }
     if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
     if (event.code === "KeyD" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.duplicateSelected(); return; }
     if (event.code === "KeyG") { this.setTransformMode("translate"); return; }
@@ -908,6 +927,7 @@ export class MapEditor {
     this.syncData(selected);
     this.updateSelectionHelper();
     this.renderInspector();
+    this.recordHistory();
     this.setStatus("MIRRORED " + selected.label.toUpperCase() + " · " + axis.toUpperCase() + " AXIS");
   }
 
@@ -918,6 +938,7 @@ export class MapEditor {
     this.syncData(selected);
     this.updateSelectionHelper();
     this.renderInspector();
+    this.recordHistory();
   }
 
   private updateCamera(): void {
@@ -961,6 +982,7 @@ export class MapEditor {
         this.fallingObjects.delete(object);
         this.syncData(object);
         if (object.data.id === this.selectedId) this.renderInspector();
+        this.recordHistory();
       }
     }
   }
@@ -977,6 +999,106 @@ export class MapEditor {
     this.renderer.setSize(rect.width, rect.height, false);
     this.camera.aspect = rect.width / rect.height;
     this.camera.updateProjectionMatrix();
+  }
+
+  private cloneHistoryState(state: MapEditorHistoryState): MapEditorHistoryState {
+    return {
+      mapName: state.mapName,
+      selectedId: state.selectedId,
+      objects: state.objects.map((object) => ({
+        data: JSON.parse(JSON.stringify(object.data)) as MapObjectData,
+        root: object.root.clone(true),
+        label: object.label,
+      })),
+    };
+  }
+
+  private captureHistoryState(): MapEditorHistoryState {
+    const objects = [...this.objects.values()].map((object) => {
+      const data = {
+        ...object.data,
+        position: vectorTuple(object.root.position),
+        rotation: vectorTuple(object.root.rotation),
+        scale: vectorTuple(object.root.scale),
+      };
+      const root = object.root.clone(true);
+      const fall = this.fallingObjects.get(object);
+      if (fall) {
+        root.position.y = fall.targetY;
+        data.position[1] = fall.targetY;
+      }
+      return { data, root, label: object.label };
+    });
+    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedId: this.selectedId };
+  }
+
+  private updateHistoryButtons(): void {
+    const undo = this.root.querySelector<HTMLButtonElement>('[data-action="undo"]');
+    const redo = this.root.querySelector<HTMLButtonElement>('[data-action="redo"]');
+    if (undo) undo.disabled = this.undoHistory.length === 0;
+    if (redo) redo.disabled = this.redoHistory.length === 0;
+  }
+
+  private resetHistory(): void {
+    this.undoHistory.length = 0;
+    this.redoHistory.length = 0;
+    this.historyCurrent = this.captureHistoryState();
+    this.updateHistoryButtons();
+  }
+
+  private recordHistory(): void {
+    const next = this.captureHistoryState();
+    const simplify = (state: MapEditorHistoryState) => ({
+      mapName: state.mapName,
+      selectedId: state.selectedId,
+      objects: state.objects.map(({ data, label }) => ({ data, label })),
+    });
+    if (this.historyCurrent && JSON.stringify(simplify(this.historyCurrent)) === JSON.stringify(simplify(next))) return;
+    if (this.historyCurrent) this.undoHistory.push(this.historyCurrent);
+    if (this.undoHistory.length > this.historyLimit) this.undoHistory.shift();
+    this.redoHistory.length = 0;
+    this.historyCurrent = next;
+    this.updateHistoryButtons();
+  }
+
+  private restoreHistoryState(state: MapEditorHistoryState): void {
+    this.cancelPendingPlacement();
+    for (const object of this.objects.values()) this.scene.remove(object.root);
+    this.objects.clear();
+    this.fallingObjects.clear();
+    this.mapName.value = state.mapName;
+    this.map.name = state.mapName.trim() || "Untitled Map";
+    for (const object of this.cloneHistoryState(state).objects) {
+      object.root.userData.mapEditorId = object.data.id;
+      object.root.position.set(...object.data.position);
+      object.root.rotation.set(...object.data.rotation);
+      object.root.scale.set(...object.data.scale);
+      this.objects.set(object.data.id, object);
+      this.scene.add(object.root);
+    }
+    this.selectObject(state.selectedId && this.objects.has(state.selectedId) ? state.selectedId : undefined);
+    this.refreshHierarchy();
+    this.refreshStatus();
+  }
+
+  private undo(): void {
+    if (!this.undoHistory.length || !this.historyCurrent) return;
+    this.redoHistory.push(this.historyCurrent);
+    const previous = this.undoHistory.pop()!;
+    this.restoreHistoryState(previous);
+    this.historyCurrent = this.captureHistoryState();
+    this.setStatus("UNDO");
+    this.updateHistoryButtons();
+  }
+
+  private redo(): void {
+    if (!this.redoHistory.length || !this.historyCurrent) return;
+    this.undoHistory.push(this.historyCurrent);
+    const next = this.redoHistory.pop()!;
+    this.restoreHistoryState(next);
+    this.historyCurrent = this.captureHistoryState();
+    this.setStatus("REDO");
+    this.updateHistoryButtons();
   }
 
   private getMapSnapshot(): string {
