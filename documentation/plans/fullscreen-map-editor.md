@@ -91,3 +91,6 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - The combined selection bounds show the active group. Move/Rotate gizmos and manual dragging apply a shared world-space transform while preserving each object's relative offset. A single selected object retains support-surface settling after gizmo transforms; group transforms preserve relative spacing and do not independently snap members to different supports.
 - Duplicate and Delete operate on the whole selection. Q/E rotates every selected object around its own center; Mirror X/Z mirrors selected authored assets and skips gameplay markers. Numeric properties remain available for one selected object only.
 - Multi-selection is editor-only and keeps the existing version 1 map file contract unchanged.
+
+
+- Shift is reserved for additive/toggle selection and no longer doubles as camera descent, preventing the camera from moving while Shift-clicking objects or hierarchy entries.
