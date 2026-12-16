@@ -130,8 +130,8 @@ describe("custom map file data", () => {
     expect(base?.missingRequirements).toContain("Add a Team 2 destructible HQ structure.");
     const ready = evaluateMapModeCompatibility([
       marker("blue", "team-1-spawn"), marker("red", "team-2-spawn"),
-      { id: "hq-blue", kind: "structure-group", structureGroup: createStructureGroupData(1), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      { id: "hq-red", kind: "structure-group", structureGroup: createStructureGroupData(2), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq-blue", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(1), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq-red", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(2), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     ]);
     expect(ready.find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
   });
