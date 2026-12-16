@@ -110,3 +110,6 @@ The Deploy/Settings menu displays connected human clients across active game roo
 
 - Closing the Map Editor through **Close Editor** or Escape checks the current map name and placed-object transforms against the last saved/loaded/reset snapshot. If they differ, a confirmation dialog asks whether to discard the unsaved edits; cancelling keeps the editor open.
 - Successful local save, successful map load and starting a fresh map establish a new clean snapshot. Cancelling an in-progress placement with Escape does not close the editor or prompt.
+
+
+- Styled the persistent **Map Editor** action with the same shared `.menu-tabs button` rules as **Deploy** and **Settings**, removing its separate bright filled-button treatment.
