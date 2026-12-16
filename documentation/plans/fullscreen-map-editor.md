@@ -45,3 +45,10 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 ## Verification
 
 Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, unsupported versions, invalid transforms and derived mode compatibility. Test execution, type-check, build and browser interaction have not been run for the compatibility update. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
+
+## Asset library split preview
+
+- The asset library can expand into a split view with the searchable asset list beside an isolated, automatically framed and slowly rotating 3D preview.
+- Selecting an item in split view previews it; **Place Asset** performs the placement explicitly. In the compact library view, selecting an asset continues to place it immediately.
+- The preview uses the existing catalog loader and cached source assets, with its own presentation scene and renderer. It does not mutate placed objects or gameplay state.
+- The catalog classifies assets under `art/environment/` as **Buildings**, separate from generic props and Other.
