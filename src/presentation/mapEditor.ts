@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType } from "./mapEditorData.js";
+import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType } from "./mapEditorData.js";
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
@@ -33,6 +33,7 @@ export class MapEditor {
   private readonly canvas: HTMLCanvasElement;
   private readonly library: HTMLElement;
   private readonly hierarchy: HTMLElement;
+  private readonly compatibility: HTMLElement;
   private readonly inspector: HTMLElement;
   private readonly status: HTMLElement;
   private readonly search: HTMLInputElement;
@@ -95,6 +96,8 @@ export class MapEditor {
           '<div class="map-editor-panel-heading"><strong>HIERARCHY</strong><small data-object-count>0 OBJECTS</small></div>' +
           '<div class="map-editor-hierarchy"></div>' +
           '<div class="map-editor-inspector-divider"></div>' +
+          '<section class="map-editor-mode-compatibility"><div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><small>MAP CONTENT CHECK</small></div><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section>' +
+          '<div class="map-editor-inspector-divider"></div>' +
           '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
           '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
           '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
@@ -106,6 +109,7 @@ export class MapEditor {
     this.canvas.tabIndex = 0;
     this.library = this.root.querySelector(".map-editor-library-list")!;
     this.hierarchy = this.root.querySelector(".map-editor-hierarchy")!;
+    this.compatibility = this.root.querySelector("[data-mode-compatibility]")!;
     this.inspector = this.root.querySelector(".map-editor-properties")!;
     this.status = this.root.querySelector(".map-editor-viewport-status")!;
     this.search = this.root.querySelector("[data-search]")!;
@@ -121,6 +125,7 @@ export class MapEditor {
     this.updateCamera();
     this.buildScene();
     this.buildLibrary();
+    this.refreshStatus();
     this.bind();
     this.resize();
     this.frame = requestAnimationFrame(this.animate);
@@ -339,6 +344,28 @@ export class MapEditor {
   private refreshStatus(): void {
     this.status.textContent = (this.map.name || "UNTITLED MAP").toUpperCase() + " · " + this.objects.size + " OBJECTS";
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
+    this.renderModeCompatibility();
+  }
+
+  private renderModeCompatibility(): void {
+    this.compatibility.replaceChildren();
+    const objects = [...this.objects.values()].map(({ data }) => data);
+    for (const mode of evaluateMapModeCompatibility(objects)) {
+      const item = document.createElement("div");
+      item.className = "map-editor-mode-status";
+      const heading = document.createElement("strong");
+      heading.textContent = mode.label;
+      const state = document.createElement("span");
+      state.className = mode.compatible ? "is-compatible" : "is-incomplete";
+      state.textContent = mode.compatible ? "CONTENT READY" : "INCOMPLETE";
+      item.append(heading, state);
+      if (mode.missingRequirements.length) {
+        const details = document.createElement("small");
+        details.textContent = mode.missingRequirements.join(" ");
+        item.append(details);
+      }
+      this.compatibility.append(item);
+    }
   }
 
   private setStatus(message: string): void { this.status.textContent = message; }
@@ -448,6 +475,7 @@ export class MapEditor {
     this.fallingObjects.clear();
     this.selectObject(undefined);
     this.refreshHierarchy();
+    this.refreshStatus();
   }
 
   private bind(): void {

@@ -2,6 +2,13 @@
 
 This page records current implementation and executed verification evidence. Historical cleanup notes and earlier results are retained below and in [the archived implementation ledger](documentation/archive/implementation-history-2026-12-14.md); they are not substitutes for verification of later changes.
 
+## Map Editor mode compatibility
+
+- Added a live, derived mode-content check to the local Map Editor. One map can qualify for Training Range and Checkpoint at the same time; requirements are recalculated from its spawn/objective markers and are not stored as a manually editable mode list.
+- Training Range requires a player-spawn marker. Checkpoint requires Team 1 and Team 2 spawns plus an objective point. Base Destruction remains incomplete because the current map format cannot represent team-owned destructible HQ structures; the editor reports that limitation rather than presenting a false pass.
+- These checks indicate authoring-content readiness only. Custom map files are still local JSON and are not loaded by the gameplay server.
+- Added focused compatibility tests. Tests, type-check, build and browser review have not been run in this environment.
+
 ## Current playable experiences
 
 | Experience | Current state | Main source |
