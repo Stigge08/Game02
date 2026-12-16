@@ -712,3 +712,12 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Moved Available Modes to a top strip, moved selected-object details into the left split panel beside Asset Library/Gameplay Markers, and kept the hierarchy on the right.
 - Added data-contract tests for nested-group round-tripping, inherited/overridden/unassigned ownership, invalid parent references/cycles, version 3 migration and inherited HQ team compatibility.
 - Verification not run: npm test, npm run check, npm run build, or browser interaction. Owner browser review is needed for the split-panel layout, nested group transforms, child overrides, duplication/deletion and save/reopen behavior.
+
+
+### Map Editor ownership and contextual left panel correction
+
+- Removed Team 1 group, Team 2 group and Add Child Group from Gameplay Markers. Grouping is performed by selecting existing objects and choosing **Create Group from Selection**; selected objects can also be moved into an existing selected group. No empty team/group markers are placed in the map.
+- Team Ownership remains a property on each selected object or group: inherit, Team 1, Team 2 or unassigned. Group membership controls nesting and shared transforms; team ownership is independent and inherited by children unless overridden.
+- The left panel is now contextual: no placed-object selection shows Asset Library and Gameplay Markers; selecting an object or group replaces those sections with Object Details; clearing selection restores the library. Available Modes remains at the top and Hierarchy remains on the right.
+- New assets, gameplay markers, HQ structures, groups and duplicated objects receive unique sequential names based on their type. Legacy unnamed objects receive names when loaded.
+- Automated tests, type-check, build and browser interaction have not been run for this correction. Owner review remains necessary for panel switching, ownership inheritance/overrides, grouping and unique names after duplicate/save/reopen.
