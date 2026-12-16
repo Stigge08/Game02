@@ -589,7 +589,7 @@ export class MapEditor {
   }
 
   private getNextObjectName(baseLabel: string): string {
-    const stem = baseLabel.trim().replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "") || "Object";
+    const stem = baseLabel.trim().replace(/_\d+$/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "") || "Object";
     const used = new Set<number>();
     for (const object of this.objects.values()) {
       const name = object.data.name ?? object.label;
