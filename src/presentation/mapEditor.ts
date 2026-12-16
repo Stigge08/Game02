@@ -25,6 +25,7 @@ export class MapEditor {
     new THREE.MeshStandardMaterial({ color: "#35443b", roughness: 1 }),
   );
   private readonly objects = new Map<string, PlacedObject>();
+  private readonly fallingObjects = new Map<PlacedObject, { targetY: number; velocity: number }>();
   private readonly loadedAssets = new Map<string, THREE.Object3D>();
   private readonly keys = new Set<string>();
   private readonly abort = new AbortController();
@@ -186,16 +187,16 @@ export class MapEditor {
       const direction = new THREE.Vector3();
       this.camera.getWorldDirection(direction);
       const position = this.camera.position.clone().addScaledVector(direction, 6);
-      position.y = 0;
       root.position.copy(position);
-      this.settleAtSurface(root);
       root.updateMatrixWorld(true);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
         scale: vectorTuple(root.scale),
       };
-      this.addPlacedObject({ data, root, label: entry.name });
+      const placed = { data, root, label: entry.name };
+      this.addPlacedObject(placed);
+      this.startDrop(placed);
       this.setStatus("PLACED " + entry.name.toUpperCase());
     } catch (error) {
       this.setStatus("ASSET LOAD FAILED: " + String(error));
@@ -353,6 +354,7 @@ export class MapEditor {
     const object = this.objects.get(this.selectedId);
     if (!object) return;
     this.scene.remove(object.root);
+    this.fallingObjects.delete(object);
     this.objects.delete(this.selectedId);
     this.selectObject(undefined);
     this.refreshStatus();
@@ -436,6 +438,7 @@ export class MapEditor {
   private clearObjects(): void {
     for (const object of this.objects.values()) this.scene.remove(object.root);
     this.objects.clear();
+    this.fallingObjects.clear();
     this.selectObject(undefined);
     this.refreshHierarchy();
   }
@@ -513,6 +516,7 @@ export class MapEditor {
     this.selectObject(root.userData.mapEditorId as string);
     const selected = this.objects.get(this.selectedId!);
     if (!selected) return;
+    this.fallingObjects.delete(selected);
     const point = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
       this.dragObject = selected;
@@ -555,22 +559,28 @@ export class MapEditor {
     }
   }
 
-  private settleAtSurface(root: THREE.Object3D): void {
-    root.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(root);
-    const bottomOffset = root.position.y - bounds.min.y;
-    const origin = new THREE.Vector3(root.position.x, 1000, root.position.z);
+  private startDrop(object: PlacedObject): void {
+    object.root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(object.root);
+    const bottomOffset = object.root.position.y - bounds.min.y;
+    const origin = new THREE.Vector3(object.root.position.x, 1000, object.root.position.z);
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
       this.groundMesh,
-      ...[...this.objects.values()].map((object) => object.root),
+      ...[...this.objects.values()].filter((other) => other !== object).map((other) => other.root),
     ];
     const support = this.raycaster.intersectObjects(supports, true)[0];
-    root.position.y = (support?.point.y ?? 0) + bottomOffset;
-    root.updateMatrixWorld(true);
+    const targetY = (support?.point.y ?? 0) + bottomOffset;
+    if (object.root.position.y <= targetY) {
+      object.root.position.y = targetY;
+      this.syncData(object);
+      return;
+    }
+    this.fallingObjects.set(object, { targetY, velocity: 0 });
   }
 
   private settlePlacedObject(object: PlacedObject): void {
+    this.fallingObjects.delete(object);
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
@@ -626,10 +636,24 @@ export class MapEditor {
     if (this.disposed) return;
     const delta = Math.min(this.clock.getDelta(), 0.05);
     this.moveCamera(delta);
+    this.updateFallingObjects(delta);
     this.selectionHelper?.update();
     this.renderer.render(this.scene, this.camera);
     this.frame = requestAnimationFrame(this.animate);
   };
+
+  private updateFallingObjects(delta: number): void {
+    for (const [object, fall] of this.fallingObjects) {
+      fall.velocity -= 24 * delta;
+      object.root.position.y += fall.velocity * delta;
+      if (object.root.position.y <= fall.targetY) {
+        object.root.position.y = fall.targetY;
+        this.fallingObjects.delete(object);
+        this.syncData(object);
+        if (object.data.id === this.selectedId) this.renderInspector();
+      }
+    }
+  }
 
   private resize(): void {
     const rect = this.canvas.getBoundingClientRect();
