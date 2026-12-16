@@ -33,6 +33,11 @@ describe("custom map file data", () => {
     expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 4 });
   });
 
+  it("migrates version 3 maps to the nested-group format", () => {
+    const legacy = { formatVersion: 3, id: "v3", name: "Version three", objects: [marker("team", "team-1-spawn")] };
+    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 4 });
+  });
+
   it("round-trips a team-owned HQ with optional attached supply lockers", () => {
     const map = createEmptyMap();
     map.objects.push({
@@ -172,6 +177,18 @@ describe("custom map file data", () => {
     const a = { ...group, id: "a", parentId: "b" };
     const b = { ...group, id: "b", parentId: "a" };
     expect(() => parseCustomMap({ ...base, objects: [a, b] })).toThrow(/cycle/);
+  });
+
+  it("qualifies destructible HQs through inherited Team group ownership", () => {
+    const modes = evaluateMapModeCompatibility([
+      marker("blue-spawn", "team-1-spawn"),
+      marker("red-spawn", "team-2-spawn"),
+      { id: "team-1", kind: "group", name: "Team 1", teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "team-2", kind: "group", name: "Team 2", teamOwner: 2, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq-1", kind: "structure-group", assetId: "radar-hq", parentId: "team-1", structureGroup: createStructureGroupData(1), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq-2", kind: "structure-group", assetId: "radar-hq", parentId: "team-2", structureGroup: createStructureGroupData(2), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ]);
+    expect(modes.find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
   });
 
   it("allows one map to qualify for multiple modes", () => {
