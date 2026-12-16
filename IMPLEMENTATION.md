@@ -648,7 +648,7 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 
 ### Map Editor asset variants and collapsible panels
 
-- Grouped authored `*-standard` / `*-upgraded` model pairs into one Map Editor library entry. The selected asset exposes a Standard/Upgraded property selector; switching replaces the previewed model and saves the exact selected asset ID. The full catalog still retains both source models for other tools and class-loadout references.
+- Grouped authored `*-standard` / `*-upgraded` model pairs into one Map Editor library entry, and grouped the sentry standard/light/heavy models into one Sentry Gun entry. The selected asset exposes a variant selector; switching replaces the model and saves the exact selected asset ID. The full catalog still retains all source models for other tools and class-loadout references.
 - Added a vertical wireframe capture-volume preview to objective markers. Its radius and height update with the configured values, alongside the existing ground ring.
 - Added independent minimize/expand controls to Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties.
 - Added `documentation/map-editor-v1-example.json`, a legacy-format marker-only map that can be opened to verify version 1 migration to version 2.
