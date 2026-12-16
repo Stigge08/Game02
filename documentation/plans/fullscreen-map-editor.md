@@ -48,7 +48,7 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 
 ## Verification
 
-Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1 migration, typed marker configuration, invalid transforms/settings and derived mode compatibility. The HQ structure-group data-contract tests have been added but have not yet been run; type-check, build and browser interaction also remain unverified for this increment. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
+Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1/2/3 migrations, typed marker configuration, nested group ownership and hierarchy validation, invalid transforms/settings and derived mode compatibility. Tests, type-check, build and browser interaction have not yet been run for this increment; owner review remains necessary for layout, group transforms, save/reopen and placement behavior. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
 
 ## Marker and workspace layout correction
 
@@ -112,7 +112,7 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Upgradeable authored asset families are grouped into one Map Editor library entry: every `*-standard` / `*-upgraded` pair is grouped automatically; sentry models share one Sentry Gun entry; all armor models share one Armor entry; and all helmet models share one Helmet entry. In compact mode, placing a grouped entry uses its first (default) variant. Split Preview lets the user choose a variant before dropping or manually placing it. The placed asset also exposes a variant selector in Properties; the selected model ID is saved with the map.
 - Objective markers show a vertical wireframe capture volume as well as the ground radius; both dimensions follow the marker settings.
 - Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently. Minimizing Asset Library gives the Gameplay Markers section the freed space. Asset results and the right-side inspector have independent vertical scrolling.
-- A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 3.
+- A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 4.
 
 
 ## Nested team hierarchy and workspace layout
