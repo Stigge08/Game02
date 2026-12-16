@@ -675,7 +675,7 @@ export class MapEditor {
     const addAttachment = (kind: StructureAttachment["kind"]) => {
       const attachment: StructureAttachment = {
         id: crypto.randomUUID(), kind,
-        position: [group.attachments.length * 1.1 - 1.1, 0, -1.5],
+        position: [-2.35 + group.attachments.length * 1.1, 0, -3.27],
         rotation: [0, 0, 0], scale: [1, 1, 1],
       };
       group.attachments.push(attachment);
