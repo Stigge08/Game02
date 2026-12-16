@@ -76,6 +76,7 @@ export class MapEditor {
   private dragPointerY = 0;
   private dragStarted = false;
   private lookActive = false;
+  private panActive = false;
   private pointerX = 0;
   private pointerY = 0;
   private yaw = Math.PI * 0.25;
@@ -138,7 +139,7 @@ export class MapEditor {
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
-          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT · SHIFT+CLICK ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · CLICK SELECT · SHIFT+CLICK ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -672,23 +673,31 @@ export class MapEditor {
     attachmentHeading.className = "map-editor-selected-name";
     attachmentHeading.textContent = "ATTACHED SUPPLY LOCKERS · " + group.attachments.length;
     this.inspector.append(attachmentHeading);
-    const addAttachment = (kind: StructureAttachment["kind"]) => {
+    const addAttachment = async (kind: StructureAttachment["kind"]) => {
       const attachment: StructureAttachment = {
         id: crypto.randomUUID(), kind,
         position: [-2.35 + group.attachments.length * 1.1, 0, -3.27],
         rotation: [0, 0, 0], scale: [1, 1, 1],
       };
       group.attachments.push(attachment);
-      this.addStructureAttachmentVisual(selected, attachment);
+      try {
+        await this.addStructureAttachmentVisual(selected, attachment);
+      } catch (error) {
+        group.attachments = group.attachments.filter((item) => item.id !== attachment.id);
+        this.setStatus("SUPPLY LOCKER ASSET LOAD FAILED: " + String(error));
+        this.renderInspector();
+        return;
+      }
+      if (this.objects.get(selected.data.id) !== selected) return;
       this.recordHistory();
       this.renderInspector();
     };
     const addAmmo = document.createElement("button");
     addAmmo.type = "button"; addAmmo.textContent = "＋ ADD AMMO LOCKER";
-    addAmmo.addEventListener("click", () => addAttachment("ammo"), { signal: this.abort.signal });
+    addAmmo.addEventListener("click", () => { void addAttachment("ammo"); }, { signal: this.abort.signal });
     const addMedical = document.createElement("button");
     addMedical.type = "button"; addMedical.textContent = "＋ ADD MEDICAL LOCKER";
-    addMedical.addEventListener("click", () => addAttachment("medical"), { signal: this.abort.signal });
+    addMedical.addEventListener("click", () => { void addAttachment("medical"); }, { signal: this.abort.signal });
     this.inspector.append(addAmmo, addMedical);
 
     for (const attachment of group.attachments) {
@@ -723,20 +732,20 @@ export class MapEditor {
     this.inspector.append(note);
   }
 
-  private addStructureAttachmentVisual(selected: PlacedObject, attachment: StructureAttachment): void {
-    const root = new THREE.Group();
+  private async addStructureAttachmentVisual(selected: PlacedObject, attachment: StructureAttachment): Promise<void> {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === "supply-locker");
+    if (!entry?.url) throw new Error("The authored supply-locker asset is unavailable.");
+    let source = this.loadedAssets.get(entry.id);
+    if (!source) {
+      source = (await this.loader.loadAsync(entry.url)).scene;
+      this.loadedAssets.set(entry.id, source);
+    }
+    if (this.disposed) return;
+    const root = source.clone(true);
     root.name = "hq-attachment-" + attachment.id;
     root.position.set(...attachment.position);
     root.rotation.set(...attachment.rotation);
     root.scale.set(...attachment.scale);
-    const color = attachment.kind === "ammo" ? "#c39a4a" : "#6eaa82";
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.25, 0.6),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
-    body.position.y = 0.65;
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.82, 0.035),
-      new THREE.MeshStandardMaterial({ color: "#29332d", roughness: 0.9 }));
-    door.position.set(0, 0.65, 0.315);
-    root.add(body, door);
     selected.root.add(root);
   }
 
@@ -1013,7 +1022,7 @@ export class MapEditor {
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
         const placed = { data, root, label: data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name };
-        if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) this.addStructureAttachmentVisual(placed, attachment);
+        if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) await this.addStructureAttachmentVisual(placed, attachment);
         this.addPlacedObject(placed, false);
       }
       this.savedSnapshot = this.getMapSnapshot();
@@ -1021,33 +1030,6 @@ export class MapEditor {
       this.setStatus("LOADED " + parsed.name.toUpperCase());
     } catch (error) {
       this.setStatus("MAP LOAD FAILED: " + String(error));
-    }
-  }
-
-  private async placeStructureGroup(team: 1 | 2): Promise<void> {
-    const entry = ASSET_CATALOG.find((asset) => asset.id === "radar-hq");
-    if (!entry?.url) { this.setStatus("RADAR HQ ASSET IS UNAVAILABLE"); return; }
-    try {
-      let source = this.loadedAssets.get(entry.id);
-      if (!source) {
-        source = (await this.loader.loadAsync(entry.url)).scene;
-        this.loadedAssets.set(entry.id, source);
-      }
-      const root = source.clone(true);
-      const direction = new THREE.Vector3();
-      this.camera.getWorldDirection(direction);
-      root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
-      const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq",
-        structureGroup: createStructureGroupData(team),
-        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
-      };
-      const placed = { data, root, label: "Team " + team + " HQ" };
-      this.addPlacedObject(placed);
-      if (this.forceGravityInput.checked) this.startDrop(placed);
-      this.setStatus("PLACED TEAM " + team + " DESTRUCTIBLE HQ · ADD LOCKERS IN PROPERTIES");
-    } catch (error) {
-      this.setStatus("HQ STRUCTURE LOAD FAILED: " + String(error));
     }
   }
 
@@ -1148,8 +1130,8 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
-    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; });
+    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = "crosshair"; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
@@ -1168,6 +1150,12 @@ export class MapEditor {
     this.canvas.setPointerCapture(event.pointerId);
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
+    if (event.button === 1) {
+      event.preventDefault();
+      this.panActive = true;
+      this.canvas.style.cursor = "grabbing";
+      return;
+    }
     if (event.button === 2) {
       this.lookActive = true;
       return;
@@ -1209,6 +1197,14 @@ export class MapEditor {
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
     if (this.transformControls.dragging) return;
+    if (this.panActive) {
+      const panSpeed = Math.max(this.camera.position.y, 1) * 0.004;
+      const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      this.camera.position.addScaledVector(right, -dx * panSpeed);
+      this.camera.position.addScaledVector(forward, dy * panSpeed);
+      return;
+    }
     if ((this.pendingPlacement || this.pendingMarker) && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
     if (this.lookActive) {
       this.yaw -= dx * 0.004;
