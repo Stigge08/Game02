@@ -602,3 +602,23 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added bounded (50-state), in-memory undo/redo for placement, deletion, duplication, completed transforms, mirroring and map-name edits. Added toolbar controls and Ctrl/Cmd+Z, Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z shortcuts.
 - Loading or creating a new map resets history. Saving retains history and the existing version 1 JSON map contract is unchanged.
 - Verification not run: focused tests, full test suite, type-check and production build. Browser review remains necessary for undo/redo across all edit types, gravity-settled placement, save/undo dirty-state behavior and keyboard shortcuts.
+
+
+### Map Editor multi-selection (feature branch)
+
+- Added additive/toggle selection with Shift-click in the viewport and hierarchy, combined selection bounds, and a shared transform pivot for grouped Move/Rotate gizmos.
+- Manual dragging, gizmo transforms, duplication, deletion and Q/E rotation operate on the selected group. Mirror X/Z applies only to selected authored assets; gameplay markers are skipped. Numeric properties remain available for a single selection.
+- Added focused tests for the selection-state helper. Full tests, type-check, build and browser verification have not yet been run.
+
+
+### Map Editor Shift-selection camera fix
+
+- Removed Shift as the camera-descend input. Shift-click can now add/remove objects in the viewport and hierarchy without also moving the editor camera downward.
+- No test/build/browser playtest has been run for this small input correction.
+
+
+### Map Editor optional Force Gravity
+
+- Added a default-enabled **Force Gravity** option in Transform Tools. It controls gravity-based asset drops and manual placement settling, and constrains selected geometry to remain above the ground during numeric, gizmo and manual group transforms.
+- Disabling it stops active editor drops and permits deliberate underground placement. Re-enabling it lifts the current selection above ground when needed.
+- The option is editor-only; map format and server gameplay physics are unchanged. Automated checks and browser playtesting have not yet been run for this increment.

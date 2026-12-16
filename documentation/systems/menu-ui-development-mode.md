@@ -45,7 +45,7 @@ Tools are always visible under Settings > Tools. Their presence does not grant p
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
 - **Asset Browser:** dynamically discovers authored GLB files, previews models and embedded clips, filters canonical class default loadouts, and previews runtime explosion presets/fire effects. Selecting the procedural soldier rig exposes an **Open Character Rig** action.
 - **Character Rig:** opens the isolated procedural locomotion, animation and ragdoll showcase with focus, speed, pause, restart and downed-revive controls.
-- **Map Editor:** opens a full-screen, isolated Three.js workspace for creating local custom maps. It reuses the authored GLB asset catalogue, supports asset placement, player/team/bot spawn markers, ammo/medical supply markers and objective markers, pointer-positioned manual asset and marker placement previews (click to confirm, Escape to cancel), click-to-select and drag movement, gravity-based asset drops onto ground/object surfaces, mouse-wheel camera zoom, Move/Rotate transform gizmos with optional 0.5 m / 15° snapping, numeric transforms, rotation, duplicate/delete, and versioned JSON import/export. Its Available Modes panel derives Training Range and Checkpoint content readiness from required markers and reports missing requirements; one map can qualify for multiple modes. Base Destruction remains incomplete until team-owned destructible HQ structures are representable. These are authoring checks only: custom maps are not yet loadable in gameplay. The editor is available to all players, but saves only local files; it does not edit an active game room, overwrite official maps or upload anything to the server.
+- **Map Editor:** opens a full-screen, isolated Three.js workspace for creating local custom maps. It reuses the authored GLB asset catalogue, supports asset placement, player/team/bot spawn markers, ammo/medical supply markers and objective markers, pointer-positioned manual asset and marker placement previews (click to confirm, Escape to cancel), click-to-select and drag movement, Shift-click multi-selection in the viewport and hierarchy, gravity-based asset drops onto ground/object surfaces, mouse-wheel camera zoom, Move/Rotate transform gizmos with optional 0.5 m / 15° snapping, optional Force Gravity grounding (prevents selected geometry from extending below ground and settles new placements), numeric transforms, rotation, duplicate/delete, and versioned JSON import/export. Its Available Modes panel derives Training Range and Checkpoint content readiness from required markers and reports missing requirements; one map can qualify for multiple modes. Base Destruction remains incomplete until team-owned destructible HQ structures are representable. These are authoring checks only: custom maps are not yet loadable in gameplay. The editor is available to all players, but saves only local files; it does not edit an active game room, overwrite official maps or upload anything to the server.
 
 The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Objective modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 
@@ -119,3 +119,16 @@ The Deploy/Settings menu displays connected human clients across active game roo
 - Added bounded, in-memory undo/redo history (50 states) for completed map edits: placement, deletion, duplication, object transforms, mirroring and map-name changes.
 - Toolbar controls and Ctrl/Cmd+Z, Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z provide undo/redo. Opening a map or starting a new map resets the history baseline; saving does not discard history.
 - History is local to the editor session and does not alter the custom map JSON schema. Automated tests, type-check, build and browser interaction have not yet been run.
+
+
+### Map Editor multi-selection
+
+- Added Shift-click multi-selection in both the viewport and hierarchy, combined selection bounds, and a shared Move/Rotate gizmo pivot.
+- Group dragging, gizmo transforms, duplication, deletion, Q/E rotation and asset mirroring operate on the selected set. Relative spacing is preserved during group transforms; numeric properties remain single-object only.
+- Automated verification and browser interaction review are pending for selection toggling, group movement/rotation, mixed marker/asset selections, duplication/deletion and save/reopen fidelity.
+
+
+Map Editor input note: Shift is reserved for additive/toggle selection and does not move the camera vertically.
+
+
+The Map Editor's **Force Gravity** option is enabled by default. It settles new asset placements onto supporting surfaces and prevents selected objects from extending below ground after transforms. Disabling it stops active editor drops and permits deliberate underground placement; this setting affects only the editor.
