@@ -13,7 +13,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
-- Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
+- Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. The optional **Force Gravity** toggle keeps placed/transformed objects above the ground; when disabled, placement and transforms can intentionally move objects below ground and ongoing editor drops stop. Dragged single objects settle onto the surface beneath them while the option is enabled.
 - Q/E rotate the selection in 15° steps.
 - Move/Rotate transform gizmos attach to the selected object or the combined group pivot. Use G for Move and R for Rotate; the inspector buttons provide the same controls. Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting object after a gizmo drag.
 - Edit position, rotation and scale numerically.
@@ -94,3 +94,10 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 
 
 - Shift is reserved for additive/toggle selection and no longer doubles as camera descent, preventing the camera from moving while Shift-clicking objects or hierarchy entries.
+
+
+### Optional force gravity
+
+- **Force Gravity** is enabled by default in Transform Tools. When enabled, new asset drops fall onto their supporting surface, manual placement previews settle onto the surface under the pointer, and transforms are constrained so the selected geometry cannot extend below ground level.
+- Disable **Force Gravity** to stop active editor drops and allow intentional below-ground placement. Re-enable it to lift the current selection above ground if necessary; it applies to future placements and transforms as well.
+- This is a local editor placement aid only. It does not change the map file format or runtime physics.
