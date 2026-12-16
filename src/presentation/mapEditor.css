@@ -544,3 +544,144 @@
     grid-template-rows: minmax(0, 1fr);
   }
 }
+
+
+/* Final workspace layout: compact library by default, wider only for split preview. */
+.map-editor-workspace {
+  grid-template-columns: minmax(190px, 220px) minmax(0, 1fr) minmax(210px, 240px);
+}
+.map-editor-workspace.is-library-split {
+  grid-template-columns: minmax(380px, 42vw) minmax(0, 1fr) minmax(210px, 240px);
+}
+.map-editor-library {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 12px;
+}
+.map-editor-library-tools {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 58%) minmax(0, 42%);
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.map-editor-library.has-selection .map-editor-library-tools {
+  display: none;
+}
+.map-editor-library.has-selection .map-editor-selected-details {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.map-editor-selected-details > .map-editor-collapsible-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+.map-editor-selected-details .map-editor-properties {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.map-editor-selected-details > [data-collapsible="transform-tools"] {
+  flex: 0 0 auto;
+  border-top: 1px solid #405047;
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.map-editor-selected-details .map-editor-transform-tools {
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.map-editor-selected-details .map-editor-transform-tools label,
+.map-editor-selected-details .map-editor-mirror-tools {
+  grid-column: 1 / -1;
+}
+
+/* Available Modes is a full-width footer below the viewport and side panels. */
+.map-editor-modebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 0;
+  padding: 9px 16px 10px;
+  border-top: 1px solid #536257;
+  border-bottom: 0;
+  gap: 6px;
+}
+.map-editor-modebar > .map-editor-panel-heading {
+  width: 100%;
+  margin: 0;
+}
+.map-editor-modebar > .map-editor-collapsible-body {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-modebar .map-editor-mode-compatibility {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.map-editor-modebar .map-editor-mode-status {
+  min-width: 0;
+  width: 100%;
+}
+.map-editor-modebar .map-editor-mode-compatibility > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* Split Preview widens the library and gives its list and preview equal columns. */
+.map-editor-workspace.is-library-split .map-editor-library.is-split-view .map-editor-library-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.map-editor-library.is-split-view .map-editor-asset-preview canvas {
+  width: 100%;
+  height: clamp(180px, 30vh, 340px);
+}
+@media (max-width: 1100px) {
+  .map-editor-workspace,
+  .map-editor-workspace.is-library-split {
+    grid-template-columns: minmax(280px, 36vw) minmax(0, 1fr);
+  }
+  .map-editor-workspace.is-library-split {
+    grid-template-columns: minmax(360px, 46vw) minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .map-editor-workspace,
+  .map-editor-workspace.is-library-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-editor-workspace.is-library-split .map-editor-library {
+    max-height: 48vh;
+  }
+  .map-editor-library.has-selection {
+    min-height: 240px;
+  }
+  .map-editor-modebar .map-editor-mode-compatibility {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .map-editor-modebar {
+    padding: 8px;
+  }
+  .map-editor-modebar .map-editor-mode-compatibility {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-editor-workspace.is-library-split .map-editor-library.is-split-view .map-editor-library-content {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
