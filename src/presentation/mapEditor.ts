@@ -71,9 +71,13 @@ export class MapEditor {
           '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
           '<div class="map-editor-library-list"></div>' +
           '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
-          '<button type="button" data-spawn="player" class="map-editor-place-marker">＋ Player spawn</button>' +
-          '<button type="button" data-spawn="team-1" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
-          '<button type="button" data-spawn="team-2" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
+          '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
+          '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
+          '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
+          '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
+          '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
+          '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
+          '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · LEFT DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
@@ -454,8 +458,8 @@ export class MapEditor {
       this.map.name = this.mapName.value.trim() || "Untitled Map";
       this.refreshStatus();
     });
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-spawn]")) {
-      button.addEventListener("click", () => this.placeSpawn(button.dataset.spawn as SpawnMarkerType));
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-marker]")) {
+      button.addEventListener("click", () => this.placeMarker(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
     }
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
