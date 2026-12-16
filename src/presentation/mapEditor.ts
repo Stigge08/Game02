@@ -8,7 +8,7 @@ import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from ".
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[] };
+type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
@@ -62,6 +62,7 @@ export class MapEditor {
   private readonly forceGravityInput: HTMLInputElement;
   private readonly selectionOverlay: HTMLElement;
   private readonly selectionBox = new THREE.Box3();
+  private boundsOutline?: THREE.LineLoop;
   private snapEnabled = true;
   private transformMode: "translate" | "rotate" = "translate";
   private selectionHelper?: THREE.Box3Helper;
@@ -160,6 +161,7 @@ export class MapEditor {
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
           '<div class="map-editor-selection-rectangle" aria-hidden="true"></div>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · BOX SELECT OR CLICK/DRAG · SHIFT ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-bounds-panel"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><span data-bounds-mode>AUTO</span></div><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -227,6 +229,7 @@ export class MapEditor {
     this.updateCamera();
     this.buildScene();
     this.buildLibrary();
+    this.updatePlayableBounds(true);
     this.refreshStatus();
     this.bind();
     this.resize();
@@ -246,6 +249,10 @@ export class MapEditor {
     const grid = new THREE.GridHelper(500, 250, "#a9b79c", "#66766a");
     grid.position.y = 0.005;
     this.scene.add(grid);
+    this.boundsOutline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#d5ed9c", transparent: true, opacity: 0.95 }));
+    this.boundsOutline.name = "playable-map-bounds";
+    this.boundsOutline.position.y = 0.045;
+    this.scene.add(this.boundsOutline);
     const axes = new THREE.AxesHelper(3);
     axes.position.set(0, 0.02, 0);
     this.scene.add(axes);
@@ -1197,9 +1204,70 @@ export class MapEditor {
   }
 
   private refreshStatus(): void {
+    this.updatePlayableBounds();
     this.status.textContent = (this.map.name || "UNTITLED MAP").toUpperCase() + " · " + this.objects.size + " OBJECTS";
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
     this.renderModeCompatibility();
+  }
+
+
+  private updatePlayableBounds(forcePanel = false): void {
+    const bounds = this.map.bounds;
+    if (bounds.mode === "auto") {
+      const world = new THREE.Box3();
+      for (const object of this.objects.values()) {
+        if (object.data.kind === "group") continue;
+        object.root.updateMatrixWorld(true);
+        world.expandByObject(object.root);
+      }
+      if (world.isEmpty()) {
+        bounds.minX = -25; bounds.maxX = 25; bounds.minZ = -25; bounds.maxZ = 25;
+      } else {
+        const padding = bounds.padding;
+        const minWidth = 40;
+        const width = Math.max(world.max.x - world.min.x, minWidth);
+        const depth = Math.max(world.max.z - world.min.z, minWidth);
+        const centerX = (world.min.x + world.max.x) * 0.5;
+        const centerZ = (world.min.z + world.max.z) * 0.5;
+        bounds.minX = centerX - width * 0.5 - padding;
+        bounds.maxX = centerX + width * 0.5 + padding;
+        bounds.minZ = centerZ - depth * 0.5 - padding;
+        bounds.maxZ = centerZ + depth * 0.5 + padding;
+      }
+    }
+    const points = [
+      new THREE.Vector3(bounds.minX, 0, bounds.minZ),
+      new THREE.Vector3(bounds.maxX, 0, bounds.minZ),
+      new THREE.Vector3(bounds.maxX, 0, bounds.maxZ),
+      new THREE.Vector3(bounds.minX, 0, bounds.maxZ),
+    ];
+    this.boundsOutline?.geometry.dispose();
+    this.boundsOutline!.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const mode = this.root.querySelector<HTMLElement>("[data-bounds-mode]");
+    if (mode) mode.textContent = bounds.mode.toUpperCase();
+    if (forcePanel || !this.root.querySelector("[data-bound]:focus")) {
+      for (const key of ["minX", "maxX", "minZ", "maxZ", "padding"] as const) {
+        const input = this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`);
+        if (input) input.value = String(Math.round(bounds[key] * 100) / 100);
+      }
+    }
+  }
+
+  private applyManualBounds(): void {
+    const read = (key: "minX" | "maxX" | "minZ" | "maxZ" | "padding") =>
+      Number(this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`)?.value);
+    const minX = read("minX"), maxX = read("maxX"), minZ = read("minZ"), maxZ = read("maxZ"), padding = read("padding");
+    if (![minX, maxX, minZ, maxZ, padding].every(Number.isFinite) ||
+        minX >= maxX || minZ >= maxZ || padding < 0 || padding > 500 ||
+        maxX - minX > 10000 || maxZ - minZ > 10000) {
+      this.setStatus("INVALID PLAYABLE BOUNDS · CHECK MIN/MAX AND PADDING");
+      this.updatePlayableBounds(true);
+      return;
+    }
+    this.map.bounds = { mode: "manual", minX, maxX, minZ, maxZ, padding };
+    this.updatePlayableBounds(true);
+    this.recordHistory();
+    this.setStatus("PLAYABLE BOUNDS UPDATED");
   }
 
   private renderModeCompatibility(): void {
@@ -1388,6 +1456,7 @@ export class MapEditor {
         this.addPlacedObject(placed, false);
       }
       this.map = parsed;
+      this.updatePlayableBounds(true);
       this.mapName.value = parsed.name;
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
@@ -1445,12 +1514,15 @@ export class MapEditor {
       this.clearObjects();
       this.saveFileHandle = undefined;
       this.map = createEmptyMap();
+      this.updatePlayableBounds(true);
       this.mapName.value = this.map.name;
       this.refreshStatus();
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
+    this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
+    this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => { this.map.bounds.mode = "auto"; this.updatePlayableBounds(true); this.recordHistory(); this.setStatus("PLAYABLE BOUNDS AUTO-FIT"); }, { signal: this.abort.signal });
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-library-preview"]')) button.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement), { signal: this.abort.signal });
     this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!.addEventListener("change", (event) => {
@@ -1891,6 +1963,7 @@ export class MapEditor {
     return {
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
+      bounds: { ...state.bounds },
       objects: state.objects.map((object) => ({
         data: JSON.parse(JSON.stringify(object.data)) as MapObjectData,
         root: object.root.clone(true),
@@ -1915,7 +1988,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds] };
+    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds } };
   }
 
   private updateHistoryButtons(): void {
@@ -1937,6 +2010,7 @@ export class MapEditor {
     const simplify = (state: MapEditorHistoryState) => ({
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
+      bounds: state.bounds,
       objects: state.objects.map(({ data, label }) => ({ data, label })),
     });
     if (this.historyCurrent && JSON.stringify(simplify(this.historyCurrent)) === JSON.stringify(simplify(next))) return;
@@ -1954,6 +2028,7 @@ export class MapEditor {
     this.fallingObjects.clear();
     this.mapName.value = state.mapName;
     this.map.name = state.mapName.trim() || "Untitled Map";
+    this.map.bounds = { ...state.bounds };
     for (const object of this.cloneHistoryState(state).objects) {
       object.root.userData.mapEditorId = object.data.id;
       object.root.position.set(...object.data.position);
