@@ -96,3 +96,7 @@
 .map-editor-actions button[data-action="undo"],
 .map-editor-actions button[data-action="redo"] { min-width: 58px; }
 .map-editor-actions button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+
+.map-editor-selection-count{grid-column:1/-1;font:11px monospace;color:#d5ed9c;letter-spacing:.08em}
+.map-editor-properties p{grid-column:1/-1;margin:0;color:#a8b8a7;font:10px/1.5 monospace}
