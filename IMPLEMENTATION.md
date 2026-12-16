@@ -746,3 +746,9 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Split View now has context-specific content: with no object selected it divides the Asset Library into a full-height asset list and 3D preview; with an object selected it divides Object Details and Transform Tools into two full-height columns. Both controls share the same state and update their labels when selection changes. The preview canvas grows to fill its pane rather than retaining a fixed partial-height canvas.
 - This remains authoring-content validation only. Custom-map structural damage, team-wide server aggregation and collapse still belong to the later runtime map-construction phase. Existing official Base Destruction aggregation is unchanged.
 - Verification not run: `npm test`, `npm run check`, `npm run build`, or browser layout interaction. Owner browser review remains required for both split-view contexts and Base Destruction mode readiness with ordinary building assets.
+
+
+### Map Editor Split View parent width correction
+
+- Confirmed the preview itself was present; the actual constraint was the outer workspace grid limiting the Asset Library parent to 42vw. Split View now allocates the parent library 1.75fr versus 1fr for the viewport on desktop, and 1.5fr versus 1fr at medium desktop widths. The right-side Hierarchy remains separate.
+- Child asset-list and preview columns continue to fill the parent. Browser layout verification has not been run.
