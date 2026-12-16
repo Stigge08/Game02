@@ -731,9 +731,16 @@ export class MapEditor {
     const descendants = new Set(this.getDescendantObjects(groupId).map((object) => object.data.id));
     const before = this.getMapObjects();
     const targetTeam = resolveMapObjectTeam(before, groupId);
+    const movingRoots = [...this.selectedIds].filter((id) => id !== groupId && !descendants.has(id)).filter((id) => {
+      let parentId = this.objects.get(id)?.data.parentId;
+      while (parentId) {
+        if (this.selectedIds.has(parentId)) return false;
+        parentId = this.objects.get(parentId)?.data.parentId;
+      }
+      return true;
+    });
     let moved = 0;
-    for (const id of this.selectedIds) {
-      if (id === groupId || descendants.has(id)) continue;
+    for (const id of movingRoots) {
       const object = this.objects.get(id);
       if (!object) continue;
       if (object.data.kind === "group" && this.getDescendantObjects(id).some((child) => child.data.id === groupId)) continue;
