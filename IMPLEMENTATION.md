@@ -684,3 +684,12 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Replaced the temporary geometry used for attached HQ lockers with clones of the existing authored `supply-locker` Blender/GLB asset. Ammo and medical attachment kinds remain separate data so their future runtime behavior can differ while sharing the current static locker model.
 - Removed a duplicate HQ placement method discovered while reviewing the open HQ Structure Groups branch; the retained implementation includes Team 1's mirrored orientation and the disposed-editor guard.
 - Verification not run for this update: `npm test`, `npm run check`, `npm run build`, or browser interaction. Owner review remains necessary for middle-mouse pan direction/sensitivity, interaction with pending placement and selection, and supply-locker model placement/orientation in both HQ orientations.
+
+
+### Map Editor map-file loading and saving
+
+- Loading a map now updates the Map Name field after all referenced assets and attached locker models have loaded successfully.
+- Saving uses the browser File System Access save picker when available. The picker prompts before replacing an existing file; the selected handle is reused for subsequent saves of the same filename. Creating or loading another map clears that target, and renaming the map prompts for a new target.
+- Browsers without the save picker fall back to downloads; those browsers may rename duplicate downloads and cannot guarantee overwrite behavior.
+- Fixed the map parser to accept version 2 as well as versions 1 and 3. Version 2 maps migrate to version 3 in memory; the existing v2 migration test covers the legacy marker format.
+- Verification not run for this update: `npm test`, `npm run check`, `npm run build`, or browser file-picker testing.
