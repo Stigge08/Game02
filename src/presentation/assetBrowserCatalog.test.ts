@@ -20,6 +20,14 @@ describe("unified asset browser catalog", () => {
       expect(mapAssets.some((asset) => asset.id === baseId.replace(/-standard$/, "-upgraded"))).toBe(false);
       expect(getAssetVariantGroup(baseId.replace(/-standard$/, "-upgraded"))?.standardId).toBe(baseId);
     }
+    const sentry = mapAssets.find((asset) => asset.id === "sentry-standard");
+    expect(sentry?.name).toBe("Sentry Gun");
+    expect(sentry?.variants).toEqual([
+      { id: "sentry-standard", label: "Standard" },
+      { id: "sentry-light", label: "Light" },
+      { id: "sentry-heavy", label: "Heavy" },
+    ]);
+    expect(mapAssets.some((asset) => asset.id === "sentry-light" || asset.id === "sentry-heavy")).toBe(false);
   });
   it("classifies authored model families from canonical ids and paths", () => {
     expect(getAssetCategory("assault-rifle")).toBe("weapons");
