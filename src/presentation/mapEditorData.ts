@@ -17,6 +17,46 @@ export type CustomMapData = {
   objects: MapObjectData[];
 };
 
+export type MapModeId = "training-range" | "checkpoint" | "base-destruction";
+export type MapModeCompatibility = {
+  id: MapModeId;
+  label: string;
+  compatible: boolean;
+  missingRequirements: string[];
+};
+
+/**
+ * Content validation only. A compatible result means the map contains the
+ * authoring data required by that mode; it does not mean the server can load
+ * custom maps yet.
+ */
+export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]): MapModeCompatibility[] {
+  const markerCount = (type: GameplayMarkerType) =>
+    objects.filter((object) => object.kind === "marker" && object.markerType === type).length;
+  const requirements = (checks: Array<{ valid: boolean; description: string }>) =>
+    checks.filter((check) => !check.valid).map((check) => check.description);
+
+  const trainingMissing = requirements([
+    { valid: markerCount("player-spawn") > 0, description: "Add at least one Player spawn." },
+  ]);
+  const checkpointMissing = requirements([
+    { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
+    { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
+    { valid: markerCount("objective") > 0, description: "Add an objective point." },
+  ]);
+  const baseMissing = requirements([
+    { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
+    { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
+    { valid: false, description: "Team-owned destructible HQ structures are not supported by the current map format yet." },
+  ]);
+
+  return [
+    { id: "training-range", label: "Training Range", compatible: trainingMissing.length === 0, missingRequirements: trainingMissing },
+    { id: "checkpoint", label: "Checkpoint", compatible: checkpointMissing.length === 0, missingRequirements: checkpointMissing },
+    { id: "base-destruction", label: "Base Destruction", compatible: baseMissing.length === 0, missingRequirements: baseMissing },
+  ];
+}
+
 export function createEmptyMap(name = "Untitled Map"): CustomMapData {
   return {
     formatVersion: MAP_FILE_FORMAT_VERSION,
