@@ -914,11 +914,6 @@ export class MapEditor {
     }, { signal: this.abort.signal });
     nameRow.append(nameInput);
     this.inspector.append(nameRow);
-    const addChild = document.createElement("button");
-    addChild.type = "button";
-    addChild.textContent = "＋ ADD CHILD GROUP";
-    addChild.addEventListener("click", () => this.createGroup(), { signal: this.abort.signal });
-    this.inspector.append(addChild);
     const note = document.createElement("p");
     note.textContent = "Moving this group moves every nested group and object with it. Child objects can still be selected and edited independently.";
     this.inspector.append(note);
