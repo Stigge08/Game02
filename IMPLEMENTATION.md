@@ -693,3 +693,11 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Browsers without the save picker fall back to downloads; those browsers may rename duplicate downloads and cannot guarantee overwrite behavior.
 - Fixed the map parser to accept version 2 as well as versions 1 and 3. Version 2 maps migrate to version 3 in memory; the existing v2 migration test covers the legacy marker format.
 - Verification not run for this update: `npm test`, `npm run check`, `npm run build`, or browser file-picker testing.
+
+
+### Map Editor box selection, camera views and gravity placement
+
+- Added a dedicated viewport Box Select tool with drag-rectangle selection based on projected object bounds. Shift-drag adds to the existing selection; a short click selects the object under the pointer. Added Top, Side (horizontal) and Free camera presets; box selection works in each view.
+- Force Gravity now searches for the nearest support beneath the current object placement height instead of raycasting from above the entire scene. This allows objects below roofs to settle on interior floors and detects sloped support surfaces. Top view placement can click through overhead geometry to lower authored surfaces.
+- Objective markers bypass obstruction raycasts and always snap to the ground plane, independent of the Force Gravity toggle.
+- Added unit coverage for screen-rectangle intersection. Automated tests, type-check, build and browser interaction have not yet been run. Owner review remains necessary for box selection in all views, placing inside roofed structures, sloped supports, and objective placement through obstructions.
