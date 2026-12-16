@@ -17,6 +17,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Q/E rotate the selection in 15° steps.
 - Move/Rotate transform gizmos attach to the selected object. Use G for Move and R for Rotate; the inspector buttons provide the same controls. Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting object after a gizmo drag.
 - Edit position, rotation and scale numerically.
+- Mirror selected authored assets across their local X or Z axis. Mirroring is stored as a signed scale in the existing version 1 transform data; gameplay markers are not mirrorable.
 - Hierarchy, duplicate and delete.
 - Save a versioned JSON map file locally and open a previously exported file.
 - Show live, derived compatibility checks for Training Range, Checkpoint and Base Destruction. A map can qualify for multiple modes; the list is recalculated from its gameplay markers rather than manually assigned.
