@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
@@ -804,19 +804,6 @@ export class MapEditor {
     heading.className = "map-editor-selected-name";
     heading.textContent = "HQ STRUCTURE";
     this.inspector.append(heading);
-    const teamRow = document.createElement("label");
-    teamRow.className = "map-editor-number-field";
-    teamRow.textContent = "TEAM OWNERSHIP";
-    const teamSelect = document.createElement("select");
-    teamSelect.append(new Option("Team 1", "1"), new Option("Team 2", "2"));
-    teamSelect.value = String(group.team);
-    teamSelect.addEventListener("change", () => {
-      group.team = Number(teamSelect.value) as 1 | 2;
-      selected.label = "Team " + group.team + " HQ";
-      this.refreshHierarchy(); this.refreshStatus(); this.recordHistory();
-    }, { signal: this.abort.signal });
-    teamRow.append(teamSelect); this.inspector.append(teamRow);
-
     const attachmentHeading = document.createElement("strong");
     attachmentHeading.className = "map-editor-selected-name";
     attachmentHeading.textContent = "ATTACHED SUPPLY LOCKERS · " + group.attachments.length;
@@ -1158,6 +1145,7 @@ export class MapEditor {
       return true;
     });
     const duplicates: PlacedObject[] = [];
+    const selectedDuplicateIds: string[] = [];
     const usedOutposts = new Set([...this.objects.values()].flatMap((object) => {
       const match = object.data.kind === "group" ? /^Outpost_(\d+)$/.exec(object.data.name ?? "") : null;
       return match ? [Number(match[1])] : [];
@@ -1198,15 +1186,12 @@ export class MapEditor {
         root.userData.mapEditorId = data.id;
         this.scene.add(root);
         duplicates.push(duplicate);
+        if (source === rootObject) selectedDuplicateIds.push(data.id);
         if (source === rootObject && this.selectedIds.size === 1 && data.kind !== "group") this.startDrop(duplicate);
       }
     }
     this.selectedIds.clear();
-    for (const id of selectedRoots) {
-      const source = this.objects.get(id);
-      const duplicate = duplicates.find((item) => item.data.parentId === source?.data.parentId && item.data.name === source?.data.name && item.data.kind === source?.data.kind);
-      if (duplicate) this.selectedIds.add(duplicate.data.id);
-    }
+    for (const id of selectedDuplicateIds) this.selectedIds.add(id);
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
