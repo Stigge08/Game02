@@ -14,7 +14,8 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; dragging begins only after pointer movement, avoiding accidental movement on selection.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
-- Q/E rotate the selection.
+- Q/E rotate the selection in 15° steps.
+- Move/Rotate transform gizmos attach to the selected object. Use G for Move and R for Rotate; the inspector buttons provide the same controls. Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting object after a gizmo drag.
 - Edit position, rotation and scale numerically.
 - Hierarchy, duplicate and delete.
 - Save a versioned JSON map file locally and open a previously exported file.
@@ -31,7 +32,7 @@ The parser rejects unsupported versions, malformed metadata, unknown object kind
 ## Next phases
 
 1. **Owner UX review:** verify fullscreen layout, camera controls, selection/drag behavior, asset coverage and local save/load in a browser.
-2. **Placement workflow:** add move/rotate gizmos, grid/ground snapping, undo/redo and multi-selection.
+2. **Placement workflow:** complete the initial move/rotate gizmos and optional translation/rotation snapping; undo/redo and multi-selection remain future increments.
 3. **Gameplay entities:** add typed ammo/medical supply placements, bot spawns, objective/capture-zone configuration and team-owned destructible structure groups. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
 4. **Runtime map construction:** define a shared engine-neutral map schema and build the same map on client presentation and authoritative server gameplay. Keep Three.js/Rapier/Colyseus types out of `shared/`.
 5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients. Only modes whose complete runtime requirements are met may be selected.
@@ -68,3 +69,11 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - **Drop in Front** creates the asset 20 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
 - **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel. **Drop in Front** now starts 20 metres ahead of the editor camera before gravity settles the asset.
 - The compact library retains its existing one-click automatic placement behavior.
+
+
+### Transform gizmos and snapping
+
+- Added Move and Rotate gizmos for the selected object, with inspector controls and G/R shortcuts. G is used for Move rather than W so it does not conflict with the editor camera's WASD navigation.
+- Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting surface when a gizmo drag ends.
+- This is editor-only presentation and does not change the version 1 map contract or server gameplay authority. Undo/redo and multi-selection remain outstanding.
+- Automated tests, type-check, build and browser interaction have not been run for this increment. Owner review remains necessary for axis dragging, snap increments, stacked-object settling and save/reopen transform fidelity.
