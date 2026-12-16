@@ -152,11 +152,11 @@ export class MapEditor {
           '<section class="map-editor-collapsible map-editor-selected-details" data-collapsible="properties">' +
             '<div class="map-editor-panel-heading"><strong>OBJECT DETAILS</strong><div class="map-editor-heading-actions"><small>SELECTION</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Object Details" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body"><div class="map-editor-properties">Select an object to edit its transform.</div><div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div></div>' +
-          '</section>' +
             '<section class="map-editor-collapsible" data-collapsible="transform-tools">' +
               '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><div class="map-editor-heading-actions"><small>GIZMO</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Transform Tools" title="Minimize">−</button></div></div>' +
               '<div class="map-editor-collapsible-body"><div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div></div>' +
             '</section>' +
+          '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
