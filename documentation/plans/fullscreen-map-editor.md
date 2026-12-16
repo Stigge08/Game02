@@ -54,3 +54,11 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - The catalog classifies assets under `art/environment/` as **Buildings**, separate from generic props and Other.
 - Every asset shown in the library must have an intentional category. Maintain category rules in `src/presentation/assetBrowserCatalog.ts`, in `AssetCategory` and `getAssetCategory(id, source)`. Add an ID- or source-folder rule for each new asset/family; use **Other** only for reviewed assets that genuinely do not fit an existing category.
 - When adding or changing a category, update the category filter labels in both `src/presentation/assetBrowser.ts` and `src/presentation/mapEditor.ts`, and cover the classification with tests in `src/presentation/assetBrowserCatalog.test.ts`.
+
+
+### Split-view placement actions
+
+- In Split Preview, selecting an asset only loads it into the preview; it does not place anything in the map.
+- **Drop in Front** creates the asset 12 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
+- **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel.
+- The compact library retains its existing one-click automatic placement behavior.
