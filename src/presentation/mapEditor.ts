@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, parseCustomMap, type CustomMapData, type MapObjectData, type SpawnMarkerType } from "./mapEditorData.js";
+import { createEmptyMap, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType } from "./mapEditorData.js";
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
@@ -193,9 +193,27 @@ export class MapEditor {
     }
   }
 
-  private placeSpawn(type: SpawnMarkerType): void {
+  private markerLabel(type: GameplayMarkerType): string {
+    const labels: Record<GameplayMarkerType, string> = {
+      "player-spawn": "Player Spawn", "team-1-spawn": "Team 1 Spawn", "team-2-spawn": "Team 2 Spawn",
+      "bot-spawn": "Bot Spawn", "ammo-crate": "Ammo Crate", "medical-crate": "Medical Crate", objective: "Objective Point",
+    };
+    return labels[type];
+  }
+
+  private markerColor(type: GameplayMarkerType): string {
+    if (type === "team-1-spawn") return "#5da7d7";
+    if (type === "team-2-spawn") return "#d97870";
+    if (type === "ammo-crate") return "#e0b65f";
+    if (type === "medical-crate") return "#75c58c";
+    if (type === "objective") return "#d3a0ed";
+    if (type === "bot-spawn") return "#e58f52";
+    return "#d4dca0";
+  }
+
+  private placeMarker(type: GameplayMarkerType): void {
     const root = new THREE.Group();
-    const color = type === "team-1" ? "#5da7d7" : type === "team-2" ? "#d97870" : "#d4dca0";
+    const color = this.markerColor(type);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32),
       new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 }));
     ring.rotation.x = -Math.PI / 2;
@@ -213,9 +231,9 @@ export class MapEditor {
     this.camera.getWorldDirection(direction);
     root.position.copy(this.camera.position.clone().addScaledVector(direction, 6));
     root.position.y = 0;
-    const label = type === "player" ? "Player Spawn" : type === "team-1" ? "Team 1 Spawn" : "Team 2 Spawn";
+    const label = this.markerLabel(type);
     const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "spawn", spawnType: type,
+      id: crypto.randomUUID(), kind: "marker", markerType: type,
       position: vectorTuple(root.position), rotation: [0, 0, 0], scale: [1, 1, 1],
     };
     this.addPlacedObject({ data, root, label });
@@ -365,8 +383,8 @@ export class MapEditor {
       this.map = parsed;
       this.mapName.value = parsed.name;
       for (const data of parsed.objects) {
-        if (data.kind === "spawn") {
-          this.placeSpawnFromData(data);
+        if (data.kind === "marker") {
+          this.placeMarkerFromData(data);
           continue;
         }
         const entry = libraryAssets.find((asset) => asset.id === data.assetId);
@@ -388,10 +406,10 @@ export class MapEditor {
     }
   }
 
-  private placeSpawnFromData(data: MapObjectData): void {
-    const type = data.spawnType ?? "player";
+  private placeMarkerFromData(data: MapObjectData): void {
+    const type = data.markerType ?? "player-spawn";
     const root = new THREE.Group();
-    const color = type === "team-1" ? "#5da7d7" : type === "team-2" ? "#d97870" : "#d4dca0";
+    const color = this.markerColor(type);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32), new THREE.MeshStandardMaterial({ color }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
@@ -402,7 +420,7 @@ export class MapEditor {
     root.position.set(...data.position);
     root.rotation.set(...data.rotation);
     root.scale.set(...data.scale);
-    this.addPlacedObject({ data, root, label: type === "player" ? "Player Spawn" : type === "team-1" ? "Team 1 Spawn" : "Team 2 Spawn" });
+    this.addPlacedObject({ data, root, label: this.markerLabel(type) });
   }
 
   private clearObjects(): void {
