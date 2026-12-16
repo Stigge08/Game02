@@ -535,3 +535,9 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added mouse-wheel camera zoom. Clicking an object selects it; pointer movement beyond a small threshold starts dragging so a simple selection click does not move it.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the highest intersected surface of another placed object. Gameplay markers are placed directly on a support surface. Dragged objects recalculate their support height as they move, keeping them on the ground or on top of nearby objects. This is editor placement behavior only; it does not add runtime physics or server gameplay entities.
 - No automated tests, type-check, build or browser playtest were run for this update. Owner browser review remains necessary for wheel direction/sensitivity, selecting without moving, drag placement on uneven/overlapping assets, and saved transforms.
+
+### Map Editor split asset preview and building category
+
+- Added an optional **Split Preview** mode to the Map Editor asset library. The searchable list remains alongside an isolated 3D preview; selecting an asset previews it and the explicit Place Asset action adds it to the map. The compact library retains its existing one-click placement behavior.
+- Added a Buildings catalog category for assets discovered under `art/environment/`. This currently includes `field-outpost`, `radar-hq` and the `base-hq-facade` kit; the latter is a modular building-art asset rather than a complete standalone HQ.
+- Added catalog classification regression assertions. Tests, type-check, build and browser preview/layout checks have not yet been run.
