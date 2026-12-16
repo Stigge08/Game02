@@ -498,8 +498,9 @@ export class MapEditor {
     if (recordHistory) this.recordHistory();
   }
 
-  private selectObject(id?: string): void {
+  private selectObject(id?: string, updateHistorySelection = true): void {
     this.selectedId = id;
+    if (updateHistorySelection && this.historyCurrent) this.historyCurrent.selectedId = id;
     const selectedForGizmo = id ? this.objects.get(id) : undefined;
     if (selectedForGizmo) this.transformControls.attach(selectedForGizmo.root);
     else this.transformControls.detach();
@@ -623,7 +624,7 @@ export class MapEditor {
     this.scene.remove(object.root);
     this.fallingObjects.delete(object);
     this.objects.delete(this.selectedId);
-    this.selectObject(undefined);
+    this.selectObject(undefined, false);
     this.refreshStatus();
     this.recordHistory();
   }
@@ -763,8 +764,8 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
-    this.canvas.addEventListener("pointercancel", () => { this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
@@ -891,9 +892,9 @@ export class MapEditor {
   private onKeyDown(event: KeyboardEvent): void {
     if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.requestClose(); return; }
     const target = event.target as HTMLElement | null;
+    if ((event.ctrlKey || event.metaKey) && event.code === "KeyZ" && (!target || !["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) { event.preventDefault(); if (event.shiftKey) this.redo(); else this.undo(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.code === "KeyY" && (!target || !["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) { event.preventDefault(); this.redo(); return; }
     if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
-    if ((event.ctrlKey || event.metaKey) && event.code === "KeyZ") { event.preventDefault(); if (event.shiftKey) this.redo(); else this.undo(); return; }
-    if ((event.ctrlKey || event.metaKey) && event.code === "KeyY") { event.preventDefault(); this.redo(); return; }
     if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
     if (event.code === "KeyD" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.duplicateSelected(); return; }
     if (event.code === "KeyG") { this.setTransformMode("translate"); return; }
