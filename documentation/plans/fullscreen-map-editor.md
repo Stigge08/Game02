@@ -26,7 +26,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 
 ## Map file contract
 
-Version 3 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or gameplay marker type, and position/rotation/scale tuples. Configurable markers store typed settings: bot team/class, supply variant, and objective capture-zone dimensions. A structure-group object stores its team, the canonical radar-hq structural profile, the explicit structural component array (stable component IDs, kinds, local positions, sizes, material IDs, integrity, anchoring and optional roll), and zero or more typed supply-locker attachments with stable IDs and local transforms. Version 1 and 2 files migrate to version 3 in memory. Asset models are referenced by catalog ID; model binaries are not copied into map files. The parser accepts version 1 files and migrates them to version 2 in memory, applying canonical defaults to markers that did not previously store configuration.
+Version 3 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or gameplay marker type, and position/rotation/scale tuples. Configurable markers store typed settings: bot team/class, supply variant, and objective capture-zone dimensions. A structure-group object stores its team, the canonical radar-hq structural profile, the explicit structural component array (stable component IDs, kinds, local positions, sizes, material IDs, integrity, anchoring and optional roll), and zero or more typed supply-locker attachments with stable IDs and local transforms. Version 1 and 2 files migrate to version 3 in memory. A structure-group object stores its team, the canonical radar-hq structural profile, the explicit structural component array (stable component IDs, kinds, local positions, sizes, material IDs, integrity, anchoring and optional roll), and zero or more typed supply-locker attachments with stable IDs and local transforms. Version 1 and 2 files migrate to version 3 in memory. Asset models are referenced by catalog ID; model binaries are not copied into map files. The parser accepts version 1 files and migrates them to version 2 in memory, applying canonical defaults to markers that did not previously store configuration.
 
 The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the marker list and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction requires both Team 1 and Team 2 destructible HQ structure groups. Attached ammo/medical lockers are optional and do not affect mode compatibility. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
 
@@ -111,6 +111,15 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Objective markers show a vertical wireframe capture volume as well as the ground radius; both dimensions follow the marker settings.
 - Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently. Minimizing Asset Library gives the Gameplay Markers section the freed space. Asset results and the right-side inspector have independent vertical scrolling.
 - A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 2.
+
+
+## Team-owned HQ structure groups
+
+- The editor can place a Team 1 or Team 2 Radar HQ as a typed structure-group, not merely as a decorative asset. The map file carries the complete exported structural component profile in HQ-local coordinates, including integrity, material, component kind, anchoring and optional roll.
+- A group can have zero or more attached ammo or medical lockers. Each attachment has a stable ID and local position/rotation/scale; its visual is parented to the HQ in the editor. Attachment positions are editable in the Properties inspector. Duplicating an HQ gives its attachments new IDs.
+- Team ownership is editable in Properties. Both team HQ groups plus both team spawn types are required for Base Destruction authoring compatibility. Lockers are optional and are not a mode requirement.
+- Standalone ammo/medical crate markers remain unchanged and independent.
+- This is currently an authoring/file-format feature. It does not yet load custom structures into the authoritative game server, apply structural damage to custom HQs, or enforce locker disablement on collapse. Those lifecycle rules belong to the later runtime map-construction phase.
 
 
 ## Team-owned HQ structure groups
