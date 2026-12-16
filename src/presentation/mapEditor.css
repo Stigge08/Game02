@@ -209,3 +209,7 @@
     overflow-y: auto;
   }
 }
+
+@media (min-width: 761px) {
+  .map-editor-library.is-split-view .map-editor-library-list { height: auto; }
+}
