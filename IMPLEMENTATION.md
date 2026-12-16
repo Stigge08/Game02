@@ -752,3 +752,10 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 
 - Confirmed the preview itself was present; the actual constraint was the outer workspace grid limiting the Asset Library parent to 42vw. Split View now allocates the parent library 1.75fr versus 1fr for the viewport on desktop, and 1.5fr versus 1fr at medium desktop widths. The right-side Hierarchy remains separate.
 - Child asset-list and preview columns continue to fill the parent. Browser layout verification has not been run.
+
+
+### Map Editor viewport space allocation and future terrain/generation plan
+
+- Refined Split View workspace allocation: the left pane retains its established width, the central map viewport receives the remaining workspace width, and the Hierarchy remains in its right-side column on desktop. The viewport is the main editor canvas that renders the map scene; its canvas is sized to fill that central region.
+- Expanded the Map Editor plan with future phases for automatic playable bounds, editable heightmap terrain, and seeded/configurable procedural map generation. Generation settings include mode, planned players, map size, building/cover density, team layout and terrain style; generated maps remain editable and must pass mode/spawn/overlap validation.
+- No tests, type-check, build or browser layout verification have been run for this documentation/CSS update. Owner browser review remains required to confirm the central viewport expands as intended at desktop and medium widths.
