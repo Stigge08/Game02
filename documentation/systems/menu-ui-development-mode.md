@@ -119,3 +119,10 @@ The Deploy/Settings menu displays connected human clients across active game roo
 - Added bounded, in-memory undo/redo history (50 states) for completed map edits: placement, deletion, duplication, object transforms, mirroring and map-name changes.
 - Toolbar controls and Ctrl/Cmd+Z, Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z provide undo/redo. Opening a map or starting a new map resets the history baseline; saving does not discard history.
 - History is local to the editor session and does not alter the custom map JSON schema. Automated tests, type-check, build and browser interaction have not yet been run.
+
+
+### Map Editor multi-selection
+
+- Added Shift-click multi-selection in both the viewport and hierarchy, combined selection bounds, and a shared Move/Rotate gizmo pivot.
+- Group dragging, gizmo transforms, duplication, deletion, Q/E rotation and asset mirroring operate on the selected set. Relative spacing is preserved during group transforms; numeric properties remain single-object only.
+- Automated verification and browser interaction review are pending for selection toggling, group movement/rotation, mixed marker/asset selections, duplication/deletion and save/reopen fidelity.
