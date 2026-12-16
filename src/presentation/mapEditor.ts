@@ -1416,8 +1416,8 @@ export class MapEditor {
 
   private captureHistoryState(): MapEditorHistoryState {
     const objects = [...this.objects.values()].map((object) => {
-      const data = {
-        ...object.data,
+      const data: MapObjectData = {
+        ...structuredClone(object.data),
         position: vectorTuple(object.root.position),
         rotation: vectorTuple(object.root.rotation),
         scale: vectorTuple(object.root.scale),
