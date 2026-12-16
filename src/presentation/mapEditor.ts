@@ -756,7 +756,7 @@ export class MapEditor {
       button.addEventListener("click", () => this.setTransformMode(button.dataset.transform === "rotate" ? "rotate" : "translate"), { signal: this.abort.signal });
     }
     this.forceGravityInput.addEventListener("change", () => {
-      if (!this.forceGravityInput.checked) { this.fallingObjects.clear(); return;
+      if (!this.forceGravityInput.checked) { this.fallingObjects.clear(); return; }
       this.keepSelectionAboveGround();
       for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.syncData(object, false); }
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
