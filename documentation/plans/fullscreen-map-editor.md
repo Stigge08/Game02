@@ -18,21 +18,23 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Edit position, rotation and scale numerically.
 - Hierarchy, duplicate and delete.
 - Save a versioned JSON map file locally and open a previously exported file.
+- Show live, derived compatibility checks for Training Range, Checkpoint and Base Destruction. A map can qualify for multiple modes; the list is recalculated from its gameplay markers rather than manually assigned.
+- Keep Base Destruction incomplete until the map format can represent team-owned destructible HQ structures.
 - No server upload, multiplayer editing, or official-map mutation.
 
 ## Map file contract
 
 Version 1 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or spawn marker type, and position/rotation/scale tuples. Asset models are referenced by catalog ID; model binaries are not copied into map files.
 
-The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. A future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
+The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the marker list and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction also requires team-owned destructible HQ structure data, which version 1 cannot represent, so it remains unavailable. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
 
 ## Next phases
 
 1. **Owner UX review:** verify fullscreen layout, camera controls, selection/drag behavior, asset coverage and local save/load in a browser.
 2. **Placement workflow:** add move/rotate gizmos, grid/ground snapping, undo/redo and multi-selection.
-3. **Gameplay entities:** add ammo/medical supply placements, bot spawns, objective points and capture zones with typed properties.
+3. **Gameplay entities:** add typed ammo/medical supply placements, bot spawns, objective/capture-zone configuration and team-owned destructible structure groups. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
 4. **Runtime map construction:** define a shared engine-neutral map schema and build the same map on client presentation and authoritative server gameplay. Keep Three.js/Rapier/Colyseus types out of `shared/`.
-5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients.
+5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients. Only modes whose complete runtime requirements are met may be selected.
 6. **Existing-map variants:** import authored maps and save edits as separate custom files without overwriting official definitions.
 7. **Publishing:** design an explicit server upload/review flow separately; never infer publication from local save.
 
