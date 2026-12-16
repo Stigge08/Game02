@@ -65,6 +65,7 @@ export class MapEditor {
   private readonly transformPivot = new THREE.Object3D();
   private transformStart?: { pivot: THREE.Matrix4; objects: Map<string, THREE.Matrix4> };
   private dragSelectionStart?: Map<string, THREE.Vector3>;
+  private dragPivotStart?: THREE.Vector3;
   private pendingPlacement?: PendingPlacement;
   private pendingMarker?: PendingMarkerPlacement;
   private dragObject?: PlacedObject;
@@ -769,7 +770,7 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
+    this.canvas.addEventListener("pointerup", () => { if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("pointercancel", () => { if (this.dragObject && this.dragStarted) this.recordHistory(); this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragStarted = false; this.lookActive = false; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
@@ -820,6 +821,7 @@ export class MapEditor {
     if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
       this.dragObject = selected; this.dragStarted = false; this.dragPointerX = event.clientX; this.dragPointerY = event.clientY; this.dragOffset.copy(selected.root.position).sub(point);
       this.dragSelectionStart = new Map([...this.selectedIds].flatMap((id) => { const item = this.objects.get(id); return item ? [[id, item.root.position.clone()] as [string, THREE.Vector3]] : []; }));
+      this.dragPivotStart = this.transformPivot.position.clone();
     }
   }
 
@@ -853,7 +855,8 @@ export class MapEditor {
       const dx = point.x + this.dragOffset.x - original.x, dz = point.z + this.dragOffset.z - original.z;
       for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; if (start.size === 1) this.settlePlacedObject(item); this.syncData(item, false); }
       this.refreshStatus();
-      this.transformPivot.position.x += dx; this.transformPivot.position.z += dz; this.transformPivot.updateMatrixWorld(true);
+      if (this.dragPivotStart) this.transformPivot.position.set(this.dragPivotStart.x + dx, this.dragPivotStart.y, this.dragPivotStart.z + dz);
+      this.transformPivot.updateMatrixWorld(true);
       this.updateSelectionHelper(); this.renderInspector();
     }
   }
