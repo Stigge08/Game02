@@ -563,3 +563,10 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Drop in Front positions the asset 12 metres along the editor camera's forward direction before editor gravity settles it onto a support surface.
 - Place Manually shows a translucent world preview that follows the pointer over the ground or existing placed objects; a viewport click confirms placement and Escape cancels.
 - Compact library selection retains automatic placement. Automated tests, type-check, build and browser interaction have not been run for this update.
+
+
+### Map Editor transform gizmos and snapping (reviewed update)
+
+- Added attached Move/Rotate gizmos, G/R shortcuts, optional 0.5 m translation and 15° rotation snapping, and support settling after gizmo drags. G selects Move because W is already the camera-forward key.
+- Fixed the inspector HTML string concatenation issue found in the original PR #72 draft while porting the feature onto current main. Gizmo drag movement no longer runs the editor's ordinary pointer-drag handler; inspector values refresh after the gizmo drag completes.
+- This is editor-only. Undo/redo and multi-selection remain outstanding. Automated tests, type-check, build and browser interaction have not been run.
