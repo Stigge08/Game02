@@ -4,7 +4,7 @@ import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 
-export const MAP_FILE_FORMAT_VERSION = 3;
+export const MAP_FILE_FORMAT_VERSION = 4;
 
 export type GameplayMarkerType = "player-spawn" | "team-1-spawn" | "team-2-spawn" | "bot-spawn" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
@@ -25,9 +25,15 @@ export type StructureGroupData = {
   components: StructuralComponent[];
   attachments: StructureAttachment[];
 };
+export type MapTeamOwner = 1 | 2 | null;
+
 export type MapObjectData = {
   id: string;
-  kind: "asset" | "marker" | "structure-group";
+  kind: "asset" | "marker" | "structure-group" | "group";
+  name?: string;
+  parentId?: string;
+  /** undefined inherits from the parent, null explicitly means unassigned. */
+  teamOwner?: MapTeamOwner;
   assetId?: string;
   markerType?: GameplayMarkerType;
   markerConfig?: MapMarkerConfig;
@@ -62,6 +68,22 @@ export function createStructureGroupData(team: 1 | 2): StructureGroupData {
     })),
     attachments: [],
   };
+}
+
+export function resolveMapObjectTeam(objects: readonly MapObjectData[], objectId: string): 1 | 2 | null {
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  const resolve = (object: MapObjectData, visited: Set<string>): 1 | 2 | null => {
+    if (visited.has(object.id)) return null;
+    visited.add(object.id);
+    if (object.teamOwner !== undefined) return object.teamOwner;
+    if (object.parentId) {
+      const parent = byId.get(object.parentId);
+      if (parent) return resolve(parent, visited);
+    }
+    return object.kind === "structure-group" ? object.structureGroup?.team ?? null : null;
+  };
+  const object = byId.get(objectId);
+  return object ? resolve(object, new Set()) : null;
 }
 
 const classIds: readonly SoldierClassId[] = ["assault", "medic", "support", "engineer", "recon"];
@@ -131,8 +153,8 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
   const baseMissing = requirements([
     { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
-    { valid: hqGroups.some((object) => object.structureGroup?.team === 1), description: "Add a Team 1 destructible HQ structure." },
-    { valid: hqGroups.some((object) => object.structureGroup?.team === 2), description: "Add a Team 2 destructible HQ structure." },
+    { valid: hqGroups.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Add a Team 1 destructible HQ structure." },
+    { valid: hqGroups.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Add a Team 2 destructible HQ structure." },
   ]);
 
   return [
@@ -159,8 +181,8 @@ function isVector3(value: unknown): value is [number, number, number] {
 export function parseCustomMap(value: unknown): CustomMapData {
   if (!value || typeof value !== "object") throw new Error("Map file must contain a JSON object.");
   const candidate = value as Record<string, unknown>;
-  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
-    throw new Error("Unsupported map file version. Expected version 1, 2 or " + MAP_FILE_FORMAT_VERSION + ".");
+  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
+    throw new Error("Unsupported map file version. Expected version 1, 2, 3 or " + MAP_FILE_FORMAT_VERSION + ".");
   }
   if (typeof candidate.id !== "string" || !candidate.id.trim() ||
       typeof candidate.name !== "string" || !candidate.name.trim() ||
@@ -171,12 +193,21 @@ export function parseCustomMap(value: unknown): CustomMapData {
     if (!item || typeof item !== "object") throw new Error("Map object " + index + " is invalid.");
     const object = item as Record<string, unknown>;
     if (typeof object.id !== "string" || !object.id ||
-        (object.kind !== "asset" && object.kind !== "marker" && object.kind !== "structure-group") ||
+        (object.kind !== "asset" && object.kind !== "marker" && object.kind !== "structure-group" && object.kind !== "group") ||
         !isVector3(object.position) || !isVector3(object.rotation) || !isVector3(object.scale)) {
       throw new Error("Map object " + index + " has invalid identity or transforms.");
     }
     if (object.kind === "asset" && (typeof object.assetId !== "string" || !object.assetId)) {
       throw new Error("Map object " + index + " is missing its asset identifier.");
+    }
+    if (object.kind === "group" && (typeof object.name !== "string" || !object.name.trim())) {
+      throw new Error("Map object " + index + " has an invalid group name.");
+    }
+    if (object.parentId !== undefined && (typeof object.parentId !== "string" || !object.parentId.trim())) {
+      throw new Error("Map object " + index + " has an invalid parent group identifier.");
+    }
+    if (object.teamOwner !== undefined && object.teamOwner !== null && object.teamOwner !== 1 && object.teamOwner !== 2) {
+      throw new Error("Map object " + index + " has invalid team ownership.");
     }
     const markerTypes: GameplayMarkerType[] = ["player-spawn", "team-1-spawn", "team-2-spawn", "bot-spawn", "ammo-crate", "medical-crate", "objective"];
     if (object.kind === "marker" && !markerTypes.includes(object.markerType as GameplayMarkerType)) {
@@ -226,15 +257,40 @@ export function parseCustomMap(value: unknown): CustomMapData {
         ...part, position: [...part.position] as StructuralComponent["position"], size: [...part.size] as StructuralComponent["size"],
       })), attachments };
     }
+    const teamOwner = object.teamOwner !== undefined ? object.teamOwner as MapTeamOwner :
+      object.kind === "structure-group" && !object.parentId ? structureGroup?.team : undefined;
     return {
       id: object.id,
-      kind: object.kind,
+      kind: object.kind as MapObjectData["kind"],
+      ...(typeof object.name === "string" ? { name: object.name } : {}),
+      ...(typeof object.parentId === "string" ? { parentId: object.parentId } : {}),
+      ...(teamOwner !== undefined ? { teamOwner } : {}),
       ...(object.kind === "asset" ? { assetId: object.assetId as string } :
-        object.kind === "marker" ? { markerType, ...(markerConfig ? { markerConfig } : {}) } : { assetId: object.assetId as string, structureGroup }),
+        object.kind === "marker" ? { markerType, ...(markerConfig ? { markerConfig } : {}) } :
+          object.kind === "structure-group" ? { assetId: object.assetId as string, structureGroup } : {}),
       position: [...object.position] as [number, number, number],
       rotation: [...object.rotation] as [number, number, number],
       scale: [...object.scale] as [number, number, number],
     };
   });
+  const byId = new Map<string, MapObjectData>();
+  for (const object of objects) {
+    if (byId.has(object.id)) throw new Error("Map contains duplicate object identifiers.");
+    byId.set(object.id, object);
+  }
+  for (const object of objects) {
+    if (!object.parentId) continue;
+    const parent = byId.get(object.parentId);
+    if (!parent || parent.kind !== "group" || parent.id === object.id) {
+      throw new Error("Map object " + object.id + " references an invalid parent group.");
+    }
+    const visited = new Set<string>([object.id]);
+    let cursor: MapObjectData | undefined = parent;
+    while (cursor) {
+      if (visited.has(cursor.id)) throw new Error("Map group hierarchy contains a cycle.");
+      visited.add(cursor.id);
+      cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+    }
+  }
   return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects };
 }
