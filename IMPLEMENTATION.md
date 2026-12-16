@@ -600,3 +600,10 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added bounded (50-state), in-memory undo/redo for placement, deletion, duplication, completed transforms, mirroring and map-name edits. Added toolbar controls and Ctrl/Cmd+Z, Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z shortcuts.
 - Loading or creating a new map resets history. Saving retains history and the existing version 1 JSON map contract is unchanged.
 - Verification not run: focused tests, full test suite, type-check and production build. Browser review remains necessary for undo/redo across all edit types, gravity-settled placement, save/undo dirty-state behavior and keyboard shortcuts.
+
+
+### Map Editor multi-selection (feature branch)
+
+- Added additive/toggle selection with Shift-click in the viewport and hierarchy, combined selection bounds, and a shared transform pivot for grouped Move/Rotate gizmos.
+- Manual dragging, gizmo transforms, duplication, deletion and Q/E rotation operate on the selected group. Mirror X/Z applies only to selected authored assets; gameplay markers are skipped. Numeric properties remain available for a single selection.
+- Added focused tests for the selection-state helper. Full tests, type-check, build and browser verification have not yet been run.
