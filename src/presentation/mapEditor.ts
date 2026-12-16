@@ -405,7 +405,7 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       root.updateMatrixWorld(true);
-      const hierarchyLabel = this.getNextObjectName(assetLabel);
+      const hierarchyLabel = this.getNextObjectName(/outpost/i.test(assetLabel) ? "Outpost" : assetLabel);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: entry.id, parentId: this.getActiveParentGroupId(),
         ...(hierarchyLabel !== assetLabel ? { name: hierarchyLabel } : {}),
@@ -541,7 +541,7 @@ export class MapEditor {
     if (pendingAsset) {
       this.cancelPendingPlacement();
       const baseLabel = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
-      const label = this.getNextObjectName(baseLabel);
+      const label = this.getNextObjectName(/outpost/i.test(baseLabel) ? "Outpost" : baseLabel);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id, parentId: this.getActiveParentGroupId(),
         ...(label !== baseLabel ? { name: label } : {}),
@@ -1392,7 +1392,7 @@ export class MapEditor {
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
         const baseLabel = data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name;
-        let label = data.name ?? this.getNextObjectName(baseLabel);
+        let label = data.name ?? this.getNextObjectName(/outpost/i.test(baseLabel) ? "Outpost" : baseLabel);
         if (data.name && this.hasObjectName(data.name)) {
           label = this.getNextObjectName(data.name);
           data.name = label;
