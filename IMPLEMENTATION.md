@@ -736,3 +736,11 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Kept all three Available Modes status cards side by side; narrow layouts use horizontal scrolling rather than a vertical stack.
 - Widened the default left workspace column and explicitly stretched Asset Library, Gameplay Markers, Object Details, form controls and Split Preview content to fill the available panel width.
 - Split Preview retains equal-width asset-list and preview columns. Automated tests, type-check, build and browser layout checks have not been run; owner review remains required at desktop and narrow widths.
+
+
+### Map Editor split view and structural HQ action correction
+
+- Reworked the left sidebar's internal layout as a single full-width flex column. Asset Library and Gameplay Markers each span the sidebar; only the asset-list and 3D-preview pair divide the Asset Library content area into equal columns. Their child containers are explicitly full-width within their respective columns.
+- Added the split-view toggle to Object Details as well as Asset Library. Both controls share the same wide/narrow state, remain synchronized, and the state persists when selection changes.
+- Removed Team 1 HQ and Team 2 HQ placement buttons from Gameplay Markers. Replaced them with one **Destructible HQ** action in the Asset Library. The created Radar HQ is a typed structural group with inherited/unassigned ownership, which can be set using the normal Team Ownership property. Ordinary gameplay markers remain separate.
+- Automated tests, type-check, build and browser layout checks have not been run for this correction. Owner review remains required for split view with/without selection and team ownership on newly placed structural HQs.
