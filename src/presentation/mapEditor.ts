@@ -79,14 +79,18 @@ export class MapEditor {
           '<input data-search type="search" placeholder="Search assets…" aria-label="Search assets">' +
           '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
           '<div class="map-editor-library-list"></div>' +
-          '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
-          '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
-          '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
-          '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
-          '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
-          '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
-          '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
-          '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+          '<section class="map-editor-marker-section" aria-label="Gameplay markers">' +
+            '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
+            '<div class="map-editor-marker-list">' +
+              '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
+              '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
+              '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
+              '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
+              '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
+              '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
+              '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+            '</div>' +
+          '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT / DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
