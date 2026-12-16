@@ -1316,7 +1316,7 @@ export class MapEditor {
         body.hidden = collapsed;
         section.classList.toggle("is-collapsed", collapsed);
         if (section.classList.contains("map-editor-library-main")) {
-          this.libraryPanel.classList.toggle("is-library-collapsed", collapsed);
+          this.root.querySelector(".map-editor-library-tools")?.classList.toggle("is-library-collapsed", collapsed);
           this.resize();
         }
         button.textContent = collapsed ? "+" : "−";
