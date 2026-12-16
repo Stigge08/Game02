@@ -343,3 +343,163 @@
 .map-editor-selection-rectangle{display:none;position:absolute;z-index:2;pointer-events:none;border:1px solid #d5ed9c;background:#d5ed9c26;box-shadow:0 0 0 1px #17221a80}
 .map-editor-hint{max-width:calc(100% - 28px);line-height:1.45}
 @media(max-width:620px){.map-editor-view-tools{left:6px;top:6px;gap:3px;padding:3px}.map-editor-view-tools button{padding:4px 5px;font-size:8px}.map-editor-hint{bottom:6px;left:6px}}
+
+
+/* Workspace layout: asset tools and selected-object details share the left split panel. */
+.map-editor-modebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 7px 16px;
+  background: #172321;
+  border-bottom: 1px solid #536257;
+}
+.map-editor-modebar > .map-editor-panel-heading {
+  flex: 0 0 auto;
+  margin: 0;
+  align-items: center;
+}
+.map-editor-modebar > .map-editor-collapsible-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.map-editor-modebar .map-editor-mode-compatibility {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.map-editor-modebar .map-editor-mode-compatibility > p {
+  margin: 0 0 0 8px;
+  color: #93a294;
+  font: 9px monospace;
+}
+.map-editor-workspace {
+  grid-template-columns: minmax(340px, 35vw) minmax(0, 1fr) minmax(220px, 260px);
+}
+.map-editor-library {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+}
+.map-editor-library-tools {
+  display: grid;
+  grid-template-rows: minmax(0, 58%) minmax(0, 42%);
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.map-editor-selected-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid #405047;
+  padding-left: 10px;
+}
+.map-editor-selected-details > .map-editor-panel-heading {
+  flex: 0 0 auto;
+}
+.map-editor-selected-details > .map-editor-collapsible-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+.map-editor-selected-details .map-editor-properties {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px;
+}
+.map-editor-selected-details .map-editor-properties > p,
+.map-editor-selected-details .map-editor-properties > strong {
+  grid-column: 1 / -1;
+}
+.map-editor-hierarchy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: none;
+  overflow: auto;
+}
+.map-editor-hierarchy-node {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 3px;
+  min-width: 0;
+}
+.map-editor-hierarchy-toggle {
+  min-width: 22px;
+  width: 22px;
+  padding: 3px 0;
+  text-align: center;
+  font: 10px monospace;
+}
+.map-editor-hierarchy-toggle:disabled {
+  opacity: .35;
+}
+.map-editor-hierarchy-item {
+  min-width: 0;
+  text-align: left;
+}
+.map-editor-hierarchy-node.is-group > .map-editor-hierarchy-item {
+  font-weight: 800;
+  color: #e5eee3;
+}
+.map-editor-hierarchy-item[data-team="1"] {
+  border-left: 2px solid #5da7d7;
+}
+.map-editor-hierarchy-item[data-team="2"] {
+  border-left: 2px solid #d97870;
+}
+.map-editor-selected-details .map-editor-object-actions {
+  flex: 0 0 auto;
+}
+@media (max-width: 1100px) {
+  .map-editor-workspace {
+    grid-template-columns: minmax(300px, 40vw) minmax(0, 1fr);
+  }
+  .map-editor-inspector {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    max-height: 190px;
+    border-width: 1px 0 0;
+  }
+  .map-editor-inspector-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    overflow: auto;
+  }
+}
+@media (max-width: 700px) {
+  .map-editor-modebar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .map-editor-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(280px, 42vh) minmax(300px, 1fr) minmax(170px, 25vh);
+  }
+  .map-editor-library {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-column: 1;
+  }
+  .map-editor-inspector {
+    grid-column: 1;
+    max-height: none;
+  }
+  .map-editor-inspector-content {
+    display: flex;
+    flex-direction: row;
+    min-height: 0;
+  }
+}
