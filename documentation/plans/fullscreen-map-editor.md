@@ -146,3 +146,10 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Gravity support rays now begin at the placed object current height and travel downward. This ignores ceilings above an object while preserving support from floors, props and sloped surfaces below it.
 - Objective markers always use the ground plane for placement and settling, so walls, roofs and other placed assets cannot block objective-point placement.
 - This remains editor-only placement behavior and does not change map-file data or runtime physics.
+
+
+### Map Editor panel fill and mode-card alignment
+
+- Keep Training Range, Checkpoint and Base Destruction compatibility cards in one horizontal row. At narrow widths the row scrolls horizontally rather than stacking the cards.
+- Give the left workspace column enough width for both Asset Library and selected Object Details, and make their section bodies, controls and split-preview content stretch to the full available panel width.
+- Split Preview continues to divide the widened Asset Library between the asset list and its preview.
