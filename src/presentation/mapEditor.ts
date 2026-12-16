@@ -568,8 +568,24 @@ export class MapEditor {
     cancelAnimationFrame(this.frame);
     this.abort.abort();
     this.renderer.dispose();
-    this.selectionHelper?.geometry.dispose();
-    if (this.selectionHelper) (this.selectionHelper.material as THREE.Material).dispose();
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    const collect = (object: THREE.Object3D) => object.traverse((node) => {
+      if (node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) {
+        geometries.add(node.geometry);
+        const list = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of list) {
+          materials.add(material);
+          for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+        }
+      }
+    });
+    collect(this.scene);
+    for (const asset of this.loadedAssets.values()) collect(asset);
+    for (const texture of textures) texture.dispose();
+    for (const material of materials) material.dispose();
+    for (const geometry of geometries) geometry.dispose();
     this.root.remove();
     this.onClose();
   }
