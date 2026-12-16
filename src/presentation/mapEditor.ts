@@ -131,9 +131,9 @@ export class MapEditor {
               '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
-              '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>
-              <button type="button" data-structure-team="1" class="map-editor-place-marker">＋ Team 1 HQ structure</button>
-              <button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
+              '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+              '<button type="button" data-structure-team="1" class="map-editor-place-marker">＋ Team 1 HQ structure</button>' +
+              '<button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
             '</div></div>' +
           '</section>' +
         '</aside>' +
