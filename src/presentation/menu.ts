@@ -161,6 +161,30 @@ export class GameMenu {
     this.elements.settingsToolsTabButton.addEventListener("click", () => this.selectSettingsSubtab("tools"));
     this.elements.resetSceneButton.addEventListener("click", () => this.onResetScene());
 
+    const toolsHost = this.elements.devDiagnostics;
+    if (typeof toolsHost.appendChild === "function" && !toolsHost.querySelector("[data-open-map-editor]")) {
+      const editorButton = toolsHost.ownerDocument.createElement("button");
+      editorButton.type = "button";
+      editorButton.dataset.openMapEditor = "";
+      editorButton.className = "map-editor-launch-action";
+      editorButton.textContent = "OPEN MAP EDITOR";
+      editorButton.style.cssText = "display:block;margin:14px 0;padding:12px 18px;background:#d5ed9c;color:#17221a;border:0;border-radius:3px;font-weight:800;letter-spacing:.08em;cursor:pointer";
+      editorButton.addEventListener("click", async () => {
+        editorButton.disabled = true;
+        try {
+          const { MapEditor } = await import("./mapEditor.js");
+          new MapEditor(() => {
+            editorButton.disabled = false;
+            editorButton.focus();
+          });
+        } catch (error) {
+          editorButton.disabled = false;
+          console.error("Could not open Map Editor", error);
+        }
+      });
+      toolsHost.appendChild(editorButton);
+    }
+
     const menuTabs = [
       { id: "class" as const, button: this.elements.classTabButton },
       { id: "settings" as const, button: this.elements.settingsButton },
