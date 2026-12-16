@@ -1215,9 +1215,10 @@ export class MapEditor {
       this.lookActive = true;
       return;
     }
-    if (event.button !== 0 || this.transformControls.axis !== null) return;
+    if (event.button !== 0) return;
     if (this.pendingPlacement || this.pendingMarker) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
     if (this.selectionToolActive) { const point = this.pointerToCanvas(event.clientX, event.clientY); this.boxSelectionStart = point; this.boxSelectionCurrent = point.clone(); this.boxSelectionAdditive = event.shiftKey; this.updateSelectionOverlay(); return; }
+    if (this.transformControls.axis !== null) return;
     const rect = this.canvas.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
