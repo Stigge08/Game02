@@ -676,3 +676,11 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Base Destruction authoring compatibility now requires both team spawns and both team-owned HQ groups. Attached lockers are optional; standalone supply markers are unchanged.
 - Version 1 and version 2 maps migrate to version 3. Added data-contract tests for migration, group/attachment round-tripping, invalid component data, duplicate attachment IDs and Base Destruction compatibility.
 - Scope boundary: custom HQ groups are not yet constructed by the authoritative server. Structural damage, collapse and server-side attached-locker lifecycle for custom maps remain part of runtime map construction. Tests, type-check, build and browser playtesting have not yet been run for this increment.
+
+
+### Map Editor camera pan and authored HQ lockers
+
+- Added middle-mouse hold-and-drag camera panning across the map. Right mouse remains camera look, the wheel remains zoom, and left mouse selection/object dragging is unchanged.
+- Replaced the temporary geometry used for attached HQ lockers with clones of the existing authored `supply-locker` Blender/GLB asset. Ammo and medical attachment kinds remain separate data so their future runtime behavior can differ while sharing the current static locker model.
+- Removed a duplicate HQ placement method discovered while reviewing the open HQ Structure Groups branch; the retained implementation includes Team 1's mirrored orientation and the disposed-editor guard.
+- Verification not run for this update: `npm test`, `npm run check`, `npm run build`, or browser interaction. Owner review remains necessary for middle-mouse pan direction/sensitivity, interaction with pending placement and selection, and supply-locker model placement/orientation in both HQ orientations.
