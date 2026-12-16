@@ -10,8 +10,9 @@ describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
     const map = createEmptyMap("Test layout");
     expect(map.name).toBe("Test layout");
-    expect(map.formatVersion).toBe(4);
+    expect(map.formatVersion).toBe(5);
     expect(map.objects).toEqual([]);
+    expect(map.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
     expect(map.id).toBeTruthy();
   });
 
@@ -24,14 +25,31 @@ describe("custom map file data", () => {
       ],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(4);
+    expect(migrated.formatVersion).toBe(5);
     expect(migrated.objects[0].markerConfig).toEqual({ kind: "bot-spawn", team: 1, classId: "assault" });
     expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
   });
 
   it("migrates version 2 maps without changing their gameplay objects", () => {
     const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [marker("team", "team-1-spawn")] };
-    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 4 });
+    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 5 });
+  });
+
+  it("migrates version 4 maps and supplies automatic playable bounds", () => {
+    const legacy = { formatVersion: 4, id: "v4", name: "Version four", objects: [marker("team", "team-1-spawn")] };
+    const migrated = parseCustomMap(legacy);
+    expect(migrated.formatVersion).toBe(5);
+    expect(migrated.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
+  });
+
+  it("preserves valid manual bounds", () => {
+    const source = { formatVersion: 5, id: "manual", name: "Manual", objects: [], bounds: { mode: "manual", minX: -40, maxX: 60, minZ: -30, maxZ: 50, padding: 12 } };
+    expect(parseCustomMap(source).bounds).toEqual(source.bounds);
+  });
+
+  it("rejects invalid playable bounds", () => {
+    const source = { formatVersion: 5, id: "bad-bounds", name: "Bad bounds", objects: [], bounds: { mode: "manual", minX: 10, maxX: -10, minZ: -10, maxZ: 10, padding: -1 } };
+    expect(() => parseCustomMap(source)).toThrow("Map bounds contain invalid dimensions or padding.");
   });
 
   it("migrates version 3 maps to the nested-group format", () => {
