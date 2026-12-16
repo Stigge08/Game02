@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType } from "./mapEditorData";
+import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType): MapObjectData => ({
   id, kind: "marker", markerType, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
