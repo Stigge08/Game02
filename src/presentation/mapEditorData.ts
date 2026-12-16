@@ -157,7 +157,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
     if (!item || typeof item !== "object") throw new Error("Map object " + index + " is invalid.");
     const object = item as Record<string, unknown>;
     if (typeof object.id !== "string" || !object.id ||
-        (object.kind !== "asset" && object.kind !== "marker") ||
+        (object.kind !== "asset" && object.kind !== "marker" && object.kind !== "structure-group") ||
         !isVector3(object.position) || !isVector3(object.rotation) || !isVector3(object.scale)) {
       throw new Error("Map object " + index + " has invalid identity or transforms.");
     }
