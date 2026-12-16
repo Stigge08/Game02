@@ -408,12 +408,14 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       root.updateMatrixWorld(true);
+      const hierarchyLabel = this.getHierarchyLabel(assetLabel);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: entry.id, parentId: this.getActiveParentGroupId(),
+        ...(hierarchyLabel !== assetLabel ? { name: hierarchyLabel } : {}),
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
         scale: vectorTuple(root.scale),
       };
-      const placed = { data, root, label: assetLabel };
+      const placed = { data, root, label: hierarchyLabel };
       this.addPlacedObject(placed, false);
       if (this.forceGravityInput.checked) this.startDrop(placed);
       this.recordHistory();
@@ -541,12 +543,14 @@ export class MapEditor {
     const pendingAsset = this.pendingPlacement;
     if (pendingAsset) {
       this.cancelPendingPlacement();
+      const baseLabel = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
+      const label = this.getHierarchyLabel(baseLabel);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id, parentId: this.getActiveParentGroupId(),
+        ...(label !== baseLabel ? { name: label } : {}),
         position: vectorTuple(pendingAsset.root.position), rotation: vectorTuple(pendingAsset.root.rotation),
         scale: vectorTuple(pendingAsset.root.scale),
       };
-      const label = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
       this.addPlacedObject({ data, root: pendingAsset.root, label });
       this.setStatus("PLACED " + label.toUpperCase());
       return;
@@ -585,6 +589,20 @@ export class MapEditor {
 
   private getMapObjects(): MapObjectData[] {
     return [...this.objects.values()].map(({ data }) => data);
+  }
+
+  private getNextOutpostName(): string {
+    const used = new Set([...this.objects.values()].flatMap((object) => {
+      const match = /^Outpost_(\d+)$/i.exec(object.data.name ?? object.label);
+      return match ? [Number(match[1])] : [];
+    }));
+    let next = 1;
+    while (used.has(next)) next++;
+    return "Outpost_" + next;
+  }
+
+  private getHierarchyLabel(baseLabel: string): string {
+    return /outpost/i.test(baseLabel) ? this.getNextOutpostName() : baseLabel;
   }
 
   private getActiveParentGroupId(): string | undefined {
@@ -632,13 +650,7 @@ export class MapEditor {
       const existing = [...this.objects.values()].find((object) => object.data.kind === "group" && object.data.name === name && object.data.parentId === undefined);
       if (existing) { this.selectObject(existing.data.id); this.setStatus(name.toUpperCase() + " GROUP SELECTED"); return; }
     } else {
-      const used = new Set([...this.objects.values()].flatMap((object) => {
-        const match = object.data.kind === "group" ? /^Outpost_(\d+)$/.exec(object.data.name ?? "") : null;
-        return match ? [Number(match[1])] : [];
-      }));
-      let next = 1;
-      while (used.has(next)) next++;
-      name = "Outpost_" + next;
+      name = this.getNextOutpostName();
     }
     const data: MapObjectData = {
       id: crypto.randomUUID(), kind: "group", name,
@@ -713,7 +725,7 @@ export class MapEditor {
       const team = resolveMapObjectTeam(mapObjects, object.data.id);
       return team === null ? "Unassigned HQ" : "Team " + team + " HQ";
     }
-    return object.data.kind === "group" ? object.data.name ?? object.label : object.label;
+    return object.data.name ?? object.label;
   }
 
   private renderInspector(): void {
@@ -1169,16 +1181,7 @@ export class MapEditor {
     });
     const duplicates: PlacedObject[] = [];
     const selectedDuplicateIds: string[] = [];
-    const usedOutposts = new Set([...this.objects.values()].flatMap((object) => {
-      const match = object.data.kind === "group" ? /^Outpost_(\d+)$/.exec(object.data.name ?? "") : null;
-      return match ? [Number(match[1])] : [];
-    }));
-    let nextOutpost = 1;
-    const nextOutpostName = () => {
-      while (usedOutposts.has(nextOutpost)) nextOutpost++;
-      usedOutposts.add(nextOutpost);
-      return "Outpost_" + nextOutpost++;
-    };
+    const nextOutpostName = () => this.getNextOutpostName();
     for (const selectedRootId of selectedRoots) {
       const rootObject = this.objects.get(selectedRootId);
       if (!rootObject) continue;
@@ -1194,7 +1197,7 @@ export class MapEditor {
         data.id = idMap.get(source.data.id)!;
         if (data.parentId && idMap.has(data.parentId)) data.parentId = idMap.get(data.parentId);
         data.position = vectorTuple(root.position);
-        if (data.kind === "group" && /^Outpost_\d+$/.test(data.name ?? "")) data.name = nextOutpostName();
+        if (/^Outpost_\d+$/i.test(data.name ?? "") || (!data.name && /outpost/i.test(source.label))) data.name = nextOutpostName();
         if (data.kind === "structure-group" && data.structureGroup) {
           const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
           for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
@@ -1296,7 +1299,10 @@ export class MapEditor {
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
-        const placed = { data, root, label: data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name };
+        const baseLabel = data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name;
+        const label = data.name ?? this.getHierarchyLabel(baseLabel);
+        if (!data.name && label !== baseLabel) data.name = label;
+        const placed = { data, root, label };
         if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) await this.addStructureAttachmentVisual(placed, attachment);
         this.addPlacedObject(placed, false);
       }
