@@ -215,7 +215,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
       id: object.id,
       kind: object.kind,
       ...(object.kind === "asset" ? { assetId: object.assetId as string } :
-        object.kind === "marker" ? { markerType, ...(markerConfig ? { markerConfig } : {}) } : { structureGroup }),
+        object.kind === "marker" ? { markerType, ...(markerConfig ? { markerConfig } : {}) } : { assetId: object.assetId as string, structureGroup }),
       position: [...object.position] as [number, number, number],
       rotation: [...object.rotation] as [number, number, number],
       scale: [...object.scale] as [number, number, number],
