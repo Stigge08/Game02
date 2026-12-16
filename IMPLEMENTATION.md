@@ -653,3 +653,10 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Added independent minimize/expand controls to Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties. Minimizing Asset Library expands Gameplay Markers into the freed vertical space; asset results and the right-side inspector have bounded independent scrolling.
 - Added `documentation/map-editor-v1-example.json`, a legacy-format marker-only map that can be opened to verify version 1 migration to version 2.
 - Automated tests, type-check, build and browser interaction have not yet been run for this revision. Owner review remains necessary for variant selection before placement, swapping/save/reopen/undo, objective volume dimensions, scrolling and collapsing/expanding sections at desktop and narrow widths.
+
+
+### Map Editor sidebar scrolling and grouped asset defaults
+
+- Reworked the left sidebar into bounded library and Gameplay Markers rows. Collapsing Asset Library gives the marker tools the remaining vertical space; the asset list and marker list scroll independently. The right inspector remains independently scrollable.
+- Split Preview exposes a variant selector before Drop in Front or Place Manually. Compact one-click placement explicitly uses the first variant in each grouped family. Armor and Helmet each use one library entry with class-specific variants.
+- Added catalog coverage that the default Armor and Helmet entry IDs match the first selectable variant. Automated checks and browser verification have not yet been run for this correction; owner verification of scrolling, collapse/expand, and variant selection remains required.
