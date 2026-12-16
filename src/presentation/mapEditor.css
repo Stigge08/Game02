@@ -333,3 +333,13 @@
   min-width: 28px;
   padding: 4px;
 }
+
+
+/* View presets and drag-box selection tools. */
+.map-editor-view-tools{position:absolute;left:14px;top:13px;z-index:3;display:flex;align-items:center;gap:5px;padding:5px;background:#101817e8;border:1px solid #536257;border-radius:4px}
+.map-editor-view-tools button{min-height:26px;padding:5px 8px;font:9px monospace;letter-spacing:.04em}
+.map-editor-view-tools button.is-active{background:#d5ed9c;color:#17221a;border-color:#d5ed9c}
+.map-editor-view-tools span{width:1px;height:18px;margin:0 3px;background:#536257}
+.map-editor-selection-rectangle{display:none;position:absolute;z-index:2;pointer-events:none;border:1px solid #d5ed9c;background:#d5ed9c26;box-shadow:0 0 0 1px #17221a80}
+.map-editor-hint{max-width:calc(100% - 28px);line-height:1.45}
+@media(max-width:620px){.map-editor-view-tools{left:6px;top:6px;gap:3px;padding:3px}.map-editor-view-tools button{padding:4px 5px;font-size:8px}.map-editor-hint{bottom:6px;left:6px}}
