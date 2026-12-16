@@ -394,7 +394,7 @@
   overflow: hidden;
 }
 .map-editor-selected-details {
-  display: flex;
+  display: none;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -404,6 +404,17 @@
 }
 .map-editor-selected-details > .map-editor-panel-heading {
   flex: 0 0 auto;
+}
+.map-editor-library.has-selection {
+  grid-template-columns: minmax(0, 1fr);
+}
+.map-editor-library.has-selection .map-editor-library-tools {
+  display: none;
+}
+.map-editor-library.has-selection .map-editor-selected-details {
+  display: flex;
+  border-left: 0;
+  padding-left: 0;
 }
 .map-editor-selected-details > .map-editor-collapsible-body {
   flex: 1 1 auto;
