@@ -651,6 +651,7 @@ export class MapEditor {
   }
 
   private clearObjects(): void {
+    this.cancelPendingPlacement();
     for (const object of this.objects.values()) this.scene.remove(object.root);
     this.objects.clear();
     this.fallingObjects.clear();
