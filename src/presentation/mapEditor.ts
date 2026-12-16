@@ -367,10 +367,17 @@ export class MapEditor {
     const root = source.root.clone(true);
     root.position.x += 1.5;
     const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
-    this.addPlacedObject({ data, root, label: source.label + " Copy" });
+    const duplicate = { data, root, label: source.label + " Copy" };
+    this.addPlacedObject(duplicate);
+    this.startDrop(duplicate);
   }
 
   private saveMap(): void {
+    for (const [object, fall] of this.fallingObjects) {
+      object.root.position.y = fall.targetY;
+      this.fallingObjects.delete(object);
+      this.syncData(object);
+    }
     this.map.name = this.mapName.value.trim() || "Untitled Map";
     this.map.objects = [...this.objects.values()].map(({ data, root }) => ({
       ...data,
