@@ -372,11 +372,11 @@ describe("game room", () => {
       host.send(MESSAGES.startBaseDestruction, {});
       await expect.poll(() => host.state.round.active).toBe(true);
       local.setSimulationInterval();
-      const brick = BASE_BRICKS.find(({ componentId }) => componentId === "base-cover--1")!;
+      const brick = BASE_BRICKS.find(({ componentId }) => componentId === "base-boundary-x--1")!;
       const [x, y, z] = brick.position;
-      const origin = { x, y, z: z + brick.size[2] / 2 + 1.325 };
+      const origin = { x: x + brick.size[0] / 2 + 1.325, y, z };
       const player = local.state.players.get(host.sessionId)!;
-      Object.assign(player, { x: x + 2.4, y: 0, z: origin.z });
+      Object.assign(player, { x: origin.x + 2.4, y: 0, z: origin.z });
       const impulse = source === "barrel" ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       local["applyExplosion"](origin, host.sessionId, undefined, impulse, source);
       const expectedDamage = Math.min(brick.maxIntegrity, structuralBlastDamage(1.325, STRUCTURAL_BLAST_MULTIPLIERS[source]));
