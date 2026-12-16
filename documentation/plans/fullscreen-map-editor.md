@@ -12,13 +12,13 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
 - Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
-- Click an object to select it; dragging begins only after pointer movement, avoiding accidental movement on selection.
+- Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
 - Q/E rotate the selection in 15° steps.
-- Move/Rotate transform gizmos attach to the selected object. Use G for Move and R for Rotate; the inspector buttons provide the same controls. Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting object after a gizmo drag.
+- Move/Rotate transform gizmos attach to the selected object or the combined group pivot. Use G for Move and R for Rotate; the inspector buttons provide the same controls. Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting object after a gizmo drag.
 - Edit position, rotation and scale numerically.
 - Mirror selected authored assets across their local X or Z axis. Mirroring is stored as a signed scale in the existing version 1 transform data; gameplay markers are not mirrorable.
-- Hierarchy, duplicate and delete.
+- Multi-selection with Shift-click in the viewport or hierarchy; grouped manual dragging, Move/Rotate gizmos, Q/E rotation, mirroring of selected authored assets, duplication and deletion.
 - Save a versioned JSON map file locally and open a previously exported file. Closing with unsaved map changes prompts for confirmation from either the Close Editor button or Escape.
 - Show live, derived compatibility checks for Training Range, Checkpoint and Base Destruction. A map can qualify for multiple modes; the list is recalculated from its gameplay markers rather than manually assigned.
 - Keep Base Destruction incomplete until the map format can represent team-owned destructible HQ structures.
@@ -33,7 +33,7 @@ The parser rejects unsupported versions, malformed metadata, unknown object kind
 ## Next phases
 
 1. **Owner UX review:** verify fullscreen layout, camera controls, selection/drag behavior, asset coverage and local save/load in a browser.
-2. **Placement workflow:** complete the initial move/rotate gizmos and optional translation/rotation snapping; undo/redo and multi-selection remain future increments.
+2. **Placement workflow:** complete the initial move/rotate gizmos and optional translation/rotation snapping; undo/redo is implemented; grouped multi-selection is the current editor increment.
 3. **Gameplay entities:** add typed ammo/medical supply placements, bot spawns, objective/capture-zone configuration and team-owned destructible structure groups. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
 4. **Runtime map construction:** define a shared engine-neutral map schema and build the same map on client presentation and authoritative server gameplay. Keep Three.js/Rapier/Colyseus types out of `shared/`.
 5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients. Only modes whose complete runtime requirements are met may be selected.
@@ -83,3 +83,11 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 ## Undo and redo
 
 The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. Undo/redo covers object placement, deletion, duplication, completed object transforms (including gizmo, numeric properties, rotation shortcuts and mirroring), and map-name changes. Use the toolbar buttons or Ctrl/Cmd+Z and Ctrl/Cmd+Y; Ctrl/Cmd+Shift+Z also redoes. Loading a map or starting a new map establishes a fresh history baseline. History is session-local and does not change the version 1 JSON map format.
+
+
+## Multi-selection and grouped transforms
+
+- Shift-click an object in the viewport or hierarchy to add it to the selection; Shift-click a selected object to remove it. A normal click replaces the selection, while clicking an already-selected object keeps the group intact for dragging.
+- The combined selection bounds show the active group. Move/Rotate gizmos and manual dragging apply a shared world-space transform while preserving each object's relative offset. A single selected object retains support-surface settling after gizmo transforms; group transforms preserve relative spacing and do not independently snap members to different supports.
+- Duplicate and Delete operate on the whole selection. Q/E rotates every selected object around its own center; Mirror X/Z mirrors selected authored assets and skips gameplay markers. Numeric properties remain available for one selected object only.
+- Multi-selection is editor-only and keeps the existing version 1 map file contract unchanged.
