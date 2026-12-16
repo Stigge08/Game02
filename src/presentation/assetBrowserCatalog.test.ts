@@ -16,6 +16,9 @@ describe("unified asset browser catalog", () => {
     ]);
     expect(getAssetCategory("helmet-assault")).toBe("protection");
     expect(getAssetCategory("barrel-explosive")).toBe("props");
+    expect(getAssetCategory("field-outpost", "../../art/environment/field-outpost/field-outpost.glb")).toBe("buildings");
+    expect(getAssetCategory("radar-hq", "../../art/environment/radar-hq/radar-hq.glb")).toBe("buildings");
+    expect(getAssetCategory("base-hq-facade", "../../art/environment/base-hq-facade/base-hq-facade.glb")).toBe("buildings");
     expect(getAssetCategory("compact-artillery", "../../art/equipment/compact-artillery/compact-artillery.glb")).toBe("equipment");
     expect(getAssetCategory("impact-effect", "../../art/effects/impact-effect.glb")).toBe("effects");
   });
