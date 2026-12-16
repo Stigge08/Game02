@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig } from "./mapEditorData.js";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { nextSelection } from "./mapEditorSelection.js";
 import "./mapEditor.css";
@@ -131,7 +131,9 @@ export class MapEditor {
               '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
-              '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
+              '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>
+              <button type="button" data-structure-team="1" class="map-editor-place-marker">＋ Team 1 HQ structure</button>
+              <button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
             '</div></div>' +
           '</section>' +
         '</aside>' +
@@ -646,6 +648,124 @@ export class MapEditor {
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
   }
 
+  private renderStructureGroupConfig(selected: PlacedObject): void {
+    const group = selected.data.structureGroup!;
+    const heading = document.createElement("strong");
+    heading.className = "map-editor-selected-name";
+    heading.textContent = "HQ STRUCTURE";
+    this.inspector.append(heading);
+    const teamRow = document.createElement("label");
+    teamRow.className = "map-editor-number-field";
+    teamRow.textContent = "TEAM OWNERSHIP";
+    const teamSelect = document.createElement("select");
+    teamSelect.append(new Option("Team 1", "1"), new Option("Team 2", "2"));
+    teamSelect.value = String(group.team);
+    teamSelect.addEventListener("change", () => {
+      group.team = Number(teamSelect.value) as 1 | 2;
+      this.refreshStatus(); this.recordHistory();
+    }, { signal: this.abort.signal });
+    teamRow.append(teamSelect); this.inspector.append(teamRow);
+
+    const attachmentHeading = document.createElement("strong");
+    attachmentHeading.className = "map-editor-selected-name";
+    attachmentHeading.textContent = "ATTACHED SUPPLY LOCKERS · " + group.attachments.length;
+    this.inspector.append(attachmentHeading);
+    const addAttachment = (kind: StructureAttachment["kind"]) => {
+      const attachment: StructureAttachment = {
+        id: crypto.randomUUID(), kind,
+        position: [group.attachments.length * 1.1 - 1.1, 0, -1.5],
+        rotation: [0, 0, 0], scale: [1, 1, 1],
+      };
+      group.attachments.push(attachment);
+      this.addStructureAttachmentVisual(selected, attachment);
+      this.recordHistory();
+      this.renderInspector();
+    };
+    const addAmmo = document.createElement("button");
+    addAmmo.type = "button"; addAmmo.textContent = "＋ ADD AMMO LOCKER";
+    addAmmo.addEventListener("click", () => addAttachment("ammo"), { signal: this.abort.signal });
+    const addMedical = document.createElement("button");
+    addMedical.type = "button"; addMedical.textContent = "＋ ADD MEDICAL LOCKER";
+    addMedical.addEventListener("click", () => addAttachment("medical"), { signal: this.abort.signal });
+    this.inspector.append(addAmmo, addMedical);
+
+    for (const attachment of group.attachments) {
+      const row = document.createElement("div");
+      row.className = "map-editor-attachment-row";
+      const label = document.createElement("strong");
+      label.textContent = attachment.kind.toUpperCase() + " LOCKER";
+      const x = document.createElement("input"); x.type = "number"; x.step = "0.1"; x.value = String(attachment.position[0]); x.setAttribute("aria-label", "Locker local X");
+      const z = document.createElement("input"); z.type = "number"; z.step = "0.1"; z.value = String(attachment.position[2]); z.setAttribute("aria-label", "Locker local Z");
+      const update = () => {
+        const nextX = Number(x.value), nextZ = Number(z.value);
+        if (!Number.isFinite(nextX) || !Number.isFinite(nextZ)) return;
+        attachment.position[0] = nextX; attachment.position[2] = nextZ;
+        const visual = selected.root.getObjectByName("hq-attachment-" + attachment.id);
+        visual?.position.set(...attachment.position);
+        this.recordHistory();
+      };
+      x.addEventListener("change", update, { signal: this.abort.signal });
+      z.addEventListener("change", update, { signal: this.abort.signal });
+      const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×";
+      remove.title = "Remove attached locker";
+      remove.addEventListener("click", () => {
+        group.attachments = group.attachments.filter((item) => item.id !== attachment.id);
+        const visual = selected.root.getObjectByName("hq-attachment-" + attachment.id);
+        if (visual) selected.root.remove(visual);
+        this.recordHistory(); this.renderInspector();
+      }, { signal: this.abort.signal });
+      row.append(label, x, z, remove); this.inspector.append(row);
+    }
+    const note = document.createElement("p");
+    note.textContent = "Attached lockers share this HQ's team ownership and structural lifecycle. They are optional; standalone supply markers remain independent.";
+    this.inspector.append(note);
+  }
+
+  private addStructureAttachmentVisual(selected: PlacedObject, attachment: StructureAttachment): void {
+    const root = new THREE.Group();
+    root.name = "hq-attachment-" + attachment.id;
+    root.position.set(...attachment.position);
+    root.rotation.set(...attachment.rotation);
+    root.scale.set(...attachment.scale);
+    const color = attachment.kind === "ammo" ? "#c39a4a" : "#6eaa82";
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.25, 0.6),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+    body.position.y = 0.65;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.82, 0.035),
+      new THREE.MeshStandardMaterial({ color: "#29332d", roughness: 0.9 }));
+    door.position.set(0, 0.65, 0.315);
+    root.add(body, door);
+    selected.root.add(root);
+  }
+
+  private async placeStructureGroup(team: 1 | 2): Promise<void> {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === "radar-hq");
+    if (!entry?.url) { this.setStatus("RADAR HQ ASSET IS UNAVAILABLE"); return; }
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        source = (await this.loader.loadAsync(entry.url)).scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      if (this.disposed) return;
+      const root = source.clone(true);
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
+      const data: MapObjectData = {
+        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(team),
+        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
+      };
+      const placed = { data, root, label: "Team " + team + " HQ" };
+      this.addPlacedObject(placed);
+      if (this.forceGravityInput.checked) this.startDrop(placed);
+      this.setStatus("PLACED TEAM " + team + " DESTRUCTIBLE HQ · ADD LOCKERS IN PROPERTIES");
+    } catch (error) {
+      this.setStatus("HQ STRUCTURE LOAD FAILED: " + String(error));
+    }
+  }
+
   private renderAssetVariantConfig(selected: PlacedObject): void {
     const group = getAssetVariantGroup(selected.data.assetId!);
     if (!group) return;
@@ -879,7 +999,9 @@ export class MapEditor {
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
-        this.addPlacedObject({ data, root, label: getAssetVariantGroup(entry.id)?.name ?? entry.name }, false);
+        const placed = { data, root, label: data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name };
+        if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) this.addStructureAttachmentVisual(placed, attachment);
+        this.addPlacedObject(placed, false);
       }
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
