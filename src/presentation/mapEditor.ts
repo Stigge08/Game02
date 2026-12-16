@@ -122,7 +122,7 @@ export class MapEditor {
           '<section class="map-editor-mode-compatibility"><div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><small>MAP CONTENT CHECK</small></div><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section>' +
           '<div class="map-editor-inspector-divider"></div>' +
           '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><small>GIZMO</small></div>' +
-          '<div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label></div>' +
+          '<div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div>' +
           '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
           '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
           '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
@@ -509,6 +509,8 @@ export class MapEditor {
     const remove = this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!;
     duplicate.disabled = !selected;
     remove.disabled = !selected;
+    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-x"]')!.disabled = !selected || selected.data.kind !== "asset";
+    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-z"]')!.disabled = !selected || selected.data.kind !== "asset";
   }
 
   private renderInspector(): void {
@@ -713,6 +715,8 @@ export class MapEditor {
     this.root.querySelector('[data-action="drop-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "drop"); });
     this.root.querySelector('[data-action="manual-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "manual"); });
     this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
+    this.root.querySelector('[data-action="mirror-x"]')!.addEventListener("click", () => this.mirrorSelected("x"));
+    this.root.querySelector('[data-action="mirror-z"]')!.addEventListener("click", () => this.mirrorSelected("z"));
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-transform]")) {
       button.addEventListener("click", () => this.setTransformMode(button.dataset.transform === "rotate" ? "rotate" : "translate"), { signal: this.abort.signal });
     }
@@ -889,6 +893,17 @@ export class MapEditor {
   private applyTransformSnapping(): void {
     this.transformControls.setTranslationSnap(this.snapEnabled ? 0.5 : null);
     this.transformControls.setRotationSnap(this.snapEnabled ? THREE.MathUtils.degToRad(15) : null);
+  }
+
+  private mirrorSelected(axis: "x" | "z"): void {
+    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+    if (!selected || selected.data.kind !== "asset") return;
+    selected.root.scale[axis] *= -1;
+    selected.root.updateMatrixWorld(true);
+    this.syncData(selected);
+    this.updateSelectionHelper();
+    this.renderInspector();
+    this.setStatus("MIRRORED " + selected.label.toUpperCase() + " · " + axis.toUpperCase() + " AXIS");
   }
 
   private rotateSelected(amount: number): void {
