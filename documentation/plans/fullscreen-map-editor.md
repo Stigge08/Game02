@@ -10,7 +10,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 
 - Full-screen Three.js workspace, independent from the gameplay scene and physics.
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
-- Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers.
+- Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; dragging begins only after pointer movement, avoiding accidental movement on selection.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
@@ -50,7 +50,7 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 
 - Keep the Gameplay Markers section in a dedicated, independently scrollable area at the bottom of the asset-library sidebar. The asset results scroll separately, so a large catalogue cannot push marker actions out of reach.
 - Allocate the central 3D viewport the remaining horizontal width. Sidebars use narrower bounded widths on desktop and responsive widths on smaller screens.
-- Marker placement behavior and the map file contract are unchanged.
+- Selecting a Gameplay Marker button enters placement mode instead of creating it at a camera-relative offset. A translucent marker preview follows the pointer over the ground or placed surfaces; click in the viewport to confirm, or press Escape to cancel.
 
 ## Asset library split preview
 
@@ -65,6 +65,6 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 ### Split-view placement actions
 
 - In Split Preview, selecting an asset only loads it into the preview; it does not place anything in the map.
-- **Drop in Front** creates the asset 12 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
-- **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel.
+- **Drop in Front** creates the asset 20 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
+- **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel. **Drop in Front** now starts 20 metres ahead of the editor camera before gravity settles the asset.
 - The compact library retains its existing one-click automatic placement behavior.

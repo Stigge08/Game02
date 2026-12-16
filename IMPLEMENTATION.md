@@ -2,6 +2,13 @@
 
 This page records current implementation and executed verification evidence. Historical cleanup notes and earlier results are retained below and in [the archived implementation ledger](documentation/archive/implementation-history-2026-12-14.md); they are not substitutes for verification of later changes.
 
+## Map Editor placement workflow correction
+
+- Removed a duplicate `placeAsset` method that shadowed the manual-placement implementation and caused the Place Manually action to behave like an automatic drop.
+- Increased Drop in Front placement distance from 12 metres to 20 metres.
+- Gameplay Marker buttons now enter a visible placement-preview mode. The preview follows the pointer over the ground or placed objects; clicking confirms placement and Escape cancels it.
+- Reused one marker-construction path for preview and saved-map loading. Automated tests, type-check, build and browser interaction have not been run for this correction; owner browser verification remains required.
+
 ## Map Editor mode compatibility
 
 - Added a live, derived mode-content check to the local Map Editor. One map can qualify for Training Range and Checkpoint at the same time; requirements are recalculated from its spawn/objective markers and are not stored as a manually editable mode list.

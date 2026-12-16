@@ -6,6 +6,7 @@ import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
+type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
   effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
@@ -54,6 +55,7 @@ export class MapEditor {
   private selectionHelper?: THREE.BoxHelper;
   private selectedId?: string;
   private pendingPlacement?: PendingPlacement;
+  private pendingMarker?: PendingMarkerPlacement;
   private dragObject?: PlacedObject;
   private dragOffset = new THREE.Vector3();
   private dragPointerX = 0;
@@ -294,12 +296,14 @@ export class MapEditor {
         this.scene.add(root);
         const viewport = this.canvas.getBoundingClientRect();
         this.updatePendingPlacementFromScreen(viewport.left + viewport.width / 2, viewport.top + viewport.height / 2);
-        this.setStatus("POSITION " + entry.name.toUpperCase() + " · CLICK TO PLACE · ESC TO CANCEL");
+        this.setStatus("POSITION " + entry.name.toUpperCase() + " · MOVE POINTER · CLICK TO PLACE · ESC TO CANCEL");
         return;
       }
+
+      // Keep the drop action comfortably ahead of the editor camera, not at arm's length.
       const direction = new THREE.Vector3();
       this.camera.getWorldDirection(direction);
-      root.position.copy(this.camera.position.clone().addScaledVector(direction, 12));
+      root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       root.updateMatrixWorld(true);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
@@ -309,27 +313,69 @@ export class MapEditor {
       const placed = { data, root, label: entry.name };
       this.addPlacedObject(placed);
       this.startDrop(placed);
-      this.setStatus("DROPPED " + entry.name.toUpperCase() + " IN FRONT");
+      this.setStatus("DROPPED " + entry.name.toUpperCase() + " 20M IN FRONT");
     } catch (error) {
       this.setStatus("ASSET LOAD FAILED: " + String(error));
     }
   }
 
+  private createMarkerRoot(type: GameplayMarkerType, ghost = false): THREE.Group {
+    const root = new THREE.Group();
+    const color = this.markerColor(type);
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.25,
+      transparent: ghost,
+      opacity: ghost ? 0.5 : 1,
+      depthWrite: !ghost,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32), material.clone());
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    root.add(ring);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), material.clone());
+    stem.position.y = 0.65;
+    root.add(stem);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), material.clone());
+    top.position.y = 1.35;
+    root.add(top);
+    material.dispose();
+    return root;
+  }
+
+  private beginMarkerPlacement(type: GameplayMarkerType): void {
+    this.cancelPendingPlacement();
+    const root = this.createMarkerRoot(type, true);
+    const label = this.markerLabel(type);
+    this.pendingMarker = { type, root, label };
+    this.scene.add(root);
+    const viewport = this.canvas.getBoundingClientRect();
+    this.updatePendingPlacementFromScreen(viewport.left + viewport.width / 2, viewport.top + viewport.height / 2);
+    this.setStatus("POSITION " + label.toUpperCase() + " · MOVE POINTER · CLICK TO PLACE · ESC TO CANCEL");
+  }
+
   private cancelPendingPlacement(): void {
     const pending = this.pendingPlacement;
-    if (!pending) return;
-    this.scene.remove(pending.root);
-    for (const [mesh, material] of pending.originalMaterials) {
-      const current = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const item of current) item.dispose();
-      mesh.material = material;
+    if (pending) {
+      this.scene.remove(pending.root);
+      for (const [mesh, material] of pending.originalMaterials) {
+        const current = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const item of current) item.dispose();
+        mesh.material = material;
+      }
+      this.pendingPlacement = undefined;
     }
-    this.pendingPlacement = undefined;
+    if (this.pendingMarker) {
+      this.scene.remove(this.pendingMarker.root);
+      this.pendingMarker = undefined;
+    }
   }
 
   private updatePendingPlacementFromScreen(clientX: number, clientY: number): void {
-    const pending = this.pendingPlacement;
-    if (!pending) return;
+    const pendingAsset = this.pendingPlacement;
+    const pendingMarker = this.pendingMarker;
+    if (!pendingAsset && !pendingMarker) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = clientX >= rect.left && clientX <= rect.right ? clientX - rect.left : rect.width / 2;
     const y = clientY >= rect.top && clientY <= rect.bottom ? clientY - rect.top : rect.height / 2;
@@ -337,55 +383,47 @@ export class MapEditor {
     const supports = [...this.objects.values()].map((object) => object.root);
     const hit = this.raycaster.intersectObjects([this.groundMesh, ...supports], true)[0];
     if (!hit) return;
-    pending.root.position.set(hit.point.x, hit.point.y, hit.point.z);
+    const root = pendingAsset?.root ?? pendingMarker!.root;
+    root.position.set(hit.point.x, hit.point.y, hit.point.z);
     const temporary: PlacedObject = {
-      data: { id: "", kind: "asset", assetId: pending.entry.id, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      root: pending.root, label: pending.entry.name,
+      data: {
+        id: "",
+        kind: pendingAsset ? "asset" : "marker",
+        ...(pendingAsset ? { assetId: pendingAsset.entry.id } : { markerType: pendingMarker!.type }),
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1],
+      },
+      root,
+      label: pendingAsset?.entry.name ?? pendingMarker!.label,
     };
     this.settlePlacedObject(temporary);
   }
 
   private confirmPendingPlacement(): void {
-    const pending = this.pendingPlacement;
-    if (!pending) return;
-    this.cancelPendingPlacement();
-    const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "asset", assetId: pending.entry.id,
-      position: vectorTuple(pending.root.position), rotation: vectorTuple(pending.root.rotation),
-      scale: vectorTuple(pending.root.scale),
-    };
-    this.addPlacedObject({ data, root: pending.root, label: pending.entry.name });
-    this.setStatus("PLACED " + pending.entry.name.toUpperCase());
-  }
-
-  private async placeAsset(entry: AssetCatalogEntry): Promise<void> {
-    if (!entry.url) return;
-    this.setStatus("LOADING " + entry.name.toUpperCase() + "…");
-    try {
-      let source = this.loadedAssets.get(entry.id);
-      if (!source) {
-        const gltf = await this.loader.loadAsync(entry.url);
-        source = gltf.scene;
-        this.loadedAssets.set(entry.id, source);
-      }
-      const root = source.clone(true);
-      const direction = new THREE.Vector3();
-      this.camera.getWorldDirection(direction);
-      const position = this.camera.position.clone().addScaledVector(direction, 6);
-      root.position.copy(position);
-      root.updateMatrixWorld(true);
+    const pendingAsset = this.pendingPlacement;
+    if (pendingAsset) {
+      this.cancelPendingPlacement();
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
-        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
-        scale: vectorTuple(root.scale),
+        id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id,
+        position: vectorTuple(pendingAsset.root.position), rotation: vectorTuple(pendingAsset.root.rotation),
+        scale: vectorTuple(pendingAsset.root.scale),
       };
-      const placed = { data, root, label: entry.name };
-      this.addPlacedObject(placed);
-      this.startDrop(placed);
-      this.setStatus("PLACED " + entry.name.toUpperCase());
-    } catch (error) {
-      this.setStatus("ASSET LOAD FAILED: " + String(error));
+      this.addPlacedObject({ data, root: pendingAsset.root, label: pendingAsset.entry.name });
+      this.setStatus("PLACED " + pendingAsset.entry.name.toUpperCase());
+      return;
     }
+    const pendingMarker = this.pendingMarker;
+    if (!pendingMarker) return;
+    this.scene.remove(pendingMarker.root);
+    this.pendingMarker = undefined;
+    const data: MapObjectData = {
+      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type,
+      position: vectorTuple(pendingMarker.root.position), rotation: vectorTuple(pendingMarker.root.rotation),
+      scale: vectorTuple(pendingMarker.root.scale),
+    };
+    this.addPlacedObject({ data, root: pendingMarker.root, label: pendingMarker.label });
+    this.setStatus("PLACED " + pendingMarker.label.toUpperCase());
   }
 
   private markerLabel(type: GameplayMarkerType): string {
@@ -404,35 +442,6 @@ export class MapEditor {
     if (type === "objective") return "#d3a0ed";
     if (type === "bot-spawn") return "#e58f52";
     return "#d4dca0";
-  }
-
-  private placeMarker(type: GameplayMarkerType): void {
-    const root = new THREE.Group();
-    const color = this.markerColor(type);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.08;
-    root.add(ring);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8),
-      new THREE.MeshStandardMaterial({ color }));
-    stem.position.y = 0.65;
-    root.add(stem);
-    const top = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
-    top.position.y = 1.35;
-    root.add(top);
-    const direction = new THREE.Vector3();
-    this.camera.getWorldDirection(direction);
-    root.position.copy(this.camera.position.clone().addScaledVector(direction, 6));
-    root.position.y = 0;
-    this.settleAtSurface(root);
-    const label = this.markerLabel(type);
-    const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "marker", markerType: type,
-      position: vectorTuple(root.position), rotation: [0, 0, 0], scale: [1, 1, 1],
-    };
-    this.addPlacedObject({ data, root, label });
   }
 
   private addPlacedObject(object: PlacedObject): void {
@@ -634,15 +643,7 @@ export class MapEditor {
 
   private placeMarkerFromData(data: MapObjectData): void {
     const type = data.markerType ?? "player-spawn";
-    const root = new THREE.Group();
-    const color = this.markerColor(type);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32), new THREE.MeshStandardMaterial({ color }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.08;
-    root.add(ring);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), new THREE.MeshStandardMaterial({ color }));
-    stem.position.y = 0.65;
-    root.add(stem);
+    const root = this.createMarkerRoot(type);
     root.position.set(...data.position);
     root.rotation.set(...data.rotation);
     root.scale.set(...data.scale);
@@ -650,6 +651,7 @@ export class MapEditor {
   }
 
   private clearObjects(): void {
+    this.cancelPendingPlacement();
     for (const object of this.objects.values()) this.scene.remove(object.root);
     this.objects.clear();
     this.fallingObjects.clear();
@@ -686,7 +688,7 @@ export class MapEditor {
       this.refreshStatus();
     });
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-marker]")) {
-      button.addEventListener("click", () => this.placeMarker(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
+      button.addEventListener("click", () => this.beginMarkerPlacement(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
     }
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
@@ -716,7 +718,7 @@ export class MapEditor {
       return;
     }
     if (event.button !== 0) return;
-    if (this.pendingPlacement) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
+    if (this.pendingPlacement || this.pendingMarker) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
     const rect = this.canvas.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -751,7 +753,7 @@ export class MapEditor {
     const dy = event.clientY - this.pointerY;
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
-    if (this.pendingPlacement && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
+    if ((this.pendingPlacement || this.pendingMarker) && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
     if (this.lookActive) {
       this.yaw -= dx * 0.004;
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 0.25);
@@ -816,7 +818,7 @@ export class MapEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.dispose(); return; }
+    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.dispose(); return; }
     const target = event.target as HTMLElement | null;
     if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
     if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
