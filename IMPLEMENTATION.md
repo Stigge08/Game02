@@ -535,3 +535,9 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added mouse-wheel camera zoom. Clicking an object selects it; pointer movement beyond a small threshold starts dragging so a simple selection click does not move it.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the highest intersected surface of another placed object. Gameplay markers are placed directly on a support surface. Dragged objects recalculate their support height as they move, keeping them on the ground or on top of nearby objects. This is editor placement behavior only; it does not add runtime physics or server gameplay entities.
 - No automated tests, type-check, build or browser playtest were run for this update. Owner browser review remains necessary for wheel direction/sensitivity, selecting without moving, drag placement on uneven/overlapping assets, and saved transforms.
+
+### Map Editor placement workflow — gizmos and snapping
+
+- Added attached Move and Rotate transform gizmos for the selected object, with W/R mode shortcuts. Optional snapping applies 0.5 m translation and 15° rotation increments; turning Snap off restores free transforms. On gizmo release, the selected object settles onto the ground or highest intersected support surface.
+- This is editor-only presentation and does not change the version 1 map file contract, gameplay simulation or server authority. Undo/redo and multi-selection remain outstanding parts of the placement-workflow phase.
+- Automated tests, `npm run check`, `npm run build` and browser playtesting have not been run in this environment. Owner review remains necessary for gizmo interaction, snap increments, stacked-object settling, and save/reopen transform fidelity.
