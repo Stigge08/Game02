@@ -44,4 +44,4 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 
 ## Verification
 
-Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, unsupported versions and invalid transforms. Browser interaction, file picker/download behavior, asset load coverage and gameplay integration require owner playtesting and later implementation.
+Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, unsupported versions, invalid transforms and derived mode compatibility. Test execution, type-check, build and browser interaction have not been run for the compatibility update. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
