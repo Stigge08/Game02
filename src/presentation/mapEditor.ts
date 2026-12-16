@@ -354,7 +354,7 @@ export class MapEditor {
     link.href = url;
     link.download = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     this.setStatus("SAVED LOCAL MAP FILE");
   }
 
