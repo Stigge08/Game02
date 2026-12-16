@@ -38,6 +38,21 @@ describe("custom map file data", () => {
     expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 4 });
   });
 
+  it("preserves standalone HQ team ownership when migrating version 3 maps", () => {
+    const legacy = {
+      formatVersion: 3, id: "v3-hq", name: "Legacy HQ",
+      objects: [{
+        id: "hq", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(2),
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+      }],
+    };
+    const migrated = parseCustomMap(legacy);
+    expect(migrated.formatVersion).toBe(4);
+    expect(migrated.objects[0].teamOwner).toBe(2);
+    expect(resolveMapObjectTeam(migrated.objects, "hq")).toBe(2);
+  });
+
   it("round-trips a team-owned HQ with optional attached supply lockers", () => {
     const map = createEmptyMap();
     map.objects.push({
