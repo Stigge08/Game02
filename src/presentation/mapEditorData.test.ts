@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ASSET_CATALOG } from "./assetBrowserCatalog";
 import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType): MapObjectData => ({
@@ -139,21 +140,39 @@ describe("custom map file data", () => {
     expect(modes.find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
   });
 
-  it("requires both team-owned destructible HQ groups for Base Destruction", () => {
-    const modes = evaluateMapModeCompatibility([
-      marker("blue", "team-1-spawn"),
-      marker("red", "team-2-spawn"),
-    ]);
-    const base = modes.find((mode) => mode.id === "base-destruction");
-    expect(base?.compatible).toBe(false);
-    expect(base?.missingRequirements).toContain("Add a Team 1 destructible HQ structure.");
-    expect(base?.missingRequirements).toContain("Add a Team 2 destructible HQ structure.");
+  it("requires at least one team-owned building per side for Base Destruction", () => {
+    const spawns = [marker("blue", "team-1-spawn"), marker("red", "team-2-spawn")];
+    const missing = evaluateMapModeCompatibility(spawns).find((mode) => mode.id === "base-destruction");
+    expect(missing?.compatible).toBe(false);
+    expect(missing?.missingRequirements).toContain("Assign at least one building to Team 1.");
+    expect(missing?.missingRequirements).toContain("Assign at least one building to Team 2.");
+
+    const genericBuilding = ASSET_CATALOG.find((asset) => asset.category === "buildings" && asset.id !== "radar-hq");
+    expect(genericBuilding).toBeDefined();
+    const teamOneOnly = evaluateMapModeCompatibility([
+      ...spawns,
+      { id: "building-blue", kind: "asset", assetId: genericBuilding!.id, teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ]).find((mode) => mode.id === "base-destruction");
+    expect(teamOneOnly?.compatible).toBe(false);
+    expect(teamOneOnly?.missingRequirements).toEqual(["Assign at least one building to Team 2."]);
+
     const ready = evaluateMapModeCompatibility([
-      marker("blue", "team-1-spawn"), marker("red", "team-2-spawn"),
-      { id: "hq-blue", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(1), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      { id: "hq-red", kind: "structure-group", assetId: "radar-hq", structureGroup: createStructureGroupData(2), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-    ]);
-    expect(ready.find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
+      ...spawns,
+      { id: "building-blue", kind: "asset", assetId: genericBuilding!.id, teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "building-red", kind: "asset", assetId: genericBuilding!.id, teamOwner: 2, position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ]).find((mode) => mode.id === "base-destruction");
+    expect(ready?.compatible).toBe(true);
+    expect(ready?.missingRequirements).toEqual([]);
+  });
+
+  it("accepts team ownership inherited by a building from its parent group", () => {
+    const building = ASSET_CATALOG.find((asset) => asset.category === "buildings" && asset.id !== "radar-hq");
+    expect(building).toBeDefined();
+    const objects: MapObjectData[] = [
+      { id: "team", kind: "group", name: "Team 1", teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "building", kind: "asset", assetId: building!.id, parentId: "team", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    ];
+    expect(resolveMapObjectTeam(objects, "building")).toBe(1);
   });
 
 
