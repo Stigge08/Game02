@@ -52,3 +52,5 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - Selecting an item in split view previews it; **Place Asset** performs the placement explicitly. In the compact library view, selecting an asset continues to place it immediately.
 - The preview uses the existing catalog loader and cached source assets, with its own presentation scene and renderer. It does not mutate placed objects or gameplay state.
 - The catalog classifies assets under `art/environment/` as **Buildings**, separate from generic props and Other.
+- Every asset shown in the library must have an intentional category. Maintain category rules in `src/presentation/assetBrowserCatalog.ts`, in `AssetCategory` and `getAssetCategory(id, source)`. Add an ID- or source-folder rule for each new asset/family; use **Other** only for reviewed assets that genuinely do not fit an existing category.
+- When adding or changing a category, update the category filter labels in both `src/presentation/assetBrowser.ts` and `src/presentation/mapEditor.ts`, and cover the classification with tests in `src/presentation/assetBrowserCatalog.test.ts`.
