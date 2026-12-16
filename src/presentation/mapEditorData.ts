@@ -1,4 +1,5 @@
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
+import { ASSET_CATALOG } from "./assetBrowserCatalog.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
@@ -149,12 +150,14 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
-  const hqGroups = objects.filter((object) => object.kind === "structure-group" && object.assetId === "radar-hq" && object.structureGroup?.profileId === "radar-hq" && object.structureGroup.components.length > 0);
+  const buildingObjects = objects.filter((object) =>
+    (object.kind === "asset" && ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings")) ||
+    (object.kind === "structure-group" && (object.structureGroup?.components.length ?? 0) > 0));
   const baseMissing = requirements([
     { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
-    { valid: hqGroups.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Add a Team 1 destructible HQ structure." },
-    { valid: hqGroups.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Add a Team 2 destructible HQ structure." },
+    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one building to Team 1." },
+    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one building to Team 2." },
   ]);
 
   return [
