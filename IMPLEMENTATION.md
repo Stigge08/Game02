@@ -1,5 +1,7 @@
 # Implementation Status
 
+`npm run assets:export` exports uncommitted Radar HQ and Field Outpost Blender edits and reports unsupported scenes without overwriting them. The no-edit path and a mixed Radar HQ/unsupported run were verified with a temporary asset workspace.
+
 This page records current implementation and executed verification evidence. Historical cleanup notes and earlier results are retained below and in [the archived implementation ledger](documentation/archive/implementation-history-2026-12-14.md); they are not substitutes for verification of later changes.
 
 ## Map Editor placement workflow correction

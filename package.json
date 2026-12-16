@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "assets:export": "node scripts/blender/export-assets.mjs",
     "start": "node scripts/online.mjs",
     "start:lan": "node scripts/online.mjs --lan",
     "dev": "vite --host 127.0.0.1",

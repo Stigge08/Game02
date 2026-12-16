@@ -44,6 +44,8 @@ No external model, image-generation service, texture pack, motion-capture data o
 
 ## Blender-first destructible buildings
 
+After saving in Blender, run `npm run assets:export` from the repository root **before committing**. It finds staged, unstaged, and untracked `.blend` edits under `art/` and re-exports Radar HQ and Field Outpost. It reports other edited scenes without touching them, continues with supported exports, and exits nonzero if any edits were skipped or any export failed. Set `BLENDER_BIN` to your Blender executable if it isn't installed at the standard macOS location or on `PATH`. Review and commit the source and changed exports together; the command does not stage, commit, or push.
+
 Use the [Field Outpost building identity](../GAME_DESIGN.md#building-identity) when planning and reviewing new or revised structures, starting with the Blender blockout.
 
 The [field outpost](../../art/environment/field-outpost/field-outpost.blend) is an original Blender building with warm lime plaster, a low exposed clay-brick base, and dark timber posts and lintels. It retains the lit entry, the bolted rear observation frame, and the field hardware and markings. The plinth and the terracotta pantiles on the gable roof and side canopy are mounted in sections to their structural bricks. The rear observation window uses the shared breakable glass system.
