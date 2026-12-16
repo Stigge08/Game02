@@ -218,9 +218,9 @@ export class MapEditor {
         key.position.set(5, 8, 6);
         this.previewScene.add(key);
       }
-      this.resize();
       if (this.previewEntry) void this.selectPreviewAsset(this.previewEntry);
     }
+    this.resize();
   }
 
   private async selectPreviewAsset(entry: AssetCatalogEntry): Promise<void> {
@@ -292,7 +292,8 @@ export class MapEditor {
         });
         this.pendingPlacement = { entry, root, originalMaterials };
         this.scene.add(root);
-        this.updatePendingPlacementFromScreen(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2);
+        const viewport = this.canvas.getBoundingClientRect();
+        this.updatePendingPlacementFromScreen(viewport.left + viewport.width / 2, viewport.top + viewport.height / 2);
         this.setStatus("POSITION " + entry.name.toUpperCase() + " · CLICK TO PLACE · ESC TO CANCEL");
         return;
       }
