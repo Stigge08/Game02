@@ -185,7 +185,10 @@ export class MapEditor {
       const meta = document.createElement("small");
       meta.textContent = categoryLabels[entry.category] + " · " + entry.id;
       button.append(title, meta);
-      button.addEventListener("click", () => void this.placeAsset(entry), { signal: this.abort.signal });
+      button.addEventListener("click", () => {
+        if (this.libraryPanel.classList.contains("is-split-view")) void this.selectPreviewAsset(entry);
+        else void this.placeAsset(entry);
+      }, { signal: this.abort.signal });
       this.library.append(button);
     }
     if (!entries.length) this.library.textContent = "No matching authored assets.";
@@ -503,6 +506,8 @@ export class MapEditor {
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
+    this.root.querySelector('[data-action="toggle-library-preview"]')!.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement));
+    this.root.querySelector('[data-action="place-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry); });
     this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
     this.fileInput.addEventListener("change", () => {
       const file = this.fileInput.files?.[0];
@@ -687,6 +692,11 @@ export class MapEditor {
     this.updateFallingObjects(delta);
     this.selectionHelper?.update();
     this.renderer.render(this.scene, this.camera);
+    if (this.previewRenderer && this.previewRoot && this.libraryPanel.classList.contains("is-split-view")) {
+      this.previewAngle += delta * 0.22;
+      this.previewRoot.rotation.y = this.previewAngle;
+      this.previewRenderer.render(this.previewScene, this.previewCamera);
+    }
     this.frame = requestAnimationFrame(this.animate);
   };
 
@@ -704,6 +714,12 @@ export class MapEditor {
   }
 
   private resize(): void {
+    const previewRect = this.previewCanvas.getBoundingClientRect();
+    if (this.previewRenderer && previewRect.width > 0 && previewRect.height > 0) {
+      this.previewRenderer.setSize(previewRect.width, previewRect.height, false);
+      this.previewCamera.aspect = previewRect.width / previewRect.height;
+      this.previewCamera.updateProjectionMatrix();
+    }
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     this.renderer.setSize(rect.width, rect.height, false);
@@ -717,6 +733,7 @@ export class MapEditor {
     cancelAnimationFrame(this.frame);
     this.abort.abort();
     this.renderer.dispose();
+    this.previewRenderer?.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>();
