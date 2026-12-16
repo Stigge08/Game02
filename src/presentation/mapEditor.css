@@ -38,6 +38,7 @@
 .map-editor-selected-name{grid-column:1/-1;font-size:12px;margin-bottom:5px}
 .map-editor-number-field{display:flex;flex-direction:column;gap:4px;color:#a8b8a7;font:9px monospace;text-transform:uppercase}
 .map-editor-number-field input{width:100%;min-width:0;background:#0d1514;color:#e5eee3;border:1px solid #46554c;border-radius:3px;padding:7px;font:11px monospace}
+.map-editor-number-field select{width:100%;min-width:0;background:#0d1514;color:#e5eee3;border:1px solid #46554c;border-radius:3px;padding:7px;font:11px monospace}
 .map-editor-object-actions{display:flex;gap:7px;margin-top:15px}
 .map-editor-object-actions button{flex:1}
 .map-editor :is(button,input,select):focus-visible{outline:2px solid #d5ed9c;outline-offset:2px}
