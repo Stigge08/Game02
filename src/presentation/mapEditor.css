@@ -685,3 +685,83 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+
+/* Fill the complete left workspace column in both contextual panel states. */
+.map-editor-workspace {
+  grid-template-columns: minmax(300px, 320px) minmax(0, 1fr) minmax(210px, 240px);
+}
+.map-editor-workspace.is-library-split {
+  grid-template-columns: minmax(420px, 42vw) minmax(0, 1fr) minmax(210px, 240px);
+}
+.map-editor-library,
+.map-editor-library-tools,
+.map-editor-library-main,
+.map-editor-marker-section,
+.map-editor-selected-details,
+.map-editor-library-content {
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
+  box-sizing: border-box;
+}
+.map-editor-library-tools {
+  flex: 1 1 auto;
+}
+.map-editor-library.has-selection .map-editor-selected-details {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.map-editor-selected-details > .map-editor-collapsible-body,
+.map-editor-selected-details .map-editor-properties {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-selected-details .map-editor-properties > * {
+  min-width: 0;
+}
+.map-editor-selected-details .map-editor-properties input,
+.map-editor-selected-details .map-editor-properties select {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-library-main > .map-editor-collapsible-body {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-library-content {
+  flex: 1 1 auto;
+}
+.map-editor-library.is-split-view .map-editor-library-content {
+  width: 100%;
+}
+.map-editor-library.is-split-view .map-editor-asset-preview {
+  width: 100%;
+  min-width: 0;
+}
+.map-editor-library.is-split-view .map-editor-asset-preview canvas {
+  width: 100%;
+}
+
+/* Keep all three mode cards side by side, including at narrow widths. */
+.map-editor-modebar .map-editor-mode-compatibility {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.map-editor-modebar .map-editor-mode-status {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 620px) {
+  .map-editor-modebar .map-editor-mode-compatibility {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+  }
+  .map-editor-workspace,
+  .map-editor-workspace.is-library-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
