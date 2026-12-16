@@ -113,3 +113,9 @@ The Deploy/Settings menu displays connected human clients across active game roo
 
 
 - Styled the persistent **Map Editor** action with the same shared `.menu-tabs button` rules as **Deploy** and **Settings**, removing its separate bright filled-button treatment.
+
+### Map Editor undo and redo
+
+- Added bounded, in-memory undo/redo history (50 states) for completed map edits: placement, deletion, duplication, object transforms, mirroring and map-name changes.
+- Toolbar controls and Ctrl/Cmd+Z, Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z provide undo/redo. Opening a map or starting a new map resets the history baseline; saving does not discard history.
+- History is local to the editor session and does not alter the custom map JSON schema. Automated tests, type-check, build and browser interaction have not yet been run.
