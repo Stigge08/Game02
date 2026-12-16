@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
 import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType } from "./mapEditorData.js";
 import "./mapEditor.css";
@@ -25,6 +26,7 @@ export class MapEditor {
   private previewAngle = 0;
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly transformControls: TransformControls;
   private readonly loader = new GLTFLoader();
   private readonly raycaster = new THREE.Raycaster();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -51,7 +53,10 @@ export class MapEditor {
   private readonly category: HTMLSelectElement;
   private readonly fileInput: HTMLInputElement;
   private readonly mapName: HTMLInputElement;
+  private readonly snapInput: HTMLInputElement;
   private readonly selectionBox = new THREE.Box3();
+  private snapEnabled = true;
+  private transformMode: "translate" | "rotate" = "translate";
   private selectionHelper?: THREE.BoxHelper;
   private selectedId?: string;
   private pendingPlacement?: PendingPlacement;
@@ -70,9 +75,11 @@ export class MapEditor {
   private disposed = false;
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
+  private savedSnapshot = "";
 
   constructor(onClose: () => void = () => {}) {
     this.onClose = onClose;
+    this.savedSnapshot = this.getMapSnapshot();
     this.root.className = "map-editor";
     this.root.setAttribute("role", "application");
     this.root.setAttribute("aria-label", "Map editor");
@@ -107,7 +114,7 @@ export class MapEditor {
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
-          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT / DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · WHEEL ZOOM · CLICK SELECT · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -116,6 +123,8 @@ export class MapEditor {
           '<div class="map-editor-inspector-divider"></div>' +
           '<section class="map-editor-mode-compatibility"><div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><small>MAP CONTENT CHECK</small></div><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section>' +
           '<div class="map-editor-inspector-divider"></div>' +
+          '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><small>GIZMO</small></div>' +
+          '<div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div>' +
           '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
           '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
           '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
@@ -137,7 +146,34 @@ export class MapEditor {
     this.category = this.root.querySelector("[data-category]")!;
     this.fileInput = this.root.querySelector("[data-file-input]")!;
     this.mapName = this.root.querySelector("[data-map-name]")!;
+    this.snapInput = this.root.querySelector("[data-snap]")!;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.transformControls = new TransformControls(this.camera, this.renderer.domElement);
+    this.transformControls.setMode(this.transformMode);
+    this.transformControls.setSize(0.85);
+    this.applyTransformSnapping();
+    this.scene.add(this.transformControls.getHelper());
+    this.transformControls.addEventListener("dragging-changed", (event) => {
+      if (event.value) {
+        this.lookActive = false;
+        this.dragObject = undefined;
+        this.dragStarted = false;
+      }
+    });
+    this.transformControls.addEventListener("objectChange", () => {
+      const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+      if (!selected) return;
+      this.syncData(selected);
+      this.updateSelectionHelper();
+    });
+    this.transformControls.addEventListener("mouseUp", () => {
+      const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+      if (!selected) return;
+      this.settlePlacedObject(selected);
+      this.syncData(selected);
+      this.updateSelectionHelper();
+      this.renderInspector();
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setClearColor("#172321", 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -455,6 +491,9 @@ export class MapEditor {
 
   private selectObject(id?: string): void {
     this.selectedId = id;
+    const selectedForGizmo = id ? this.objects.get(id) : undefined;
+    if (selectedForGizmo) this.transformControls.attach(selectedForGizmo.root);
+    else this.transformControls.detach();
     if (this.selectionHelper) {
       this.scene.remove(this.selectionHelper);
       this.selectionHelper.geometry.dispose();
@@ -472,6 +511,8 @@ export class MapEditor {
     const remove = this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!;
     duplicate.disabled = !selected;
     remove.disabled = !selected;
+    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-x"]')!.disabled = !selected || selected.data.kind !== "asset";
+    this.root.querySelector<HTMLButtonElement>('[data-action="mirror-z"]')!.disabled = !selected || selected.data.kind !== "asset";
   }
 
   private renderInspector(): void {
@@ -608,6 +649,7 @@ export class MapEditor {
     link.download = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.savedSnapshot = this.getMapSnapshot();
     this.setStatus("SAVED LOCAL MAP FILE");
   }
 
@@ -635,6 +677,7 @@ export class MapEditor {
         root.scale.set(...data.scale);
         this.addPlacedObject({ data, root, label: entry.name });
       }
+      this.savedSnapshot = this.getMapSnapshot();
       this.setStatus("LOADED " + parsed.name.toUpperCase());
     } catch (error) {
       this.setStatus("MAP LOAD FAILED: " + String(error));
@@ -661,7 +704,7 @@ export class MapEditor {
   }
 
   private bind(): void {
-    this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.dispose());
+    this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.requestClose());
     this.root.querySelector('[data-action="save"]')!.addEventListener("click", () => this.saveMap());
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
       if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
@@ -669,6 +712,7 @@ export class MapEditor {
       this.map = createEmptyMap();
       this.mapName.value = this.map.name;
       this.refreshStatus();
+      this.savedSnapshot = this.getMapSnapshot();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
@@ -676,6 +720,15 @@ export class MapEditor {
     this.root.querySelector('[data-action="drop-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "drop"); });
     this.root.querySelector('[data-action="manual-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "manual"); });
     this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
+    this.root.querySelector('[data-action="mirror-x"]')!.addEventListener("click", () => this.mirrorSelected("x"));
+    this.root.querySelector('[data-action="mirror-z"]')!.addEventListener("click", () => this.mirrorSelected("z"));
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-transform]")) {
+      button.addEventListener("click", () => this.setTransformMode(button.dataset.transform === "rotate" ? "rotate" : "translate"), { signal: this.abort.signal });
+    }
+    this.snapInput.addEventListener("change", () => {
+      this.snapEnabled = this.snapInput.checked;
+      this.applyTransformSnapping();
+    }, { signal: this.abort.signal });
     this.fileInput.addEventListener("change", () => {
       const file = this.fileInput.files?.[0];
       if (file) void this.loadMapFile(file);
@@ -717,7 +770,7 @@ export class MapEditor {
       this.lookActive = true;
       return;
     }
-    if (event.button !== 0) return;
+    if (event.button !== 0 || this.transformControls.axis !== null) return;
     if (this.pendingPlacement || this.pendingMarker) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
     const rect = this.canvas.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2(
@@ -753,6 +806,7 @@ export class MapEditor {
     const dy = event.clientY - this.pointerY;
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
+    if (this.transformControls.dragging) return;
     if ((this.pendingPlacement || this.pendingMarker) && !this.lookActive) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); return; }
     if (this.lookActive) {
       this.yaw -= dx * 0.004;
@@ -818,14 +872,43 @@ export class MapEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.dispose(); return; }
+    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.requestClose(); return; }
     const target = event.target as HTMLElement | null;
     if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
     if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
     if (event.code === "KeyD" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.duplicateSelected(); return; }
+    if (event.code === "KeyG") { this.setTransformMode("translate"); return; }
+    if (event.code === "KeyR") { this.setTransformMode("rotate"); return; }
     if (event.code === "KeyQ" && this.selectedId) this.rotateSelected(-Math.PI / 12);
     if (event.code === "KeyE" && this.selectedId) this.rotateSelected(Math.PI / 12);
     this.keys.add(event.code);
+  }
+
+  private setTransformMode(mode: "translate" | "rotate"): void {
+    this.transformMode = mode;
+    this.transformControls.setMode(mode);
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-transform]")) {
+      const active = button.dataset.transform === mode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    this.applyTransformSnapping();
+  }
+
+  private applyTransformSnapping(): void {
+    this.transformControls.setTranslationSnap(this.snapEnabled ? 0.5 : null);
+    this.transformControls.setRotationSnap(this.snapEnabled ? THREE.MathUtils.degToRad(15) : null);
+  }
+
+  private mirrorSelected(axis: "x" | "z"): void {
+    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+    if (!selected || selected.data.kind !== "asset") return;
+    selected.root.scale[axis] *= -1;
+    selected.root.updateMatrixWorld(true);
+    this.syncData(selected);
+    this.updateSelectionHelper();
+    this.renderInspector();
+    this.setStatus("MIRRORED " + selected.label.toUpperCase() + " · " + axis.toUpperCase() + " AXIS");
   }
 
   private rotateSelected(amount: number): void {
@@ -896,12 +979,33 @@ export class MapEditor {
     this.camera.updateProjectionMatrix();
   }
 
+  private getMapSnapshot(): string {
+    return JSON.stringify({
+      formatVersion: this.map.formatVersion,
+      id: this.map.id,
+      name: this.mapName?.value.trim() || this.map.name,
+      objects: [...this.objects.values()].map(({ data, root }) => ({
+        ...data,
+        position: vectorTuple(root.position),
+        rotation: vectorTuple(root.rotation),
+        scale: vectorTuple(root.scale),
+      })),
+    });
+  }
+
+  private requestClose(): void {
+    if (this.getMapSnapshot() !== this.savedSnapshot &&
+      !window.confirm("You have unsaved changes. Close the Map Editor and discard them?")) return;
+    this.dispose();
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.abort.abort();
     this.cancelPendingPlacement();
+    this.transformControls.dispose();
     this.renderer.dispose();
     this.previewRenderer?.dispose();
     const geometries = new Set<THREE.BufferGeometry>();

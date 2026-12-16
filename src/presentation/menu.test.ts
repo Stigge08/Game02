@@ -32,6 +32,19 @@ function createElements(): MenuElements {
       focus: vi.fn(),
       addEventListener: vi.fn(),
       setAttribute: vi.fn(),
+      insertAdjacentElement: vi.fn(),
+      ownerDocument: {
+        createElement: vi.fn(() => ({
+          type: "",
+          dataset: {},
+          className: "",
+          textContent: "",
+          disabled: false,
+          setAttribute: vi.fn(),
+          addEventListener: vi.fn(),
+          focus: vi.fn(),
+        })),
+      },
     } as unknown as HTMLButtonElement,
     classTabButton: {
       addEventListener: vi.fn(),
@@ -131,6 +144,15 @@ describe("GameMenu", () => {
     menu.closeSettings();
     expect(elements.settingsPanel.hidden).toBe(true);
     expect(elements.classPanel.hidden).toBe(false);
+  });
+
+  it("adds a persistent Map Editor action immediately after Settings", () => {
+    const elements = createElements();
+    new GameMenu(elements, vi.fn());
+    expect(elements.settingsButton.insertAdjacentElement).toHaveBeenCalledWith(
+      "afterend",
+      expect.objectContaining({ textContent: "MAP EDITOR" }),
+    );
   });
 
   it("keeps Tools available and updates diagnostics without a mode toggle", () => {

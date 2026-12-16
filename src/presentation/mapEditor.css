@@ -81,3 +81,13 @@
   .map-editor-library.is-split-view .map-editor-library-content{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .map-editor-asset-preview canvas{height:18vh;min-height:110px}
 }
+
+
+.map-editor-transform-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:-4px 0 12px}
+.map-editor-transform-tools button{min-height:30px}
+.map-editor-transform-tools button.is-active{background:#d5ed9c;color:#17221a;border-color:#d5ed9c}
+.map-editor-transform-tools label{grid-column:1/-1;display:flex;align-items:center;gap:7px;color:#a8b8a7;font:9px monospace;padding:4px 2px}
+.map-editor-transform-tools input{accent-color:#d5ed9c}
+
+.map-editor-mirror-tools{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
+.map-editor-mirror-tools button{min-height:30px}

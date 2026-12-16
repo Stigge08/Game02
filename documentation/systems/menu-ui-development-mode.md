@@ -8,7 +8,7 @@ The Nebulizer menu is shared by initial deployment and pausing. It has:
 
 - **Deploy:** a persistent vertical mode sidebar for Training Range, Checkpoint and Base Destruction, followed by progressive map → class → loadout selection. The initial Deploy state has no selected map and presents the current mode's map gallery as the main focus. Each mode currently has one authored map. Its card uses the live 3D preview built from the same shared arena boxes and destructible brick definitions used by gameplay, plus its name, description and grounded map facts. Selecting the map collapses the gallery to a row with the map name, **Change Map**, and **View Match Scoreboard**, and reveals class selection. **Change Map** returns to the gallery. Class and class-specific loadout details remain hidden until a map is selected. Automatic orbit continues while the player drags, and preview rendering remains isolated from gameplay physics and pauses while the page is hidden. Mode changes continue through the existing safe session transition. Class, equipment, weapon and launcher preferences remain persisted by the class picker.
 - Class, equipment, weapon and launcher preferences are already persisted by the class picker.
-- **Settings:** categorized into **Controls**, **Gameplay** and **Tools**. Settings > Controls holds the grouped controls reference. Keyboard and mouse labels derive from the same binding constants used by gameplay input routing. The reference is read-only; key remapping is not implemented. Video, Audio and Interface categories are intentionally omitted until real settings exist. Gameplay contains the existing camera preference, mouse sensitivity and bot difficulty controls; Tools remains always visible.
+- **Settings:** categorized into **Controls**, **Gameplay** and **Tools**. Settings > Controls holds the grouped controls reference. Keyboard and mouse labels derive from the same binding constants used by gameplay input routing. The reference is read-only; key remapping is not implemented. Video, Audio and Interface categories are intentionally omitted until real settings exist. Gameplay contains the existing camera preference, mouse sensitivity and bot difficulty controls; Tools remains always visible. A persistent **Map Editor** action sits immediately beside Settings in the main menu navigation, so the editor can be opened without navigating into Tools.
 
 Browsing modes updates the map preview without disconnecting. Deploying to a different mode reloads the page after disconnecting and shows **Joining game…** instead of briefly reopening Deploy. It enters the destination once its world and session are ready. If joining fails, Deploy opens with recovery controls. Click the game to capture the mouse; no second Deploy press is required. The page loads its stylesheet directly from the document head so styling does not depend on JavaScript initialization.
 
@@ -45,7 +45,7 @@ Tools are always visible under Settings > Tools. Their presence does not grant p
 - **Options:** choose an authored scenario and start a deliberately fresh session; export existing legacy tuning data.
 - **Asset Browser:** dynamically discovers authored GLB files, previews models and embedded clips, filters canonical class default loadouts, and previews runtime explosion presets/fire effects. Selecting the procedural soldier rig exposes an **Open Character Rig** action.
 - **Character Rig:** opens the isolated procedural locomotion, animation and ragdoll showcase with focus, speed, pause, restart and downed-revive controls.
-- **Map Editor:** opens a full-screen, isolated Three.js workspace for creating local custom maps. It reuses the authored GLB asset catalogue, supports asset placement, player/team/bot spawn markers, ammo/medical supply markers and objective markers, pointer-positioned manual asset and marker placement previews (click to confirm, Escape to cancel), click-to-select and drag movement, gravity-based asset drops onto ground/object surfaces, mouse-wheel camera zoom, numeric transforms, rotation, duplicate/delete, and versioned JSON import/export. Its Available Modes panel derives Training Range and Checkpoint content readiness from required markers and reports missing requirements; one map can qualify for multiple modes. Base Destruction remains incomplete until team-owned destructible HQ structures are representable. These are authoring checks only: custom maps are not yet loadable in gameplay. The editor is available to all players, but saves only local files; it does not edit an active game room, overwrite official maps or upload anything to the server.
+- **Map Editor:** opens a full-screen, isolated Three.js workspace for creating local custom maps. It reuses the authored GLB asset catalogue, supports asset placement, player/team/bot spawn markers, ammo/medical supply markers and objective markers, pointer-positioned manual asset and marker placement previews (click to confirm, Escape to cancel), click-to-select and drag movement, gravity-based asset drops onto ground/object surfaces, mouse-wheel camera zoom, Move/Rotate transform gizmos with optional 0.5 m / 15° snapping, numeric transforms, rotation, duplicate/delete, and versioned JSON import/export. Its Available Modes panel derives Training Range and Checkpoint content readiness from required markers and reports missing requirements; one map can qualify for multiple modes. Base Destruction remains incomplete until team-owned destructible HQ structures are representable. These are authoring checks only: custom maps are not yet loadable in gameplay. The editor is available to all players, but saves only local files; it does not edit an active game room, overwrite official maps or upload anything to the server.
 
 The standard range is always allowed. Nonstandard fixtures require `GAME02_DEVELOPMENT_SCENARIOS=1` on the server (`npm start` sets it for the local server). Objective modes accept only their standard fixtures. Unsupported scenarios are rejected; there is no unrestricted browser admin-mutation endpoint.
 
@@ -92,3 +92,24 @@ The Deploy flow is intentionally progressive: the mode sidebar remains visible t
 ## Global online-player counter
 
 The Deploy/Settings menu displays connected human clients across active game rooms on the same game-server process. The count is server-originated and updates on join, leave and reconnect; bots are excluded. It is process-wide for this single-server prototype, not a cross-region or multi-server aggregate, and does not include players connected to other deployments.
+
+
+### Map Editor object mirroring
+
+- Selected authored assets expose **Mirror X** and **Mirror Z** controls. Each action flips the root scale sign on that local axis without changing the object position or rotation. Gameplay markers are not mirrorable.
+- Mirroring uses the existing signed scale tuple in map format version 1, so no file-format migration is required. Verify asymmetric assets, material faces/normals, and save/reopen behavior in the browser.
+
+
+### Persistent Map Editor navigation action
+
+- The **Map Editor** button is shown beside **Settings** in the main menu navigation at all times. It opens the same local-only full-screen editor without requiring the Tools settings panel to be opened first.
+- The action temporarily disables while the editor is open and is re-enabled/focused when the editor closes. The Tools panel no longer owns a duplicate launcher.
+
+
+### Map Editor unsaved-change protection
+
+- Closing the Map Editor through **Close Editor** or Escape checks the current map name and placed-object transforms against the last saved/loaded/reset snapshot. If they differ, a confirmation dialog asks whether to discard the unsaved edits; cancelling keeps the editor open.
+- Successful local save, successful map load and starting a fresh map establish a new clean snapshot. Cancelling an in-progress placement with Escape does not close the editor or prompt.
+
+
+- Styled the persistent **Map Editor** action with the same shared `.menu-tabs button` rules as **Deploy** and **Settings**, removing its separate bright filled-button treatment.

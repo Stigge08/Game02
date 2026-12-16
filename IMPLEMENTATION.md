@@ -563,3 +563,34 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Drop in Front positions the asset 12 metres along the editor camera's forward direction before editor gravity settles it onto a support surface.
 - Place Manually shows a translucent world preview that follows the pointer over the ground or existing placed objects; a viewport click confirms placement and Escape cancels.
 - Compact library selection retains automatic placement. Automated tests, type-check, build and browser interaction have not been run for this update.
+
+
+### Map Editor transform gizmos and snapping (reviewed update)
+
+- Added attached Move/Rotate gizmos, G/R shortcuts, optional 0.5 m translation and 15° rotation snapping, and support settling after gizmo drags. G selects Move because W is already the camera-forward key.
+- Fixed the inspector HTML string concatenation issue found in the original PR #72 draft while porting the feature onto current main. Gizmo drag movement no longer runs the editor's ordinary pointer-drag handler; inspector values refresh after the gizmo drag completes.
+- This is editor-only. Undo/redo and multi-selection remain outstanding. Automated tests, type-check, build and browser interaction have not been run.
+
+
+### Map Editor object mirroring (PR #77 update)
+
+- Added **Mirror X** and **Mirror Z** controls for selected authored assets. Each flips the selected asset across its local X or Z axis by negating that scale component; position and rotation are preserved. Gameplay markers are intentionally excluded.
+- The existing version 1 map contract already accepts finite signed scale values, so mirrored transforms are saved without a schema migration.
+- Automated tests, type-check, build and browser interaction have not been run for this addition. Owner review remains necessary for asymmetric assets, visual face/material behavior, and save/reopen fidelity.
+
+
+## Persistent Map Editor menu action
+
+- Moved the **Map Editor** launcher out of Settings > Tools and into the main menu navigation immediately beside **Settings**. It is now directly accessible whenever the Deploy/Settings menu is open.
+- The button reuses the existing dynamic Map Editor import and close callback; it disables while the editor is active and is restored/focused when the editor closes. Added a focused menu regression test for its placement beside Settings.
+- Test execution, type-check, build and browser review have not yet been run for this addition.
+
+
+### Map Editor close confirmation
+
+- Added dirty-state comparison using the current map name and live placed-object transforms. Both **Close Editor** and Escape request confirmation before discarding unsaved changes; declining the dialog leaves the editor open.
+- Saving, successfully loading a map, or resetting to a new map updates the clean baseline. Escape still cancels an active placement first.
+- Automated tests, type-check, build and browser verification have not been run for this change.
+
+
+- Styled the persistent **Map Editor** action with the same shared `.menu-tabs button` rules as **Deploy** and **Settings**, removing its separate bright filled-button treatment.
