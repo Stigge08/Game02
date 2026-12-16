@@ -134,53 +134,119 @@
 }
 
 
-/* Keep both sidebars independently scrollable and let the marker tools reclaim
-   the library space when the Asset Library is minimized. */
-.map-editor-library-main { flex: 1 1 0; min-height: 0; }
+/* Constrain the left sidebar with explicit rows so both nested lists can scroll.
+   Collapsing the library gives the full remaining height to Gameplay Markers. */
+.map-editor-library {
+  display: grid;
+  grid-template-rows: minmax(0, 58%) minmax(0, 42%);
+  gap: 0;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.map-editor-library.is-library-collapsed {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.map-editor-library-main {
+  display: flex;
+  flex: initial;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
 .map-editor-library-main > .map-editor-collapsible-body {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
+  height: 0;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+.map-editor-library-main > .map-editor-collapsible-body > input,
+.map-editor-library-main > .map-editor-collapsible-body > select {
+  flex: 0 0 auto;
 }
 .map-editor-library-content {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
+  height: 0;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 .map-editor-library-list {
+  display: grid;
   flex: 1 1 0;
   height: 0;
+  min-width: 0;
   min-height: 0;
+  align-content: start;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
 }
 .map-editor-library-main.is-collapsed {
-  flex: 0 0 auto;
+  min-height: 0;
+}
+.map-editor-marker-section {
+  display: flex;
+  flex: initial;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
 }
 .map-editor-library-main.is-collapsed + .map-editor-marker-section {
-  flex: 1 1 auto;
-  max-height: none;
+  min-height: 0;
 }
 .map-editor-marker-section > .map-editor-collapsible-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-.map-editor-inspector-content {
   flex: 1 1 0;
   height: 0;
+  min-width: 0;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
+}
+.map-editor-inspector-content {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+.map-editor-inspector-content > .map-editor-collapsible {
+  flex: 0 0 auto;
+}
+.map-editor-inspector-content .map-editor-collapsible-body {
+  min-width: 0;
+}
+.map-editor-asset-preview > .map-editor-collapsible-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  height: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 .map-editor-asset-preview [data-preview-variant] {
+  flex: 0 0 auto;
   width: 100%;
   margin: 0 0 8px;
   padding: 8px;
@@ -194,13 +260,18 @@
   display: none !important;
 }
 @media (max-width: 900px) {
-  .map-editor-library-main > .map-editor-collapsible-body,
-  .map-editor-library-content {
-    min-height: 0;
+  .map-editor-library {
+    grid-template-rows: minmax(0, 58%) minmax(100px, 42%);
   }
-  .map-editor-library-main.is-collapsed + .map-editor-marker-section {
+  .map-editor-library.is-library-collapsed {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .map-editor-inspector {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
-    max-height: none;
+    max-height: 210px;
+    overflow: hidden;
   }
   .map-editor-inspector-content {
     flex: 1 1 0;
@@ -209,9 +280,25 @@
     overflow-y: auto;
   }
 }
-
 @media (min-width: 761px) {
-  .map-editor-library.is-split-view .map-editor-library-list { height: auto; }
+  .map-editor-library.is-split-view .map-editor-library-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .map-editor-library.is-split-view .map-editor-library-list {
+    height: auto;
+    flex: initial;
+  }
 }
-
-.map-editor-library.is-split-view .map-editor-library-list { height: auto; }
+@media (max-width: 760px) {
+  .map-editor-library.is-split-view .map-editor-library-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .map-editor-library.is-split-view .map-editor-library-list {
+    height: auto;
+    flex: initial;
+  }
+}
