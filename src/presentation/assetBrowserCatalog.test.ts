@@ -28,6 +28,13 @@ describe("unified asset browser catalog", () => {
       { id: "sentry-heavy", label: "Heavy" },
     ]);
     expect(mapAssets.some((asset) => asset.id === "sentry-light" || asset.id === "sentry-heavy")).toBe(false);
+
+    const armor = mapAssets.find((asset) => asset.name === "Armor");
+    const helmets = mapAssets.find((asset) => asset.name === "Helmet");
+    expect(armor?.variants?.length).toBeGreaterThan(1);
+    expect(helmets?.variants?.length).toBeGreaterThan(1);
+    expect(mapAssets.filter((asset) => asset.id.startsWith("armor-"))).toHaveLength(1);
+    expect(mapAssets.filter((asset) => asset.id.startsWith("helmet-"))).toHaveLength(1);
   });
   it("classifies authored model families from canonical ids and paths", () => {
     expect(getAssetCategory("assault-rifle")).toBe("weapons");
