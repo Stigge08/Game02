@@ -1,6 +1,6 @@
 import { ARENA_BRICKS, brickColliderBounds } from "./fracture.js";
 import { SUPPLY_STATION_SIZE, type ResupplyStation } from "./ammoCrate.js";
-import type { RubbleChunk } from "./rubble.js";
+import type { OrientedBox } from "./rubble.js";
 
 export type ArenaBox = {
   id: string;
@@ -43,7 +43,8 @@ export type Aabb = {
   maxY: number;
   minZ: number;
   maxZ: number;
-  oriented?: RubbleChunk;
+  oriented?: OrientedBox;
+  blocksBlast?: boolean;
 };
 
 export function boxBounds(box: Pick<ArenaBox, "position" | "size">): Aabb {

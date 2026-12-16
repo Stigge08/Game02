@@ -1,5 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { BoxCollider } from "./collision.js";
+import type { Aabb } from "../../shared/arena.js";
 import type { PhysicsSandboxPort } from "../application/ports/physics.js";
 import {
   BOXES,
@@ -63,7 +63,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
 
   constructor(
     readonly world: RAPIER.World,
-    colliders: readonly BoxCollider[],
+    colliders: readonly Aabb[],
     boxes = BOXES,
   ) {
     this.boxSizes = boxes.map((box) => box.size);
@@ -78,8 +78,11 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
       RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
     );
     for (const box of colliders) {
-      this.staticColliders.push(world.createCollider(
-        RAPIER.ColliderDesc.cuboid(
+      const shape = box.oriented;
+      const collider = shape
+        ? RAPIER.ColliderDesc.cuboid(shape.sx / 2, shape.sy / 2, shape.sz / 2)
+          .setTranslation(shape.x, shape.y, shape.z).setRotation({ x: shape.qx, y: 0, z: shape.qz, w: shape.qw })
+        : RAPIER.ColliderDesc.cuboid(
           (box.maxX - box.minX) / 2,
           (box.maxY - box.minY) / 2,
           (box.maxZ - box.minZ) / 2,
@@ -87,8 +90,8 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
           (box.minX + box.maxX) / 2,
           (box.minY + box.maxY) / 2,
           (box.minZ + box.maxZ) / 2,
-        ),
-      ));
+        );
+      this.staticColliders.push(world.createCollider(collider));
     }
     this.bodies = boxes.map(({ position, mass, size, friction, restitution, barrel }) =>
       this.createBox(position, mass, size, { friction, restitution, barrel }),
@@ -265,7 +268,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
 }
 
 export async function createPhysicsSandbox(
-  colliders: readonly BoxCollider[],
+  colliders: readonly Aabb[],
   boxes = BOXES,
 ): Promise<PhysicsSandbox> {
   await RAPIER.init();

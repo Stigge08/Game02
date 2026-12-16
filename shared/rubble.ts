@@ -1,13 +1,15 @@
-/** A fixed, server-owned remnant of a fallen structural island. */
-export type RubbleChunk = {
-  source: number;
+export type OrientedBox = {
   x: number; y: number; z: number;
   sx: number; sy: number; sz: number;
   qx: number; qz: number; qw: number;
 };
 
+/** A fixed, server-owned remnant of a fallen structural island. */
+export type RubbleChunk = OrientedBox & { source: number };
+
 export const MAX_SETTLED_RUBBLE = 96;
 export const RUBBLE_INTEGRITY = 45;
+export const SMALL_REMNANT_MAX_BRICKS = 3;
 
 /** Require both a meaningful hit speed and enough kinetic energy to break the section. */
 export function shattersOnLanding(mass: number, speed: number): boolean {

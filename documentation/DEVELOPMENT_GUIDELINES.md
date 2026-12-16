@@ -30,6 +30,7 @@ Always read `AGENTS.md`, `README.md`, this file and [Documentation Index](INDEX.
 | Bots or AI | [AI system](systems/ai-system.md), `server/rooms/sparringBrain.ts`, `shared/playSession.ts` and relevant room tests |
 | Character animation, foot planting or ragdolls | [Character animation and ragdolls](systems/character-animation-ragdolls.md), `shared/ragdolls.ts`, affected `src/game/` modules and colocated tests |
 | Menu, HUD or developer tools | [Menu/UI/developer tools](systems/menu-ui-development-mode.md), relevant `src/presentation/` modules, `src/main.ts` and tests |
+| Create, prototype or replace a 3D asset | [Blender-first asset authoring](production/assets-and-licenses.md#blender-first-asset-authoring), the existing exporter and runtime adapter for that asset type |
 | Asset browser/catalog, preview or class-loadout filter | [Asset Browser plan](plans/unified-asset-browser.md), `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts`, canonical class/loadout/protection modules and tests |
 | Architecture/refactor | [Technical Architecture](TECHNICAL_ARCHITECTURE.md), affected module imports and tests |
 | Roadmap/status-only update | [Implementation status](../IMPLEMENTATION.md) and [Project Roadmap](PROJECT_ROADMAP.md) |
@@ -42,6 +43,7 @@ Read another document only when the task crosses its ownership boundary. Do not 
 - Online client input is untrusted. The server validates requests and owns gameplay outcomes.
 - Keep `shared/` browser/Node compatible and free of DOM, Three.js, Rapier and Colyseus-specific types.
 - Reuse canonical tuning/configuration. Do not duplicate values across runtimes, presets or tests.
+- Start new or replacement 3D assets in Blender, even for rough prototypes. Save the editable source before integrating its exports; keep gameplay rules and tuning in their existing owners.
 - Keep physics, debris, timers, allocations and network updates bounded.
 - Before Rapier changes, verify behavior against the official [Rapier documentation](https://rapier.rs/docs/) and installed TypeScript declarations.
 - Extract `src/main.ts` incrementally; do not perform broad architecture rewrites.

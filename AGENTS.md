@@ -15,6 +15,7 @@ This file is the required entry point for every AI-assisted change.
 - Follow **PLAN → REVIEW → IMPLEMENT → TEST → DOCUMENT**.
 - Keep changes small, reversible and within the requested scope.
 - Preserve existing behavior unless the task explicitly changes it.
+- Start every new or replacement 3D game asset in Blender, including the first prototype. Use an editable `.blend` blockout instead of a code-built stand-in. Follow the [Blender-first asset authoring workflow](documentation/production/assets-and-licenses.md#blender-first-asset-authoring).
 - Keep online gameplay outcomes server-authoritative. Treat client requests as untrusted.
 - Keep `shared/` cross-runtime and free of DOM, Three.js, Rapier and Colyseus-specific types.
 - Reuse canonical gameplay tuning/configuration. Do not scatter duplicate constants.

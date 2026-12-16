@@ -12,7 +12,7 @@ export const EXPLOSIVE_BARREL = {
   maxHealth: 225,
   blastDamage: 210,
   blastImpulseMultiplier: 10,
-  structuralDamageMultiplier: 2,
+  structuralDamageMultiplier: 4,
   blastBurnSeconds: 2,
   chainSpacingSeconds: 0.25,
   // Critical barrels burn briefly so blast-driven motion can spread the chain.
@@ -97,8 +97,14 @@ export class ExplosiveBarrels {
   }
 
   remainingBurnSeconds(index: number): number {
-    const remaining = this.critical.has(index) ? this.fuses.get(index) : this.burns.get(index);
-    return Math.max(0, remaining ?? 0, this.blastIgnited.has(index) ? this.chainCooldown : 0);
+    const remaining = this.critical.has(index)
+      ? this.fuses.get(index)
+      : this.burns.get(index);
+    return Math.max(
+      0,
+      remaining ?? 0,
+      this.blastIgnited.has(index) ? this.chainCooldown : 0,
+    );
   }
 
   isBurning(index: number): boolean {
@@ -148,9 +154,16 @@ export class ExplosiveBarrels {
       this.blastIgnited.delete(index);
       this.fuses.set(index, fuseSeconds);
     } else {
-      const nextBurn = burn === undefined ? EXPLOSIVE_BARREL.burnSeconds
-        : burn - amount * EXPLOSIVE_BARREL.burnSecondsPerDamage;
-      this.burns.set(index, criticalBlast ? Math.min(nextBurn, EXPLOSIVE_BARREL.blastBurnSeconds) : nextBurn);
+      const nextBurn =
+        burn === undefined
+          ? EXPLOSIVE_BARREL.burnSeconds
+          : burn - amount * EXPLOSIVE_BARREL.burnSecondsPerDamage;
+      this.burns.set(
+        index,
+        criticalBlast
+          ? Math.min(nextBurn, EXPLOSIVE_BARREL.blastBurnSeconds)
+          : nextBurn,
+      );
     }
     return remaining;
   }
@@ -162,7 +175,10 @@ export class ExplosiveBarrels {
     for (const timers of [this.burns, this.fuses]) {
       for (const [index, remaining] of timers) {
         const left = remaining - delta;
-        if (left > 0 || (this.blastIgnited.has(index) && this.chainCooldown > 0)) {
+        if (
+          left > 0 ||
+          (this.blastIgnited.has(index) && this.chainCooldown > 0)
+        ) {
           timers.set(index, Math.max(left, 0));
           continue;
         }

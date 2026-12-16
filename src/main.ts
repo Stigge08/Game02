@@ -31,7 +31,7 @@ import { FieldToolVisuals } from "./presentation/fieldToolVisuals";
 import { ARTILLERY, artilleryLaunch, predictArtillery, type ArtilleryRequest } from "../shared/artillery";
 import type { ArtilleryPhysics } from "./game/artilleryPhysics";
 import { ArtilleryView } from "./presentation/artilleryView";
-import { CROUCH_EYE_HEIGHT, EYE_HEIGHT, REVIVE_RANGE_METRES } from "../shared/protocol";
+import { CROUCH_EYE_HEIGHT, EYE_HEIGHT, REVIVE_RANGE_METRES, type HqLadderIntent } from "../shared/protocol";
 import { SENTRY, sentryVariantForTool } from "../shared/sentry";
 import { PlayerHealth } from "./game/playerHealth";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
@@ -44,8 +44,9 @@ import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
 import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
-import { BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, getBaseBrickAdjacency, useHqStairAssist } from "../shared/baseDestruction";
-import type { HqFacade } from "./adapters/rendering/three/hqFacade";
+import { BASE_AMMO_STATIONS, BASE_AUTHORED_COLORS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, baseStationStanding, getBaseBrickAdjacency } from "../shared/baseDestruction";
+import { BASE_HQ_LADDERS, nearHqLadder } from "../shared/baseHqLadders";
+import type { BaseBuildingArt } from "./adapters/rendering/three/baseBuildingArt";
 import { ARENA_LIMITS } from "../shared/protocol";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../shared/playSession";
 import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
@@ -64,6 +65,7 @@ import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosi
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
 import { BARREL_HEIGHT, EXPLOSIVE_BARREL } from "../shared/barrels";
+import { WINDOW_GLASS_MATERIAL_ID } from "../shared/structures";
 import { attachAuthoredBarrel, createBarrelMesh, showAuthoredBarrelDamage } from "./adapters/rendering/three/barrelModels";
 import {
   RAGDOLL_LIFETIME_SECONDS,
@@ -113,6 +115,7 @@ import { ConfirmationDialog } from "./presentation/confirmationDialog";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
   createThreeWorld,
+  createToonMaterialFactory,
   resizeThreeViewport,
 } from "./adapters/rendering/three/world";
 import { BrickRenderer, FracturePieceRenderer } from "./adapters/rendering/three/fractureRenderer";
@@ -300,6 +303,7 @@ let reviveNoticeUntil = 0;
 let reviveNoticeTitle = "";
 let reviveNoticeDetail = "";
 let initialPreferencesPending = false;
+let hqLadderState: "free" | "mounted" | "releasing" = "free";
 network = serverUrl
   ? new NetworkClient(serverUrl, {
       onOnlineCount: (count) => {
@@ -308,6 +312,7 @@ network = serverUrl
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
+          hqLadderState = "free";
           scoreboard.hide();
           scoreboardKeyboardHeld = false;
           trainingMenu?.setOpen(false);
@@ -341,6 +346,7 @@ network = serverUrl
         console.info(`[online] ${status}${detail ? `: ${detail}` : ""}`);
       },
       onSession: (snapshot, resumed) => {
+        hqLadderState = "free";
         initialPreferencesPending = !resumed;
         weaponSystem.getAll()[STICKY_BOMB_INDEX].reloadTimer = 0;
         const pose = snapshot.pose;
@@ -837,6 +843,16 @@ network = serverUrl
         }
         updateHud();
       },
+      onHqLadderPose: ({ x, y, z, mounted }) => {
+        if (!baseDestruction || playerHealth.dead || network?.localState.downed) return;
+        if (!mounted) hqLadderState = "free";
+        else if (hqLadderState !== "releasing") hqLadderState = "mounted";
+        player.velocity.set(0, 0, 0);
+        player.verticalVelocity = 0;
+        player.grounded = !mounted && y <= 0.08;
+        player.position.set(x, y, z);
+        physicsPlayer?.teleport(player.position);
+      },
       onRespawned: (respawned) => {
         if (respawned.id === network?.localId) {
           lifecycleCamera.end();
@@ -966,7 +982,7 @@ let physicsPlayer: PhysicsPlayerPort | undefined;
 let fractureDebris: (FractureDebrisPort & Pick<FractureDebris, "values" | "afterStep" | "registerBricks" | "clearBricks" | "unregisterBricks" | "spawnDestroyed" | "spawnIsland">) | undefined;
 let ragdollSystem: RagdollSystem | undefined;
 let brickRenderer: BrickRenderer | undefined;
-let hqFacade: HqFacade | undefined;
+let baseBuildingArt: BaseBuildingArt | undefined;
 let pieceRenderer: FracturePieceRenderer | undefined;
 const LOCAL_RAGDOLL_ID = "local-player";
 let localRigWeapon: RagdollWeaponSlot | undefined;
@@ -1409,6 +1425,7 @@ const {
   renderer,
   gradientMap,
 } = createThreeWorld(canvas, window.devicePixelRatio);
+const toonMaterial = createToonMaterialFactory(gradientMap);
 const playerView = new PlayerView(camera);
 const lifecycleCamera = new LifecycleCamera(camera);
 const victoryCamera = new VictoryCamera();
@@ -1442,11 +1459,14 @@ type TargetState = {
 };
 type VectorTuple = [number, number, number];
 
-const materials = new Map<string, THREE.MeshToonMaterial>();
 const WORLD_MATERIALS = {
-  "material-base-1": 0x4c83a8,
-  "material-base-2": 0xb66056,
+  ...BASE_AUTHORED_COLORS,
+  "material-base-1": 0x898375,
+  "material-base-2": 0x898375,
   "material-base-hq": 0x989080,
+  "material-base-steel": 0x464e4b,
+  "material-base-sheet": 0x5d6457,
+  [WINDOW_GLASS_MATERIAL_ID]: 0xb9e8e1,
   "material-base-ammo": 0x7f9b37,
   "material-base-health": 0xf1dfc5,
   "material-ground": 0x80977f,
@@ -1481,6 +1501,7 @@ type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
 const allColliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
+const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
 const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", packActorId, () => syncWeaponPresentation());
 const ammoCrateVisuals = new SupplyPackVisuals(scene, shotBlockers, "ammo", packActorId, () => syncWeaponPresentation());
@@ -1587,26 +1608,6 @@ applyPersonalSettings(initialTuningStorage
   ? loadPersonalSettings(initialTuningStorage)
   : DEFAULT_PERSONAL_SETTINGS);
 
-function toonMaterial(
-  color: THREE.ColorRepresentation,
-  extra: THREE.MeshToonMaterialParameters = {},
-) {
-  const key = `${color}:${JSON.stringify(extra)}`;
-  if (!materials.has(key)) {
-    materials.set(
-      key,
-      new THREE.MeshToonMaterial({
-        color,
-        gradientMap,
-        ...extra,
-      }),
-    );
-  }
-  const material = materials.get(key);
-  if (!material) throw new Error(`Failed to create material for ${color}`);
-  return material;
-}
-
 function addOutline(
   mesh: THREE.Mesh,
   color: THREE.ColorRepresentation = 0x25312e,
@@ -1706,6 +1707,7 @@ function buildArena() {
   }
 
   for (const box of baseDestruction ? BASE_BOXES : checkpoint ? CHECKPOINT_BOXES : developmentScenario.arenaBoxes) {
+    const collider = allColliders.length;
     const mesh = createBox(
       box.id,
       box.position,
@@ -1717,15 +1719,26 @@ function buildArena() {
       const details = createSupplyStationDetails(mesh);
       details.position.copy(mesh.position);
       scene.add(details);
+      worldInspector.setVisualRoot(mesh, details);
+      if (baseDestruction) baseLockers.push({ mesh, details, collider });
     }
   }
 
-  // Every structural component is a grid of breakable bricks: one static collider each, drawn instanced.
+  // Keep the static collider offsets aligned with the shared brick indexes.
   brickColliderBase = allColliders.length;
   allColliders.push(...BRICK_COLLIDERS);
   const brickColor = (materialId: string) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295;
-  brickRenderer = new BrickRenderer(scene, ARENA_BRICKS, brickColor, toonMaterial(0xffffff));
+  const glassMaterial = toonMaterial(0xffffff, { transparent: true, opacity: 0.42, depthWrite: false });
+  brickRenderer = new BrickRenderer(scene, ARENA_BRICKS, brickColor, toonMaterial(0xffffff), glassMaterial);
   shotBlockers.push(brickRenderer.mesh);
+  if (brickRenderer.paneMesh) {
+    shotBlockers.push(brickRenderer.paneMesh);
+    worldInspector.register(brickRenderer.paneMesh, {
+      objectId: "window-panes",
+      materialId: WINDOW_GLASS_MATERIAL_ID,
+      clonedMaterial: false,
+    });
+  }
   worldInspector.register(brickRenderer.mesh, {
     objectId: "structure-bricks",
     materialId: "material-structure-wall",
@@ -1735,15 +1748,16 @@ function buildArena() {
     scene,
     brickColor,
     toonMaterial(0xffffff),
+    glassMaterial,
     ARENA_BRICKS.length + MAX_FRACTURE_PIECES * 4,
     MAX_FRACTURE_PIECES * 4,
   );
   for (const { index, value } of bricks.snapshot()) brickRenderer.setBrick(index, value);
   if (baseDestruction) {
-    void import("./adapters/rendering/three/hqFacade")
-      .then(({ HqFacade }) => HqFacade.load(scene, toonMaterial, (index) => bricks.isIntact(index)))
-      .then((facade) => { hqFacade = facade; })
-      .catch((error: unknown) => console.error("Could not load HQ facade art", error));
+    void import("./adapters/rendering/three/baseBuildingArt")
+      .then(({ BaseBuildingArt }) => BaseBuildingArt.load(scene, toonMaterial, (index) => bricks.isIntact(index)))
+      .then((art) => { baseBuildingArt = art; })
+      .catch((error: unknown) => console.error("Could not load Base Destruction building art", error));
   }
 
   if (!objective) {
@@ -1767,13 +1781,14 @@ function applyBrickChanges(changes: readonly BrickChange[], impact?: FractureImp
   const detached: number[] = [];
   for (const change of changes) {
     brickRenderer?.setBrick(change.index, change.value);
-    hqFacade?.setBrick(change.index, change.value > 0);
+    baseBuildingArt?.setBrick(change.index, change.value > 0);
     if (physicsSandbox && brickColliderBase >= 0) {
       physicsSandbox.setStaticColliderEnabled(brickColliderBase + change.index, change.value > 0);
     }
     if (change.previous <= 0 || change.value > 0) continue;
     (change.value === 0 ? destroyed : detached).push(change.index);
   }
+  syncBaseLockers(spawnPieces);
   if (!spawnPieces || !fractureDebris) return;
   if (destroyed.length) fractureDebris.spawnDestroyed(destroyed, impact);
   const fallByBrick = new Map(collapses.map((fall) => [fall.brick, fall]));
@@ -1783,6 +1798,22 @@ function applyBrickChanges(changes: readonly BrickChange[], impact?: FractureImp
     const witness = island.find((index) => fallByBrick.has(index));
     fractureDebris.spawnIsland(island, impact, witness === undefined ? undefined : fallByBrick.get(witness));
   }
+}
+
+function syncBaseLockers(playExplosion: boolean): void {
+  baseLockers.forEach(({ mesh, details, collider }, index) => {
+    const standing = baseStationStanding(BASE_AMMO_STATIONS[index], (brick) => bricks.isIntact(brick));
+    physicsSandbox?.setStaticColliderEnabled(collider, standing);
+    if (mesh.visible === standing) return;
+    mesh.visible = details.visible = standing;
+    if (standing) {
+      shotBlockers.push(mesh);
+    } else {
+      const blocker = shotBlockers.indexOf(mesh);
+      if (blocker >= 0) shotBlockers.splice(blocker, 1);
+      if (playExplosion) explosionEffects.play(mesh.position);
+    }
+  });
 }
 
 function addServerRubble(id: string, chunk: RubbleChunk): void {
@@ -2469,6 +2500,7 @@ function playerBody() {
 }
 
 function killPlayer() {
+  hqLadderState = "free";
   punchAt = undefined;
   stopRevive();
   stopClassEquipment(); stopRepair(); sentryClient.cancel();
@@ -2483,6 +2515,7 @@ function beginLifecycleCamera(attacker?: string): void {
 }
 
 function beginLocalDownedPresentation(): void {
+  hqLadderState = "free";
   if (!ragdollSystem) return;
   if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
     localRigWeapon = localWeaponSlot();
@@ -2496,6 +2529,7 @@ function beginLocalDownedPresentation(): void {
 }
 
 function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
+  hqLadderState = "free";
   damageIndicator.clear();
   ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
   localRigWeapon = undefined;
@@ -2517,7 +2551,24 @@ function resumeAfterRespawn(): void {
   if (!pointerLocked) setToast("RESPAWNED", 3, "CLICK THE GAME TO CAPTURE THE MOUSE");
 }
 
+function hqLadderIntent(): HqLadderIntent | undefined {
+  if (!baseDestruction) return;
+  if (hqLadderState === "releasing") return "release";
+  const mounted = hqLadderState === "mounted";
+  if (!pointerLocked || artilleryView.owner || browserInput.keys.has(CONTROL_CODES.jump)) {
+    return mounted ? "release" : undefined;
+  }
+  if (!mounted && !BASE_HQ_LADDERS.some((ladder) => nearHqLadder(ladder, player.position))) return;
+  const forward = Number(browserInput.keys.has(CONTROL_CODES.moveForward)) -
+    Number(browserInput.keys.has(CONTROL_CODES.moveBackward));
+  return forward > 0 ? "up" : forward < 0 ? "down" : mounted ? "hold" : undefined;
+}
+
 function updatePlayer(delta: number) {
+  recoil += (0 - recoil) * Math.min(1, delta * 13);
+  weaponHolder.position.y = recoil * -0.025;
+  weaponHolder.rotation.x = recoil * -0.04;
+  if (hqLadderState !== "free") return;
   const forwardInput =
     Number(browserInput.keys.has(CONTROL_CODES.moveForward)) -
     Number(browserInput.keys.has(CONTROL_CODES.moveBackward));
@@ -2574,9 +2625,6 @@ function updatePlayer(delta: number) {
   player.grounded = movement.grounded;
   if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
 
-  recoil += (0 - recoil) * Math.min(1, delta * 13);
-  weaponHolder.position.y = recoil * -0.025;
-  weaponHolder.rotation.x = recoil * -0.04;
 }
 
 function localWeaponSlot(): RagdollWeaponSlot {
@@ -3440,6 +3488,8 @@ browserInput = new BrowserInputAdapter(
     return;
   } else if (event.code === CONTROL_CODES.inspect) {
     worldInspector.setHeld(true);
+  } else if (event.code === CONTROL_CODES.jump && hqLadderState !== "free") {
+    hqLadderState = "releasing";
   } else if (event.code === CONTROL_CODES.jump && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
@@ -3611,6 +3661,7 @@ function animate(now: number) {
     verticalVelocity: player.verticalVelocity,
     aiming: aimHeld && !isHoldingObject(),
     equippedWeapon: localWeaponSlot(),
+    hqLadder: hqLadderIntent(),
   });
   if (physicsSandbox && gameplayReady()) {
     const timestep = physicsSandbox.world.timestep;
@@ -3955,9 +4006,9 @@ async function start() {
     brickByCollider.set(collider.handle, brick.index);
     physicsSandbox.setStaticColliderEnabled(index, bricks.isIntact(brick.index));
   }
+  syncBaseLockers(false);
   physicsPlayer = new PhysicsPlayer(physicsSandbox.world, player.position, TUNING.player.radius,
-    TUNING.player.standingHeight, (handle) => physicsSandbox!.isColliderEnabled(handle),
-    baseDestruction ? (feet) => useHqStairAssist(feet, (index) => bricks.isIntact(index)) : undefined);
+    TUNING.player.standingHeight, (handle) => physicsSandbox!.isColliderEnabled(handle));
   physicsPlayer.setEnabled(false);
   for (let index = 0; index < physicsSandbox.bodies.length; index += 1) addPhysicsMesh(index);
   physicsReadout.hidden = false;

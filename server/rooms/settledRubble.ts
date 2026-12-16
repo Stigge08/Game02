@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { boxBounds, type Aabb } from "../../shared/arena.js";
 import { BRICK_DETACHED, connectedGroups, structuralBlastDamage, type Brick, type BrickChange } from "../../shared/fracture.js";
 import { GROUND_HALF_EXTENT, PHYSICS_GRAVITY } from "../../shared/physicsBoxes.js";
-import { MAX_SETTLED_RUBBLE, RUBBLE_INTEGRITY, rotateRubbleVector, shattersOnLanding, type RubbleChunk } from "../../shared/rubble.js";
+import { MAX_SETTLED_RUBBLE, RUBBLE_INTEGRITY, SMALL_REMNANT_MAX_BRICKS, rotateRubbleVector, shattersOnLanding, type RubbleChunk } from "../../shared/rubble.js";
 import { structuralDensity } from "../../shared/structures.js";
 import { rayBoxDistance } from "./hitscan.js";
 import type { BoxSim } from "./boxSim.js";
@@ -11,7 +11,6 @@ type Point = { x: number; y: number; z: number };
 type Pending = { chunk: RubbleChunk; remaining: number; retries: number; health: number };
 type Placed = { chunk: RubbleChunk; bounds: Aabb; collider: RAPIER.Collider; support: number; health: number };
 type RubbleChanges = { added: [string, RubbleChunk][]; removed: string[] };
-const MAX_PER_FALL = 8;
 const CELL = 0.9;
 const CLEARANCE = 0.01;
 
@@ -29,19 +28,16 @@ export class SettledRubble {
     const detached = changes.filter(({ value }) => value === BRICK_DETACHED);
     const motion = new Map(detached.flatMap(({ collapse }) => collapse ? [[collapse.brick, collapse] as const] : []));
     for (const island of connectedGroups(detached.map(({ index }) => index), adjacency).sort((a, b) => b.length - a.length)) {
-      if (remaining <= 0) break;
+      if (remaining <= 0 || island.length <= SMALL_REMNANT_MAX_BRICKS) break;
       const witness = island.find((index) => motion.has(index));
       const fall = witness === undefined ? undefined : motion.get(witness);
       const cells = new Map<string, RubbleChunk>();
-      let mass = 0, massX = 0, massZ = 0, bottom = Infinity, top = -Infinity;
+      let mass = 0, bottom = Infinity, top = -Infinity;
       for (const index of island) {
         const brick = bricks[index];
         const [x, y, z] = brick.position;
         const [width, height, depth] = brick.size;
-        const weight = width * height * depth * structuralDensity(brick.materialId);
-        mass += weight;
-        massX += x * weight;
-        massZ += z * weight;
+        mass += width * height * depth * structuralDensity(brick.materialId);
         bottom = Math.min(bottom, y - height / 2);
         top = Math.max(top, y + height / 2);
         const drift = Math.min(1.6, y * 0.25);
@@ -64,28 +60,19 @@ export class SettledRubble {
       const tipping = fall && (fall.x !== 0 || fall.z !== 0);
       const speed = Math.hypot(Math.sqrt(Math.max(0, bottom - support) * -2 * PHYSICS_GRAVITY),
         tipping ? (top - bottom) * 0.65 : 0, fall ? 0 : strength * 0.25);
-      const shatter = shattersOnLanding(mass, speed);
-      const count = Math.min(shatter ? MAX_PER_FALL : 1, candidates.length, remaining);
-      for (let i = 0; i < count; i++) {
-        const chunk = { ...(shatter ? candidates[Math.floor(i * candidates.length / count)] : sample) };
-        if (shatter) {
-          const dx = chunk.x - massX / mass, dz = chunk.z - massZ / mass;
-          const spread = Math.min(0.65, speed * 0.06) / Math.max(0.4, Math.hypot(dx, dz));
-          chunk.x += dx * spread;
-          chunk.z += dz * spread;
-        } else {
-          chunk.sx = Math.min(1.35, chunk.sx * 1.5);
-          chunk.sy = Math.min(1.1, Math.max(chunk.sy, (top - bottom) * 0.7));
-          chunk.sz = Math.min(1.35, chunk.sz * 1.5);
-          if (tipping) {
-            chunk.qw = Math.cos(0.4);
-            if (Math.abs(fall.x) >= Math.abs(fall.z)) chunk.qz = -Math.sign(fall.x) * Math.sin(0.4);
-            else chunk.qx = Math.sign(fall.z) * Math.sin(0.4);
-          }
-        }
-        this.pending.push({ chunk, remaining: 1.2 + Math.min(0.8, chunk.y * 0.1), retries: 4, health: RUBBLE_INTEGRITY });
+      // Scattered bricks from a hard landing stay cosmetic, even if the original island was large.
+      if (shattersOnLanding(mass, speed)) continue;
+      const chunk = {
+        ...sample, sx: Math.min(1.35, sample.sx * 1.5), sy: Math.min(1.1, Math.max(sample.sy, (top - bottom) * 0.7)),
+        sz: Math.min(1.35, sample.sz * 1.5),
+      };
+      if (tipping) {
+        chunk.qw = Math.cos(0.4);
+        if (Math.abs(fall.x) >= Math.abs(fall.z)) chunk.qz = -Math.sign(fall.x) * Math.sin(0.4);
+        else chunk.qx = Math.sign(fall.z) * Math.sin(0.4);
       }
-      remaining -= count;
+      this.pending.push({ chunk, remaining: 1.2 + Math.min(0.8, chunk.y * 0.1), retries: 4, health: RUBBLE_INTEGRITY });
+      remaining--;
     }
   }
 

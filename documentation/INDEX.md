@@ -10,6 +10,7 @@ Use this page to find the one document that owns a topic. Read only the document
 4. [Technical Architecture](TECHNICAL_ARCHITECTURE.md) — actual client/server/shared boundaries.
 5. [Implementation Status](../IMPLEMENTATION.md) — current feature state and verification evidence.
 6. [Project Roadmap](PROJECT_ROADMAP.md) — next priorities and dependencies.
+7. [Gameplay tuning quick reference](gameplay-tuning.md) — direct source links for weapons, explosives, props and structures.
 
 ## Canonical ownership
 
@@ -28,11 +29,12 @@ Use this page to find the one document that owns a topic. Read only the document
 | Physics, explosives and destruction | [systems/physics-destruction.md](systems/physics-destruction.md) |
 | Multiplayer authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
-| Asset origins and licensing | [production/assets-and-licenses.md](production/assets-and-licenses.md) |
+| 3D asset authoring, origins and licensing | [Blender-first asset authoring](production/assets-and-licenses.md#blender-first-asset-authoring) and [asset provenance](production/assets-and-licenses.md) |
 
 ## Visual references
 
-- [Game02 Art Reference Board](production/art-reference-board.md) — curated environment, natural landscape, weapon, mechanical-detail and destruction references with notes on what to borrow and what to avoid. External links are inspiration only, not licensed game assets.
+- [Field Outpost building identity](GAME_DESIGN.md#building-identity) — the visual benchmark for new and revised buildings and structures.
+- [Game02 Art Reference Board](production/art-reference-board.md) — direct links to the Field Outpost assets and curated studies for environments, weapons, mechanical detailing and destruction. External links are inspiration only, not licensed game assets.
 
 ## Developer tooling
 

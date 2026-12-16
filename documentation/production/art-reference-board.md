@@ -1,12 +1,16 @@
 # Game02 Art Reference Board
 
-This board collects external visual references for Game02's intended art direction. These links are inspiration and study material only; they are **not approved runtime assets**, and linking to an artwork does not grant permission to download, modify, redistribute or include it in the game.
+This board starts with Game02's own building benchmark and collects external studies for the wider art direction. The external links are inspiration only; they are **not approved runtime assets**, and linking to an artwork does not grant permission to download, modify, redistribute or include it in the game.
 
 ## Target in one sentence
 
 A grounded, gritty military sandbox rendered with strong, controlled cel-shading: detailed and weathered structures, believable mechanical objects, readable weapons, and expansive natural landscapes with real elevation changes.
 
 The intended result is **not** a cartoon, a clean low-poly game, a photorealistic military simulator or a sci-fi shooter.
+
+## Building benchmark: Field Outpost
+
+Use the [Field Outpost Blender scene](../../art/environment/field-outpost/field-outpost.blend) and its [game export](../../art/environment/field-outpost/field-outpost.glb) when planning or reviewing buildings and structures. Compare the material palette, readable construction, field hardware and restrained team markings against the [building identity guidelines](../GAME_DESIGN.md#building-identity). The external studies below inform terrain, layout and production techniques; they do not replace the Field Outpost as the building style reference.
 
 ## Primary environment references
 
@@ -115,7 +119,7 @@ Game02 must not become a city-only game. Natural terrain should be a major part 
 
 ## Reference and licensing policy
 
-- These are external references, not assets approved for inclusion in Game02.
+- The external studies are not assets approved for inclusion in Game02.
 - Do not copy or bundle artwork, models, textures, scans, animations or other source files from these pages without checking the creator's exact license and obtaining any required permission.
 - If an external asset is ever selected for production, record its creator, source URL, exact license, attribution/notice requirements and repository path in [Asset Sources, Licenses and Provenance](assets-and-licenses.md).
 - Prefer creating original assets from the design principles captured here.
@@ -123,4 +127,4 @@ Game02 must not become a city-only game. Natural terrain should be a major part 
 
 ## How to use this board
 
-Use the references to guide concept sketches, blockouts, material studies and asset reviews. Do not treat any single reference as the final style. Game02's identity comes from combining grounded military design, gritty cel-shaded rendering, detailed mechanical construction and expansive natural terrain.
+Use the references to guide concept sketches, blockouts, material studies and asset reviews. Use the Field Outpost as the building benchmark rather than copying an external reference. Game02's wider identity combines grounded military design, gritty cel-shaded rendering, detailed mechanical construction and expansive natural terrain.

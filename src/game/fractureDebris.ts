@@ -6,7 +6,7 @@ import {
 } from "../../shared/fracture.js";
 import { STRUCTURAL_MATERIALS, structuralDensity } from "../../shared/structures.js";
 import { PHYSICS_GRAVITY } from "../../shared/physicsBoxes.js";
-import { shattersOnLanding } from "../../shared/rubble.js";
+import { SMALL_REMNANT_MAX_BRICKS, shattersOnLanding } from "../../shared/rubble.js";
 import { DEBRIS_GROUP } from "./physicsGroups.js";
 import type { FractureDebrisPort } from "../application/ports/physics.js";
 
@@ -23,12 +23,12 @@ const CHIP_SCALE = 0.86;
 const KILL_Y = -20;
 
 export type PieceShape =
-  | { kind: "cuboid"; half: Tuple }
+  | { kind: "cuboid" | "shard"; half: Tuple }
   | { kind: "ball"; radius: number }
   | { kind: "cylinder"; halfHeight: number; radius: number }
   | { kind: "cone"; halfHeight: number; radius: number };
 
-export type PiecePart = { shape: PieceShape; offset: Tuple; materialId: string; brick: number };
+export type PiecePart = { shape: PieceShape; offset: Tuple; materialId: string; brick: number; roll?: number };
 export type FracturePiece = {
   id: number;
   body: RAPIER.RigidBody;
@@ -56,6 +56,7 @@ function random(seed: number): () => number {
 
 function colliderDesc(shape: PieceShape): RAPIER.ColliderDesc {
   switch (shape.kind) {
+    case "shard":
     case "cuboid": return RAPIER.ColliderDesc.cuboid(...shape.half);
     case "ball": return RAPIER.ColliderDesc.ball(shape.radius);
     case "cylinder": return RAPIER.ColliderDesc.cylinder(shape.halfHeight, shape.radius);
@@ -83,6 +84,7 @@ export function chipParts(brick: Brick, count: 1 | 2 | 4 | 8): { center: Tuple; 
         const smallest = Math.min(...half);
         const roll = count === 1 ? 0 : rng();
         const shape: PieceShape =
+          brick.kind === "pane" ? { kind: "shard", half: [half[0] * (0.65 + rng() * 0.35), half[1], half[2]] } :
           roll < 0.55 ? { kind: "cuboid", half } :
           roll < 0.7 ? { kind: "ball", radius: smallest } :
           roll < 0.88 ? { kind: "cylinder", halfHeight: half[1], radius: Math.min(half[0], half[2]) } :
@@ -138,7 +140,7 @@ export class FractureDebris implements FractureDebrisPort {
     for (const index of indexes) {
       const brick = this.brick(index);
       const rng = random(index * 7 + 3);
-      for (const { center, part } of chipParts(brick, count)) {
+      for (const { center, part } of chipParts(brick, brick.kind === "pane" && count === 4 ? 8 : count)) {
         const position = { x: center[0], y: center[1], z: center[2] };
         this.spawnBody(position, [part], this.launchVelocity(position, impact, rng), {
           x: (rng() - 0.5) * 16, y: (rng() - 0.5) * 16, z: (rng() - 0.5) * 16,
@@ -149,9 +151,13 @@ export class FractureDebris implements FractureDebrisPort {
     return spawned;
   }
 
-  /** One compound rigid body for a face-connected group of detached bricks. */
+  /** Drops a detached section as one body unless it is small enough to chip apart. */
   spawnIsland(indexes: readonly number[], impact?: FractureImpact, fall?: { x: number; z: number }): void {
     if (indexes.length === 0) return;
+    if (indexes.length <= SMALL_REMNANT_MAX_BRICKS) {
+      this.spawnDestroyed(indexes, impact);
+      return;
+    }
     const bricks = indexes.map((index) => this.brick(index));
     let volume = 0;
     const center = { x: 0, y: 0, z: 0 };
@@ -170,6 +176,7 @@ export class FractureDebris implements FractureDebrisPort {
       offset: [brick.position[0] - center.x, brick.position[1] - center.y, brick.position[2] - center.z],
       materialId: brick.materialId,
       brick: brick.index,
+      roll: brick.roll,
     }));
     const rng = random(indexes[0] * 13 + 5);
     const velocity = fall ? { x: fall.x * 0.6, y: 0, z: fall.z * 0.6 }
@@ -305,6 +312,7 @@ export class FractureDebris implements FractureDebrisPort {
         .setFriction(FRICTION.get(part.materialId) ?? 0.7)
         .setRestitution(0.05)
         .setCollisionGroups(DEBRIS_GROUP);
+      if (part.roll) desc.setRotation({ x: 0, y: 0, z: Math.sin(part.roll / 2), w: Math.cos(part.roll / 2) });
       if (shatterable) {
         const brick = this.brick(part.brick);
         const weight = brick.size[0] * brick.size[1] * brick.size[2] * density * -PHYSICS_GRAVITY;

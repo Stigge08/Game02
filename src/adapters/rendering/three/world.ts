@@ -7,6 +7,19 @@ export type ThreeWorld = {
   gradientMap: THREE.DataTexture;
 };
 
+export function createToonMaterialFactory(gradientMap: THREE.DataTexture) {
+  const materials = new Map<string, THREE.MeshToonMaterial>();
+  return (color: THREE.ColorRepresentation, extra: THREE.MeshToonMaterialParameters = {}) => {
+    const key = JSON.stringify([color instanceof THREE.Color ? color.toArray() : color, extra]);
+    let material = materials.get(key);
+    if (!material) {
+      material = new THREE.MeshToonMaterial({ color, gradientMap, ...extra });
+      materials.set(key, material);
+    }
+    return material;
+  };
+}
+
 export function getRendererPixelRatio(
   devicePixelRatio: number,
   maximum = 1.75,

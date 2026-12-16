@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { BoxSim, type TargetImpact } from "./boxSim.js";
+import { BoxSim, type Explosion, type TargetImpact } from "./boxSim.js";
+import { rayBoxDistance } from "./hitscan.js";
 import { PlayerState } from "../../shared/gameState.js";
 import { ARENA_BRICKS, brickColliderBounds } from "../../shared/fracture.js";
 import { BASE_BRICKS } from "../../shared/baseDestruction.js";
@@ -432,11 +433,11 @@ describe("server box simulation", () => {
     }
   });
 
-  it("opens a sub-half-metre breach in an HQ pier without removing the neighboring cover", async () => {
+  it("opens a sub-half-metre breach in an HQ mullion without removing the neighboring cover", async () => {
     const sim = await BoxSim.create([], [], BASE_BRICKS.map(brickColliderBounds), []);
     try {
       run(sim, 0.05);
-      const [brick, neighbor] = BASE_BRICKS.filter(({ componentId }) => componentId === "base-1-hq-0-front-1");
+      const [brick, neighbor] = BASE_BRICKS.filter(({ componentId }) => componentId === "base-1-hq-office-front-mullion");
       expect(brick.size[0]).toBeLessThan(0.5);
       expect(brick.size[1]).toBeLessThan(0.5);
       const acrossWall = ({ position: [x, y, z] }: typeof brick) =>
@@ -449,6 +450,76 @@ describe("server box simulation", () => {
     } finally {
       sim.dispose();
     }
+  });
+
+  it("keeps the authored outposts' door clear and opens the observation sightline when its pane breaks", async () => {
+    const sim = await BoxSim.create([], [], BASE_BRICKS.map(brickColliderBounds), []);
+    try {
+      run(sim, 0.05);
+      for (const team of [1, 2]) {
+        const side = team === 1 ? -1 : 1;
+        const frontZ = side * 3, rearZ = side * 7;
+        const sightline = (x: number, y: number) =>
+          sim.sandbox.world.castRay(new RAPIER.Ray({ x, y, z: frontZ }, { x: 0, y: 0, z: side }), 4, true);
+        const pane = BASE_BRICKS.find(({ componentId }) => componentId === `base-${team}-outpost-observation-window-pane`)!;
+        const hit = sightline(0.2, 1.4);
+        expect(sim.brickIndexForCollider(hit!.collider.handle)).toBe(pane.index);
+        sim.setBrickIntact(pane.index, false);
+        run(sim, 0.05);
+        expect(sightline(0.2, 1.4)).toBeNull();
+        expect(sightline(0.2, 0.6)).not.toBeNull();
+        const [brick, neighbor] = BASE_BRICKS.filter(({ componentId }) => componentId === `base-${team}-outpost-observation-west-pier`);
+        const acrossPier = ({ position: [x, y] }: typeof brick) =>
+          sim.sandbox.world.castRay(new RAPIER.Ray({ x, y, z: rearZ }, { x: 0, y: 0, z: -side }), 1, true);
+        expect(sim.brickIndexForCollider(acrossPier(brick)!.collider.handle)).toBe(brick.index);
+        sim.setBrickIntact(brick.index, false);
+        run(sim, 0.05);
+        expect(acrossPier(brick)).toBeNull();
+        expect(sim.brickIndexForCollider(acrossPier(neighbor)!.collider.handle)).toBe(neighbor.index);
+      }
+    } finally { sim.dispose(); }
+  });
+
+  it("uses the same angled HQ roof panel for a hitscan and a physics ray", async () => {
+    const brick = BASE_BRICKS.find(({ componentId }) => componentId === "base-1-hq-roof")!;
+    const bounds = brickColliderBounds(brick);
+    const sim = await BoxSim.create([], [], [bounds], []);
+    try {
+      run(sim, 0.05);
+      const [x, y, z] = brick.position;
+      const direction = { x: 0, y: -1, z: 0 };
+      const distances = [bounds.minX + 0.06, x, bounds.maxX - 0.06].map((px) => {
+        const origin = { x: px, y: y + 1, z };
+        const expected = rayBoxDistance(origin, direction, bounds);
+        const hit = sim.sandbox.world.castRay(new RAPIER.Ray(origin, direction), 2, true);
+        expect(expected).toBeDefined();
+        expect(hit?.timeOfImpact).toBeCloseTo(expected!, 4);
+        return hit!.timeOfImpact;
+      });
+
+      expect(distances[0] - distances[2]).toBeGreaterThan(0.1);
+      sim.setBrickIntact(0, false);
+      run(sim, 0.05);
+      const origin = { x, y: y + 1, z };
+      expect(sim.sandbox.world.castRay(new RAPIER.Ray(origin, direction), 2, true)).toBeNull();
+    } finally { sim.dispose(); }
+  });
+
+  it("stops a physics ray at intact glass but lets blast pass, then opens the window on breakage", async () => {
+    const sim = await BoxSim.create([], [], BASE_BRICKS.map(brickColliderBounds), []);
+    try {
+      run(sim, 0.05);
+      const pane = BASE_BRICKS.find(({ componentId }) => componentId === "base-1-hq-office-front-window-pane")!;
+      const [x, y, z] = pane.position;
+      const cast = (height: number) =>
+        sim.sandbox.world.castRay(new RAPIER.Ray({ x, y: height, z: z + 0.55 }, { x: 0, y: 0, z: -1 }), 1.1, true);
+      expect(sim.brickIndexForCollider(cast(y)!.collider.handle)).toBe(pane.index);
+      expect(sim.blastStrength({ x, y, z: z + 0.55 }, { x, y, z: z - 0.55 })).toBeGreaterThan(0);
+      sim.setBrickIntact(pane.index, false);
+      run(sim, 0.05);
+      expect(cast(y)).toBeNull();
+      expect(cast(0.65)).not.toBeNull();
+    } finally { sim.dispose(); }
   });
 
   it("uses other physical cover but not the brick itself for blast exposure", async () => {
@@ -637,19 +708,20 @@ describe("server box simulation", () => {
     const sim = await BoxSim.create();
     try {
       sim.addPlayer("p", { x: 0, y: 0, z: 11 });
-      const explosions: { owner: string; position: { x: number; y: number; z: number } }[] = [];
+      const explosions: Explosion[] = [];
       expect(sim.launchExplosive("p", "grenade", { x: 0, y: 1.72, z: 11 }, { x: 1, y: 0, z: 0 })).toBe(true);
       for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
       expect(explosions).toHaveLength(0);
       expect(sim.explosiveSnapshots()).toHaveLength(1);
       for (let i = 0; i < 40; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
       expect(explosions).toHaveLength(1);
-      expect(explosions[0].owner).toBe("p");
+      expect(explosions[0]).toMatchObject({ owner: "p", source: "grenade", impulseMultiplier: 1 });
       expect(sim.explosiveSnapshots()).toHaveLength(0);
 
       expect(sim.launchExplosive("p", "impactGrenade", { x: 0, y: 1, z: 11 }, { x: 0, y: 0, z: -1 })).toBe(true);
       for (let i = 0; i < 120; i += 1) sim.step(STEP, () => {}, (e) => explosions.push(e));
       expect(explosions).toHaveLength(2);
+      expect(explosions[1]).toMatchObject({ owner: "p", source: "launcher", impulseMultiplier: 1 });
       expect(sim.explosiveSnapshots()).toHaveLength(0);
     } finally {
       sim.dispose();

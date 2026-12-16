@@ -4,77 +4,63 @@ import { createPhysicsSandbox, PHYSICS_TIMESTEP } from "./physicsSandbox";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, RANGE_RESUPPLY_STATIONS } from "../../shared/arena";
 import { SUPPLY_STATION_SIZE } from "../../shared/ammoCrate";
 import { ARENA_BRICKS, brickColliderBounds } from "../../shared/fracture";
-import { BASE_BRICKS, BASE_BUILDINGS, BASE_HQ_STAIRS, useHqStairAssist } from "../../shared/baseDestruction";
+import { BASE_BRICKS, BASE_BUILDINGS } from "../../shared/baseDestruction";
 
 const STRUCTURED = [...ARENA_COLLIDERS, ...BRICK_COLLIDERS];
 
 describe("physics player", () => {
-  it("can climb the Base Destruction HQ steps through both upper stories and onto the roof", async () => {
+  it("walks through the open HQ office door but not through the window sill", async () => {
     const sandbox = await createPhysicsSandbox(BASE_BRICKS.map(brickColliderBounds), []);
     try {
-      const { foot, landing } = BASE_HQ_STAIRS[1];
-      let feet = { ...foot };
-      const character = new PhysicsPlayer(sandbox.world, feet, 0.34, 1.72, undefined,
-        (position) => useHqStairAssist(position, () => true));
-      let velocity = 0;
-      let peak = 0;
-      const advance = (x: number, z: number) => {
-        sandbox.step(PHYSICS_TIMESTEP, () => {
-          velocity -= 21 * PHYSICS_TIMESTEP;
-          const result = character.move({ x, y: velocity * PHYSICS_TIMESTEP, z }, 1.72);
-          if (result.grounded || result.hitCeiling) velocity = 0;
-          feet = result.feet;
-          peak = Math.max(peak, feet.y);
-        });
-      };
-      advance(0, 0);
-      const moveTo = (x: number, z: number) => {
-        const clamp = (remaining: number) => Math.min(0.08, Math.max(-0.08, remaining));
-        for (let tick = 0; tick < 60; tick++) advance(clamp(x - feet.x), clamp(z - feet.z));
-      };
       const hq = BASE_BUILDINGS.find(({ id }) => id === "base-1-hq")!;
-      moveTo(landing.x, landing.z);
-      expect(feet.y).toBeCloseTo(landing.y, 1);
-      moveTo(1.5, landing.z);
-      expect(feet.x).toBeLessThan(1.7);
-      const front = hq.parts.find(({ id }) => id === `${hq.id}-1-stairs-4`)!.position[2];
-      const approach = hq.parts.find(({ id }) => id === `${hq.id}-1-stairs-0`)!.position[2] + 0.1;
-      for (let floor = 1; floor < hq.site.stories; floor++) {
-        const side = floor % 2 === 0 ? 1 : -1;
-        moveTo(side * 1.6, front);
-        moveTo(side * 2.15, approach);
-        for (let step = 0; step < 5; step++) {
-          peak = feet.y;
-          velocity = 7.3;
-          if (step > 0) for (let tick = 0; tick < 10; tick++) advance(0, 0);
-          const tread = hq.parts.find(({ id }) => id === `${hq.id}-${floor}-stairs-${step}`)!;
-          moveTo(side * 3.15, step === 0 && floor > 0 ? approach : tread.position[2]);
-          expect(feet.y, `floor ${floor}, step ${step}, peak ${peak}, feet ${JSON.stringify(feet)}`)
-            .toBeCloseTo(tread.position[1] + tread.size[1] / 2, 1);
-          if (step === 0 && floor > 0) moveTo(side * 3.15, tread.position[2]);
+      const cross = (partId: string, offset = 0) => {
+        const [x, , z] = hq.parts.find(({ id }) => id === `${hq.id}-${partId}`)!.position;
+        let feet = { x: x + offset, y: 0.01, z: z + 1 };
+        const character = new PhysicsPlayer(sandbox.world, feet, 0.34, 1.72);
+        for (let step = 0; step < 32; step++) {
+          sandbox.step(PHYSICS_TIMESTEP, () => {
+            feet = character.move({ x: 0, y: -0.01, z: -0.08 }, 1.72).feet;
+          });
         }
-        moveTo(side * 1.5, front);
-        expect(Math.abs(feet.x)).toBeLessThan(1.7);
-        expect(feet.y).toBeCloseTo((floor + 1) * 2.5, 1);
-      }
+        return feet.z - z;
+      };
+      expect(cross("office-front-door-frame", -0.03)).toBeLessThan(-0.5);
+      expect(cross("office-front-window-sill")).toBeGreaterThan(0.4);
     } finally { sandbox.world.free(); }
   });
 
-  it("does not walk up the HQ flight after its stair bricks are broken", async () => {
+  it.each([1, 2])("walks up the rear stairs and into team %s's second floor without jumping", async (team) => {
     const sandbox = await createPhysicsSandbox(BASE_BRICKS.map(brickColliderBounds), []);
     try {
-      const { foot, brickIds } = BASE_HQ_STAIRS[1];
-      const broken = new Set(brickIds.filter((index) => BASE_BRICKS[index].componentId.endsWith("-stairs-3")));
-      for (const index of broken) sandbox.setStaticColliderEnabled(index, false);
-      const character = new PhysicsPlayer(sandbox.world, foot, 0.34, 1.72,
-        (handle) => sandbox.isColliderEnabled(handle), (feet) => useHqStairAssist(feet, (index) => !broken.has(index)));
-      let feet = foot;
-      for (let step = 0; step < 100; step++) {
+      const { id, parts } = BASE_BUILDINGS.find((building) => building.id === `base-${team}-hq`)!;
+      const lookup = (name: string) => parts.find((part) => part.id === `${id}-${name}`)!;
+      const stair = lookup("office-rear-stair");
+      const landing = lookup("office-rear-landing");
+      const door = lookup("office-upper-rear-door-lintel");
+      const floor = lookup("office-upper-floor");
+      let feet = { x: stair.position[0] - stair.size[0] / 2 - 0.1, y: 0.01, z: stair.position[2] };
+      const player = new PhysicsPlayer(sandbox.world, feet, 0.34, 1.72);
+      let velocity = 0;
+      const move = (x: number, z: number) => {
         sandbox.step(PHYSICS_TIMESTEP, () => {
-          feet = character.move({ x: 0, y: -0.02, z: 0.08 }, 1.72).feet;
+          velocity -= 21 * PHYSICS_TIMESTEP;
+          const result = player.move({ x, y: velocity * PHYSICS_TIMESTEP, z }, 1.72);
+          feet = result.feet;
+          if (result.grounded || result.hitCeiling) velocity = 0;
         });
-      }
-      expect(feet.y).toBeLessThan(0.1);
+      };
+      for (let steps = 0; steps < 220 && feet.x < door.position[0]; steps++) move(0.06, 0);
+      expect(feet.x).toBeCloseTo(door.position[0], 1);
+      expect(feet.y).toBeCloseTo(landing.position[1] + landing.size[1] / 2, 1);
+      const inward = team === 1 ? 1 : -1;
+      for (let steps = 0; steps < 32; steps++) move(0, inward * 0.05);
+      expect((feet.z - door.position[2]) * inward).toBeGreaterThan(0.7);
+      expect(feet.y).toBeCloseTo(floor.position[1] + floor.size[1] / 2, 1);
+      for (let steps = 0; steps < 65 && (feet.z - stair.position[2]) * inward > 0.02; steps++) move(0, -inward * 0.05);
+      expect(feet.z).toBeCloseTo(stair.position[2], 1);
+      for (let steps = 0; steps < 180 && feet.y > 0.06; steps++) move(-0.06, 0);
+      expect(feet.y).toBeLessThan(0.06);
+      expect(feet.x).toBeLessThan(stair.position[0] - 1.8);
     } finally { sandbox.world.free(); }
   });
 

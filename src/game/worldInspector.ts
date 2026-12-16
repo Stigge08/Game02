@@ -11,6 +11,7 @@ export class WorldInspector {
   private readonly center = new Vector2();
   private readonly objects: Mesh[] = [];
   private readonly details = new Map<Object3D, InspectionDetails>();
+  private readonly visualRoots = new Map<Mesh, Object3D>();
   private readonly ids = new Set<string>();
   private held = false;
 
@@ -29,7 +30,13 @@ export class WorldInspector {
     if (!details) return;
     this.ids.delete(details.objectId);
     this.details.delete(mesh);
+    this.visualRoots.delete(mesh);
     this.objects.splice(this.objects.indexOf(mesh), 1);
+  }
+
+  setVisualRoot(mesh: Mesh, root: Object3D): void {
+    if (!this.details.has(mesh)) throw new Error("World object is not registered");
+    this.visualRoots.set(mesh, root);
   }
 
   setHeld(held: boolean): void {
@@ -45,7 +52,16 @@ export class WorldInspector {
     camera.updateWorldMatrix(true, false);
     for (const object of this.objects) object.updateWorldMatrix(true, false);
     this.raycaster.setFromCamera(this.center, camera);
-    const hit = this.raycaster.intersectObjects(this.objects, false).find(({ object, face }) => {
+    const visualOwners = new Map<Object3D, Mesh>();
+    for (const [mesh, root] of this.visualRoots) {
+      root.updateWorldMatrix(true, true);
+      visualOwners.set(root, mesh);
+    }
+    const hits = [
+      ...this.raycaster.intersectObjects(this.objects, false),
+      ...this.raycaster.intersectObjects([...visualOwners.keys()], true),
+    ].sort((a, b) => a.distance - b.distance);
+    const hit = hits.find(({ object, face }) => {
       for (let node: Object3D | null = object; node; node = node.parent) {
         if (!node.visible) return false;
       }
@@ -55,6 +71,10 @@ export class WorldInspector {
         : object.material;
       return material?.visible === true;
     });
-    return hit ? this.details.get(hit.object) : undefined;
+    for (let node = hit?.object; node; node = node.parent ?? undefined) {
+      const details = this.details.get(visualOwners.get(node) ?? node);
+      if (details) return details;
+    }
+    return undefined;
   }
 }
