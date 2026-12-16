@@ -56,6 +56,7 @@ export class MapEditor {
   private readonly fileInput: HTMLInputElement;
   private readonly mapName: HTMLInputElement;
   private readonly snapInput: HTMLInputElement;
+  private readonly forceGravityInput: HTMLInputElement;
   private readonly selectionBox = new THREE.Box3();
   private snapEnabled = true;
   private transformMode: "translate" | "rotate" = "translate";
@@ -136,7 +137,7 @@ export class MapEditor {
           '<section class="map-editor-mode-compatibility"><div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><small>MAP CONTENT CHECK</small></div><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section>' +
           '<div class="map-editor-inspector-divider"></div>' +
           '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><small>GIZMO</small></div>' +
-          '<div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div>' +
+          '<div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div>' +
           '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
           '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
           '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
@@ -159,6 +160,7 @@ export class MapEditor {
     this.fileInput = this.root.querySelector("[data-file-input]")!;
     this.mapName = this.root.querySelector("[data-map-name]")!;
     this.snapInput = this.root.querySelector("[data-snap]")!;
+    this.forceGravityInput = this.root.querySelector("[data-force-gravity]")!;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement);
     this.transformControls.setMode(this.transformMode);
@@ -176,7 +178,9 @@ export class MapEditor {
     this.transformControls.addEventListener("mouseUp", () => {
       const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
       if (!selected.length) return;
-      if (selected.length === 1) this.settlePlacedObject(selected[0]);
+      if (this.forceGravityInput.checked && selected.length === 1) this.settlePlacedObject(selected[0]);
+
+      if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
       for (const object of selected) this.syncData(object);
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
     });
@@ -354,7 +358,7 @@ export class MapEditor {
       };
       const placed = { data, root, label: entry.name };
       this.addPlacedObject(placed, false);
-      this.startDrop(placed);
+      if (this.forceGravityInput.checked) this.startDrop(placed);
       this.recordHistory();
       this.setStatus("DROPPED " + entry.name.toUpperCase() + " 20M IN FRONT");
     } catch (error) {
@@ -440,7 +444,7 @@ export class MapEditor {
       root,
       label: pendingAsset?.entry.name ?? pendingMarker!.label,
     };
-    this.settlePlacedObject(temporary);
+    if (this.forceGravityInput.checked) this.settlePlacedObject(temporary);
   }
 
   private confirmPendingPlacement(): void {
@@ -569,6 +573,8 @@ export class MapEditor {
         const value = Number(input.value);
         if (!Number.isFinite(value)) return;
         selected.root[field.key][field.axis] = value;
+
+        if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
         this.syncData(selected);
         this.updateSelectionHelper();
         this.recordHistory();
@@ -748,6 +754,12 @@ export class MapEditor {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-transform]")) {
       button.addEventListener("click", () => this.setTransformMode(button.dataset.transform === "rotate" ? "rotate" : "translate"), { signal: this.abort.signal });
     }
+    this.forceGravityInput.addEventListener("change", () => {
+      if (!this.forceGravityInput.checked) return;
+      this.keepSelectionAboveGround();
+      for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.syncData(object, false); }
+      this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
+    }, { signal: this.abort.signal });
     this.snapInput.addEventListener("change", () => {
       this.snapEnabled = this.snapInput.checked;
       this.applyTransformSnapping();
@@ -853,7 +865,8 @@ export class MapEditor {
       const start = this.dragSelectionStart; if (!start) return;
       const original = start.get(this.dragObject.data.id); if (!original) return;
       const dx = point.x + this.dragOffset.x - original.x, dz = point.z + this.dragOffset.z - original.z;
-      for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; if (start.size === 1) this.settlePlacedObject(item); this.syncData(item, false); }
+      for (const [id, position] of start) { const item = this.objects.get(id); if (!item) continue; item.root.position.x = position.x + dx; item.root.position.z = position.z + dz; if (this.forceGravityInput.checked && start.size === 1) this.settlePlacedObject(item); this.syncData(item, false); }
+       if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
       this.refreshStatus();
       if (this.dragPivotStart) this.transformPivot.position.set(this.dragPivotStart.x + dx, this.dragPivotStart.y, this.dragPivotStart.z + dz);
       this.transformPivot.updateMatrixWorld(true);
@@ -879,6 +892,27 @@ export class MapEditor {
       return;
     }
     this.fallingObjects.set(object, { targetY, velocity: 0 });
+  }
+
+  private keepSelectionAboveGround(): void {
+    const selected = [...this.selectedIds].flatMap((id) => {
+      const object = this.objects.get(id);
+      return object ? [object] : [];
+    });
+    if (!selected.length) return;
+    const bounds = new THREE.Box3();
+    for (const object of selected) {
+      object.root.updateMatrixWorld(true);
+      bounds.expandByObject(object.root);
+    }
+    if (bounds.min.y < 0) {
+      const correction = -bounds.min.y;
+      for (const object of selected) {
+        object.root.position.y += correction;
+        object.root.updateMatrixWorld(true);
+        this.syncData(object, false);
+      }
+    }
   }
 
   private settlePlacedObject(object: PlacedObject): void {
