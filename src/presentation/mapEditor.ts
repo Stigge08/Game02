@@ -957,7 +957,7 @@ export class MapEditor {
     if (this.keys.has("KeyA")) this.camera.position.addScaledVector(right, -speed);
     if (this.keys.has("KeyD")) this.camera.position.addScaledVector(right, speed);
     if (this.keys.has("Space")) this.camera.position.y += speed;
-    if (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) this.camera.position.y -= speed;
+
   }
 
   private animate = (): void => {
