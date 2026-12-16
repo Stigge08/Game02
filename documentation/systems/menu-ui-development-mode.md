@@ -104,3 +104,9 @@ The Deploy/Settings menu displays connected human clients across active game roo
 
 - The **Map Editor** button is shown beside **Settings** in the main menu navigation at all times. It opens the same local-only full-screen editor without requiring the Tools settings panel to be opened first.
 - The action temporarily disables while the editor is open and is re-enabled/focused when the editor closes. The Tools panel no longer owns a duplicate launcher.
+
+
+### Map Editor unsaved-change protection
+
+- Closing the Map Editor through **Close Editor** or Escape checks the current map name and placed-object transforms against the last saved/loaded/reset snapshot. If they differ, a confirmation dialog asks whether to discard the unsaved edits; cancelling keeps the editor open.
+- Successful local save, successful map load and starting a fresh map establish a new clean snapshot. Cancelling an in-progress placement with Escape does not close the editor or prompt.
