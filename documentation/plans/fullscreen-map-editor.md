@@ -12,8 +12,8 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
 - Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Bot spawns configure team and soldier class; ammo/medical supplies configure standard or upgraded variants; objective markers configure capture radius and occupancy height. Objective radius is shown by the marker ring. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
 - Navigate with WASD, right mouse look, middle-mouse hold-and-drag pan across the map, mouse-wheel camera zoom, and Space/Shift vertical movement.
-- Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
-- Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. The optional **Force Gravity** toggle keeps placed/transformed objects above the ground; when disabled, placement and transforms can intentionally move objects below ground and ongoing editor drops stop. Dragged single objects settle onto the surface beneath them while the option is enabled.
+- Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. The **Box Select** tool lets the user drag a screen-space rectangle to select every object whose projected bounds intersect it; Shift-drag adds to the current selection. The box tool works in the Top and Side camera presets as well as Free view. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
+- Newly placed assets fall vertically under editor gravity and land on the nearest supporting surface below their current placement height. The support ray starts at the object rather than above the entire scene, so overhead roofs do not catch objects being placed below them. Top view placement can look through overhead geometry to lower support surfaces; Free/Side view can target visible surfaces. The support ray also detects sloped surfaces. Objective markers are the exception: they always snap to the ground plane, independent of Force Gravity and intervening geometry. The optional **Force Gravity** toggle keeps placed/transformed objects above the ground; when disabled, placement and transforms can intentionally move objects below ground and ongoing editor drops stop.
 - Q/E rotate the selection in 15° steps.
 - Move/Rotate transform gizmos attach to the selected object or the combined group pivot. Use G for Move and R for Rotate; the inspector buttons provide the same controls. Optional snapping applies 0.5 m translation and 15° rotation increments. Disabling Snap restores free gizmo movement. Objects settle onto the ground or highest supporting object after a gizmo drag.
 - Edit position, rotation and scale numerically.
@@ -120,3 +120,16 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Team ownership is editable in Properties. Both team HQ groups plus both team spawn types are required for Base Destruction authoring compatibility. Lockers are optional and are not a mode requirement.
 - Standalone ammo/medical crate markers remain unchanged and independent.
 - This is currently an authoring/file-format feature. It does not yet load custom structures into the authoritative game server, apply structural damage to custom HQs, or enforce locker disablement on collapse. Those lifecycle rules belong to the later runtime map-construction phase.
+
+
+### Box selection and camera views
+
+- Added a dedicated **Box Select** tool. Drag a rectangle over the viewport to select objects whose projected world bounds intersect it; Shift-drag adds to the current selection. A short click in this mode still selects the object under the pointer.
+- Added **Top**, **Side** (horizontal) and **Free** camera presets. Box selection uses the active camera projection, so the same selection workflow works in all three views.
+- Top view placement can select the lowest authored surface beneath the cursor rather than being blocked by an overhead roof. Use Free or Side view when intentionally placing an asset on a roof or other upper surface.
+
+### Force Gravity support placement
+
+- Gravity support rays now begin at the placed object current height and travel downward. This ignores ceilings above an object while preserving support from floors, props and sloped surfaces below it.
+- Objective markers always use the ground plane for placement and settling, so walls, roofs and other placed assets cannot block objective-point placement.
+- This remains editor-only placement behavior and does not change map-file data or runtime physics.
