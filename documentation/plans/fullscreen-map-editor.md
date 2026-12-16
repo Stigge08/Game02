@@ -13,7 +13,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers.
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; dragging begins only after pointer movement, avoiding accidental movement on selection.
-- Newly placed assets and markers settle onto the ground or the top surface of existing objects. Dragged objects also settle onto the surface beneath them.
+- Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
 - Q/E rotate the selection.
 - Edit position, rotation and scale numerically.
 - Hierarchy, duplicate and delete.
