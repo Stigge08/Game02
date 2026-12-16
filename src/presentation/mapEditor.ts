@@ -150,9 +150,6 @@ export class MapEditor {
               '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
               '<button type="button" data-structure-team="1" class="map-editor-place-marker">＋ Team 1 HQ structure</button>' +
               '<button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
-              '<button type="button" data-create-team-group="1" class="map-editor-place-marker">＋ Team 1 group</button>' +
-              '<button type="button" data-create-team-group="2" class="map-editor-place-marker">＋ Team 2 group</button>' +
-              '<button type="button" data-create-group class="map-editor-place-marker">＋ Add child group</button>' +
             '</div></div>' +
           '</section>' +
           '</div>' +
@@ -408,7 +405,7 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       root.updateMatrixWorld(true);
-      const hierarchyLabel = this.getHierarchyLabel(assetLabel);
+      const hierarchyLabel = this.getNextObjectName(assetLabel);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: entry.id, parentId: this.getActiveParentGroupId(),
         ...(hierarchyLabel !== assetLabel ? { name: hierarchyLabel } : {}),
@@ -544,7 +541,7 @@ export class MapEditor {
     if (pendingAsset) {
       this.cancelPendingPlacement();
       const baseLabel = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
-      const label = this.getHierarchyLabel(baseLabel);
+      const label = this.getNextObjectName(baseLabel);
       const data: MapObjectData = {
         id: crypto.randomUUID(), kind: "asset", assetId: pendingAsset.entry.id, parentId: this.getActiveParentGroupId(),
         ...(label !== baseLabel ? { name: label } : {}),
@@ -560,7 +557,7 @@ export class MapEditor {
     this.scene.remove(pendingMarker.root);
     this.pendingMarker = undefined;
     const data: MapObjectData = {
-      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type, parentId: this.getActiveParentGroupId(),
+      id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type, parentId: this.getActiveParentGroupId(), name: this.getNextObjectName(pendingMarker.label),
       ...(defaultMarkerConfig(pendingMarker.type) ? { markerConfig: defaultMarkerConfig(pendingMarker.type) } : {}),
       position: vectorTuple(pendingMarker.root.position), rotation: vectorTuple(pendingMarker.root.rotation),
       scale: vectorTuple(pendingMarker.root.scale),
@@ -591,18 +588,19 @@ export class MapEditor {
     return [...this.objects.values()].map(({ data }) => data);
   }
 
-  private getNextOutpostName(): string {
-    const used = new Set([...this.objects.values()].flatMap((object) => {
-      const match = /^Outpost_(\d+)$/i.exec(object.data.name ?? object.label);
-      return match ? [Number(match[1])] : [];
-    }));
+  private getNextObjectName(baseLabel: string): string {
+    const stem = baseLabel.trim().replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "") || "Object";
+    const used = new Set<number>();
+    for (const object of this.objects.values()) {
+      const name = object.data.name ?? object.label;
+      const prefix = stem.toLowerCase() + "_";
+      if (!name.toLowerCase().startsWith(prefix)) continue;
+      const suffix = Number(name.slice(prefix.length));
+      if (Number.isInteger(suffix) && suffix > 0) used.add(suffix);
+    }
     let next = 1;
     while (used.has(next)) next++;
-    return "Outpost_" + next;
-  }
-
-  private getHierarchyLabel(baseLabel: string): string {
-    return /outpost/i.test(baseLabel) ? this.getNextOutpostName() : baseLabel;
+    return stem + "_" + next;
   }
 
   private hasOutpostName(name: string): boolean {
@@ -699,7 +697,7 @@ export class MapEditor {
       for (const object of roots) center.add(object.root.position);
       center.divideScalar(roots.length);
     } else this.selectionBox.getCenter(center);
-    const name = this.getNextOutpostName();
+    const name = this.getNextObjectName("Group");
     const data: MapObjectData = {
       id: crypto.randomUUID(), kind: "group", name,
       ...(commonParentId ? { parentId: commonParentId } : {}),
@@ -780,6 +778,7 @@ export class MapEditor {
     if (updateHistorySelection && this.historyCurrent) this.historyCurrent.selectedIds = [...this.selectedIds];
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.refreshHierarchy();
     const has = this.selectedIds.size > 0;
+    this.root.querySelector<HTMLElement>(".map-editor-library")?.classList.toggle("has-selection", has);
     this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!.disabled = !has;
     this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.disabled = !has;
     const mirrorable = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "asset");
@@ -1537,10 +1536,6 @@ export class MapEditor {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-structure-team]")) {
       button.addEventListener("click", () => void this.placeStructureGroup(Number(button.dataset.structureTeam) as 1 | 2), { signal: this.abort.signal });
     }
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-create-team-group]")) {
-      button.addEventListener("click", () => this.createGroup(Number(button.dataset.createTeamGroup) as 1 | 2), { signal: this.abort.signal });
-    }
-    this.root.querySelector<HTMLButtonElement>("[data-create-group]")!.addEventListener("click", () => this.createGroup(), { signal: this.abort.signal });
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
