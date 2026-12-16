@@ -511,8 +511,9 @@ export class MapEditor {
     }
     const supports = [...this.objects.values()].map((object) => object.root);
     const intersections = this.raycaster.intersectObjects([this.groundMesh, ...supports], true);
+    const objectHits = intersections.filter((item) => item.object !== this.groundMesh);
     const hit = this.cameraView === "top"
-      ? intersections.filter((item) => item.object !== this.groundMesh).at(-1) ?? intersections.find((item) => item.object === this.groundMesh)
+      ? objectHits[objectHits.length - 1] ?? intersections.find((item) => item.object === this.groundMesh)
       : intersections[0];
     if (!hit) return;
     root.position.set(hit.point.x, hit.point.y, hit.point.z);
@@ -1427,6 +1428,7 @@ export class MapEditor {
     const additive = this.boxSelectionAdditive;
     this.cancelBoxSelection();
     const canvasRect = this.canvas.getBoundingClientRect();
+    this.camera.updateMatrixWorld(true);
     if (!moved) {
       this.raycaster.setFromCamera(new THREE.Vector2((start.x / canvasRect.width) * 2 - 1, -(start.y / canvasRect.height) * 2 + 1), this.camera);
       const hit = this.raycaster.intersectObjects([...this.objects.values()].map((object) => object.root), true)[0];
@@ -1490,6 +1492,7 @@ export class MapEditor {
       this.pitch = -0.42;
     }
     this.updateCamera();
+    this.camera.updateMatrixWorld(true);
     this.updateViewButtons();
     this.setStatus(view === "top" ? "TOP-DOWN VIEW" : view === "side" ? "HORIZONTAL SIDE VIEW" : "FREE 3D VIEW");
   }
