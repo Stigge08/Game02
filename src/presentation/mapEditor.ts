@@ -117,7 +117,7 @@ export class MapEditor {
               '<div class="map-editor-library-content"><div class="map-editor-library-list"></div>' +
                 '<section class="map-editor-asset-preview map-editor-collapsible" aria-label="Selected asset preview" data-collapsible="asset-preview">' +
                   '<div class="map-editor-panel-heading"><strong data-preview-name>Select an asset</strong><div class="map-editor-heading-actions"><small>3D PREVIEW</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize asset preview" title="Minimize">−</button></div></div>' +
-                  '<div class="map-editor-collapsible-body"><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><div class="map-editor-preview-actions"><button type="button" data-action="drop-preview" disabled>DROP IN FRONT</button><button type="button" data-action="manual-preview" disabled>PLACE MANUALLY</button></div></div>' +
+                  '<div class="map-editor-collapsible-body"><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><select data-preview-variant aria-label="Choose asset variant" hidden></select><div class="map-editor-preview-actions"><button type="button" data-action="drop-preview" disabled>DROP IN FRONT</button><button type="button" data-action="manual-preview" disabled>PLACE MANUALLY</button></div></div>' +
                 '</section>' +
               '</div>' +
             '</div>' +
@@ -294,7 +294,17 @@ export class MapEditor {
 
   private async selectPreviewAsset(entry: AssetCatalogEntry): Promise<void> {
     this.previewEntry = entry;
-    this.previewName.textContent = entry.name;
+    const variantGroup = getAssetVariantGroup(entry.id);
+    this.previewName.textContent = variantGroup?.name ?? entry.name;
+    const variantSelect = this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!;
+    variantSelect.replaceChildren();
+    if (variantGroup) {
+      for (const variant of variantGroup.variants) variantSelect.append(new Option(variant.label, variant.id));
+      variantSelect.value = entry.id;
+      variantSelect.hidden = false;
+    } else {
+      variantSelect.hidden = true;
+    }
     this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = "Loading preview…";
     this.root.querySelector<HTMLButtonElement>('[data-action="drop-preview"]')!.disabled = true;
     this.root.querySelector<HTMLButtonElement>('[data-action="manual-preview"]')!.disabled = true;
@@ -922,6 +932,10 @@ export class MapEditor {
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
     this.root.querySelector('[data-action="toggle-library-preview"]')!.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement));
+    this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!.addEventListener("change", (event) => {
+      const variant = ASSET_CATALOG.find((asset) => asset.id === (event.currentTarget as HTMLSelectElement).value);
+      if (variant) void this.selectPreviewAsset(variant);
+    }, { signal: this.abort.signal });
     this.root.querySelector('[data-action="drop-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "drop"); });
     this.root.querySelector('[data-action="manual-preview"]')!.addEventListener("click", () => { if (this.previewEntry) void this.placeAsset(this.previewEntry, "manual"); });
     this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
