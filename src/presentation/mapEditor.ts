@@ -194,6 +194,67 @@ export class MapEditor {
     if (!entries.length) this.library.textContent = "No matching authored assets.";
   }
 
+  private toggleLibraryPreview(button: HTMLButtonElement): void {
+    const enabled = !this.libraryPanel.classList.contains("is-split-view");
+    this.libraryPanel.classList.toggle("is-split-view", enabled);
+    this.root.querySelector(".map-editor-workspace")?.classList.toggle("is-library-split", enabled);
+    button.setAttribute("aria-pressed", String(enabled));
+    button.textContent = enabled ? "CLOSE PREVIEW" : "SPLIT PREVIEW";
+    if (enabled) {
+      if (!this.previewRenderer) {
+        this.previewRenderer = new THREE.WebGLRenderer({ canvas: this.previewCanvas, antialias: true, alpha: false });
+        this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        this.previewRenderer.setClearColor("#101817", 1);
+        this.previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.previewScene.background = new THREE.Color("#101817");
+        this.previewScene.add(new THREE.HemisphereLight("#e7f2e7", "#303c36", 2));
+        const key = new THREE.DirectionalLight("#fff0d4", 2.4);
+        key.position.set(5, 8, 6);
+        this.previewScene.add(key);
+      }
+      this.resize();
+      if (this.previewEntry) void this.selectPreviewAsset(this.previewEntry);
+    }
+  }
+
+  private async selectPreviewAsset(entry: AssetCatalogEntry): Promise<void> {
+    this.previewEntry = entry;
+    this.previewName.textContent = entry.name;
+    this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = "Loading preview…";
+    this.root.querySelector<HTMLButtonElement>('[data-action="place-preview"]')!.disabled = true;
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        const gltf = await this.loader.loadAsync(entry.url!);
+        source = gltf.scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      if (this.disposed || this.previewEntry?.id !== entry.id) return;
+      if (!this.previewRenderer) this.toggleLibraryPreview(this.root.querySelector<HTMLButtonElement>('[data-action="toggle-library-preview"]')!);
+      if (this.previewRoot) this.previewScene.remove(this.previewRoot);
+      this.previewRoot = source.clone(true);
+      this.previewRoot.rotation.set(0, 0, 0);
+      this.previewRoot.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(this.previewRoot);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+      this.previewRoot.position.sub(center);
+      this.previewScene.add(this.previewRoot);
+      const distance = Math.max(sphere.radius * 2.8, 2.5);
+      this.previewCamera.position.set(distance * 0.85, distance * 0.58, distance);
+      this.previewCamera.near = Math.max(0.01, sphere.radius / 100);
+      this.previewCamera.far = Math.max(100, distance * 20);
+      this.previewCamera.lookAt(0, 0, 0);
+      this.previewCamera.updateProjectionMatrix();
+      this.previewAngle = 0;
+      this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = entry.description;
+      this.root.querySelector<HTMLButtonElement>('[data-action="place-preview"]')!.disabled = false;
+      this.resize();
+    } catch (error) {
+      this.root.querySelector<HTMLElement>("[data-preview-description]")!.textContent = "Preview failed: " + String(error);
+    }
+  }
+
   private async placeAsset(entry: AssetCatalogEntry): Promise<void> {
     if (!entry.url) return;
     this.setStatus("LOADING " + entry.name.toUpperCase() + "…");
