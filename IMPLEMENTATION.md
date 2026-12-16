@@ -644,3 +644,12 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Added parser validation and focused tests for legacy migration, marker settings round-tripping and invalid settings.
 - Team-owned destructible structure groups and structural component authoring are not included in this increment. Base Destruction remains unavailable in map compatibility checks, and custom maps are still not loadable by the server.
 - Verification not run: `npm test`, `npm run check`, `npm run build`, or browser interaction. Owner review remains necessary for marker settings, objective ring sizing, legacy JSON import and save/reopen fidelity.
+
+
+### Map Editor asset variants and collapsible panels
+
+- Grouped authored `*-standard` / `*-upgraded` model pairs into one Map Editor library entry. The selected asset exposes a Standard/Upgraded property selector; switching replaces the previewed model and saves the exact selected asset ID. The full catalog still retains both source models for other tools and class-loadout references.
+- Added a vertical wireframe capture-volume preview to objective markers. Its radius and height update with the configured values, alongside the existing ground ring.
+- Added independent minimize/expand controls to Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties.
+- Added `documentation/map-editor-v1-example.json`, a legacy-format marker-only map that can be opened to verify version 1 migration to version 2.
+- Automated tests, type-check, build and browser interaction have not yet been run for this revision. Owner review remains necessary for variant swapping/save/reopen/undo, the objective volume dimensions, and each collapsible section at desktop and narrow widths.
