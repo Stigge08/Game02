@@ -729,3 +729,10 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - With no selection, the left panel shows Asset Library and Gameplay Markers. Selecting an object hides those sections and gives Object Details the full left-panel width; clearing selection restores the library and markers.
 - Restored the compact left sidebar width when Split Preview is closed. Split Preview widens the sidebar and displays the asset list and 3D preview side by side.
 - Automated tests, type-check, build and browser interaction have not been run for this layout refinement. Owner review remains necessary at desktop and narrower viewport sizes.
+
+
+### Map Editor panel fill and horizontal mode cards
+
+- Kept all three Available Modes status cards side by side; narrow layouts use horizontal scrolling rather than a vertical stack.
+- Widened the default left workspace column and explicitly stretched Asset Library, Gameplay Markers, Object Details, form controls and Split Preview content to fill the available panel width.
+- Split Preview retains equal-width asset-list and preview columns. Automated tests, type-check, build and browser layout checks have not been run; owner review remains required at desktop and narrow widths.
