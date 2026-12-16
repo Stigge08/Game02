@@ -570,3 +570,10 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added attached Move/Rotate gizmos, G/R shortcuts, optional 0.5 m translation and 15° rotation snapping, and support settling after gizmo drags. G selects Move because W is already the camera-forward key.
 - Fixed the inspector HTML string concatenation issue found in the original PR #72 draft while porting the feature onto current main. Gizmo drag movement no longer runs the editor's ordinary pointer-drag handler; inspector values refresh after the gizmo drag completes.
 - This is editor-only. Undo/redo and multi-selection remain outstanding. Automated tests, type-check, build and browser interaction have not been run.
+
+
+### Map Editor object mirroring (PR #77 update)
+
+- Added **Mirror X** and **Mirror Z** controls for selected authored assets. Each flips the selected asset across its local X or Z axis by negating that scale component; position and rotation are preserved. Gameplay markers are intentionally excluded.
+- The existing version 1 map contract already accepts finite signed scale values, so mirrored transforms are saved without a schema migration.
+- Automated tests, type-check, build and browser interaction have not been run for this addition. Owner review remains necessary for asymmetric assets, visual face/material behavior, and save/reopen fidelity.
