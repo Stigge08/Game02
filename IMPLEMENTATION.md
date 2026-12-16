@@ -613,3 +613,10 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 
 - Removed Shift as the camera-descend input. Shift-click can now add/remove objects in the viewport and hierarchy without also moving the editor camera downward.
 - No test/build/browser playtest has been run for this small input correction.
+
+
+### Map Editor optional Force Gravity
+
+- Added a default-enabled **Force Gravity** option in Transform Tools. It controls gravity-based asset drops and manual placement settling, and constrains selected geometry to remain above the ground during numeric, gizmo and manual group transforms.
+- Disabling it stops active editor drops and permits deliberate underground placement. Re-enabling it lifts the current selection above ground when needed.
+- The option is editor-only; map format and server gameplay physics are unchanged. Automated checks and browser playtesting have not yet been run for this increment.
