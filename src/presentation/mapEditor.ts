@@ -603,7 +603,7 @@ export class MapEditor {
     return stem + "_" + next;
   }
 
-  private hasOutpostName(name: string): boolean {
+  private hasObjectName(name: string): boolean {
     return [...this.objects.values()].some((object) => (object.data.name ?? object.label).toLowerCase() === name.toLowerCase());
   }
 
@@ -1370,8 +1370,8 @@ export class MapEditor {
       for (const data of loadOrder) {
         if (data.kind === "group") {
           let label = data.name ?? "Group";
-          if (/^Outpost$/i.test(label) || (/^Outpost_\d+$/i.test(label) && this.hasOutpostName(label))) {
-            label = this.getNextOutpostName();
+          if (/^Outpost$/i.test(label) || (/^Outpost_\d+$/i.test(label) && this.hasObjectName(label))) {
+            label = this.getNextObjectName(label);
             data.name = label;
           }
           const root = new THREE.Group();
@@ -1397,9 +1397,9 @@ export class MapEditor {
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
         const baseLabel = data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name;
-        let label = data.name ?? this.getHierarchyLabel(baseLabel);
+        let label = data.name ?? this.getNextObjectName(baseLabel);
         if (data.name && (/^Outpost$/i.test(data.name) || (/^Outpost_\d+$/i.test(data.name) && this.hasOutpostName(data.name)))) {
-          label = this.getNextOutpostName();
+          label = this.getNextObjectName(data.name);
           data.name = label;
         } else if (!data.name && label !== baseLabel) data.name = label;
         const placed = { data, root, label };
