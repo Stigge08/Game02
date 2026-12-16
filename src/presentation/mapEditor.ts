@@ -690,7 +690,7 @@ export class MapEditor {
       if (this.selectionHelper) { this.scene.remove(this.selectionHelper); this.selectionHelper.geometry.dispose(); (this.selectionHelper.material as THREE.Material).dispose(); this.selectionHelper = undefined; }
       return;
     }
-    this.selectionBox.makeEmpty(); for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.selectionBox.expandByObject(object.root); }
+    this.selectionBox.makeEmpty(); for (const object of this.getTransformTargets()) this.selectionBox.expandByObject(object.root);
     if (!this.selectionHelper) { this.selectionHelper = new THREE.Box3Helper(this.selectionBox, "#d5ed9c"); this.scene.add(this.selectionHelper); }
     else this.selectionHelper.box.copy(this.selectionBox);
     this.selectionHelper.updateMatrixWorld(true);
@@ -1524,10 +1524,7 @@ export class MapEditor {
   }
 
   private keepSelectionAboveGround(): void {
-    const selected = [...this.selectedIds].flatMap((id) => {
-      const object = this.objects.get(id);
-      return object ? [object] : [];
-    });
+    const selected = this.getTransformTargets();
     if (!selected.length) return;
     const bounds = new THREE.Box3();
     for (const object of selected) {
