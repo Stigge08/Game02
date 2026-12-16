@@ -75,9 +75,11 @@ export class MapEditor {
   private disposed = false;
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
+  private savedSnapshot = "";
 
   constructor(onClose: () => void = () => {}) {
     this.onClose = onClose;
+    this.savedSnapshot = this.getMapSnapshot();
     this.root.className = "map-editor";
     this.root.setAttribute("role", "application");
     this.root.setAttribute("aria-label", "Map editor");
@@ -647,6 +649,7 @@ export class MapEditor {
     link.download = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.savedSnapshot = this.getMapSnapshot();
     this.setStatus("SAVED LOCAL MAP FILE");
   }
 
@@ -674,6 +677,7 @@ export class MapEditor {
         root.scale.set(...data.scale);
         this.addPlacedObject({ data, root, label: entry.name });
       }
+      this.savedSnapshot = this.getMapSnapshot();
       this.setStatus("LOADED " + parsed.name.toUpperCase());
     } catch (error) {
       this.setStatus("MAP LOAD FAILED: " + String(error));
@@ -700,7 +704,7 @@ export class MapEditor {
   }
 
   private bind(): void {
-    this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.dispose());
+    this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.requestClose());
     this.root.querySelector('[data-action="save"]')!.addEventListener("click", () => this.saveMap());
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
       if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
@@ -708,6 +712,7 @@ export class MapEditor {
       this.map = createEmptyMap();
       this.mapName.value = this.map.name;
       this.refreshStatus();
+      this.savedSnapshot = this.getMapSnapshot();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
@@ -867,7 +872,7 @@ export class MapEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.dispose(); return; }
+    if (event.code === "Escape") { event.preventDefault(); if (this.pendingPlacement || this.pendingMarker) { this.cancelPendingPlacement(); this.setStatus("PLACEMENT CANCELLED"); return; } this.requestClose(); return; }
     const target = event.target as HTMLElement | null;
     if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
     if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
@@ -972,6 +977,26 @@ export class MapEditor {
     this.renderer.setSize(rect.width, rect.height, false);
     this.camera.aspect = rect.width / rect.height;
     this.camera.updateProjectionMatrix();
+  }
+
+  private getMapSnapshot(): string {
+    return JSON.stringify({
+      formatVersion: this.map.formatVersion,
+      id: this.map.id,
+      name: this.mapName?.value.trim() || this.map.name,
+      objects: [...this.objects.values()].map(({ data, root }) => ({
+        ...data,
+        position: vectorTuple(root.position),
+        rotation: vectorTuple(root.rotation),
+        scale: vectorTuple(root.scale),
+      })),
+    });
+  }
+
+  private requestClose(): void {
+    if (this.getMapSnapshot() !== this.savedSnapshot &&
+      !window.confirm("You have unsaved changes. Close the Map Editor and discard them?")) return;
+    this.dispose();
   }
 
   dispose(): void {
