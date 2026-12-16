@@ -591,7 +591,7 @@ export class MapEditor {
       button.className = "map-editor-hierarchy-item";
       button.classList.toggle("is-selected", this.selectedIds.has(object.data.id));
       button.textContent = object.label;
-      button.addEventListener("click", (event) => this.selectObject(object.data.id, (event as MouseEvent).shiftKey), { signal: this.abort.signal });
+      button.addEventListener("click", (event) => { if ((event as MouseEvent).shiftKey) this.selectObject(object.data.id, true); else if (!this.selectedIds.has(object.data.id)) this.selectObject(object.data.id); }, { signal: this.abort.signal });
       this.hierarchy.append(button);
     }
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
@@ -803,14 +803,15 @@ export class MapEditor {
     const hit = this.raycaster.intersectObjects(targets, true)[0];
     if (!hit) {
       this.dragObject = undefined;
-      this.selectObject(undefined);
+      if (!event.shiftKey) this.selectObject(undefined);
       return;
     }
     let root: THREE.Object3D | null = hit.object;
     while (root && !root.userData.mapEditorId) root = root.parent;
     if (!root?.userData.mapEditorId) return;
     const hitId = root.userData.mapEditorId as string;
-    this.selectObject(hitId, event.shiftKey || this.selectedIds.has(hitId));
+    if (event.shiftKey) this.selectObject(hitId, true);
+    else if (!this.selectedIds.has(hitId)) this.selectObject(hitId);
     if (!this.selectedIds.has(hitId)) return;
     const selected = this.objects.get(hitId); if (!selected) return;
     for (const id of this.selectedIds) { const item = this.objects.get(id); if (item) this.fallingObjects.delete(item); }
