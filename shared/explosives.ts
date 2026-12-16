@@ -77,9 +77,9 @@ export function proximityBombCanTrigger(
 export const BLAST_RADIUS = 4;
 
 export const STRUCTURAL_BLAST_MULTIPLIERS = {
-  standard: 2,
-  grenade: 2.5,
-  launcher: 2.75,
+  standard: 1,
+  grenade: 1.5,
+  launcher: 1.75,
   barrel: EXPLOSIVE_BARREL.structuralDamageMultiplier,
 } as const;
 export type BlastSource = keyof typeof STRUCTURAL_BLAST_MULTIPLIERS;
