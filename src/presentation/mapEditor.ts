@@ -1052,15 +1052,51 @@ export class MapEditor {
 
   private refreshHierarchy(): void {
     this.hierarchy.replaceChildren();
+    const children = new Map<string, PlacedObject[]>();
+    const roots: PlacedObject[] = [];
     for (const object of this.objects.values()) {
+      const parentId = object.data.parentId;
+      if (!parentId) roots.push(object);
+      else {
+        const list = children.get(parentId) ?? [];
+        list.push(object);
+        children.set(parentId, list);
+      }
+    }
+    const renderNode = (object: PlacedObject, depth: number): void => {
+      const nested = children.get(object.data.id) ?? [];
+      const row = document.createElement("div");
+      row.className = "map-editor-hierarchy-node" + (object.data.kind === "group" ? " is-group" : "");
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "map-editor-hierarchy-toggle";
+      toggle.textContent = nested.length ? (this.collapsedGroupIds.has(object.data.id) ? "＋" : "−") : "·";
+      toggle.disabled = nested.length === 0;
+      toggle.setAttribute("aria-label", (this.collapsedGroupIds.has(object.data.id) ? "Expand " : "Collapse ") + object.label);
+      toggle.addEventListener("click", () => {
+        if (this.collapsedGroupIds.has(object.data.id)) this.collapsedGroupIds.delete(object.data.id);
+        else this.collapsedGroupIds.add(object.data.id);
+        this.refreshHierarchy();
+      }, { signal: this.abort.signal });
       const button = document.createElement("button");
       button.type = "button";
       button.className = "map-editor-hierarchy-item";
       button.classList.toggle("is-selected", this.selectedIds.has(object.data.id));
       button.textContent = object.label;
-      button.addEventListener("click", (event) => { if ((event as MouseEvent).shiftKey) this.selectObject(object.data.id, true); else if (!this.selectedIds.has(object.data.id)) this.selectObject(object.data.id); }, { signal: this.abort.signal });
-      this.hierarchy.append(button);
-    }
+      button.style.paddingLeft = (6 + depth * 12) + "px";
+      const team = resolveMapObjectTeam(this.getMapObjects(), object.data.id);
+      if (team !== null) button.dataset.team = String(team);
+      button.addEventListener("click", (event) => {
+        if ((event as MouseEvent).shiftKey) this.selectObject(object.data.id, true);
+        else if (!this.selectedIds.has(object.data.id)) this.selectObject(object.data.id);
+      }, { signal: this.abort.signal });
+      row.append(toggle, button);
+      this.hierarchy.append(row);
+      if (object.data.kind === "group" && !this.collapsedGroupIds.has(object.data.id)) {
+        for (const child of nested) renderNode(child, depth + 1);
+      }
+    };
+    for (const object of roots) renderNode(object, 0);
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
   }
 
