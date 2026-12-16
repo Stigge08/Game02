@@ -53,3 +53,5 @@
 .map-editor-mode-status .is-incomplete{color:#e2b56c}
 .map-editor-mode-status small{grid-column:1/-1;color:#9aa99c;font:9px/1.4 monospace}
 @media(max-width:900px){.map-editor-mode-compatibility{min-width:0}.map-editor-inspector{overflow:auto}}
+
+@media(max-width:900px){.map-editor-mode-compatibility{grid-column:1/-1}}
