@@ -159,8 +159,8 @@ function isVector3(value: unknown): value is [number, number, number] {
 export function parseCustomMap(value: unknown): CustomMapData {
   if (!value || typeof value !== "object") throw new Error("Map file must contain a JSON object.");
   const candidate = value as Record<string, unknown>;
-  if (candidate.formatVersion !== 1 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
-    throw new Error("Unsupported map file version. Expected version 1 or " + MAP_FILE_FORMAT_VERSION + ".");
+  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
+    throw new Error("Unsupported map file version. Expected version 1, 2 or " + MAP_FILE_FORMAT_VERSION + ".");
   }
   if (typeof candidate.id !== "string" || !candidate.id.trim() ||
       typeof candidate.name !== "string" || !candidate.name.trim() ||
