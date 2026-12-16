@@ -1,4 +1,5 @@
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
+import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 
 export const MAP_FILE_FORMAT_VERSION = 2;
@@ -6,8 +7,8 @@ export const MAP_FILE_FORMAT_VERSION = 2;
 export type GameplayMarkerType = "player-spawn" | "team-1-spawn" | "team-2-spawn" | "bot-spawn" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
   | { kind: "bot-spawn"; team: 1 | 2; classId: SoldierClassId }
-  | { kind: "ammo-crate"; variant: "standard" | "upgraded" }
-  | { kind: "medical-crate"; variant: "standard" | "upgraded" }
+  | { kind: "ammo-crate"; variant: PackVariant }
+  | { kind: "medical-crate"; variant: PackVariant }
   | { kind: "objective"; radius: number; occupancyHeight: number };
 export type MapObjectData = {
   id: string;
