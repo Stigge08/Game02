@@ -302,3 +302,14 @@
     flex: initial;
   }
 }
+
+
+/* Split Preview must preserve the sidebar's two-row grid. Switching the
+   sidebar itself to flex collapses the library and marker content rows. */
+.map-editor-library.is-split-view {
+  display: grid;
+  grid-template-rows: minmax(0, 58%) minmax(0, 42%);
+}
+.map-editor-library.is-split-view.is-library-collapsed {
+  grid-template-rows: auto minmax(0, 1fr);
+}
