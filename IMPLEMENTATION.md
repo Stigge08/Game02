@@ -1,5 +1,14 @@
 # Implementation Status
 
+## Map Editor automatic playable bounds
+
+- Added map-file format v5 bounds data with automatic/manual mode, min/max X/Z and configurable padding. Existing v1-v4 map files migrate to automatic defaults; invalid bounds are rejected.
+- Auto Fit derives the playable X/Z footprint from placed asset and marker world bounds, ignores empty group containers, enforces a 40 m minimum footprint and adds 20 m default padding. Empty maps start at 50 × 50 m.
+- Added a visible ground-plane boundary outline and viewport controls for numeric manual resizing, padding and returning to Auto Fit. Auto bounds recalculate as objects are authored; manual bounds remain fixed.
+- Bounds participate in undo/redo and local JSON save/load. This is authoring visualization only: no runtime boundary enforcement or physical perimeter walls.
+- Automated tests were added/updated for v1-v4 migration, manual bounds round-tripping and invalid bounds. They have not yet been executed; type-check, build and owner browser review are also pending. Direct viewport resize handles and terrain-footprint integration remain future work.
+
+
 `npm run assets:export` exports uncommitted Radar HQ and Field Outpost Blender edits and reports unsupported scenes without overwriting them. The no-edit path and a mixed Radar HQ/unsupported run were verified with a temporary asset workspace.
 
 This page records current implementation and executed verification evidence. Historical cleanup notes and earlier results are retained below and in [the archived implementation ledger](documentation/archive/implementation-history-2026-12-14.md); they are not substitutes for verification of later changes.
