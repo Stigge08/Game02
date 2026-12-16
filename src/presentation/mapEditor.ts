@@ -125,6 +125,7 @@ export class MapEditor {
     this.updateCamera();
     this.buildScene();
     this.buildLibrary();
+    this.refreshStatus();
     this.bind();
     this.resize();
     this.frame = requestAnimationFrame(this.animate);
@@ -474,6 +475,7 @@ export class MapEditor {
     this.fallingObjects.clear();
     this.selectObject(undefined);
     this.refreshHierarchy();
+    this.refreshStatus();
   }
 
   private bind(): void {
