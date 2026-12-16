@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType } from "./mapEditorData.js";
+import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig } from "./mapEditorData.js";
+import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { nextSelection } from "./mapEditorSelection.js";
 import "./mapEditor.css";
 
@@ -366,7 +367,7 @@ export class MapEditor {
     }
   }
 
-  private createMarkerRoot(type: GameplayMarkerType, ghost = false): THREE.Group {
+  private createMarkerRoot(type: GameplayMarkerType, ghost = false, config = defaultMarkerConfig(type)): THREE.Group {
     const root = new THREE.Group();
     const color = this.markerColor(type);
     const material = new THREE.MeshStandardMaterial({
@@ -377,7 +378,8 @@ export class MapEditor {
       opacity: ghost ? 0.5 : 1,
       depthWrite: !ghost,
     });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32), material.clone());
+    const radius = config?.kind === "objective" ? config.radius : 0.75;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.09, 8, 48), material.clone());
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
     root.add(ring);
@@ -393,7 +395,7 @@ export class MapEditor {
 
   private beginMarkerPlacement(type: GameplayMarkerType): void {
     this.cancelPendingPlacement();
-    const root = this.createMarkerRoot(type, true);
+    const root = this.createMarkerRoot(type, true, defaultMarkerConfig(type));
     const label = this.markerLabel(type);
     this.pendingMarker = { type, root, label };
     this.scene.add(root);
@@ -436,7 +438,7 @@ export class MapEditor {
       data: {
         id: "",
         kind: pendingAsset ? "asset" : "marker",
-        ...(pendingAsset ? { assetId: pendingAsset.entry.id } : { markerType: pendingMarker!.type }),
+        ...(pendingAsset ? { assetId: pendingAsset.entry.id } : { markerType: pendingMarker!.type, ...(defaultMarkerConfig(pendingMarker!.type) ? { markerConfig: defaultMarkerConfig(pendingMarker!.type) } : {}) }),
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: [1, 1, 1],
@@ -466,6 +468,7 @@ export class MapEditor {
     this.pendingMarker = undefined;
     const data: MapObjectData = {
       id: crypto.randomUUID(), kind: "marker", markerType: pendingMarker.type,
+      ...(defaultMarkerConfig(pendingMarker.type) ? { markerConfig: defaultMarkerConfig(pendingMarker.type) } : {}),
       position: vectorTuple(pendingMarker.root.position), rotation: vectorTuple(pendingMarker.root.rotation),
       scale: vectorTuple(pendingMarker.root.scale),
     };
@@ -582,6 +585,62 @@ export class MapEditor {
       }, { signal: this.abort.signal });
       row.append(input);
       this.inspector.append(row);
+    }
+    if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
+  }
+
+  private renderMarkerConfig(selected: PlacedObject): void {
+    const type = selected.data.markerType!;
+    const config = selected.data.markerConfig ?? defaultMarkerConfig(type);
+    if (!config) return;
+    const heading = document.createElement("strong");
+    heading.className = "map-editor-selected-name";
+    heading.textContent = "GAMEPLAY SETTINGS";
+    this.inspector.append(heading);
+    const update = (next: MapMarkerConfig) => {
+      selected.data.markerConfig = next;
+      if (next.kind === "objective") {
+        const ring = selected.root.children[0];
+        if (ring instanceof THREE.Mesh) {
+          ring.geometry.dispose();
+          ring.geometry = new THREE.TorusGeometry(next.radius, 0.09, 8, 48);
+        }
+      }
+      this.syncData(selected);
+      this.recordHistory();
+    };
+    const addSelect = (label: string, value: string, options: Array<[string, string]>, onChange: (value: string) => void) => {
+      const row = document.createElement("label");
+      row.className = "map-editor-number-field";
+      row.textContent = label;
+      const select = document.createElement("select");
+      for (const [optionValue, optionLabel] of options) {
+        const option = document.createElement("option"); option.value = optionValue; option.textContent = optionLabel; select.append(option);
+      }
+      select.value = value;
+      select.addEventListener("change", () => onChange(select.value), { signal: this.abort.signal });
+      row.append(select); this.inspector.append(row);
+    };
+    const addNumber = (label: string, value: number, min: number, max: number, step: number, onChange: (value: number) => void) => {
+      const row = document.createElement("label");
+      row.className = "map-editor-number-field"; row.textContent = label;
+      const input = document.createElement("input"); input.type = "number"; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(value);
+      input.addEventListener("change", () => {
+        const next = Number(input.value);
+        if (Number.isFinite(next) && next >= min && next <= max) onChange(next);
+        else input.value = String(value);
+      }, { signal: this.abort.signal });
+      row.append(input); this.inspector.append(row);
+    };
+    if (config.kind === "bot-spawn") {
+      addSelect("BOT TEAM", String(config.team), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, team: Number(value) as 1 | 2 }));
+      addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item) => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
+    } else if (config.kind === "ammo-crate" || config.kind === "medical-crate") {
+      addSelect("SUPPLY VARIANT", config.variant, [["standard", "Standard"], ["upgraded", "Upgraded"]], (value) => update({ ...config, variant: value as "standard" | "upgraded" }));
+    } else if (config.kind === "objective") {
+      addNumber("CAPTURE RADIUS · M", config.radius, 0.5, 50, 0.5, (value) => update({ ...config, radius: value }));
+      addNumber("OCCUPANCY HEIGHT · M", config.occupancyHeight, 0.5, 10, 0.25, (value) => update({ ...config, occupancyHeight: value }));
+      const note = document.createElement("p"); note.textContent = "Capture duration and scoring remain governed by the selected mode rules."; this.inspector.append(note);
     }
   }
 
@@ -713,7 +772,7 @@ export class MapEditor {
 
   private placeMarkerFromData(data: MapObjectData): void {
     const type = data.markerType ?? "player-spawn";
-    const root = this.createMarkerRoot(type);
+    const root = this.createMarkerRoot(type, false, data.markerConfig ?? defaultMarkerConfig(type));
     root.position.set(...data.position);
     root.rotation.set(...data.rotation);
     root.scale.set(...data.scale);
