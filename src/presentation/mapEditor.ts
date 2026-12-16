@@ -751,6 +751,7 @@ export class MapEditor {
       }
       if (this.disposed) return;
       const root = source.clone(true);
+      root.scale.z = team === 1 ? -1 : 1;
       const direction = new THREE.Vector3();
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
