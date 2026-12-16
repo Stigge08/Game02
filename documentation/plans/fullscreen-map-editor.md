@@ -11,7 +11,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Full-screen Three.js workspace, independent from the gameplay scene and physics.
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
 - Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Bot spawns configure team and soldier class; ammo/medical supplies configure standard or upgraded variants; objective markers configure capture radius and occupancy height. Objective radius is shown by the marker ring. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
-- Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
+- Navigate with WASD, right mouse look, middle-mouse hold-and-drag pan across the map, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. The optional **Force Gravity** toggle keeps placed/transformed objects above the ground; when disabled, placement and transforms can intentionally move objects below ground and ongoing editor drops stop. Dragged single objects settle onto the surface beneath them while the option is enabled.
 - Q/E rotate the selection in 15° steps.
@@ -116,7 +116,7 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 ## Team-owned HQ structure groups
 
 - The editor can place a Team 1 or Team 2 Radar HQ as a typed structure-group, not merely as a decorative asset. The map file carries the complete exported structural component profile in HQ-local coordinates, including integrity, material, component kind, anchoring and optional roll.
-- A group can have zero or more attached ammo or medical lockers. Each attachment has a stable ID and local position/rotation/scale; its visual is parented to the HQ in the editor. Attachment positions are editable in the Properties inspector. Duplicating an HQ gives its attachments new IDs.
+- A group can have zero or more attached ammo or medical lockers. Each attachment has a stable ID and local position/rotation/scale; the editor loads the authored `supply-locker` Blender/GLB asset and parents a clone to the HQ. Ammo versus medical behavior remains typed in the attachment data. Attachment positions are editable in the Properties inspector. Duplicating an HQ gives its attachments new IDs.
 - Team ownership is editable in Properties. Both team HQ groups plus both team spawn types are required for Base Destruction authoring compatibility. Lockers are optional and are not a mode requirement.
 - Standalone ammo/medical crate markers remain unchanged and independent.
 - This is currently an authoring/file-format feature. It does not yet load custom structures into the authoritative game server, apply structural damage to custom HQs, or enforce locker disablement on collapse. Those lifecycle rules belong to the later runtime map-construction phase.
