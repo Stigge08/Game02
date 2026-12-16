@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEmptyMap, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
+import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType): MapObjectData => ({
   id, kind: "marker", markerType, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
@@ -25,7 +25,7 @@ describe("custom map file data", () => {
     const migrated = parseCustomMap(legacy);
     expect(migrated.formatVersion).toBe(2);
     expect(migrated.objects[0].markerConfig).toEqual({ kind: "bot-spawn", team: 1, classId: "assault" });
-    expect(migrated.objects[1].markerConfig).toEqual({ kind: "objective", radius: 3, occupancyHeight: 2 });
+    expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
   });
 
   it("round-trips configured bot, supply and objective markers", () => {
