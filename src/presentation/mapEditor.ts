@@ -216,10 +216,10 @@ export class MapEditor {
     });
     this.transformControls.addEventListener("objectChange", () => this.applyGroupTransform());
     this.transformControls.addEventListener("mouseUp", () => {
-      const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object ? [object] : []; });
+      const selected = this.getTransformTargets();
       if (!selected.length) return;
-      if (this.forceGravityInput.checked && selected.length === 1) this.settlePlacedObject(selected[0]);
-
+      const selectedRoot = this.selectedIds.size === 1 && this.selectedId ? this.objects.get(this.selectedId) : undefined;
+      if (this.forceGravityInput.checked && selectedRoot && selectedRoot.data.kind !== "group") this.settlePlacedObject(selectedRoot);
       if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
       for (const object of selected) this.syncData(object);
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
@@ -673,7 +673,7 @@ export class MapEditor {
     const has = this.selectedIds.size > 0;
     this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!.disabled = !has;
     this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.disabled = !has;
-    const mirrorable = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "asset");
+    const mirrorable = this.getTransformTargets().some((object) => object.data.kind === "asset");
     this.root.querySelector<HTMLButtonElement>('[data-action="mirror-x"]')!.disabled = !mirrorable;
     this.root.querySelector<HTMLButtonElement>('[data-action="mirror-z"]')!.disabled = !mirrorable;
   }
@@ -1359,7 +1359,7 @@ export class MapEditor {
     this.forceGravityInput.addEventListener("change", () => {
       if (!this.forceGravityInput.checked) { this.fallingObjects.clear(); return; }
       this.keepSelectionAboveGround();
-      for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) this.syncData(object, false); }
+      for (const object of this.getTransformTargets()) this.syncData(object, false);
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector();
     }, { signal: this.abort.signal });
     this.snapInput.addEventListener("change", () => {
@@ -1590,7 +1590,7 @@ export class MapEditor {
   }
 
   private mirrorSelected(axis: "x" | "z"): void {
-    const selected = [...this.selectedIds].flatMap((id) => { const object = this.objects.get(id); return object?.data.kind === "asset" ? [object] : []; });
+    const selected = this.getTransformTargets().filter((object) => object.data.kind === "asset");
     if (!selected.length) return;
     for (const object of selected) { object.root.scale[axis] *= -1; object.root.updateMatrixWorld(true); this.syncData(object, false); }
     this.refreshStatus();
@@ -1599,7 +1599,20 @@ export class MapEditor {
   }
   private rotateSelected(amount: number): void {
     if (!this.selectedIds.size) return;
-    for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object, false); } }
+    const groupSelected = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "group");
+    if (groupSelected) {
+      const pivot = this.transformPivot.position.clone();
+      const delta = new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
+        .multiply(new THREE.Matrix4().makeRotationY(amount))
+        .multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+      for (const object of this.getTransformTargets()) {
+        object.root.updateMatrixWorld(true);
+        delta.clone().multiply(object.root.matrixWorld).decompose(object.root.position, object.root.quaternion, object.root.scale);
+        this.syncData(object, false);
+      }
+    } else {
+      for (const id of this.selectedIds) { const object = this.objects.get(id); if (object) { object.root.rotation.y += amount; this.syncData(object, false); } }
+    }
     this.refreshStatus();
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
   }
