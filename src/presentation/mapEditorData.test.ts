@@ -14,7 +14,7 @@ describe("custom map file data", () => {
     const map = createEmptyMap();
     map.objects.push(
       { id: "asset-1", kind: "asset", assetId: "barricade", position: [1, 0, 2], rotation: [0, 1, 0], scale: [1, 1, 1] },
-      { id: "spawn-1", kind: "spawn", spawnType: "team-1", position: [3, 0, 4], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "spawn-1", kind: "marker", markerType: "team-1-spawn", position: [3, 0, 4], rotation: [0, 0, 0], scale: [1, 1, 1] },
     );
     expect(parseCustomMap(JSON.parse(JSON.stringify(map)))).toEqual(map);
   });
