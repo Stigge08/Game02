@@ -1253,6 +1253,20 @@ export class MapEditor {
     }
   }
 
+  private applyAutoBounds(): void {
+    const padding = Number(this.root.querySelector<HTMLInputElement>('[data-bound="padding"]')?.value);
+    if (!Number.isFinite(padding) || padding < 0 || padding > 500) {
+      this.setStatus("INVALID PADDING · ENTER A VALUE FROM 0 TO 500");
+      this.updatePlayableBounds(true);
+      return;
+    }
+    this.map.bounds.padding = padding;
+    this.map.bounds.mode = "auto";
+    this.updatePlayableBounds(true);
+    this.recordHistory();
+    this.setStatus("PLAYABLE BOUNDS AUTO-FIT");
+  }
+
   private applyManualBounds(): void {
     const read = (key: "minX" | "maxX" | "minZ" | "maxZ" | "padding") =>
       Number(this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`)?.value);
@@ -1522,7 +1536,7 @@ export class MapEditor {
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
-    this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => { this.map.bounds.mode = "auto"; this.updatePlayableBounds(true); this.recordHistory(); this.setStatus("PLAYABLE BOUNDS AUTO-FIT"); }, { signal: this.abort.signal });
+    this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => this.applyAutoBounds(), { signal: this.abort.signal });
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-library-preview"]')) button.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement), { signal: this.abort.signal });
     this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!.addEventListener("change", (event) => {
