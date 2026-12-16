@@ -663,7 +663,8 @@ export class MapEditor {
     teamSelect.value = String(group.team);
     teamSelect.addEventListener("change", () => {
       group.team = Number(teamSelect.value) as 1 | 2;
-      this.refreshStatus(); this.recordHistory();
+      selected.label = "Team " + group.team + " HQ";
+      this.refreshHierarchy(); this.refreshStatus(); this.recordHistory();
     }, { signal: this.abort.signal });
     teamRow.append(teamSelect); this.inspector.append(teamRow);
 
@@ -946,7 +947,6 @@ export class MapEditor {
       const source = this.objects.get(id); if (!source) continue;
       const root = source.root.clone(true); root.position.x += 1.5;
       const data: MapObjectData = structuredClone(source.data);
-      const previousId = data.id;
       data.id = crypto.randomUUID();
       data.position = vectorTuple(root.position);
       if (data.kind === "structure-group" && data.structureGroup) {
