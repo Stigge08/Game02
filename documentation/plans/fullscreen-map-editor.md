@@ -14,6 +14,8 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; dragging begins only after pointer movement, avoiding accidental movement on selection.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. Dragged objects settle onto the surface beneath them.
+- Move/Rotate transform gizmos are attached to the selected object; W selects Move and R selects Rotate.
+- Optional snapping applies 0.5 m translation increments and 15° rotation increments. Disabling Snap restores free gizmo movement; moved objects settle onto the ground or the highest supporting object when the gizmo drag ends.
 - Q/E rotate the selection.
 - Edit position, rotation and scale numerically.
 - Hierarchy, duplicate and delete.
@@ -21,6 +23,10 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 - Show live, derived compatibility checks for Training Range, Checkpoint and Base Destruction. A map can qualify for multiple modes; the list is recalculated from its gameplay markers rather than manually assigned.
 - Keep Base Destruction incomplete until the map format can represent team-owned destructible HQ structures.
 - No server upload, multiplayer editing, or official-map mutation.
+
+### Placement workflow progress
+
+The first placement-workflow increment adds Move/Rotate gizmos, optional translation/rotation snapping and support settling after gizmo drags. Undo/redo and multi-selection remain outstanding. Automated tests, type-check, build and browser interaction have not been run for this increment; owner review is required for gizmo axis interaction, snap increments, stacked-object settling and save/reopen transform fidelity.
 
 ## Map file contract
 
