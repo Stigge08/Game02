@@ -740,10 +740,24 @@ export class MapEditor {
       input.addEventListener("change", () => {
         const value = Number(input.value);
         if (!Number.isFinite(value)) return;
-        selected.root[field.key][field.axis] = value;
+        if (selected.data.kind === "group") {
+          selected.root.updateMatrixWorld(true);
+          const before = selected.root.matrixWorld.clone();
+          selected.root[field.key][field.axis] = value;
+          selected.root.updateMatrixWorld(true);
+          const delta = selected.root.matrixWorld.clone().multiply(before.invert());
+          for (const child of this.getDescendantObjects(selected.data.id)) {
+            child.root.updateMatrixWorld(true);
+            delta.clone().multiply(child.root.matrixWorld).decompose(child.root.position, child.root.quaternion, child.root.scale);
+            this.syncData(child, false);
+          }
+        } else {
+          selected.root[field.key][field.axis] = value;
+        }
 
         if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
         this.syncData(selected);
+        this.updateTransformPivot();
         this.updateSelectionHelper();
         this.recordHistory();
       }, { signal: this.abort.signal });
