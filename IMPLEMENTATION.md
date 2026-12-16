@@ -594,3 +594,9 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 
 
 - Styled the persistent **Map Editor** action with the same shared `.menu-tabs button` rules as **Deploy** and **Settings**, removing its separate bright filled-button treatment.
+
+### Map Editor undo and redo (feature branch)
+
+- Added bounded (50-state), in-memory undo/redo for placement, deletion, duplication, completed transforms, mirroring and map-name edits. Added toolbar controls and Ctrl/Cmd+Z, Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z shortcuts.
+- Loading or creating a new map resets history. Saving retains history and the existing version 1 JSON map contract is unchanged.
+- Verification not run: focused tests, full test suite, type-check and production build. Browser review remains necessary for undo/redo across all edit types, gravity-settled placement, save/undo dirty-state behavior and keyboard shortcuts.

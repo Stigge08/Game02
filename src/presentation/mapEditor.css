@@ -91,3 +91,8 @@
 
 .map-editor-mirror-tools{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
 .map-editor-mirror-tools button{min-height:30px}
+
+
+.map-editor-actions button[data-action="undo"],
+.map-editor-actions button[data-action="redo"] { min-width: 58px; }
+.map-editor-actions button:disabled { opacity: 0.35; cursor: not-allowed; }
