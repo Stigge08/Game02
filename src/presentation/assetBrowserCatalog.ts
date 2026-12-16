@@ -74,7 +74,7 @@ export function getAssetVariantGroup(assetId: string, assets: readonly AssetCata
   const upgraded = assets.find((asset) => asset.id === upgradedId);
   if (!standard || !upgraded) return undefined;
   return {
-    name: standard.name.replace(/\\s+Standard$/i, ""),
+    name: standard.name.replace(/\s+Standard$/i, ""),
     standardId,
     variants: [{ id: standard.id, label: "Standard" }, { id: upgraded.id, label: "Upgraded" }],
   };
