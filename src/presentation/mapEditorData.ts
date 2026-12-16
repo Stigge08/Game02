@@ -1,8 +1,10 @@
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
+import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
+import type { StructuralComponent } from "../../shared/structures.js";
 
-export const MAP_FILE_FORMAT_VERSION = 2;
+export const MAP_FILE_FORMAT_VERSION = 3;
 
 export type GameplayMarkerType = "player-spawn" | "team-1-spawn" | "team-2-spawn" | "bot-spawn" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
@@ -34,6 +36,19 @@ export type MapModeCompatibility = {
   compatible: boolean;
   missingRequirements: string[];
 };
+
+export function createStructureGroupData(team: 1 | 2): StructureGroupData {
+  return {
+    team,
+    profileId: "radar-hq",
+    components: radarHqComponents.map((component) => ({
+      ...component,
+      position: [...component.position] as StructuralComponent["position"],
+      size: [...component.size] as StructuralComponent["size"],
+    })),
+    attachments: [],
+  };
+}
 
 const classIds: readonly SoldierClassId[] = ["assault", "medic", "support", "engineer", "recon"];
 
@@ -98,10 +113,12 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
+  const hqGroups = objects.filter((object) => object.kind === "structure-group" && object.structureGroup);
   const baseMissing = requirements([
     { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
     { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
-    { valid: false, description: "Team-owned destructible HQ structures are not supported by the current map format yet." },
+    { valid: hqGroups.some((object) => object.structureGroup?.team === 1), description: "Add a Team 1 destructible HQ structure." },
+    { valid: hqGroups.some((object) => object.structureGroup?.team === 2), description: "Add a Team 2 destructible HQ structure." },
   ]);
 
   return [
@@ -153,10 +170,52 @@ export function parseCustomMap(value: unknown): CustomMapData {
     }
     const markerType = object.kind === "marker" ? object.markerType as GameplayMarkerType : undefined;
     const markerConfig = markerType ? parseMarkerConfig(markerType, object.markerConfig, index) : undefined;
+    let structureGroup: StructureGroupData | undefined;
+    if (object.kind === "structure-group") {
+      const group = object.structureGroup as Record<string, unknown> | undefined;
+      if (!group || (group.team !== 1 && group.team !== 2) || group.profileId !== "radar-hq" ||
+          !Array.isArray(group.components) || group.components.length === 0 || !Array.isArray(group.attachments)) {
+        throw new Error("Map object " + index + " has invalid HQ structure group data.");
+      }
+      const components = group.components as StructuralComponent[];
+      const componentIds = new Set<string>();
+      for (const component of components) {
+        if (!component || typeof component.id !== "string" || !component.id.trim() || componentIds.has(component.id) ||
+            !["wall", "roof", "support", "pane"].includes(component.kind) ||
+            !Array.isArray(component.position) || !isVector3(component.position) ||
+            !Array.isArray(component.size) || !isVector3(component.size) || component.size.some((part) => part <= 0) ||
+            typeof component.materialId !== "string" || !component.materialId.trim() ||
+            typeof component.maxIntegrity !== "number" || !Number.isFinite(component.maxIntegrity) || component.maxIntegrity <= 0 ||
+            (component.anchored !== undefined && typeof component.anchored !== "boolean") ||
+            (component.roll !== undefined && (typeof component.roll !== "number" || !Number.isFinite(component.roll)))) {
+          throw new Error("Map object " + index + " has invalid HQ structural component data.");
+        }
+        componentIds.add(component.id);
+      }
+      const attachments = group.attachments.map((attachment, attachmentIndex): StructureAttachment => {
+        if (!attachment || typeof attachment !== "object") throw new Error("Map object " + index + " has an invalid HQ attachment.");
+        const item = attachment as Record<string, unknown>;
+        if (typeof item.id !== "string" || !item.id.trim() ||
+            (item.kind !== "ammo" && item.kind !== "medical") ||
+            !isVector3(item.position) || !isVector3(item.rotation) || !isVector3(item.scale) ||
+            item.scale.some((part) => part === 0)) {
+          throw new Error("Map object " + index + " has invalid HQ attachment " + attachmentIndex + ".");
+        }
+        return { id: item.id, kind: item.kind, position: [...item.position] as [number, number, number],
+          rotation: [...item.rotation] as [number, number, number], scale: [...item.scale] as [number, number, number] };
+      });
+      if (new Set(attachments.map((item) => item.id)).size !== attachments.length) {
+        throw new Error("Map object " + index + " has duplicate HQ attachment ids.");
+      }
+      structureGroup = { team: group.team, profileId: "radar-hq", components: components.map((part) => ({
+        ...part, position: [...part.position] as StructuralComponent["position"], size: [...part.size] as StructuralComponent["size"],
+      })), attachments };
+    }
     return {
       id: object.id,
       kind: object.kind,
-      ...(object.kind === "asset" ? { assetId: object.assetId as string } : { markerType, ...(markerConfig ? { markerConfig } : {}) }),
+      ...(object.kind === "asset" ? { assetId: object.assetId as string } :
+        object.kind === "marker" ? { markerType, ...(markerConfig ? { markerConfig } : {}) } : { structureGroup }),
       position: [...object.position] as [number, number, number],
       rotation: [...object.rotation] as [number, number, number],
       scale: [...object.scale] as [number, number, number],
