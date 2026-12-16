@@ -11,7 +11,7 @@ type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string }
 type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
-type MapSaveFileHandle = { createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
+type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
 type MapSavePickerWindow = Window & { showSaveFilePicker?: (options: { suggestedName: string; types: Array<{ description: string; accept: Record<string, string[]> }> }) => Promise<MapSaveFileHandle> };
 const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
@@ -996,6 +996,7 @@ export class MapEditor {
     try {
       const pickerWindow = window as MapSavePickerWindow;
       if (pickerWindow.showSaveFilePicker) {
+        if (this.saveFileHandle && this.saveFileHandle.name !== filename) this.saveFileHandle = undefined;
         this.saveFileHandle ??= await pickerWindow.showSaveFilePicker({
           suggestedName: filename,
           types: [{ description: "Game02 map", accept: { "application/json": [".game02map.json", ".json"] } }],
@@ -1106,6 +1107,7 @@ export class MapEditor {
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
       if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
       this.clearObjects();
+      this.saveFileHandle = undefined;
       this.map = createEmptyMap();
       this.mapName.value = this.map.name;
       this.refreshStatus();
