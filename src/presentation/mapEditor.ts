@@ -647,7 +647,9 @@ export class MapEditor {
     let name: string;
     if (teamOwner !== undefined) {
       name = "Team " + teamOwner;
-      const existing = [...this.objects.values()].find((object) => object.data.kind === "group" && object.data.name === name && object.data.parentId === undefined);
+      const existing = [...this.objects.values()].find((object) =>
+        object.data.kind === "group" && object.data.parentId === undefined &&
+        resolveMapObjectTeam(this.getMapObjects(), object.data.id) === teamOwner);
       if (existing) { this.selectObject(existing.data.id); this.setStatus(name.toUpperCase() + " GROUP SELECTED"); return; }
     } else {
       name = this.getNextOutpostName();
