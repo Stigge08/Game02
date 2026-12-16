@@ -261,8 +261,13 @@ export class MapEditor {
       meta.textContent = categoryLabels[entry.category] + " · " + entry.id + (entry.variants ? " · VARIANTS: " + entry.variants.map((variant) => variant.label).join(" / ") : "");
       button.append(title, meta);
       button.addEventListener("click", () => {
-        if (this.libraryPanel.classList.contains("is-split-view")) void this.selectPreviewAsset(entry);
-        else void this.placeAsset(entry);
+        if (this.libraryPanel.classList.contains("is-split-view")) {
+          void this.selectPreviewAsset(entry);
+        } else {
+          const firstVariantId = entry.variants?.[0]?.id;
+          const firstVariant = firstVariantId ? ASSET_CATALOG.find((asset) => asset.id === firstVariantId) : undefined;
+          void this.placeAsset(firstVariant ?? entry);
+        }
       }, { signal: this.abort.signal });
       this.library.append(button);
     }
@@ -344,7 +349,8 @@ export class MapEditor {
 
   private async placeAsset(entry: AssetCatalogEntry, mode: "drop" | "manual" = "drop"): Promise<void> {
     if (!entry.url) return;
-    this.setStatus("LOADING " + entry.name.toUpperCase() + "…");
+    const assetLabel = getAssetVariantGroup(entry.id)?.name ?? entry.name;
+    this.setStatus("LOADING " + assetLabel.toUpperCase() + "…");
     try {
       let source = this.loadedAssets.get(entry.id);
       if (!source) {
@@ -373,7 +379,7 @@ export class MapEditor {
         this.scene.add(root);
         const viewport = this.canvas.getBoundingClientRect();
         this.updatePendingPlacementFromScreen(viewport.left + viewport.width / 2, viewport.top + viewport.height / 2);
-        this.setStatus("POSITION " + entry.name.toUpperCase() + " · MOVE POINTER · CLICK TO PLACE · ESC TO CANCEL");
+        this.setStatus("POSITION " + assetLabel.toUpperCase() + " · MOVE POINTER · CLICK TO PLACE · ESC TO CANCEL");
         return;
       }
 
@@ -387,11 +393,11 @@ export class MapEditor {
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
         scale: vectorTuple(root.scale),
       };
-      const placed = { data, root, label: entry.name };
+      const placed = { data, root, label: assetLabel };
       this.addPlacedObject(placed, false);
       if (this.forceGravityInput.checked) this.startDrop(placed);
       this.recordHistory();
-      this.setStatus("DROPPED " + entry.name.toUpperCase() + " 20M IN FRONT");
+      this.setStatus("DROPPED " + assetLabel.toUpperCase() + " 20M IN FRONT");
     } catch (error) {
       this.setStatus("ASSET LOAD FAILED: " + String(error));
     }
@@ -493,7 +499,7 @@ export class MapEditor {
         scale: [1, 1, 1],
       },
       root,
-      label: pendingAsset?.entry.name ?? pendingMarker!.label,
+      label: pendingAsset ? (getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name) : pendingMarker!.label,
     };
     if (this.forceGravityInput.checked) this.settlePlacedObject(temporary);
   }
@@ -507,8 +513,9 @@ export class MapEditor {
         position: vectorTuple(pendingAsset.root.position), rotation: vectorTuple(pendingAsset.root.rotation),
         scale: vectorTuple(pendingAsset.root.scale),
       };
-      this.addPlacedObject({ data, root: pendingAsset.root, label: pendingAsset.entry.name });
-      this.setStatus("PLACED " + pendingAsset.entry.name.toUpperCase());
+      const label = getAssetVariantGroup(pendingAsset.entry.id)?.name ?? pendingAsset.entry.name;
+      this.addPlacedObject({ data, root: pendingAsset.root, label });
+      this.setStatus("PLACED " + label.toUpperCase());
       return;
     }
     const pendingMarker = this.pendingMarker;
@@ -910,6 +917,10 @@ export class MapEditor {
         const collapsed = !body.hidden;
         body.hidden = collapsed;
         section.classList.toggle("is-collapsed", collapsed);
+        if (section.classList.contains("map-editor-library-main")) {
+          this.libraryPanel.classList.toggle("is-library-collapsed", collapsed);
+          this.resize();
+        }
         button.textContent = collapsed ? "+" : "−";
         button.setAttribute("aria-expanded", String(!collapsed));
         button.setAttribute("aria-label", (collapsed ? "Expand " : "Minimize ") + (section.dataset.collapsible ?? "section"));
