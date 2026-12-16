@@ -468,3 +468,9 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added a live human-player total to the persistent menu tab strip. The authoritative server aggregates connected session IDs across active Training Range, Checkpoint and Base Destruction rooms and broadcasts count changes; bots are excluded. Join, leave and reconnect refresh the aggregate.
 - Scope is one running game-server process. A horizontally scaled deployment would require shared presence (e.g. Redis) before presenting this as a deployment-wide count.
 - Automated tests/build and owner browser/two-client validation have not yet been run for this branch.
+
+### Map Editor placement and camera controls
+
+- Added mouse-wheel camera zoom. Clicking an object selects it; pointer movement beyond a small threshold starts dragging so a simple selection click does not move it.
+- Newly placed assets and gameplay markers settle onto the ground or the highest intersected surface of another placed object. Dragged objects recalculate their support height as they move, keeping them on the ground or on top of nearby objects. This is editor placement behavior only; it does not add runtime physics or server gameplay entities.
+- No automated tests, type-check, build or browser playtest were run for this update. Owner browser review remains necessary for wheel direction/sensitivity, selecting without moving, drag placement on uneven/overlapping assets, and saved transforms.
