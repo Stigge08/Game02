@@ -522,3 +522,14 @@
 .map-editor-selected-details .map-editor-properties > button {
   grid-column: 1 / -1;
 }
+
+.map-editor-library.is-split-view {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+@media (max-width: 700px) {
+  .map-editor-library.is-split-view {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
