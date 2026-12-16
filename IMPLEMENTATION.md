@@ -577,3 +577,10 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added **Mirror X** and **Mirror Z** controls for selected authored assets. Each flips the selected asset across its local X or Z axis by negating that scale component; position and rotation are preserved. Gameplay markers are intentionally excluded.
 - The existing version 1 map contract already accepts finite signed scale values, so mirrored transforms are saved without a schema migration.
 - Automated tests, type-check, build and browser interaction have not been run for this addition. Owner review remains necessary for asymmetric assets, visual face/material behavior, and save/reopen fidelity.
+
+
+## Persistent Map Editor menu action
+
+- Moved the **Map Editor** launcher out of Settings > Tools and into the main menu navigation immediately beside **Settings**. It is now directly accessible whenever the Deploy/Settings menu is open.
+- The button reuses the existing dynamic Map Editor import and close callback; it disables while the editor is active and is restored/focused when the editor closes. Added a focused menu regression test for its placement beside Settings.
+- Test execution, type-check, build and browser review have not yet been run for this addition.
