@@ -105,7 +105,7 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 
 ## Recent editor usability additions
 
-- Upgradeable authored asset families are grouped into one Map Editor library entry: every `*-standard` / `*-upgraded` pair is grouped automatically, and the sentry standard/light/heavy models share one Sentry Gun entry. The placed asset exposes a variant selector in Properties; the selected model ID is saved with the map.
+- Upgradeable authored asset families are grouped into one Map Editor library entry: every `*-standard` / `*-upgraded` pair is grouped automatically; sentry models share one Sentry Gun entry; all armor models share one Armor entry; and all helmet models share one Helmet entry. In compact mode, placing a grouped entry uses its first (default) variant. Split Preview lets the user choose a variant before dropping or manually placing it. The placed asset also exposes a variant selector in Properties; the selected model ID is saved with the map.
 - Objective markers show a vertical wireframe capture volume as well as the ground radius; both dimensions follow the marker settings.
-- Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently.
+- Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently. Minimizing Asset Library gives the Gameplay Markers section the freed space. Asset results and the right-side inspector have independent vertical scrolling.
 - A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 2.
