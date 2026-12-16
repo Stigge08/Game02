@@ -95,6 +95,7 @@ export class MapEditor {
       '<input data-file-input type="file" accept=".json,application/json" hidden>';
     document.body.append(this.root);
     this.canvas = this.root.querySelector("canvas")!;
+    this.canvas.tabIndex = 0;
     this.library = this.root.querySelector(".map-editor-library-list")!;
     this.hierarchy = this.root.querySelector(".map-editor-hierarchy")!;
     this.inspector = this.root.querySelector(".map-editor-properties")!;
@@ -472,6 +473,7 @@ export class MapEditor {
   }
 
   private onPointerDown(event: PointerEvent): void {
+    this.canvas.focus();
     this.canvas.setPointerCapture(event.pointerId);
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
