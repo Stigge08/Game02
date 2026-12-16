@@ -591,3 +591,6 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added dirty-state comparison using the current map name and live placed-object transforms. Both **Close Editor** and Escape request confirmation before discarding unsaved changes; declining the dialog leaves the editor open.
 - Saving, successfully loading a map, or resetting to a new map updates the clean baseline. Escape still cancels an active placement first.
 - Automated tests, type-check, build and browser verification have not been run for this change.
+
+
+- Styled the persistent **Map Editor** action with the same shared `.menu-tabs button` rules as **Deploy** and **Settings**, removing its separate bright filled-button treatment.
