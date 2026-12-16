@@ -944,7 +944,18 @@ export class MapEditor {
     for (const id of this.selectedIds) {
       const source = this.objects.get(id); if (!source) continue;
       const root = source.root.clone(true); root.position.x += 1.5;
-      const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
+      const data: MapObjectData = structuredClone(source.data);
+      const previousId = data.id;
+      data.id = crypto.randomUUID();
+      data.position = vectorTuple(root.position);
+      if (data.kind === "structure-group" && data.structureGroup) {
+        const previousAttachmentIds = data.structureGroup.attachments.map((item) => item.id);
+        for (const attachment of data.structureGroup.attachments) attachment.id = crypto.randomUUID();
+        previousAttachmentIds.forEach((oldId, index) => {
+          const visual = root.getObjectByName("hq-attachment-" + oldId);
+          if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
+        });
+      }
       const duplicate = { data, root, label: source.label + " Copy" };
       this.objects.set(data.id, duplicate); root.userData.mapEditorId = data.id; this.scene.add(root); duplicates.push(duplicate);
       if (this.selectedIds.size === 1) this.startDrop(duplicate);
