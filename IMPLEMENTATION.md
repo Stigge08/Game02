@@ -65,7 +65,7 @@ Player muzzle effects use shared explosion-style fire and smoke textures with we
 ## Full-screen local Map Editor — initial implementation
 
 - Added a full-screen editor launched from Settings > Tools. It is separate from the gameplay scene and uses the existing authored-asset catalogue rather than a second asset inventory.
-- The initial workspace supports authored GLB placement, player/team spawn markers, selection, ground-plane dragging, numeric position/rotation/scale editing, Q/E rotation, hierarchy, duplicate/delete and local JSON save/open.
+- The initial workspace supports authored GLB placement, player/team/bot spawn markers, ammo/medical supply markers, objective markers, selection, ground-plane dragging, numeric position/rotation/scale editing, Q/E rotation, hierarchy, duplicate/delete and local JSON save/open.
 - Added a versioned map-file parser and focused tests for empty-map creation, asset/spawn transform round-tripping, unsupported versions and invalid transforms.
 - Local map files reference catalogue asset IDs; no model binaries are copied into the map. The editor does not upload maps, change official map definitions or mutate active server-owned worlds.
 - Automated tests, type-check and production build have not been executed in this environment. Browser verification of full-screen layout, camera controls, model loading and save/open remains pending owner playtest. Runtime gameplay construction and map-server validation are future phases.
