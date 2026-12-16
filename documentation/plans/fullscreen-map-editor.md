@@ -65,6 +65,6 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 ### Split-view placement actions
 
 - In Split Preview, selecting an asset only loads it into the preview; it does not place anything in the map.
-- **Drop in Front** creates the asset 12 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
+- **Drop in Front** creates the asset 20 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
 - **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel. **Drop in Front** now starts 20 metres ahead of the editor camera before gravity settles the asset.
 - The compact library retains its existing one-click automatic placement behavior.
