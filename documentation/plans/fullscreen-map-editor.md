@@ -70,6 +70,8 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - **Drop in Front** creates the asset 20 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
 - **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel. **Drop in Front** now starts 20 metres ahead of the editor camera before gravity settles the asset.
 - The compact library retains its existing one-click automatic placement behavior.
+- The compact library retains one-click placement and always places the first listed variant for a grouped asset family. Split Preview allows choosing a specific variant before either placement action.
+- Armor and Helmet each appear as one library entry with class-specific models in their variant selector.
 
 
 ### Transform gizmos and snapping
