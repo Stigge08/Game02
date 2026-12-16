@@ -708,6 +708,14 @@ export class MapEditor {
     this.refreshStatus(); this.updateSelectionHelper();
   }
 
+  private getDisplayLabel(object: PlacedObject, mapObjects = this.getMapObjects()): string {
+    if (object.data.kind === "structure-group") {
+      const team = resolveMapObjectTeam(mapObjects, object.data.id);
+      return team === null ? "Unassigned HQ" : "Team " + team + " HQ";
+    }
+    return object.data.kind === "group" ? object.data.name ?? object.label : object.label;
+  }
+
   private renderInspector(): void {
     const selected = this.selectedIds.size === 1 && this.selectedId ? this.objects.get(this.selectedId) : undefined;
     this.inspector.replaceChildren();
@@ -715,7 +723,7 @@ export class MapEditor {
     if (!selected) { this.inspector.textContent = "Select an object to edit its transform."; return; }
     const heading = document.createElement("strong");
     heading.className = "map-editor-selected-name";
-    heading.textContent = selected.label;
+    heading.textContent = this.getDisplayLabel(selected);
     this.inspector.append(heading);
     const fields: Array<{ label: string; key: "position" | "rotation" | "scale"; axis: "x" | "y" | "z" }> = [];
     for (const key of ["position", "rotation", "scale"] as const) {
@@ -1040,6 +1048,7 @@ export class MapEditor {
 
   private refreshHierarchy(): void {
     this.hierarchy.replaceChildren();
+    const mapObjects = this.getMapObjects();
     const children = new Map<string, PlacedObject[]>();
     const roots: PlacedObject[] = [];
     for (const object of this.objects.values()) {
@@ -1070,9 +1079,9 @@ export class MapEditor {
       button.type = "button";
       button.className = "map-editor-hierarchy-item";
       button.classList.toggle("is-selected", this.selectedIds.has(object.data.id));
-      button.textContent = object.label;
+      button.textContent = this.getDisplayLabel(object, mapObjects);
       button.style.paddingLeft = (6 + depth * 12) + "px";
-      const team = resolveMapObjectTeam(this.getMapObjects(), object.data.id);
+      const team = resolveMapObjectTeam(mapObjects, object.data.id);
       if (team !== null) button.dataset.team = String(team);
       button.addEventListener("click", (event) => {
         if ((event as MouseEvent).shiftKey) this.selectObject(object.data.id, true);
