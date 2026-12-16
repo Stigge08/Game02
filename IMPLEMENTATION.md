@@ -630,3 +630,17 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 - Added a default-enabled **Force Gravity** option in Transform Tools. It controls gravity-based asset drops and manual placement settling, and constrains selected geometry to remain above the ground during numeric, gizmo and manual group transforms.
 - Disabling it stops active editor drops and permits deliberate underground placement. Re-enabling it lifts the current selection above ground when needed.
 - The option is editor-only; map format and server gameplay physics are unchanged. Automated checks and browser playtesting have not yet been run for this increment.
+
+
+
+### Map Editor configurable gameplay markers
+
+Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
+
+- Advanced the local custom-map file format to version 2. Version 1 files remain importable and are migrated in memory, with defaults applied to markers that did not previously carry settings.
+- Bot spawn markers now store a team and soldier class, using the canonical soldier class IDs.
+- Ammo and medical supply markers store the canonical standard/upgraded pack variant.
+- Objective markers store capture radius and occupancy height. The editor displays the configured radius as the objective ring; capture duration and scoring remain owned by the selected mode's canonical rules.
+- Added parser validation and focused tests for legacy migration, marker settings round-tripping and invalid settings.
+- Team-owned destructible structure groups and structural component authoring are not included in this increment. Base Destruction remains unavailable in map compatibility checks, and custom maps are still not loadable by the server.
+- Verification not run: `npm test`, `npm run check`, `npm run build`, or browser interaction. Owner review remains necessary for marker settings, objective ring sizing, legacy JSON import and save/reopen fidelity.
