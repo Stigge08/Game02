@@ -605,6 +605,10 @@ export class MapEditor {
     return /outpost/i.test(baseLabel) ? this.getNextOutpostName() : baseLabel;
   }
 
+  private hasOutpostName(name: string): boolean {
+    return [...this.objects.values()].some((object) => (object.data.name ?? object.label).toLowerCase() === name.toLowerCase());
+  }
+
   private getActiveParentGroupId(): string | undefined {
     if (!this.selectedId) return undefined;
     const selected = this.objects.get(this.selectedId);
@@ -1379,13 +1383,19 @@ export class MapEditor {
       this.clearObjects();
       this.map = parsed;
       this.saveFileHandle = undefined;
-      for (const data of parsed.objects) {
+      const loadOrder = [...parsed.objects].sort((a, b) => Number(b.kind === "group") - Number(a.kind === "group"));
+      for (const data of loadOrder) {
         if (data.kind === "group") {
+          let label = data.name ?? "Group";
+          if (/^Outpost(?:_\d+)?$/i.test(label) && this.hasOutpostName(label)) {
+            label = this.getNextOutpostName();
+            data.name = label;
+          }
           const root = new THREE.Group();
           root.position.set(...data.position);
           root.rotation.set(...data.rotation);
           root.scale.set(...data.scale);
-          this.addPlacedObject({ data, root, label: data.name ?? "Group" }, false);
+          this.addPlacedObject({ data, root, label }, false);
           continue;
         }
         if (data.kind === "marker") {
@@ -1404,8 +1414,11 @@ export class MapEditor {
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
         const baseLabel = data.kind === "structure-group" ? "Team " + data.structureGroup!.team + " HQ" : getAssetVariantGroup(entry.id)?.name ?? entry.name;
-        const label = data.name ?? this.getHierarchyLabel(baseLabel);
-        if (!data.name && label !== baseLabel) data.name = label;
+        let label = data.name ?? this.getHierarchyLabel(baseLabel);
+        if (data.name && /^Outpost(?:_\d+)?$/i.test(data.name) && this.hasOutpostName(data.name)) {
+          label = this.getNextOutpostName();
+          data.name = label;
+        } else if (!data.name && label !== baseLabel) data.name = label;
         const placed = { data, root, label };
         if (data.kind === "structure-group") for (const attachment of data.structureGroup!.attachments) await this.addStructureAttachmentVisual(placed, attachment);
         this.addPlacedObject(placed, false);
