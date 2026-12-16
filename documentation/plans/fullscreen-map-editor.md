@@ -10,7 +10,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 
 - Full-screen Three.js workspace, independent from the gameplay scene and physics.
 - Asset library sourced from the existing `ASSET_CATALOG` and its Vite-discovered authored GLB URLs.
-- Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
+- Place authored GLB assets plus typed player/team/bot spawn, ammo crate, medical crate and objective markers. Bot spawns configure team and soldier class; ammo/medical supplies configure standard or upgraded variants; objective markers configure capture radius and occupancy height. Objective radius is shown by the marker ring. Manual asset and marker placement uses a translucent preview that follows the pointer over the map; click to confirm or Escape to cancel.
 - Navigate with WASD, right mouse look, mouse-wheel camera zoom, and Space/Shift vertical movement.
 - Click an object to select it; hold Shift while clicking to add or remove objects from the selection. The hierarchy supports the same Shift-click behavior. A shared selection outline and transform gizmo operate on the group; dragging any selected member moves the group together.
 - Newly placed assets fall vertically under editor gravity and land on the ground or the top surface of existing objects. The optional **Force Gravity** toggle keeps placed/transformed objects above the ground; when disabled, placement and transforms can intentionally move objects below ground and ongoing editor drops stop. Dragged single objects settle onto the surface beneath them while the option is enabled.
@@ -26,7 +26,7 @@ The first use case is creating new maps from existing Game02 assets. Editing the
 
 ## Map file contract
 
-Version 1 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or spawn marker type, and position/rotation/scale tuples. Asset models are referenced by catalog ID; model binaries are not copied into map files.
+Version 2 stores map metadata and an object list. Each placed object has a stable per-map ID, either an authored asset ID or gameplay marker type, and position/rotation/scale tuples. Configurable markers store typed settings: bot team/class, supply variant, and objective capture-zone dimensions. Asset models are referenced by catalog ID; model binaries are not copied into map files. The parser accepts version 1 files and migrates them to version 2 in memory, applying canonical defaults to markers that did not previously store configuration.
 
 The parser rejects unsupported versions, malformed metadata, unknown object kinds and non-finite transforms. Mode compatibility is derived from the marker list and is not serialized as a manually editable flag. Training Range requires a player spawn; Checkpoint requires both team spawns and an objective point. Base Destruction also requires team-owned destructible HQ structure data, which version 1 cannot represent, so it remains unavailable. These checks describe map-content readiness only: a future server loader must validate asset IDs and gameplay marker semantics independently before creating a session.
 
@@ -34,7 +34,7 @@ The parser rejects unsupported versions, malformed metadata, unknown object kind
 
 1. **Owner UX review:** verify fullscreen layout, camera controls, selection/drag behavior, asset coverage and local save/load in a browser.
 2. **Placement workflow:** move/rotate gizmos, optional snapping, undo/redo and grouped multi-selection are implemented; owner browser review remains.
-3. **Gameplay entities:** add typed ammo/medical supply placements, bot spawns, objective/capture-zone configuration and team-owned destructible structure groups. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
+3. **Gameplay entities:** typed marker configuration is implemented for bot team/class, supply variants and objective/capture-zone dimensions. Next, add team-owned destructible structure groups with explicit structural component data. Keep mode requirements beside their canonical mode rules rather than creating a second mode registry.
 4. **Runtime map construction:** define a shared engine-neutral map schema and build the same map on client presentation and authoritative server gameplay. Keep Three.js/Rapier/Colyseus types out of `shared/`.
 5. **Custom-map test sessions:** load validated local map data into a new local server session; running maps remain immutable to connected clients. Only modes whose complete runtime requirements are met may be selected.
 6. **Existing-map variants:** import authored maps and save edits as separate custom files without overwriting official definitions.
@@ -46,7 +46,7 @@ Terrain sculpting, custom model import, material/lighting authoring, scripting, 
 
 ## Verification
 
-Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, unsupported versions, invalid transforms and derived mode compatibility. Test execution, type-check, build and browser interaction have not been run for the compatibility update. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
+Automated data-contract tests cover empty map creation, asset/spawn transform round-tripping, version 1 migration, typed marker configuration, invalid transforms/settings and derived mode compatibility. The current gameplay-marker configuration change has not yet been verified by running tests, type-check, build or browser interaction. File picker/download behavior, asset load coverage and gameplay integration still require owner playtesting and later implementation.
 
 ## Marker and workspace layout correction
 
@@ -70,6 +70,8 @@ Automated data-contract tests cover empty map creation, asset/spawn transform ro
 - **Drop in Front** creates the asset 20 metres along the editor camera's forward direction and lets editor gravity settle it onto the ground or a supporting object.
 - **Place Manually** creates a translucent placement preview in the world. Move the pointer in the main viewport to position it on the ground or visible placed surfaces, then click to confirm. Press Escape to cancel. **Drop in Front** now starts 20 metres ahead of the editor camera before gravity settles the asset.
 - The compact library retains its existing one-click automatic placement behavior.
+- The compact library retains one-click placement and always places the first listed variant for a grouped asset family. Split Preview allows choosing a specific variant before either placement action.
+- Armor and Helmet each appear as one library entry with class-specific models in their variant selector.
 
 
 ### Transform gizmos and snapping
@@ -101,3 +103,11 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - **Force Gravity** is enabled by default in Transform Tools. When enabled, new asset drops fall onto their supporting surface, manual placement previews settle onto the surface under the pointer, and transforms are constrained so the selected geometry cannot extend below ground level.
 - Disable **Force Gravity** to stop active editor drops and allow intentional below-ground placement. Re-enable it to lift the current selection above ground if necessary; it applies to future placements and transforms as well.
 - This is a local editor placement aid only. It does not change the map file format or runtime physics.
+
+
+## Recent editor usability additions
+
+- Upgradeable authored asset families are grouped into one Map Editor library entry: every `*-standard` / `*-upgraded` pair is grouped automatically; sentry models share one Sentry Gun entry; all armor models share one Armor entry; and all helmet models share one Helmet entry. In compact mode, placing a grouped entry uses its first (default) variant. Split Preview lets the user choose a variant before dropping or manually placing it. The placed asset also exposes a variant selector in Properties; the selected model ID is saved with the map.
+- Objective markers show a vertical wireframe capture volume as well as the ground radius; both dimensions follow the marker settings.
+- Asset Library, Gameplay Markers, asset preview, Hierarchy, Available Modes, Transform Tools and Properties can each be collapsed independently. Minimizing Asset Library gives the Gameplay Markers section the freed space. Asset results and the right-side inspector have independent vertical scrolling.
+- A legacy version 1 example map is provided at [`documentation/map-editor-v1-example.json`](../map-editor-v1-example.json). Open it through the Map Editor to verify the in-memory migration to version 2.

@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "id": "legacy-map-editor-example-v1",
+  "name": "Legacy Marker Migration Example",
+  "objects": [
+    {
+      "id": "player-spawn-1",
+      "kind": "marker",
+      "markerType": "player-spawn",
+      "position": [-6, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "team-1-spawn-1",
+      "kind": "marker",
+      "markerType": "team-1-spawn",
+      "position": [-6, 0, -4],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "team-2-spawn-1",
+      "kind": "marker",
+      "markerType": "team-2-spawn",
+      "position": [6, 0, 4],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "bot-spawn-1",
+      "kind": "marker",
+      "markerType": "bot-spawn",
+      "position": [0, 0, -6],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "ammo-crate-1",
+      "kind": "marker",
+      "markerType": "ammo-crate",
+      "position": [-2, 0, 2],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "medical-crate-1",
+      "kind": "marker",
+      "markerType": "medical-crate",
+      "position": [2, 0, 2],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    {
+      "id": "objective-1",
+      "kind": "marker",
+      "markerType": "objective",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    }
+  ]
+}
