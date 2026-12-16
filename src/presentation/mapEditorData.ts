@@ -257,12 +257,14 @@ export function parseCustomMap(value: unknown): CustomMapData {
         ...part, position: [...part.position] as StructuralComponent["position"], size: [...part.size] as StructuralComponent["size"],
       })), attachments };
     }
+    const teamOwner = object.teamOwner !== undefined ? object.teamOwner as MapTeamOwner :
+      object.kind === "structure-group" && !object.parentId ? structureGroup?.team : undefined;
     return {
       id: object.id,
       kind: object.kind as MapObjectData["kind"],
       ...(typeof object.name === "string" ? { name: object.name } : {}),
       ...(typeof object.parentId === "string" ? { parentId: object.parentId } : {}),
-      ...(object.teamOwner !== undefined ? { teamOwner: object.teamOwner as MapTeamOwner } : {}),
+      ...(teamOwner !== undefined ? { teamOwner } : {}),
       ...(object.kind === "asset" ? { assetId: object.assetId as string } :
         object.kind === "marker" ? { markerType, ...(markerConfig ? { markerConfig } : {}) } :
           object.kind === "structure-group" ? { assetId: object.assetId as string, structureGroup } : {}),
