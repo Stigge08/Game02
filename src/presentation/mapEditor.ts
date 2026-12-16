@@ -797,7 +797,7 @@ export class MapEditor {
   private getDisplayLabel(object: PlacedObject, mapObjects = this.getMapObjects()): string {
     if (object.data.kind === "structure-group") {
       const team = resolveMapObjectTeam(mapObjects, object.data.id);
-      return team === null ? "Unassigned HQ" : "Team " + team + " HQ";
+      return object.data.name ?? (team === null ? "Unassigned HQ" : "Team " + team + " HQ");
     }
     return object.data.name ?? object.label;
   }
@@ -1026,7 +1026,7 @@ export class MapEditor {
       this.camera.getWorldDirection(direction);
       root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
       const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq", parentId: this.getActiveParentGroupId(),
+        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq", parentId: this.getActiveParentGroupId(), name: this.getNextObjectName("Team_" + team + "_HQ"),
         teamOwner: this.getActiveParentGroupId() ? undefined : team,
         structureGroup: createStructureGroupData(resolveMapObjectTeam(this.getMapObjects(), this.getActiveParentGroupId() ?? "") ?? team),
         position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
@@ -1273,7 +1273,6 @@ export class MapEditor {
     });
     const duplicates: PlacedObject[] = [];
     const selectedDuplicateIds: string[] = [];
-    const nextOutpostName = () => this.getNextOutpostName();
     for (const selectedRootId of selectedRoots) {
       const rootObject = this.objects.get(selectedRootId);
       if (!rootObject) continue;
@@ -1298,7 +1297,7 @@ export class MapEditor {
             if (visual) visual.name = "hq-attachment-" + data.structureGroup!.attachments[index].id;
           });
         }
-        const label = data.kind === "group" ? data.name! : source.label + " Copy";
+        const label = data.name ?? source.label + " Copy";
         const duplicate = { data, root, label };
         this.objects.set(data.id, duplicate);
         root.userData.mapEditorId = data.id;
