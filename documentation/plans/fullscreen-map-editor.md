@@ -153,3 +153,10 @@ The Map Editor keeps a bounded, in-memory history of up to 50 completed edits. U
 - Keep Training Range, Checkpoint and Base Destruction compatibility cards in one horizontal row. At narrow widths the row scrolls horizontally rather than stacking the cards.
 - Give the left workspace column enough width for both Asset Library and selected Object Details, and make their section bodies, controls and split-preview content stretch to the full available panel width.
 - Split Preview continues to divide the widened Asset Library between the asset list and its preview.
+
+
+### Split view controls and structural HQ placement
+
+- The left sidebar uses one full-width column for its Asset Library and Gameplay Markers sections. Split Preview divides only the asset-list/3D-preview content area into two equal, full-height columns; it does not split the surrounding sidebar sections.
+- The split-view toggle is available in both the Asset Library and Object Details headers. The same wide/narrow panel state is preserved when selection changes, and can be changed from either context.
+- Team 1 HQ and Team 2 HQ placement buttons are removed from Gameplay Markers. A single **Destructible HQ** action is in the Asset Library; it creates the typed Radar HQ structure group without hard-coding team ownership. Set Team Ownership on the new structure in Object Details, or let it inherit from its parent group. The structural HQ remains distinct from ordinary decorative Radar HQ assets.
