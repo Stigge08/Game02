@@ -862,7 +862,7 @@ export class MapEditor {
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
-        this.addPlacedObject({ data, root, label: entry.name }, false);
+        this.addPlacedObject({ data, root, label: getAssetVariantGroup(entry.id)?.name ?? entry.name }, false);
       }
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
