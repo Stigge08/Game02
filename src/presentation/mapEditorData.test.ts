@@ -32,7 +32,7 @@ describe("custom map file data", () => {
 
   it("migrates version 2 maps without changing their gameplay objects", () => {
     const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [marker("team", "team-1-spawn")] };
-    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 5 });
+    expect(parseCustomMap(legacy)).toMatchObject({ ...legacy, formatVersion: 5, bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 } });
   });
 
   it("migrates version 4 maps and supplies automatic playable bounds", () => {
@@ -54,7 +54,7 @@ describe("custom map file data", () => {
 
   it("migrates version 3 maps to the nested-group format", () => {
     const legacy = { formatVersion: 3, id: "v3", name: "Version three", objects: [marker("team", "team-1-spawn")] };
-    expect(parseCustomMap(legacy)).toEqual({ ...legacy, formatVersion: 4 });
+    expect(parseCustomMap(legacy)).toMatchObject({ ...legacy, formatVersion: 5, bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 } });
   });
 
   it("preserves standalone HQ team ownership when migrating version 3 maps", () => {
@@ -67,7 +67,7 @@ describe("custom map file data", () => {
       }],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(4);
+    expect(migrated.formatVersion).toBe(5);
     expect(migrated.objects[0].teamOwner).toBe(2);
     expect(resolveMapObjectTeam(migrated.objects, "hq")).toBe(2);
   });
