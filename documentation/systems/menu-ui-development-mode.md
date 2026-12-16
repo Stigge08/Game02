@@ -92,3 +92,9 @@ The Deploy flow is intentionally progressive: the mode sidebar remains visible t
 ## Global online-player counter
 
 The Deploy/Settings menu displays connected human clients across active game rooms on the same game-server process. The count is server-originated and updates on join, leave and reconnect; bots are excluded. It is process-wide for this single-server prototype, not a cross-region or multi-server aggregate, and does not include players connected to other deployments.
+
+
+### Map Editor object mirroring
+
+- Selected authored assets expose **Mirror X** and **Mirror Z** controls. Each action flips the root scale sign on that local axis without changing the object position or rotation. Gameplay markers are not mirrorable.
+- Mirroring uses the existing signed scale tuple in map format version 1, so no file-format migration is required. Verify asymmetric assets, material faces/normals, and save/reopen behavior in the browser.
