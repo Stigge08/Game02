@@ -1418,6 +1418,7 @@ export class MapEditor {
 
   private placeMarkerFromData(data: MapObjectData): void {
     const type = data.markerType ?? "player-spawn";
+    if (!data.name) data.name = this.getNextObjectName(this.markerLabel(type));
     const root = this.createMarkerRoot(type, false, data.markerConfig ?? defaultMarkerConfig(type));
     root.position.set(...data.position);
     root.rotation.set(...data.rotation);
