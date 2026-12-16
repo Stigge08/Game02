@@ -80,6 +80,24 @@ export function getAssetVariantGroup(assetId: string, assets: readonly AssetCata
       };
     }
   }
+  const protectionPrefix = assetId.startsWith("armor-") ? "armor-" : assetId.startsWith("helmet-") ? "helmet-" : undefined;
+  if (protectionPrefix) {
+    const family = assets.filter((asset) => asset.id.startsWith(protectionPrefix)).sort((a, b) => a.id.localeCompare(b.id));
+    if (family.length > 1) {
+      const isArmor = protectionPrefix === "armor-";
+      return {
+        name: isArmor ? "Armor" : "Helmet",
+        standardId: family[0].id,
+        variants: family.map((asset) => {
+          const parts = asset.id.slice(protectionPrefix.length).split("-");
+          const classId = parts.shift() ?? "";
+          const className = SOLDIER_CLASSES.find((soldier) => soldier.id === classId)?.name ?? classId;
+          const detail = parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+          return { id: asset.id, label: [className, detail].filter(Boolean).join(" · ") };
+        }),
+      };
+    }
+  }
   const standardId = assetId.endsWith("-upgraded")
     ? assetId.slice(0, -"upgraded".length) + "standard"
     : assetId.endsWith("-standard") ? assetId : undefined;
