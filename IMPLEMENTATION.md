@@ -4,6 +4,14 @@
 
 This page records current implementation and executed verification evidence. Historical cleanup notes and earlier results are retained below and in [the archived implementation ledger](documentation/archive/implementation-history-2026-12-14.md); they are not substitutes for verification of later changes.
 
+## Reusable building and map geometry validation
+
+- Added shared test utilities that validate structural component data, grounded roof assemblies, generated brick data and player-sized spawn clearance.
+- The same checks run against every Base Destruction building and the destructible geometry/spawns of Training Range, Checkpoint and Base Destruction. Asset tests no longer depend on individual Blender component names, exact window dimensions or incidental placement measurements.
+- Mode-specific gameplay contracts remain in their owning tests (for example Base Destruction collapse, supplies and bot routes). Geometry validation is intentionally separate from visual quality and in-game navigation playtesting.
+- Structural blast integration expectations now derive from `BRICK_BLAST_DAMAGE`, `STRUCTURAL_BLAST_MULTIPLIERS` and `structuralBlastDamage`; changing tuning should not require editing duplicated expected numbers.
+- Tests have not yet been executed for this branch. See the PR verification status before treating the validators as passing.
+
 ## Map Editor placement workflow correction
 
 - Removed a duplicate `placeAsset` method that shadowed the manual-placement implementation and caused the Place Manually action to behave like an automatic drop.
