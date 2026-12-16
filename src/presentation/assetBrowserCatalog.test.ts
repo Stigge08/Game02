@@ -33,6 +33,8 @@ describe("unified asset browser catalog", () => {
     const helmets = mapAssets.find((asset) => asset.name === "Helmet");
     expect(armor?.variants?.length).toBeGreaterThan(1);
     expect(helmets?.variants?.length).toBeGreaterThan(1);
+    expect(armor?.id).toBe(armor?.variants?.[0]?.id);
+    expect(helmets?.id).toBe(helmets?.variants?.[0]?.id);
     expect(mapAssets.filter((asset) => asset.id.startsWith("armor-"))).toHaveLength(1);
     expect(mapAssets.filter((asset) => asset.id.startsWith("helmet-"))).toHaveLength(1);
   });
