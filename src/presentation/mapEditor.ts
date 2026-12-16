@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
+import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
@@ -144,13 +144,11 @@ export class MapEditor {
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
               '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
-              '<button type="button" data-structure-team="1" class="map-editor-place-marker">＋ Team 1 HQ structure</button>' +
-              '<button type="button" data-structure-team="2" class="map-editor-place-marker">＋ Team 2 HQ structure</button>' +
             '</div></div>' +
           '</section>' +
           '</div>' +
           '<section class="map-editor-collapsible map-editor-selected-details" data-collapsible="properties">' +
-            '<div class="map-editor-panel-heading"><strong>OBJECT DETAILS</strong><div class="map-editor-heading-actions"><small>SELECTION</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Object Details" title="Minimize">−</button></div></div>' +
+            '<div class="map-editor-panel-heading"><strong>OBJECT DETAILS</strong><div class="map-editor-heading-actions"><small>SELECTION</small><button type="button" data-action="toggle-library-preview" aria-pressed="false">SPLIT VIEW</button><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Object Details" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body"><div class="map-editor-properties">Select an object to edit its transform.</div><div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div></div>' +
             '<section class="map-editor-collapsible" data-collapsible="transform-tools">' +
               '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><div class="map-editor-heading-actions"><small>GIZMO</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Transform Tools" title="Minimize">−</button></div></div>' +
@@ -291,24 +289,37 @@ export class MapEditor {
     if (!entries.length) this.library.textContent = "No matching authored assets.";
   }
 
-  private toggleLibraryPreview(button: HTMLButtonElement): void {
+  private syncSplitViewControls(): void {
+    const enabled = this.libraryPanel.classList.contains("is-split-view");
+    const hasSelection = this.selectedIds.size > 0;
+    for (const toggle of this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-library-preview"]')) {
+      toggle.setAttribute("aria-pressed", String(enabled));
+      toggle.textContent = hasSelection
+        ? (enabled ? "CLOSE SPLIT VIEW" : "SPLIT VIEW")
+        : (enabled ? "CLOSE PREVIEW" : "SPLIT PREVIEW");
+    }
+  }
+
+  private ensurePreviewRenderer(): void {
+    if (this.previewRenderer) return;
+    this.previewRenderer = new THREE.WebGLRenderer({ canvas: this.previewCanvas, antialias: true, alpha: false });
+    this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.previewRenderer.setClearColor("#101817", 1);
+    this.previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.previewScene.background = new THREE.Color("#101817");
+    this.previewScene.add(new THREE.HemisphereLight("#e7f2e7", "#303c36", 2));
+    const key = new THREE.DirectionalLight("#fff0d4", 2.4);
+    key.position.set(5, 8, 6);
+    this.previewScene.add(key);
+  }
+
+  private toggleLibraryPreview(_button: HTMLButtonElement): void {
     const enabled = !this.libraryPanel.classList.contains("is-split-view");
     this.libraryPanel.classList.toggle("is-split-view", enabled);
     this.root.querySelector(".map-editor-workspace")?.classList.toggle("is-library-split", enabled);
-    button.setAttribute("aria-pressed", String(enabled));
-    button.textContent = enabled ? "CLOSE PREVIEW" : "SPLIT PREVIEW";
-    if (enabled) {
-      if (!this.previewRenderer) {
-        this.previewRenderer = new THREE.WebGLRenderer({ canvas: this.previewCanvas, antialias: true, alpha: false });
-        this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-        this.previewRenderer.setClearColor("#101817", 1);
-        this.previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
-        this.previewScene.background = new THREE.Color("#101817");
-        this.previewScene.add(new THREE.HemisphereLight("#e7f2e7", "#303c36", 2));
-        const key = new THREE.DirectionalLight("#fff0d4", 2.4);
-        key.position.set(5, 8, 6);
-        this.previewScene.add(key);
-      }
+    this.syncSplitViewControls();
+    if (enabled && this.selectedIds.size === 0) {
+      this.ensurePreviewRenderer();
       if (this.previewEntry) void this.selectPreviewAsset(this.previewEntry);
     }
     this.resize();
@@ -757,6 +768,11 @@ export class MapEditor {
     this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.refreshHierarchy();
     const has = this.selectedIds.size > 0;
     this.root.querySelector<HTMLElement>(".map-editor-library")?.classList.toggle("has-selection", has);
+    this.syncSplitViewControls();
+    if (!has && this.libraryPanel.classList.contains("is-split-view")) {
+      this.ensurePreviewRenderer();
+      if (this.previewEntry) void this.selectPreviewAsset(this.previewEntry);
+    }
     this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!.disabled = !has;
     this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.disabled = !has;
     const mirrorable = [...this.selectedIds].some((id) => this.objects.get(id)?.data.kind === "asset");
@@ -1003,36 +1019,6 @@ export class MapEditor {
     root.rotation.set(...attachment.rotation);
     root.scale.set(...attachment.scale);
     selected.root.add(root);
-  }
-
-  private async placeStructureGroup(team: 1 | 2): Promise<void> {
-    const entry = ASSET_CATALOG.find((asset) => asset.id === "radar-hq");
-    if (!entry?.url) { this.setStatus("RADAR HQ ASSET IS UNAVAILABLE"); return; }
-    try {
-      let source = this.loadedAssets.get(entry.id);
-      if (!source) {
-        source = (await this.loader.loadAsync(entry.url)).scene;
-        this.loadedAssets.set(entry.id, source);
-      }
-      if (this.disposed) return;
-      const root = source.clone(true);
-      root.scale.z = team === 1 ? -1 : 1;
-      const direction = new THREE.Vector3();
-      this.camera.getWorldDirection(direction);
-      root.position.copy(this.camera.position.clone().addScaledVector(direction, 20));
-      const data: MapObjectData = {
-        id: crypto.randomUUID(), kind: "structure-group", assetId: "radar-hq", parentId: this.getActiveParentGroupId(), name: this.getNextObjectName("Team_" + team + "_HQ"),
-        teamOwner: this.getActiveParentGroupId() ? undefined : team,
-        structureGroup: createStructureGroupData(resolveMapObjectTeam(this.getMapObjects(), this.getActiveParentGroupId() ?? "") ?? team),
-        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation), scale: vectorTuple(root.scale),
-      };
-      const placed = { data, root, label: "Team " + team + " HQ" };
-      this.addPlacedObject(placed);
-      if (this.forceGravityInput.checked) this.startDrop(placed);
-      this.setStatus("PLACED TEAM " + team + " DESTRUCTIBLE HQ · ADD LOCKERS IN PROPERTIES");
-    } catch (error) {
-      this.setStatus("HQ STRUCTURE LOAD FAILED: " + String(error));
-    }
   }
 
   private renderAssetVariantConfig(selected: PlacedObject): void {
@@ -1466,7 +1452,7 @@ export class MapEditor {
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
-    this.root.querySelector('[data-action="toggle-library-preview"]')!.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement));
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-library-preview"]')) button.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement), { signal: this.abort.signal });
     this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!.addEventListener("change", (event) => {
       const variant = ASSET_CATALOG.find((asset) => asset.id === (event.currentTarget as HTMLSelectElement).value);
       if (variant) void this.selectPreviewAsset(variant);
@@ -1505,9 +1491,6 @@ export class MapEditor {
     });
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-marker]")) {
       button.addEventListener("click", () => this.beginMarkerPlacement(button.dataset.marker as GameplayMarkerType), { signal: this.abort.signal });
-    }
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-structure-team]")) {
-      button.addEventListener("click", () => void this.placeStructureGroup(Number(button.dataset.structureTeam) as 1 | 2), { signal: this.abort.signal });
     }
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
