@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
+import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
 import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { nextSelection } from "./mapEditorSelection.js";
@@ -15,7 +15,7 @@ const categoryLabels: Record<AssetCategory, string> = {
   weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
   effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
 };
-const libraryAssets = ASSET_CATALOG.filter((entry) => Boolean(entry.url));
+const libraryAssets = getMapEditorCatalog();
 const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
 
 export class MapEditor {
@@ -109,14 +109,22 @@ export class MapEditor {
       '</header>' +
       '<div class="map-editor-workspace">' +
         '<aside class="map-editor-panel map-editor-library">' +
-          '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><button type="button" data-action="toggle-library-preview" aria-pressed="false">SPLIT PREVIEW</button></div>' +
-          '<input data-search type="search" placeholder="Search assets…" aria-label="Search assets">' +
-          '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
-          '<div class="map-editor-library-content"><div class="map-editor-library-list"></div>' +
-          '<section class="map-editor-asset-preview" aria-label="Selected asset preview"><div class="map-editor-panel-heading"><strong data-preview-name>Select an asset</strong><small>3D PREVIEW</small></div><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><div class="map-editor-preview-actions"><button type="button" data-action="drop-preview" disabled>DROP IN FRONT</button><button type="button" data-action="manual-preview" disabled>PLACE MANUALLY</button></div></section></div>' +
-          '<section class="map-editor-marker-section" aria-label="Gameplay markers">' +
-            '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
-            '<div class="map-editor-marker-list">' +
+          '<section class="map-editor-collapsible map-editor-library-main" data-collapsible="asset-library">' +
+            '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><div class="map-editor-heading-actions"><button type="button" data-action="toggle-library-preview" aria-pressed="false">SPLIT PREVIEW</button><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Asset Library" title="Minimize">−</button></div></div>' +
+            '<div class="map-editor-collapsible-body">' +
+              '<input data-search type="search" placeholder="Search assets…" aria-label="Search assets">' +
+              '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
+              '<div class="map-editor-library-content"><div class="map-editor-library-list"></div>' +
+                '<section class="map-editor-asset-preview map-editor-collapsible" aria-label="Selected asset preview" data-collapsible="asset-preview">' +
+                  '<div class="map-editor-panel-heading"><strong data-preview-name>Select an asset</strong><div class="map-editor-heading-actions"><small>3D PREVIEW</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize asset preview" title="Minimize">−</button></div></div>' +
+                  '<div class="map-editor-collapsible-body"><canvas data-asset-preview aria-label="Selected asset 3D preview"></canvas><p data-preview-description>Choose an asset from the list to inspect it before placing.</p><div class="map-editor-preview-actions"><button type="button" data-action="drop-preview" disabled>DROP IN FRONT</button><button type="button" data-action="manual-preview" disabled>PLACE MANUALLY</button></div></div>' +
+                '</section>' +
+              '</div>' +
+            '</div>' +
+          '</section>' +
+          '<section class="map-editor-marker-section map-editor-collapsible" aria-label="Gameplay markers" data-collapsible="gameplay-markers">' +
+            '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><div class="map-editor-heading-actions"><small>EDITOR DATA</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Gameplay Markers" title="Minimize">−</button></div></div>' +
+            '<div class="map-editor-collapsible-body"><div class="map-editor-marker-list">' +
               '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
               '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
               '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
@@ -124,7 +132,7 @@ export class MapEditor {
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
               '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
-            '</div>' +
+            '</div></div>' +
           '</section>' +
         '</aside>' +
         '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
@@ -133,16 +141,25 @@ export class MapEditor {
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
           '<div class="map-editor-inspector-content">' +
-          '<div class="map-editor-panel-heading"><strong>HIERARCHY</strong><small data-object-count>0 OBJECTS</small></div>' +
-          '<div class="map-editor-hierarchy"></div>' +
-          '<div class="map-editor-inspector-divider"></div>' +
-          '<section class="map-editor-mode-compatibility"><div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><small>MAP CONTENT CHECK</small></div><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section>' +
-          '<div class="map-editor-inspector-divider"></div>' +
-          '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><small>GIZMO</small></div>' +
-          '<div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div>' +
-          '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
-          '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
-          '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
+            '<section class="map-editor-collapsible" data-collapsible="hierarchy">' +
+              '<div class="map-editor-panel-heading"><strong>HIERARCHY</strong><div class="map-editor-heading-actions"><small data-object-count>0 OBJECTS</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Hierarchy" title="Minimize">−</button></div></div>' +
+              '<div class="map-editor-collapsible-body"><div class="map-editor-hierarchy"></div></div>' +
+            '</section>' +
+            '<div class="map-editor-inspector-divider"></div>' +
+            '<section class="map-editor-collapsible" data-collapsible="available-modes">' +
+              '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP CONTENT CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
+              '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section></div>' +
+            '</section>' +
+            '<div class="map-editor-inspector-divider"></div>' +
+            '<section class="map-editor-collapsible" data-collapsible="transform-tools">' +
+              '<div class="map-editor-panel-heading"><strong>TRANSFORM TOOLS</strong><div class="map-editor-heading-actions"><small>GIZMO</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Transform Tools" title="Minimize">−</button></div></div>' +
+              '<div class="map-editor-collapsible-body"><div class="map-editor-transform-tools"><button type="button" data-transform="translate" class="is-active" aria-pressed="true">MOVE</button><button type="button" data-transform="rotate" aria-pressed="false">ROTATE</button><label><input data-snap type="checkbox" checked> SNAP · 0.5m / 15°</label><label><input data-force-gravity type="checkbox" checked> FORCE GRAVITY</label><div class="map-editor-mirror-tools"><button type="button" data-action="mirror-x" disabled>MIRROR X</button><button type="button" data-action="mirror-z" disabled>MIRROR Z</button></div></div></div>' +
+            '</section>' +
+            '<div class="map-editor-inspector-divider"></div>' +
+            '<section class="map-editor-collapsible" data-collapsible="properties">' +
+              '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><div class="map-editor-heading-actions"><small>TRANSFORM</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Properties" title="Minimize">−</button></div></div>' +
+              '<div class="map-editor-collapsible-body"><div class="map-editor-properties">Select an object to edit its transform.</div><div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div></div>' +
+            '</section>' +
           '</div>' +
         '</aside>' +
       '</div>' +
@@ -231,7 +248,8 @@ export class MapEditor {
     const category = this.category.value;
     const entries = libraryAssets.filter((entry) =>
       (category === "all" || entry.category === category) &&
-      (!query || entry.name.toLowerCase().includes(query) || entry.id.toLowerCase().includes(query)));
+      (!query || entry.name.toLowerCase().includes(query) || entry.id.toLowerCase().includes(query) ||
+        entry.variants?.some((variant) => variant.id.toLowerCase().includes(query) || variant.label.toLowerCase().includes(query))));
     this.library.replaceChildren();
     for (const entry of entries) {
       const button = document.createElement("button");
@@ -240,7 +258,7 @@ export class MapEditor {
       const title = document.createElement("strong");
       title.textContent = entry.name;
       const meta = document.createElement("small");
-      meta.textContent = categoryLabels[entry.category] + " · " + entry.id;
+      meta.textContent = categoryLabels[entry.category] + " · " + entry.id + (entry.variants ? " · VARIANTS: " + entry.variants.map((variant) => variant.label).join(" / ") : "");
       button.append(title, meta);
       button.addEventListener("click", () => {
         if (this.libraryPanel.classList.contains("is-split-view")) void this.selectPreviewAsset(entry);
@@ -391,6 +409,25 @@ export class MapEditor {
     const top = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), material.clone());
     top.position.y = 1.35;
     root.add(top);
+    if (type === "objective" && config?.kind === "objective") {
+      const volume = new THREE.Group();
+      volume.name = "objective-capture-volume";
+      const wall = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, config.occupancyHeight, 48, 1, true),
+        new THREE.MeshBasicMaterial({ color: "#d3a0ed", transparent: true, opacity: 0.2, wireframe: true, depthWrite: false }),
+      );
+      wall.name = "capture-volume-wall";
+      wall.position.y = config.occupancyHeight / 2;
+      const ceiling = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.045, 6, 48),
+        new THREE.MeshBasicMaterial({ color: "#e5c7f5", transparent: true, opacity: 0.9, depthWrite: false }),
+      );
+      ceiling.name = "capture-volume-ceiling";
+      ceiling.rotation.x = -Math.PI / 2;
+      ceiling.position.y = config.occupancyHeight;
+      volume.add(wall, ceiling);
+      root.add(volume);
+    }
     material.dispose();
     return root;
   }
@@ -588,7 +625,56 @@ export class MapEditor {
       row.append(input);
       this.inspector.append(row);
     }
+    if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
+  }
+
+  private renderAssetVariantConfig(selected: PlacedObject): void {
+    const group = getAssetVariantGroup(selected.data.assetId!);
+    if (!group) return;
+    const heading = document.createElement("strong");
+    heading.className = "map-editor-selected-name";
+    heading.textContent = "ASSET OPTIONS";
+    this.inspector.append(heading);
+    const row = document.createElement("label");
+    row.className = "map-editor-number-field";
+    row.textContent = "ASSET VARIANT";
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Asset variant");
+    for (const variant of group.variants) select.append(new Option(variant.label, variant.id));
+    select.value = selected.data.assetId!;
+    select.addEventListener("change", () => { void this.changeAssetVariant(selected, select.value); }, { signal: this.abort.signal });
+    row.append(select);
+    this.inspector.append(row);
+  }
+
+  private async changeAssetVariant(selected: PlacedObject, variantId: string): Promise<void> {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === variantId);
+    if (!entry?.url || this.objects.get(selected.data.id) !== selected) return;
+    const previousId = selected.data.assetId;
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        source = (await this.loader.loadAsync(entry.url)).scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      if (this.disposed || this.objects.get(selected.data.id) !== selected) return;
+      selected.root.clear();
+      selected.root.add(source.clone(true));
+      selected.data.assetId = entry.id;
+      selected.label = getAssetVariantGroup(entry.id)?.name ?? entry.name;
+      selected.root.updateMatrixWorld(true);
+      this.syncData(selected, false);
+      this.refreshHierarchy();
+      this.updateSelectionHelper();
+      if (this.selectedIds.size === 1 && this.selectedIds.has(selected.data.id)) this.renderInspector();
+      this.recordHistory();
+      this.setStatus("CHANGED " + selected.label.toUpperCase() + " TO " + (getAssetVariantGroup(entry.id)?.variants.find((variant) => variant.id === entry.id)?.label ?? entry.name).toUpperCase());
+    } catch (error) {
+      selected.data.assetId = previousId;
+      if (this.selectedIds.size === 1 && this.selectedIds.has(selected.data.id)) this.renderInspector();
+      this.setStatus("ASSET VARIANT FAILED: " + String(error));
+    }
   }
 
   private renderMarkerConfig(selected: PlacedObject): void {
@@ -606,6 +692,19 @@ export class MapEditor {
         if (ring instanceof THREE.Mesh) {
           ring.geometry.dispose();
           ring.geometry = new THREE.TorusGeometry(next.radius, 0.09, 8, 48);
+        }
+        const volume = selected.root.getObjectByName("objective-capture-volume");
+        const wall = volume?.getObjectByName("capture-volume-wall");
+        if (wall instanceof THREE.Mesh) {
+          wall.geometry.dispose();
+          wall.geometry = new THREE.CylinderGeometry(next.radius, next.radius, next.occupancyHeight, 48, 1, true);
+          wall.position.y = next.occupancyHeight / 2;
+        }
+        const ceiling = volume?.getObjectByName("capture-volume-ceiling");
+        if (ceiling instanceof THREE.Mesh) {
+          ceiling.geometry.dispose();
+          ceiling.geometry = new THREE.TorusGeometry(next.radius, 0.045, 6, 48);
+          ceiling.position.y = next.occupancyHeight;
         }
       }
       this.syncData(selected);
@@ -752,7 +851,7 @@ export class MapEditor {
           this.placeMarkerFromData(data);
           continue;
         }
-        const entry = libraryAssets.find((asset) => asset.id === data.assetId);
+        const entry = ASSET_CATALOG.find((asset) => asset.id === data.assetId);
         if (!entry?.url) throw new Error("Asset is unavailable in this build: " + data.assetId);
         let source = this.loadedAssets.get(entry.id);
         if (!source) {
@@ -793,6 +892,20 @@ export class MapEditor {
   }
 
   private bind(): void {
+    this.root.querySelectorAll<HTMLButtonElement>("[data-collapse-toggle]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const section = button.closest<HTMLElement>("[data-collapsible]");
+        const body = section?.querySelector<HTMLElement>(":scope > .map-editor-collapsible-body");
+        if (!section || !body) return;
+        const collapsed = !body.hidden;
+        body.hidden = collapsed;
+        section.classList.toggle("is-collapsed", collapsed);
+        button.textContent = collapsed ? "+" : "−";
+        button.setAttribute("aria-expanded", String(!collapsed));
+        button.setAttribute("aria-label", (collapsed ? "Expand " : "Minimize ") + (section.dataset.collapsible ?? "section"));
+        button.title = collapsed ? "Expand" : "Minimize";
+      }, { signal: this.abort.signal });
+    });
     this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.requestClose());
     this.root.querySelector('[data-action="save"]')!.addEventListener("click", () => this.saveMap());
     this.root.querySelector('[data-action="undo"]')!.addEventListener("click", () => this.undo());
