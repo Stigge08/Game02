@@ -15,7 +15,7 @@ const categoryLabels: Record<AssetCategory, string> = {
   effects: "Effects", buildings: "Buildings", characters: "Characters", other: "Other",
 };
 const libraryAssets = ASSET_CATALOG.filter((entry) => Boolean(entry.url));
-const vectorTuple = (value: THREE.Vector3): [number, number, number] => [value.x, value.y, value.z];
+const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
 
 export class MapEditor {
   private readonly root = document.createElement("section");
