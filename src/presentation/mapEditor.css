@@ -893,16 +893,16 @@
 }
 
 
-/* In Split View, widen the parent library column itself. The asset list and
-   preview already fill their child tracks; the previous 42vw cap constrained
-   both of them before they could use the available workspace width. */
+/* Keep the left pane at its established split-view width. The central map
+   viewport receives the remaining workspace width instead of sharing it
+   equally with an expanding library column. */
 @media (min-width: 1101px) {
   .map-editor-workspace.is-library-split {
-    grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr) minmax(210px, 240px);
+    grid-template-columns: minmax(420px, 42vw) minmax(0, 1fr) minmax(210px, 240px);
   }
 }
 @media (min-width: 901px) and (max-width: 1100px) {
   .map-editor-workspace.is-library-split {
-    grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+    grid-template-columns: minmax(360px, 46vw) minmax(0, 1fr);
   }
 }
