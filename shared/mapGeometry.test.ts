@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ARENA_BRICKS } from "./fracture.js";
-import { CHECKPOINT_BRICKS } from "./checkpoint.js";
+import { CHECKPOINT_BRICKS, CHECKPOINT_SPAWNS } from "./checkpoint.js";
 import { BASE_BRICKS, BASE_BUILDINGS, BASE_SPAWNS } from "./baseDestruction.js";
 import { validateBuildingGeometry, validateMapBricks, validateSpawnClearance } from "./structureValidation.testUtils.js";
 import { SPAWN_POINTS } from "./protocol.js";
-import { CHECKPOINT_SPAWNS } from "./checkpoint.js";
 
 describe("authored building geometry", () => {
   it.each(BASE_BUILDINGS.map((building) => [building.id, building.parts] as const))(
