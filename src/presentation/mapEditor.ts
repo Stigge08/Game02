@@ -1,0 +1,576 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { ASSET_CATALOG, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
+import { createEmptyMap, parseCustomMap, type CustomMapData, type MapObjectData, type SpawnMarkerType } from "./mapEditorData.js";
+import "./mapEditor.css";
+
+type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
+const categoryLabels: Record<AssetCategory, string> = {
+  weapons: "Weapons", protection: "Protection", equipment: "Equipment", props: "Props",
+  effects: "Effects", characters: "Characters", other: "Other",
+};
+const libraryAssets = ASSET_CATALOG.filter((entry) => Boolean(entry.url));
+const vectorTuple = (value: THREE.Vector3): [number, number, number] => [value.x, value.y, value.z];
+
+export class MapEditor {
+  private readonly root = document.createElement("section");
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly loader = new GLTFLoader();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly objects = new Map<string, PlacedObject>();
+  private readonly loadedAssets = new Map<string, THREE.Object3D>();
+  private readonly keys = new Set<string>();
+  private readonly abort = new AbortController();
+  private readonly clock = new THREE.Clock();
+  private readonly canvas: HTMLCanvasElement;
+  private readonly library: HTMLElement;
+  private readonly hierarchy: HTMLElement;
+  private readonly inspector: HTMLElement;
+  private readonly status: HTMLElement;
+  private readonly search: HTMLInputElement;
+  private readonly category: HTMLSelectElement;
+  private readonly fileInput: HTMLInputElement;
+  private readonly mapName: HTMLInputElement;
+  private readonly selectionBox = new THREE.Box3();
+  private selectionHelper?: THREE.BoxHelper;
+  private selectedId?: string;
+  private dragObject?: PlacedObject;
+  private dragOffset = new THREE.Vector3();
+  private lookActive = false;
+  private pointerX = 0;
+  private pointerY = 0;
+  private yaw = Math.PI * 0.25;
+  private pitch = -0.42;
+  private frame = 0;
+  private disposed = false;
+  private map: CustomMapData = createEmptyMap();
+  private readonly onClose: () => void;
+
+  constructor(onClose: () => void = () => {}) {
+    this.onClose = onClose;
+    this.root.className = "map-editor";
+    this.root.setAttribute("role", "application");
+    this.root.setAttribute("aria-label", "Map editor");
+    this.root.innerHTML =
+      '<header class="map-editor-toolbar">' +
+        '<div class="map-editor-brand"><span class="map-editor-mark">M</span><div><strong>MAP EDITOR</strong><small>LOCAL CUSTOM MAP</small></div></div>' +
+        '<label class="map-editor-map-name">MAP NAME <input data-map-name value="Untitled Map" maxlength="64"></label>' +
+        '<div class="map-editor-actions">' +
+          '<button type="button" data-action="new">NEW</button><button type="button" data-action="open">OPEN</button>' +
+          '<button type="button" data-action="save" class="is-primary">SAVE MAP</button><span class="map-editor-separator"></span>' +
+          '<button type="button" data-action="close">CLOSE EDITOR</button>' +
+        '</div>' +
+      '</header>' +
+      '<div class="map-editor-workspace">' +
+        '<aside class="map-editor-panel map-editor-library">' +
+          '<div class="map-editor-panel-heading"><strong>ASSET LIBRARY</strong><small>FROM GAME02 ASSETS</small></div>' +
+          '<input data-search type="search" placeholder="Search assets…" aria-label="Search assets">' +
+          '<select data-category aria-label="Asset category"><option value="all">All categories</option></select>' +
+          '<div class="map-editor-library-list"></div>' +
+          '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><small>EDITOR DATA</small></div>' +
+          '<button type="button" data-spawn="player" class="map-editor-place-marker">＋ Player spawn</button>' +
+          '<button type="button" data-spawn="team-1" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
+          '<button type="button" data-spawn="team-2" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
+        '</aside>' +
+        '<main class="map-editor-viewport"><canvas aria-label="3D map editing viewport"></canvas>' +
+          '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · LEFT DRAG MOVE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
+        '</main>' +
+        '<aside class="map-editor-panel map-editor-inspector">' +
+          '<div class="map-editor-panel-heading"><strong>HIERARCHY</strong><small data-object-count>0 OBJECTS</small></div>' +
+          '<div class="map-editor-hierarchy"></div>' +
+          '<div class="map-editor-inspector-divider"></div>' +
+          '<div class="map-editor-panel-heading"><strong>PROPERTIES</strong><small>TRANSFORM</small></div>' +
+          '<div class="map-editor-properties">Select an object to edit its transform.</div>' +
+          '<div class="map-editor-object-actions"><button type="button" data-action="duplicate" disabled>DUPLICATE</button><button type="button" data-action="delete" disabled>DELETE</button></div>' +
+        '</aside>' +
+      '</div>' +
+      '<input data-file-input type="file" accept=".json,application/json" hidden>';
+    document.body.append(this.root);
+    this.canvas = this.root.querySelector("canvas")!;
+    this.library = this.root.querySelector(".map-editor-library-list")!;
+    this.hierarchy = this.root.querySelector(".map-editor-hierarchy")!;
+    this.inspector = this.root.querySelector(".map-editor-properties")!;
+    this.status = this.root.querySelector(".map-editor-viewport-status")!;
+    this.search = this.root.querySelector("[data-search]")!;
+    this.category = this.root.querySelector("[data-category]")!;
+    this.fileInput = this.root.querySelector("[data-file-input]")!;
+    this.mapName = this.root.querySelector("[data-map-name]")!;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setClearColor("#172321", 1);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene.background = new THREE.Color("#172321");
+    this.camera.position.set(13, 11, 15);
+    this.updateCamera();
+    this.buildScene();
+    this.buildLibrary();
+    this.bind();
+    this.resize();
+    this.frame = requestAnimationFrame(this.animate);
+    this.search.focus();
+  }
+
+  private buildScene(): void {
+    this.scene.add(new THREE.HemisphereLight("#e7f2e7", "#303c36", 2.1));
+    const key = new THREE.DirectionalLight("#fff0d4", 2.2);
+    key.position.set(12, 22, 8);
+    this.scene.add(key);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(500, 500),
+      new THREE.MeshStandardMaterial({ color: "#35443b", roughness: 1 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.03;
+    ground.name = "editor-ground";
+    this.scene.add(ground);
+    const grid = new THREE.GridHelper(500, 250, "#a9b79c", "#66766a");
+    grid.position.y = 0.005;
+    this.scene.add(grid);
+    const axes = new THREE.AxesHelper(3);
+    axes.position.set(0, 0.02, 0);
+    this.scene.add(axes);
+  }
+
+  private buildLibrary(): void {
+    for (const [id, label] of Object.entries(categoryLabels)) {
+      this.category.add(new Option(label, id));
+    }
+    this.renderLibrary();
+  }
+
+  private renderLibrary(): void {
+    const query = this.search.value.trim().toLowerCase();
+    const category = this.category.value;
+    const entries = libraryAssets.filter((entry) =>
+      (category === "all" || entry.category === category) &&
+      (!query || entry.name.toLowerCase().includes(query) || entry.id.toLowerCase().includes(query)));
+    this.library.replaceChildren();
+    for (const entry of entries) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "map-editor-asset";
+      const title = document.createElement("strong");
+      title.textContent = entry.name;
+      const meta = document.createElement("small");
+      meta.textContent = categoryLabels[entry.category] + " · " + entry.id;
+      button.append(title, meta);
+      button.addEventListener("click", () => void this.placeAsset(entry), { signal: this.abort.signal });
+      this.library.append(button);
+    }
+    if (!entries.length) this.library.textContent = "No matching authored assets.";
+  }
+
+  private async placeAsset(entry: AssetCatalogEntry): Promise<void> {
+    if (!entry.url) return;
+    this.setStatus("LOADING " + entry.name.toUpperCase() + "…");
+    try {
+      let source = this.loadedAssets.get(entry.id);
+      if (!source) {
+        const gltf = await this.loader.loadAsync(entry.url);
+        source = gltf.scene;
+        this.loadedAssets.set(entry.id, source);
+      }
+      const root = source.clone(true);
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      const position = this.camera.position.clone().addScaledVector(direction, 6);
+      position.y = 0;
+      root.position.copy(position);
+      root.updateMatrixWorld(true);
+      const data: MapObjectData = {
+        id: crypto.randomUUID(), kind: "asset", assetId: entry.id,
+        position: vectorTuple(root.position), rotation: vectorTuple(root.rotation),
+        scale: vectorTuple(root.scale),
+      };
+      this.addPlacedObject({ data, root, label: entry.name });
+      this.setStatus("PLACED " + entry.name.toUpperCase());
+    } catch (error) {
+      this.setStatus("ASSET LOAD FAILED: " + String(error));
+    }
+  }
+
+  private placeSpawn(type: SpawnMarkerType): void {
+    const root = new THREE.Group();
+    const color = type === "team-1" ? "#5da7d7" : type === "team-2" ? "#d97870" : "#d4dca0";
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    root.add(ring);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8),
+      new THREE.MeshStandardMaterial({ color }));
+    stem.position.y = 0.65;
+    root.add(stem);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+    top.position.y = 1.35;
+    root.add(top);
+    const direction = new THREE.Vector3();
+    this.camera.getWorldDirection(direction);
+    root.position.copy(this.camera.position.clone().addScaledVector(direction, 6));
+    root.position.y = 0;
+    const label = type === "player" ? "Player Spawn" : type === "team-1" ? "Team 1 Spawn" : "Team 2 Spawn";
+    const data: MapObjectData = {
+      id: crypto.randomUUID(), kind: "spawn", spawnType: type,
+      position: vectorTuple(root.position), rotation: [0, 0, 0], scale: [1, 1, 1],
+    };
+    this.addPlacedObject({ data, root, label });
+  }
+
+  private addPlacedObject(object: PlacedObject): void {
+    this.objects.set(object.data.id, object);
+    object.root.userData.mapEditorId = object.data.id;
+    this.scene.add(object.root);
+    this.selectObject(object.data.id);
+    this.refreshHierarchy();
+    this.refreshStatus();
+  }
+
+  private selectObject(id?: string): void {
+    this.selectedId = id;
+    if (this.selectionHelper) {
+      this.scene.remove(this.selectionHelper);
+      this.selectionHelper.geometry.dispose();
+      (this.selectionHelper.material as THREE.Material).dispose();
+      this.selectionHelper = undefined;
+    }
+    const selected = id ? this.objects.get(id) : undefined;
+    if (selected) {
+      this.selectionHelper = new THREE.BoxHelper(selected.root, "#d5ed9c");
+      this.scene.add(this.selectionHelper);
+    }
+    this.renderInspector();
+    this.refreshHierarchy();
+    const duplicate = this.root.querySelector<HTMLButtonElement>('[data-action="duplicate"]')!;
+    const remove = this.root.querySelector<HTMLButtonElement>('[data-action="delete"]')!;
+    duplicate.disabled = !selected;
+    remove.disabled = !selected;
+  }
+
+  private renderInspector(): void {
+    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+    this.inspector.replaceChildren();
+    if (!selected) {
+      this.inspector.textContent = "Select an object to edit its transform.";
+      return;
+    }
+    const heading = document.createElement("strong");
+    heading.className = "map-editor-selected-name";
+    heading.textContent = selected.label;
+    this.inspector.append(heading);
+    const fields: Array<{ label: string; key: "position" | "rotation" | "scale"; axis: "x" | "y" | "z" }> = [];
+    for (const key of ["position", "rotation", "scale"] as const) {
+      for (const axis of ["x", "y", "z"] as const) fields.push({ label: key + " " + axis.toUpperCase(), key, axis });
+    }
+    for (const field of fields) {
+      const row = document.createElement("label");
+      row.className = "map-editor-number-field";
+      row.textContent = field.label;
+      const input = document.createElement("input");
+      input.type = "number";
+      input.step = field.key === "rotation" ? "0.05" : "0.1";
+      input.value = String(selected.root[field.key][field.axis]);
+      input.addEventListener("change", () => {
+        const value = Number(input.value);
+        if (!Number.isFinite(value)) return;
+        selected.root[field.key][field.axis] = value;
+        this.syncData(selected);
+        this.updateSelectionHelper();
+      }, { signal: this.abort.signal });
+      row.append(input);
+      this.inspector.append(row);
+    }
+  }
+
+  private syncData(object: PlacedObject): void {
+    object.data.position = vectorTuple(object.root.position);
+    object.data.rotation = vectorTuple(object.root.rotation);
+    object.data.scale = vectorTuple(object.root.scale);
+    this.refreshStatus();
+  }
+
+  private refreshHierarchy(): void {
+    this.hierarchy.replaceChildren();
+    for (const object of this.objects.values()) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "map-editor-hierarchy-item";
+      button.classList.toggle("is-selected", object.data.id === this.selectedId);
+      button.textContent = object.label;
+      button.addEventListener("click", () => this.selectObject(object.data.id), { signal: this.abort.signal });
+      this.hierarchy.append(button);
+    }
+    this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
+  }
+
+  private refreshStatus(): void {
+    this.status.textContent = (this.map.name || "UNTITLED MAP").toUpperCase() + " · " + this.objects.size + " OBJECTS";
+    this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
+  }
+
+  private setStatus(message: string): void { this.status.textContent = message; }
+
+  private updateSelectionHelper(): void {
+    if (!this.selectionHelper || !this.selectedId) return;
+    const selected = this.objects.get(this.selectedId);
+    if (selected) this.selectionHelper.setFromObject(selected.root);
+  }
+
+  private deleteSelected(): void {
+    if (!this.selectedId) return;
+    const object = this.objects.get(this.selectedId);
+    if (!object) return;
+    this.scene.remove(object.root);
+    this.objects.delete(this.selectedId);
+    this.selectObject(undefined);
+    this.refreshStatus();
+  }
+
+  private duplicateSelected(): void {
+    if (!this.selectedId) return;
+    const source = this.objects.get(this.selectedId);
+    if (!source) return;
+    const root = source.root.clone(true);
+    root.position.x += 1.5;
+    const data: MapObjectData = { ...source.data, id: crypto.randomUUID(), position: vectorTuple(root.position) };
+    this.addPlacedObject({ data, root, label: source.label + " Copy" });
+  }
+
+  private saveMap(): void {
+    this.map.name = this.mapName.value.trim() || "Untitled Map";
+    this.map.objects = [...this.objects.values()].map(({ data, root }) => ({
+      ...data,
+      position: vectorTuple(root.position),
+      rotation: vectorTuple(root.rotation),
+      scale: vectorTuple(root.scale),
+    }));
+    const blob = new Blob([JSON.stringify(this.map, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    this.setStatus("SAVED LOCAL MAP FILE");
+  }
+
+  private async loadMapFile(file: File): Promise<void> {
+    try {
+      const parsed = parseCustomMap(JSON.parse(await file.text()));
+      this.clearObjects();
+      this.map = parsed;
+      this.mapName.value = parsed.name;
+      for (const data of parsed.objects) {
+        if (data.kind === "spawn") {
+          this.placeSpawnFromData(data);
+          continue;
+        }
+        const entry = libraryAssets.find((asset) => asset.id === data.assetId);
+        if (!entry?.url) throw new Error("Asset is unavailable in this build: " + data.assetId);
+        let source = this.loadedAssets.get(entry.id);
+        if (!source) {
+          source = (await this.loader.loadAsync(entry.url)).scene;
+          this.loadedAssets.set(entry.id, source);
+        }
+        const root = source.clone(true);
+        root.position.set(...data.position);
+        root.rotation.set(...data.rotation);
+        root.scale.set(...data.scale);
+        this.addPlacedObject({ data, root, label: entry.name });
+      }
+      this.setStatus("LOADED " + parsed.name.toUpperCase());
+    } catch (error) {
+      this.setStatus("MAP LOAD FAILED: " + String(error));
+    }
+  }
+
+  private placeSpawnFromData(data: MapObjectData): void {
+    const type = data.spawnType ?? "player";
+    const root = new THREE.Group();
+    const color = type === "team-1" ? "#5da7d7" : type === "team-2" ? "#d97870" : "#d4dca0";
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 8, 32), new THREE.MeshStandardMaterial({ color }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    root.add(ring);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), new THREE.MeshStandardMaterial({ color }));
+    stem.position.y = 0.65;
+    root.add(stem);
+    root.position.set(...data.position);
+    root.rotation.set(...data.rotation);
+    root.scale.set(...data.scale);
+    this.addPlacedObject({ data, root, label: type === "player" ? "Player Spawn" : type === "team-1" ? "Team 1 Spawn" : "Team 2 Spawn" });
+  }
+
+  private clearObjects(): void {
+    for (const object of this.objects.values()) this.scene.remove(object.root);
+    this.objects.clear();
+    this.selectObject(undefined);
+    this.refreshHierarchy();
+  }
+
+  private bind(): void {
+    this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.dispose());
+    this.root.querySelector('[data-action="save"]')!.addEventListener("click", () => this.saveMap());
+    this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
+      if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
+      this.clearObjects();
+      this.map = createEmptyMap();
+      this.mapName.value = this.map.name;
+      this.refreshStatus();
+    });
+    this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
+    this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
+    this.root.querySelector('[data-action="delete"]')!.addEventListener("click", () => this.deleteSelected());
+    this.fileInput.addEventListener("change", () => {
+      const file = this.fileInput.files?.[0];
+      if (file) void this.loadMapFile(file);
+      this.fileInput.value = "";
+    });
+    this.search.addEventListener("input", () => this.renderLibrary());
+    this.category.addEventListener("change", () => this.renderLibrary());
+    this.mapName.addEventListener("change", () => {
+      this.map.name = this.mapName.value.trim() || "Untitled Map";
+      this.refreshStatus();
+    });
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-spawn]")) {
+      button.addEventListener("click", () => this.placeSpawn(button.dataset.spawn as SpawnMarkerType));
+    }
+    this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+    this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
+    this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
+    this.canvas.addEventListener("pointerup", () => { this.dragObject = undefined; this.lookActive = false; });
+    this.canvas.addEventListener("pointercancel", () => { this.dragObject = undefined; this.lookActive = false; });
+    window.addEventListener("keydown", (event) => this.onKeyDown(event), { signal: this.abort.signal });
+    window.addEventListener("keyup", (event) => this.keys.delete(event.code), { signal: this.abort.signal });
+    window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
+  }
+
+  private onPointerDown(event: PointerEvent): void {
+    this.canvas.setPointerCapture(event.pointerId);
+    this.pointerX = event.clientX;
+    this.pointerY = event.clientY;
+    if (event.button === 2) {
+      this.lookActive = true;
+      return;
+    }
+    if (event.button !== 0) return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    ), this.camera);
+    const targets = [...this.objects.values()].map((object) => object.root);
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
+    if (!hit) {
+      this.selectObject(undefined);
+      return;
+    }
+    let root: THREE.Object3D | null = hit.object;
+    while (root && !root.userData.mapEditorId) root = root.parent;
+    if (!root?.userData.mapEditorId) return;
+    this.selectObject(root.userData.mapEditorId as string);
+    const selected = this.objects.get(this.selectedId!);
+    if (!selected) return;
+    const point = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
+      this.dragObject = selected;
+      this.dragOffset.copy(selected.root.position).sub(point);
+    }
+  }
+
+  private onPointerMove(event: PointerEvent): void {
+    const dx = event.clientX - this.pointerX;
+    const dy = event.clientY - this.pointerY;
+    this.pointerX = event.clientX;
+    this.pointerY = event.clientY;
+    if (this.lookActive) {
+      this.yaw -= dx * 0.004;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.35, 0.25);
+      this.updateCamera();
+      return;
+    }
+    if (!this.dragObject) return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    ), this.camera);
+    const point = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
+      this.dragObject.root.position.copy(point.add(this.dragOffset));
+      this.syncData(this.dragObject);
+      this.updateSelectionHelper();
+      this.renderInspector();
+    }
+  }
+
+  private onKeyDown(event: KeyboardEvent): void {
+    if (event.code === "Escape") { event.preventDefault(); this.dispose(); return; }
+    const target = event.target as HTMLElement | null;
+    if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(target.tagName)) return;
+    if (event.code === "Delete" || event.code === "Backspace") { event.preventDefault(); this.deleteSelected(); return; }
+    if (event.code === "KeyD" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.duplicateSelected(); return; }
+    if (event.code === "KeyQ" && this.selectedId) this.rotateSelected(-Math.PI / 12);
+    if (event.code === "KeyE" && this.selectedId) this.rotateSelected(Math.PI / 12);
+    this.keys.add(event.code);
+  }
+
+  private rotateSelected(amount: number): void {
+    const selected = this.selectedId ? this.objects.get(this.selectedId) : undefined;
+    if (!selected) return;
+    selected.root.rotation.y += amount;
+    this.syncData(selected);
+    this.updateSelectionHelper();
+    this.renderInspector();
+  }
+
+  private updateCamera(): void {
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+
+  private moveCamera(delta: number): void {
+    const speed = 10 * delta;
+    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    if (this.keys.has("KeyW")) this.camera.position.addScaledVector(forward, speed);
+    if (this.keys.has("KeyS")) this.camera.position.addScaledVector(forward, -speed);
+    if (this.keys.has("KeyA")) this.camera.position.addScaledVector(right, -speed);
+    if (this.keys.has("KeyD")) this.camera.position.addScaledVector(right, speed);
+    if (this.keys.has("Space")) this.camera.position.y += speed;
+    if (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) this.camera.position.y -= speed;
+  }
+
+  private animate = (): void => {
+    if (this.disposed) return;
+    const delta = Math.min(this.clock.getDelta(), 0.05);
+    this.moveCamera(delta);
+    this.selectionHelper?.update();
+    this.renderer.render(this.scene, this.camera);
+    this.frame = requestAnimationFrame(this.animate);
+  };
+
+  private resize(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    this.renderer.setSize(rect.width, rect.height, false);
+    this.camera.aspect = rect.width / rect.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.abort.abort();
+    this.renderer.dispose();
+    this.selectionHelper?.geometry.dispose();
+    if (this.selectionHelper) (this.selectionHelper.material as THREE.Material).dispose();
+    this.root.remove();
+    this.onClose();
+  }
+}
