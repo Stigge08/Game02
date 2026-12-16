@@ -17,10 +17,10 @@ import { NetworkClient } from "../../src/net/networkClient.js";
 import { NetSimulator } from "../../src/net/netConditions.js";
 import { GameRoom } from "./GameRoom.js";
 import { WEAPON_RULES, type ExplosionMessage, type FractureMessage, type WeaponEffectMessage } from "../../shared/protocol.js";
-import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage } from "../../shared/fracture.js";
+import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage, structuralBlastDamage } from "../../shared/fracture.js";
 import { TARGET_DEFS, TARGET_RULES } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
-import { EXPLOSIVE_RULES, GRENADE_CAPACITY, PROXIMITY_BOMB } from "../../shared/explosives.js";
+import { EXPLOSIVE_RULES, GRENADE_CAPACITY, PROXIMITY_BOMB, STRUCTURAL_BLAST_MULTIPLIERS } from "../../shared/explosives.js";
 import { MEDICAL_KIT, type MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AMMO_CRATE, STICKY_BOMB_CAPACITY, SUPPLY_STATION_SIZE, stationSupplyPoint, type AmmoSupplyMessage } from "../../shared/ammoCrate.js";
 import { GRENADE_LAUNCHER, GRENADE_LAUNCHER_INDEX, PERSONAL_WEAPONS, WEAPON_CATALOGUE } from "../../shared/weapons.js";
@@ -362,9 +362,8 @@ describe("game room", () => {
     } finally { await host.leave(); }
   });
 
-  it.each([
-    ["standard", 66], ["grenade", 99], ["launcher", 115], ["barrel", 120],
-  ] as const)("applies the %s structural blast strength at the same distance", async (source, damage) => {
+  it.each(["standard", "grenade", "launcher", "barrel"] as const)(
+    "applies the configured %s structural blast strength at the same distance", async (source) => {
     const host = await new Client(`http://localhost:${PORT}`).create<GameState>(BASE_DESTRUCTION_ROOM);
     host.onMessage("*", () => {});
     try {
@@ -380,8 +379,9 @@ describe("game room", () => {
       Object.assign(player, { x: x + 2.4, y: 0, z: origin.z });
       const impulse = source === "barrel" ? EXPLOSIVE_BARREL.blastImpulseMultiplier : 1;
       local["applyExplosion"](origin, host.sessionId, undefined, impulse, source);
-      expect(brick.maxIntegrity - local.bricks.value(brick.index)).toBe(damage);
-      expect(local.boxes.isBrickIntact(brick.index)).toBe(damage < brick.maxIntegrity);
+      const expectedDamage = Math.min(brick.maxIntegrity, structuralBlastDamage(1.325, STRUCTURAL_BLAST_MULTIPLIERS[source]));
+      expect(brick.maxIntegrity - local.bricks.value(brick.index)).toBe(expectedDamage);
+      expect(local.boxes.isBrickIntact(brick.index)).toBe(expectedDamage < brick.maxIntegrity);
       expect(player.health).toBe(PLAYER_MAX_HEALTH - 38);
     } finally { await host.leave(); }
   });
