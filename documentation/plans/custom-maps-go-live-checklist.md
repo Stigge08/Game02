@@ -61,12 +61,12 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 - [x] Ground generation avoids duplicate coplanar colliders where the existing sandbox floor already covers the map.
 - [x] Browser checks confirmed ground support in Training Range, Checkpoint and Base Destruction, and the official map ground remains unchanged.
 - [x] Save/export, reload and re-import a map, then verify the default ground is regenerated without being serialized as an authored object.
-- [ ] Verify player movement, jumping, crouching, falling and respawning across the complete playable area.
+- [x] Verify player movement, jumping, crouching, falling and respawning across the complete playable area.
 - [ ] Verify dynamic props, explosives, projectiles and settled rubble interact correctly with imported-map ground.
 - [ ] Verify the server enforces the saved playable bounds and clients cannot gain an authority advantage by moving outside them.
 - [ ] Verify maps with small, large, offset and negative-coordinate bounds.
 - [ ] Verify ground, physics and bounds remain correct after switching maps and starting a fresh session.
-- [ ] Confirm the accepted edge behavior: walking beyond the physical ground edge can result in falling. Perimeter walls/barriers are not part of this release unless separately approved.
+- [x] Confirm the accepted edge behavior: walking beyond the physical ground edge can result in falling. Perimeter walls/barriers are not part of this release unless separately approved.
 
 ## 5. Gameplay markers and mode behavior
 
@@ -124,6 +124,6 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 
 ## Current evidence and known remaining work
 
-The default-ground increment has passed its focused tests (10 tests), client/server TypeScript checks and production build. Owner browser testing confirmed ground support in all three modes and unchanged official-map ground. The owner has now also accepted the save/export → reload → re-import check, including regeneration of default ground without serializing it as an authored object. The full test suite remains pending.
+The default-ground increment has passed its focused tests (10 tests), client/server TypeScript checks and production build. Owner browser testing confirmed ground support in all three modes and unchanged official-map ground. The owner has now also accepted the save/export → reload → re-import check, including regeneration of default ground without serializing it as an authored object, and the player movement/jumping/crouching/falling/respawning check across the playable area. The physical ground-edge falling behavior was also accepted; perimeter barriers remain out of scope. The full test suite remains pending.
 
 The Deploy and runtime-loading acceptance checks in Section 3 have now been completed by the owner through browser testing, including the final mode-switch compatibility-warning correction. Section 4 and the remaining authoring, file-contract, mode-specific, multiplayer, performance and release checks are still open. The broader custom-map feature is **not ready for go-live** solely because Sections 1–3 are complete or the ground increment passed. Keep remaining checklist items unchecked until the exact behavior has been tested and evidenced.
