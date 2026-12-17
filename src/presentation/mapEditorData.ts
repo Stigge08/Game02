@@ -190,8 +190,8 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
   const buildingObjects = objects.filter((object) =>
-    (object.kind === "asset" && AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""] !== undefined) ||
-    (object.kind === "structure-group" && (object.structureGroup?.components.length ?? 0) > 0));
+    (object.kind === "asset" && AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""]?.components.some((component) => component.kind !== "pane")) ||
+    (object.kind === "structure-group" && (object.structureGroup?.components.some((component) => component.kind !== "pane") ?? false)));
   const baseMissing = requirements([
     { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
     { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
