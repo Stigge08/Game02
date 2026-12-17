@@ -11,6 +11,7 @@ import {
   isShotMessage,
   isThrowMessage,
   MAX_PLAYERS,
+  ARENA_LIMITS,
   EYE_HEIGHT,
   CROUCH_EYE_HEIGHT,
   MESSAGES,
@@ -278,9 +279,10 @@ export class GameRoom extends Room<{ state: GameState }> {
         lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         elapsed,
-        this.mode === "base-destruction" ? this.runtimeMapPhysics
-          ? Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT
-          : BASE_MAX_FEET_Y : undefined,
+        this.runtimeMapDefinition
+          ? Math.max(ARENA_LIMITS.maxY, Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
+          : this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
+        this.runtimeMapDefinition ? this.runtimeMapDefinition.bounds : ARENA_LIMITS,
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
