@@ -1844,7 +1844,10 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     for (const object of officialMapObjects) object.visible = true;
     baseBuildingArt?.setVisible(true);
     shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
-    for (const target of targets) target.root.visible = true;
+    for (const target of targets) {
+      target.root.visible = true;
+      ragdollSystem?.remove(target.id);
+    }
     spawnTargetRigs();
     return;
   }
@@ -1913,7 +1916,10 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     for (const object of officialMapObjects) object.visible = true;
     baseBuildingArt?.setVisible(true);
     shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
-    for (const target of targets) target.root.visible = true;
+    for (const target of targets) {
+      target.root.visible = true;
+      ragdollSystem?.remove(target.id);
+    }
     spawnTargetRigs();
     throw error;
   }
