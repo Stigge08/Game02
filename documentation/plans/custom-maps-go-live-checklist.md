@@ -120,6 +120,6 @@ This does **not** mean public map hosting, a central map browser, automatic shar
 
 ## Current evidence and known remaining work
 
-The default-ground increment has passed its focused tests (10 tests), client/server TypeScript checks and production build. Owner browser testing confirmed ground support in all three modes and unchanged official-map ground. The save/export → reload → re-import check is still pending, as is the full test suite.
+The default-ground increment has passed its focused tests (10 tests), client/server TypeScript checks and production build. Owner browser testing confirmed ground support in all three modes and unchanged official-map ground. An isolated Deploy preview for imported runtime maps is now implemented; automated checks and owner browser verification for that preview are pending. The save/export → reload → re-import check is still pending, as is the full test suite.
 
 The broader custom-map feature is **not ready for go-live solely because the ground increment passed**. The remaining authoring, file-contract, validation, mode-specific, multiplayer, performance and release checks above must be completed and evidenced. Keep checklist items unchecked until the exact behavior has been tested.
