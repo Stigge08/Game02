@@ -125,11 +125,11 @@ export type CheckpointSnapshot = {
 // Account for rounding when the server accumulates fractional tick durations.
 const CLOCK_EPSILON = 1e-9;
 
-export type CheckpointObjective = Readonly<{ x: number; z: number; radius: number; occupancyHeight: number }>;
+export type CheckpointObjective = Readonly<{ x: number; y: number; z: number; radius: number; occupancyHeight: number }>;
 
 export class CheckpointRound {
   constructor(private readonly objective: CheckpointObjective = {
-    ...CHECKPOINT_POINT, occupancyHeight: CHECKPOINT_RULES.occupancyHeight,
+    ...CHECKPOINT_POINT, y: 0, occupancyHeight: CHECKPOINT_RULES.occupancyHeight,
   }) {}
 
   private owner: ControlTeam = 0;
@@ -173,7 +173,7 @@ export class CheckpointRound {
     let team2Present = false;
     for (const actor of actors) {
       if (actor.downed || !Number.isFinite(actor.health) || actor.health <= 0 ||
-          !(Math.abs(actor.y) <= this.objective.occupancyHeight) ||
+          !(Math.abs(actor.y - this.objective.y) <= this.objective.occupancyHeight) ||
           !(Math.hypot(actor.x - this.objective.x, actor.z - this.objective.z) <= this.objective.radius)) {
         continue;
       }
