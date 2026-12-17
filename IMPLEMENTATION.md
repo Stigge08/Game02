@@ -1,5 +1,12 @@
 # Implementation Status
 
+## Custom Maps — Deploy and runtime loading acceptance
+
+- Owner browser acceptance is complete for Section 3 of the [Custom Maps Go-Live Checklist](documentation/plans/custom-maps-go-live-checklist.md): imported-map gallery presentation and compatibility, map/mode switching, session handoff and server validation, recoverable load/join failure handling, and unchanged official-map behavior.
+- The final Deploy notice correction was confirmed by the owner: switching modes no longer revives an incompatible-map warning when no map is selected. The warning is limited to an actually selected map that is incompatible with the active mode.
+- This acceptance closes Section 3 only. Runtime world, ground, bounds and physics verification continues under Section 4; automated test/check/build status is not changed by this browser acceptance.
+
+
 ## Runtime map construction foundation — implemented, verification pending
 
 - Added `shared/runtimeMap.ts` as the engine-neutral, versioned runtime contract for map metadata, playable bounds, asset transforms, structural components, unified spawn points, supplies and objectives. Shared code contains no Three.js, Rapier or Colyseus types.
