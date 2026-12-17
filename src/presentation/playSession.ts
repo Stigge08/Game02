@@ -385,9 +385,6 @@ export class PlaySessionMenu {
       this.mapSelection.hidden = false;
       if (preferredCustom) this.selectMap(preferredCustom, false);
       else this.onRuntimeMapSelected?.(undefined);
-      if (preserveCustom && !preferredCustom) {
-        this.showNotice("The imported map is not compatible with this mode. Choose another map to continue.");
-      }
     };
     this.browseMode(mode);
     this.changeMapButton.addEventListener("click", () => {
