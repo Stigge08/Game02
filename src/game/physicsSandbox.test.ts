@@ -362,6 +362,34 @@ describe("physics sandbox", () => {
     }
   });
 
+  it("adds scaled runtime barrels as kinematic cylinder mirrors and removes them cleanly", async () => {
+    const sandbox = await createPhysicsSandbox([]);
+    try {
+      const index = sandbox.addRuntimeBarrel(
+        "runtime-map-barrel:test",
+        { x: 2, y: 1, z: 3 },
+        "wooden",
+        BARREL_RADIUS * 1.5,
+        ASSET.barrels.height * 2,
+      );
+      const body = sandbox.bodies[index];
+      expect(sandbox.boxIds[index]).toBe("runtime-map-barrel:test");
+      expect(body.isKinematic()).toBe(true);
+      expect(body.collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
+      expect(body.translation()).toMatchObject({ x: 2, y: 1, z: 3 });
+      body.setNextKinematicTranslation({ x: 4, y: 1, z: 3 });
+      sandbox.step(PHYSICS_TIMESTEP);
+      expect(body.translation().x).toBeCloseTo(4);
+      sandbox.setBoxEnabled(index, false);
+      sandbox.removeRuntimeBox(index);
+      expect(sandbox.boxIds).not.toContain("runtime-map-barrel:test");
+      expect(sandbox.bodies).not.toContain(body);
+      expect(sandbox.boxIds).toHaveLength(sandbox.baseBoxCount);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("removes a disabled box from simulation and scene queries", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
