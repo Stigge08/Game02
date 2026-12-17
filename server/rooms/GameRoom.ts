@@ -1534,7 +1534,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
       let spawned = [...this.bots.keys()].filter((id) => this.state.players.get(id)?.team === team).length;
-      const limit = this.runtimeMapPhysics ? RUNTIME_MAP_LIMITS.maxBotsPerTeam : Number.POSITIVE_INFINITY;
+      const limit = this.runtimeMapPhysics ? RUNTIME_MAP_LIMITS.maxBotsPerTeam : spawns[team].length;
       for (const spawn of eligibleSpawnPoints(spawns[team], { kind: "bot", team })) {
         if (spawned >= limit) break;
         if (!this.objectiveSlotOccupant(spawn)) {
