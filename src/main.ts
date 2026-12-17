@@ -818,7 +818,17 @@ network = serverUrl
       onBricks: (updates) => {
         if (runtimeMapWorld) {
           for (const update of updates) runtimeMapColliders[update.index]?.setEnabled(update.value > 0);
-          runtimeMapWorld.integrity.assign(updates);
+          const changes = runtimeMapWorld.integrity.assign(updates);
+          const now = performance.now();
+          const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
+          const impact = impacts.at(-1);
+          if (impact && fractureDebris) {
+            for (const change of changes) {
+              if (change.previous <= 0 || change.value > 0 || runtimeMapWorld.bricks[change.index]?.kind !== "pane") continue;
+              const debrisIndex = runtimeMapDebrisIndexes[change.index];
+              if (debrisIndex !== undefined) fractureDebris.spawnDestroyed([debrisIndex], impact);
+            }
+          }
           syncRuntimeMapStructureVisibility();
           return;
         }
@@ -1586,6 +1596,7 @@ let runtimeMapWorld: RuntimeMapWorld | undefined;
 let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
 let runtimeMapLoadGeneration = 0;
+let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
@@ -1892,6 +1903,8 @@ function syncRuntimeMapStructureVisibility(): void {
 async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   brickSnapshot: readonly { index: number; value: number }[] = []): Promise<void> {
   const generation = ++runtimeMapLoadGeneration;
+  if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
+  runtimeMapDebrisIndexes = [];
   if (!map) {
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
@@ -1912,6 +1925,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   }
 
   const nextWorld = buildRuntimeMapWorld(map);
+  runtimeMapDebrisIndexes = fractureDebris?.registerBricks(nextWorld.bricks).map(({ index }) => index) ?? [];
   nextWorld.integrity.restore(brickSnapshot);
   runtimeMapWorld = nextWorld;
   runtimeMapDefinition = map;
@@ -1956,6 +1970,14 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
         { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
+      );
+      if (collider) runtimeMapColliders.push(collider);
+    }
+    // Authored barrel GLBs are visual assets; give each one matching local solid collision.
+    for (const barrel of nextWorld.barrels) {
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: barrel.position[0], y: barrel.position[1], z: barrel.position[2] },
+        { x: barrel.radius * 2, y: barrel.height, z: barrel.radius * 2 },
       );
       if (collider) runtimeMapColliders.push(collider);
     }
