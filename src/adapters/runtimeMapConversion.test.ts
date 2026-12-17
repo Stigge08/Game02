@@ -49,6 +49,29 @@ describe("editor to runtime map conversion", () => {
     });
   });
 
+  it("converts Blender-authored building assets into visual and structural runtime entities", () => {
+    const map = createEmptyMap("Blender authored structures");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "outpost-one", kind: "asset", assetId: "field-outpost", teamOwner: 1,
+        position: [12, 0, 0], rotation: [0, Math.PI / 2, 0], scale: [1, 1, 1] },
+      { id: "hq-two", kind: "asset", assetId: "radar-hq", teamOwner: 2,
+        position: [-12, 0, 0], rotation: [0, Math.PI, 0], scale: [1, 1, 1] },
+    );
+    const runtime = convertCustomMapToRuntime(map, "base-destruction");
+    const outpostVisual = runtime.entities.find((entity) => entity.id === "outpost-one");
+    const outpostStructure = runtime.entities.find((entity) => entity.id === "outpost-one:structure");
+    expect(outpostVisual).toMatchObject({ kind: "asset", assetId: "field-outpost" });
+    expect(outpostStructure).toMatchObject({
+      kind: "structure", profileId: "field-outpost", team: 1, visualEntityId: "outpost-one",
+      transform: { rotation: [0, Math.PI / 2, 0] },
+    });
+    expect(outpostStructure?.kind === "structure" ? outpostStructure.components.length : 0).toBeGreaterThan(0);
+    expect(runtime.entities.find((entity) => entity.id === "hq-two:structure"))
+      .toMatchObject({ kind: "structure", profileId: "radar-hq", team: 2 });
+  });
+
   it("preserves organizational group hierarchy and inherited spawn ownership", () => {
     const map = createEmptyMap("Nested checkpoint");
     map.objects.push(
@@ -78,7 +101,7 @@ describe("editor to runtime map conversion", () => {
         position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     );
     expect(() => convertCustomMapToRuntime(map, "base-destruction"))
-      .toThrow(/structural component data for at least one building owned by each team/);
+      .toThrow(/Map is not ready for base-destruction/);
   });
 
   it("rejects a map whose selected mode requirements are incomplete", () => {
