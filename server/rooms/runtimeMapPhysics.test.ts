@@ -112,6 +112,15 @@ describe("runtime map server physics", () => {
       physics.boxes.applyShotImpulse(index, { x: 1, y: 0, z: 0 }, 5, "test-player");
       for (let step = 0; step < 12; step += 1) physics.boxes.step(1 / 60, () => {});
       expect(physics.boxes.snapshot(index).x).toBeGreaterThan(0.1);
+      const explosiveIndex = physics.boxes.indexOf("runtime-map-barrel:explosive-barrel");
+      expect(explosiveIndex).toBeGreaterThanOrEqual(0);
+      expect(physics.boxes.sandbox.bodies[explosiveIndex].isDynamic()).toBe(true);
+      const explosions: { owner: string }[] = [];
+      physics.boxes.damageBox(explosiveIndex, 225, "test-player");
+      physics.boxes.step(1 / 60, () => {}, (explosion) => explosions.push(explosion));
+      expect(physics.boxes.snapshot(explosiveIndex).active).toBe(false);
+      expect(explosions).toHaveLength(1);
+      expect(explosions[0].owner).toBe("test-player");
     } finally {
       physics.dispose();
     }
