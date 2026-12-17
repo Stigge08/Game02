@@ -39,9 +39,9 @@ describe("custom map file data", () => {
   });
 
   it("migrates version 4 maps and supplies automatic playable bounds", () => {
-    const legacy = { formatVersion: 4, id: "v4", name: "Version four", objects: [marker("team", "team-1-spawn")] };
+    const legacy = { formatVersion: 5, id: "v5", name: "Version five", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(5);
+    expect(migrated.formatVersion).toBe(6);
     expect(migrated.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
   });
 
@@ -56,8 +56,8 @@ describe("custom map file data", () => {
   });
 
   it("migrates version 3 maps to the nested-group format", () => {
-    const legacy = { formatVersion: 3, id: "v3", name: "Version three", objects: [marker("team", "team-1-spawn")] };
-    expect(parseCustomMap(legacy)).toMatchObject({ ...legacy, formatVersion: 5, bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 } });
+    const legacy = { formatVersion: 3, id: "v3", name: "Version three", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
+    expect(parseCustomMap(legacy)).toMatchObject({ ...legacy, formatVersion: 6, bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 } });
   });
 
   it("preserves standalone HQ team ownership when migrating version 3 maps", () => {
@@ -248,9 +248,9 @@ describe("custom map file data", () => {
 
   it("allows one map to qualify for multiple modes", () => {
     const modes = evaluateMapModeCompatibility([
-      marker("player", "player-spawn"),
-      marker("blue", "team-1-spawn"),
-      marker("red", "team-2-spawn"),
+      spawn("player"),
+      spawn("blue", "team-1"),
+      spawn("red", "team-2"),
       marker("point", "objective"),
     ]);
     expect(modes.filter((mode) => mode.compatible).map((mode) => mode.id))
