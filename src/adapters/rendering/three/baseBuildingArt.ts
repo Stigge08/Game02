@@ -69,6 +69,7 @@ type ArtMaterial = (color: THREE.ColorRepresentation, extra?: THREE.MeshToonMate
 type AuthoredBuildings = Partial<Record<"hq" | "outpost", THREE.Group>>;
 
 export class BaseBuildingArt {
+  private readonly roots: THREE.Object3D[] = [];
   private readonly slots = new Map<number, PanelSlot[]>();
   private readonly attached = new Map<number, THREE.Object3D[]>();
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -182,6 +183,7 @@ export class BaseBuildingArt {
         });
         mesh.frustumCulled = false;
         scene.add(mesh);
+        this.roots.push(mesh);
       });
     }
   }
@@ -230,7 +232,12 @@ export class BaseBuildingArt {
         }
       }
       scene.add(group);
+      this.roots.push(group);
     }
+  }
+
+  setVisible(visible: boolean): void {
+    for (const root of this.roots) root.visible = visible;
   }
 
   setBrick(index: number, intact: boolean): void {
