@@ -3231,6 +3231,23 @@ button {
   box-shadow: 0 16px 38px #07100e44;
   transition: grid-template-columns 220ms ease, border-color 160ms ease;
 }
+.map-card[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+.map-card[role="button"]:not([aria-disabled="true"]):hover,
+.map-card[role="button"]:not([aria-disabled="true"]):focus-visible {
+  border-color: var(--lime);
+  background: #1b2b27;
+  box-shadow: 0 0 0 1px #cbf27a66, 0 14px 32px #07100e88;
+}
+.map-card[role="button"]:not([aria-disabled="true"]):focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+.map-card[role="button"][aria-disabled="true"] {
+  cursor: default;
+}
 .map-preview-frame {
   position: relative;
   min-width: 0;
@@ -3298,18 +3315,6 @@ button {
 .custom-map-card .map-card-details {
   gap: 10px;
 }
-.custom-map-card:not([aria-disabled="true"]):hover {
-  border-color: var(--lime);
-  background: #1b2b27;
-  box-shadow: 0 0 0 1px #cbf27a66, 0 14px 32px #07100e88;
-}
-.custom-map-card:not([aria-disabled="true"]):focus-visible {
-  outline: 2px solid var(--lime);
-  outline-offset: 3px;
-  border-color: var(--lime);
-  background: #1b2b27;
-  box-shadow: 0 0 0 1px #cbf27a66;
-}
 .custom-map-card[aria-disabled="true"] {
   cursor: not-allowed;
 }
@@ -3341,8 +3346,7 @@ button {
 .map-selection.has-selection .map-selection-heading,
 .map-selection.has-selection .map-preview-frame,
 .map-selection.has-selection #map-description,
-.map-selection.has-selection .map-summary-tags,
-.map-selection.has-selection #select-map-button {
+.map-selection.has-selection .map-summary-tags {
   display: none;
 }
 .map-selection.has-selection .map-card-details {
