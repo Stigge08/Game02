@@ -11,17 +11,12 @@ const git = (...args) => execFileSync("git", [...args, "--", "art/"], {
 const changed = new Set([
   ...git("diff", "HEAD", "--name-only", "--diff-filter=ACMRT", "-z"),
   ...git("ls-files", "--others", "--exclude-standard", "-z"),
-]);
+].filter((path) => path.startsWith("art/environment/")));
 const macBlender = "/Applications/Blender.app/Contents/MacOS/Blender";
 const blender = process.env.BLENDER_BIN || (existsSync(macBlender) ? macBlender : "blender");
 
 if (changed.size === 0) console.log("No uncommitted Blender asset edits to export.");
 for (const source of [...changed].sort()) {
-  if (!source.startsWith("art/environment/")) {
-    console.error(`Skipped ${source}: only environment assets have a destructible-building exporter.`);
-    process.exitCode = 1;
-    continue;
-  }
   console.log(`Exporting destructible environment asset ${source}`);
   const result = spawnSync(blender, [
     "--background", source, "--python-exit-code", "1",
