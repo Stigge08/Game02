@@ -127,7 +127,7 @@ export class PlaySessionMenu {
       // Map selection remains available when browser storage is disabled.
     }
     let selectedMap = getMapForMode(mode);
-    let selectedMapId = selectedMap.id;
+    let selectedMapId: string = selectedMap.id;
     this.browseMode = (previewMode) => {
     const maps = getMapsForMode(previewMode);
     this.selection = new DeploySelectionState(maps.map(map => map.id));
