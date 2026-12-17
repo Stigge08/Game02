@@ -263,24 +263,47 @@ export class PlaySessionMenu {
           tag.textContent = label;
           summary.append(tag);
         }
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "map-select-action";
-        button.dataset.mapId = mapId;
-        button.disabled = !runtime;
-        button.textContent = runtime ? "SELECT MAP" : "NOT AVAILABLE IN THIS MODE";
-        button.setAttribute("aria-controls", "class-selection");
-        button.addEventListener("click", () => {
+        details.append(overline, title, subtitle, summary);
+        card.setAttribute("role", "button");
+        card.tabIndex = runtime ? 0 : -1;
+        card.setAttribute("aria-disabled", String(!runtime));
+        card.setAttribute("aria-label", runtime
+          ? `Select ${map.name}. ${formatMapDimension(facts.width)} by ${formatMapDimension(facts.depth)} metres. ${facts.playerSpawnCount} player spawn points.`
+          : `${map.name}. Not compatible with this mode. ${errorMessage}`);
+        let previewPointerStart: { x: number; y: number } | undefined;
+        let previewWasDragged = false;
+        card.addEventListener("pointerdown", (event) => {
+          if (!(event.target instanceof Element) || !event.target.closest(".map-preview-canvas")) return;
+          previewPointerStart = { x: event.clientX, y: event.clientY };
+          previewWasDragged = false;
+        });
+        card.addEventListener("pointermove", (event) => {
+          if (!previewPointerStart || previewWasDragged) return;
+          previewWasDragged = Math.hypot(
+            event.clientX - previewPointerStart.x,
+            event.clientY - previewPointerStart.y,
+          ) > 5;
+        });
+        card.addEventListener("click", (event) => {
+          if (!runtime) return;
+          if (event.target instanceof Element && event.target.closest(".map-preview-canvas") && previewWasDragged) {
+            previewWasDragged = false;
+            previewPointerStart = undefined;
+            return;
+          }
+          previewWasDragged = false;
+          previewPointerStart = undefined;
           rememberedCustomSelection = mapId;
           this.selectMap(mapId);
         });
-        details.append(overline, title, subtitle, summary, button);
-        card.setAttribute("aria-label", runtime
-          ? `${map.name}. ${formatMapDimension(facts.width)} by ${formatMapDimension(facts.depth)} metres. ${facts.playerSpawnCount} player spawn points.`
-          : `${map.name}. Not compatible with this mode. ${errorMessage}`);
+        card.addEventListener("keydown", (event) => {
+          if (!runtime || (event.key !== "Enter" && event.key !== " ")) return;
+          event.preventDefault();
+          rememberedCustomSelection = mapId;
+          this.selectMap(mapId);
+        });
         card.append(previewFrame, details);
         options.append(card);
-        if (!runtime && errorMessage) button.title = errorMessage;
       }
       this.customMapList.append(heading, options);
       this.customMapList.hidden = false;
