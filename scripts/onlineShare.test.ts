@@ -42,7 +42,7 @@ globalThis.fetch = (input, options) => {
   return fetchOriginal(match ? \`http://127.0.0.1:\${match[1]}\${url.pathname}\` : input, options);
 };
 `);
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFile(executable, `#!${process.execPath}
 require("node:fs").appendFileSync(process.env.SHARE_TEST_PIDS, process.pid + "\\n");
 const url = process.argv[process.argv.indexOf("--url") + 1];
 const port = new URL(url).port;
@@ -52,7 +52,7 @@ setInterval(() => {}, 1000);
 `, { mode: 0o755 });
     const child = spawn(process.execPath, ["--import", preload, "--import", "tsx", "scripts/onlineShare.ts"], {
       cwd: process.cwd(),
-      env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`, SHARE_TEST_PIDS: pidFile },
+      env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`, CLOUDFLARED_PATH: executable, SHARE_TEST_PIDS: pidFile },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let webPort = "";
@@ -96,10 +96,10 @@ setInterval(() => {}, 1000);
 
   it("reports tunnel startup failure and exits without printing a link", async () => {
     const directory = await mkdtemp(join(tmpdir(), "game-share-failure-"));
-    await writeFile(join(directory, "cloudflared"), "#!/usr/bin/env node\nconsole.error('test tunnel failure'); process.exit(1);\n", { mode: 0o755 });
+    await writeFile(join(directory, "cloudflared"), \`#!\${process.execPath}\nconsole.error('test tunnel failure'); process.exit(1);\n\`, { mode: 0o755 });
     const child = spawn(process.execPath, ["--import", "tsx", "scripts/onlineShare.ts"], {
       cwd: process.cwd(),
-      env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` },
+      env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`, CLOUDFLARED_PATH: join(directory, "cloudflared") },
       stdio: ["ignore", "pipe", "pipe"],
     });
     try {
