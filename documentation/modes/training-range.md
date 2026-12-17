@@ -12,7 +12,7 @@ The Training Range is the main systems test environment for movement, weapons, b
 - Pushable, throwable and inspectable physics objects.
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
 - A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after two seconds in visible proximity.
-- Fresh rooms place each human at a server-selected open Training Range spawn point. Respawns use the same shared spawn-point resolver and current Training Range spawn set. Humans share the teammate's side once training combat begins. The host can still add teammate/enemy bots and props at validated world positions; those sandbox placement actions are separate from player spawn selection.
+- Fresh rooms place each human at a server-selected inherited Training Range spawn point. Respawns use the same shared spawn-point resolver and spawn set. Standard seeded sessions still add one teammate, two enemies and three mixed barrels at randomized, checked locations; starter bot classes are random. Humans share the teammate's side once training combat begins. The host can also add teammate/enemy bots and props at validated world positions; those sandbox placement actions are separate from player spawn selection.
 - Buildings, cover, the gate and perimeter walls use fine brick grids that take firearm/explosive damage and can lose support. Falling pieces are nonblocking; settled rubble can be stood on or shot apart.
 - Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
 
