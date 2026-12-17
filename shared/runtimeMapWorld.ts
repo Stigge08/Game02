@@ -11,6 +11,7 @@ export type RuntimeMapWorld = Readonly<{
   integrity: BrickIntegrity;
   teamByBrick: readonly (1 | 2 | undefined)[];
   teamBrickIds: Readonly<{ 1: readonly number[]; 2: readonly number[] }>;
+  teamAllBrickIds: Readonly<{ 1: readonly number[]; 2: readonly number[] }>;
   spawnPoints: readonly SpawnPoint[];
   objectives: readonly Extract<RuntimeMapEntity, { kind: "objective" }>[];
   supplies: readonly Extract<RuntimeMapEntity, { kind: "supply" }>[];
@@ -58,9 +59,13 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     bricks.push(...structureBricks);
     for (const brick of structureBricks) teamByBrick.push(entity.team);
   }
+  const teamAllBrickIds = {
+    1: bricks.filter((brick) => teamByBrick[brick.index] === 1).map(({ index }) => index),
+    2: bricks.filter((brick) => teamByBrick[brick.index] === 2).map(({ index }) => index),
+  };
   const teamBrickIds = {
-    1: bricks.filter((brick) => brick.kind !== "pane" && teamByBrick[brick.index] === 1).map(({ index }) => index),
-    2: bricks.filter((brick) => brick.kind !== "pane" && teamByBrick[brick.index] === 2).map(({ index }) => index),
+    1: teamAllBrickIds[1].filter((index) => bricks[index].kind !== "pane"),
+    2: teamAllBrickIds[2].filter((index) => bricks[index].kind !== "pane"),
   };
   return {
     map,
@@ -69,6 +74,7 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     integrity: new BrickIntegrity(bricks, brickAdjacency(bricks)),
     teamByBrick,
     teamBrickIds,
+    teamAllBrickIds,
     spawnPoints: map.entities.flatMap((entity) => entity.kind === "spawn-point" ? [entity.spawn] : []),
     objectives: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "objective" }> => entity.kind === "objective"),
     supplies: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "supply" }> => entity.kind === "supply"),
