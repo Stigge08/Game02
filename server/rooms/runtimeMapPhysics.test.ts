@@ -90,14 +90,22 @@ describe("runtime map server physics", () => {
     });
     try {
       expect(physics.world.barrels).toHaveLength(1);
-      expect(physics.staticBlockers).toHaveLength(1);
-      expect(physics.shotBlockers).toHaveLength(1);
+      expect(physics.staticBlockers).toHaveLength(0);
+      expect(physics.shotBlockers).toHaveLength(0);
+      const index = physics.boxes.indexOf("runtime-map-barrel:wood-barrel");
+      expect(index).toBeGreaterThanOrEqual(0);
+      const body = physics.boxes.sandbox.bodies[index];
+      expect(body.isDynamic()).toBe(true);
+      expect(body.collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
       physics.boxes.sandbox.world.step();
       const hit = physics.boxes.sandbox.world.castRay(
         new RAPIER.Ray({ x: -2, y: 0.25, z: 0 }, { x: 1, y: 0, z: 0 }), 4, true,
       );
-      expect(hit).not.toBeNull();
+      expect(hit?.collider.handle).toBe(body.collider(0).handle);
       expect(hit!.timeOfImpact).toBeCloseTo(1.6, 1);
+      physics.boxes.applyShotImpulse(index, { x: 1, y: 0, z: 0 }, 5, "test-player");
+      for (let step = 0; step < 12; step += 1) physics.boxes.step(1 / 60, () => {});
+      expect(physics.boxes.snapshot(index).x).toBeGreaterThan(0.1);
     } finally {
       physics.dispose();
     }
