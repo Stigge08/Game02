@@ -38,6 +38,18 @@ export type RuntimeMapDefinition = Readonly<{
   entities: readonly RuntimeMapEntity[];
 }>;
 
+export function runtimeMapRoomKey(map: RuntimeMapDefinition | undefined): string {
+  if (!map) return "official";
+  const serialized = JSON.stringify(map);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < serialized.length; index += 1) {
+    hash ^= serialized.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${map.id}:${(hash >>> 0).toString(16)}`;
+}
+
+
 function finiteVector(value: readonly number[]): boolean {
   return value.length === 3 && value.every(Number.isFinite);
 }
