@@ -32,6 +32,8 @@ describe("runtime map world construction", () => {
     expect(firstTeamBrick.yaw).toBeCloseTo(Math.PI / 2);
     expect(world.brickColliders[firstTeamBrick.index].oriented?.qy).toBeCloseTo(Math.sin(Math.PI / 4));
     expect(world.spawnPoints).toHaveLength(2);
+    expect(world.componentBrickIds.get("building-one")?.size).toBeGreaterThan(0);
+    expect([...world.componentBrickIds.get("building-one")!.values()].every((indexes) => indexes.length > 0)).toBe(true);
   });
 
   it("keeps room integrity state independent", () => {
