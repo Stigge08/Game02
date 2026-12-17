@@ -299,8 +299,8 @@ describe("custom map file data", () => {
     const spawns = [spawn("blue", "team-1"), spawn("red", "team-2")];
     const missing = evaluateMapModeCompatibility(spawns).find((mode) => mode.id === "base-destruction");
     expect(missing?.compatible).toBe(false);
-    expect(missing?.missingRequirements).toContain("Assign at least one building to Team 1.");
-    expect(missing?.missingRequirements).toContain("Assign at least one building to Team 2.");
+    expect(missing?.missingRequirements).toContain("Assign at least one Blender-authored structural building to Team 1.");
+    expect(missing?.missingRequirements).toContain("Assign at least one Blender-authored structural building to Team 2.");
 
     const genericBuilding = ASSET_CATALOG.find((asset) => asset.category === "buildings" && asset.id !== "radar-hq");
     expect(genericBuilding).toBeDefined();
