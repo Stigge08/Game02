@@ -43,6 +43,19 @@ describe("custom map file data", () => {
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
   });
 
+
+  it("preserves legacy bot spawn team and class when migrating", () => {
+    const legacy = {
+      formatVersion: 4, id: "legacy-bot", name: "Legacy bot spawn",
+      objects: [{ id: "bot", kind: "marker", markerType: "bot-spawn",
+        markerConfig: { kind: "bot-spawn", team: 2, classId: "medic" },
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }],
+    };
+    const migrated = parseCustomMap(legacy);
+    expect(migrated.objects[0].markerType).toBe("spawn-point");
+    expect(migrated.objects[0].markerConfig).toEqual({ kind: "spawn-point", assignment: "bot", botTeam: 2, classId: "medic" });
+  });
+
   it("migrates version 5 maps and supplies automatic playable bounds", () => {
     const legacy = { formatVersion: 5, id: "v5", name: "Version five", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
@@ -137,7 +150,7 @@ describe("custom map file data", () => {
     expect(() => parseCustomMap(map)).toThrow(/invalid objective zone dimensions/);
     const invalidSpawn = createEmptyMap();
     invalidSpawn.objects.push({ ...spawn("invalid", "bot"), markerConfig: { kind: "spawn-point", assignment: "bot", botTeam: 3, classId: "assault" } as never });
-    expect(() => parseCustomMap(invalidSpawn)).toThrow(/invalid spawn point settings/);
+    expect(() => parseCustomMap(invalidSpawn)).toThrow(/invalid bot-only spawn settings/);
   });
 
 
@@ -193,7 +206,7 @@ describe("custom map file data", () => {
 
   it("derives Training Range and Checkpoint availability from required markers", () => {
     const empty = evaluateMapModeCompatibility([]);
-    expect(empty.find((mode) => mode.id === "training-range")?.missingRequirements).toEqual(["Add at least one spawn point."]);
+    expect(empty.find((mode) => mode.id === "training-range")?.missingRequirements).toEqual(["Add at least one player-usable spawn point."]);
     expect(empty.find((mode) => mode.id === "checkpoint")?.missingRequirements).toHaveLength(3);
 
     const modes = evaluateMapModeCompatibility([
