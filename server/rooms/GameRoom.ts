@@ -131,7 +131,7 @@ import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shar
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
-import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
@@ -1522,7 +1522,8 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private fillRuntimeTrainingBots(): void {
     if (!this.runtimeMapPhysics || this.mode !== "range") return;
-    const spawns = this.runtimeMapPhysics.world.spawnPoints.filter((spawn) => spawn.assignment === "bot-only");
+    const spawns = this.runtimeMapPhysics.world.spawnPoints.filter((spawn) => spawn.assignment === "bot-only")
+      .slice(0, RUNTIME_MAP_LIMITS.maxBots);
     for (const spawn of spawns) {
       if (this.objectiveSlotOccupant(spawn)) continue;
       this.addBot(spawn.botTeam ?? 2, spawn.position, spawn.botClassId ?? "assault");
@@ -1532,8 +1533,14 @@ export class GameRoom extends Room<{ state: GameState }> {
   private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
+      let spawned = [...this.bots.keys()].filter((id) => this.state.players.get(id)?.team === team).length;
+      const limit = this.runtimeMapPhysics ? RUNTIME_MAP_LIMITS.maxBotsPerTeam : Number.POSITIVE_INFINITY;
       for (const spawn of eligibleSpawnPoints(spawns[team], { kind: "bot", team })) {
-        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn.position);
+        if (spawned >= limit) break;
+        if (!this.objectiveSlotOccupant(spawn)) {
+          this.addBot(team, spawn.position);
+          spawned += 1;
+        }
       }
     }
   }
