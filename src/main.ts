@@ -1935,13 +1935,6 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     }
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
-    for (const ground of runtimeMapGroundColliders(map.bounds)) {
-      const collider = physicsSandbox?.addStaticBoxCollider(
-        { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
-        { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
-      );
-      if (collider) runtimeMapColliders.push(collider);
-    }
     for (const brick of nextWorld.bricks) {
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
@@ -1955,6 +1948,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       if (brick.kind !== "pane") {
         // The GLB component is the visual source; the collider remains authoritative on the server.
       }
+    }
+    // Keep brick colliders at the start of this array because replicated brick
+    // indexes address runtimeMapColliders directly.
+    for (const ground of runtimeMapGroundColliders(map.bounds)) {
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
+        { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
+      );
+      if (collider) runtimeMapColliders.push(collider);
     }
     const mapMeshes = new Set<THREE.Object3D>();
     for (const root of new Set(nextScene.roots.values())) {
