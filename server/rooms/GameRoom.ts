@@ -131,7 +131,7 @@ import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shar
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
-import { RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
@@ -1526,7 +1526,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       .slice(0, RUNTIME_MAP_LIMITS.maxBots);
     for (const spawn of spawns) {
       if (this.objectiveSlotOccupant(spawn)) continue;
-      this.addBot(spawn.botTeam ?? 2, spawn.position, spawn.botClassId ?? "assault");
+      this.addBot(spawn.botTeam ?? RUNTIME_MAP_DEFAULTS.trainingBotTeam, spawn.position, spawn.botClassId ?? RUNTIME_MAP_DEFAULTS.trainingBotClassId);
     }
   }
 
