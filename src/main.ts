@@ -419,6 +419,7 @@ network = serverUrl
           ragdollSystem?.remove(target.id);
         }
         runtimeMapWorld?.integrity.restore([]);
+        for (const collider of runtimeMapColliders) collider.setEnabled(true);
         syncRuntimeMapStructureVisibility();
         spawnTargetRigs();
         for (const id of remotePlayerPositions.keys()) {
@@ -814,6 +815,7 @@ network = serverUrl
       onRubbleRemove: removeServerRubble,
       onBricks: (updates) => {
         if (runtimeMapWorld) {
+          for (const update of updates) runtimeMapColliders[update.index]?.setEnabled(update.value > 0);
           runtimeMapWorld.integrity.assign(updates);
           syncRuntimeMapStructureVisibility();
           return;
@@ -1800,6 +1802,13 @@ function buildArena() {
   officialShotBlockers = [...shotBlockers];
 }
 
+function isObjectEffectivelyVisible(object: THREE.Object3D): boolean {
+  for (let current: THREE.Object3D | null = object; current; current = current.parent) {
+    if (!current.visible) return false;
+  }
+  return true;
+}
+
 function syncRuntimeMapStructureVisibility(): void {
   if (!runtimeMapWorld || !runtimeMapScene) return;
   for (const [entityId, components] of runtimeMapWorld.componentBrickIds) {
@@ -1810,7 +1819,7 @@ function syncRuntimeMapStructureVisibility(): void {
   }
   const nonMapBlockers = shotBlockers.filter((blocker) => !runtimeMapMeshes.has(blocker));
   shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers,
-    ...[...runtimeMapMeshes].filter((mesh) => mesh.visible));
+    ...[...runtimeMapMeshes].filter(isObjectEffectivelyVisible));
 }
 
 async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
