@@ -7,6 +7,10 @@ import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
   structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Object3D>>;
+  setEntityVisible(entityId: string, visible: boolean): void {
+    const root = roots.get(entityId);
+    if (root) root.visible = visible;
+  },
   setStructuralComponentVisible(entityId: string, componentId: string, visible: boolean): void;
   dispose(): void;
 }>;
