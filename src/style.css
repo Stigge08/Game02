@@ -3552,3 +3552,9 @@ button {
     font-size: 6px;
   }
 }
+
+.custom-map-import {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.75rem 0 0;
+}
