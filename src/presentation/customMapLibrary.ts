@@ -33,6 +33,15 @@ export function loadCustomMapLibrary(storage: CustomMapLibraryStorage): CustomMa
   }
 }
 
+export function removeCustomMapFromLibrary(
+  storage: CustomMapLibraryStorage,
+  mapId: string,
+): CustomMapData[] {
+  const next = loadCustomMapLibrary(storage).filter((map) => map.id !== mapId);
+  storage.setItem(CUSTOM_MAP_LIBRARY_KEY, JSON.stringify(next));
+  return next;
+}
+
 export function saveCustomMapToLibrary(
   storage: CustomMapLibraryStorage,
   value: unknown,
