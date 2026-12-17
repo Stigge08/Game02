@@ -5,11 +5,11 @@ import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 
-export const MAP_FILE_FORMAT_VERSION = 5;
+export const MAP_FILE_FORMAT_VERSION = 6;
 
-export type GameplayMarkerType = "player-spawn" | "team-1-spawn" | "team-2-spawn" | "bot-spawn" | "ammo-crate" | "medical-crate" | "objective";
+export type GameplayMarkerType = "spawn-point" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
-  | { kind: "bot-spawn"; team: 1 | 2; classId: SoldierClassId }
+  | { kind: "spawn-point"; assignment: "inherit" | "team-1" | "team-2" | "bot"; botTeam: 1 | 2; classId: SoldierClassId }
   | { kind: "ammo-crate"; variant: PackVariant }
   | { kind: "medical-crate"; variant: PackVariant }
   | { kind: "objective"; radius: number; occupancyHeight: number };
@@ -94,7 +94,7 @@ const classIds: readonly SoldierClassId[] = ["assault", "medic", "support", "eng
 
 export function defaultMarkerConfig(type: GameplayMarkerType): MapMarkerConfig | undefined {
   switch (type) {
-    case "bot-spawn": return { kind: "bot-spawn", team: 1, classId: "assault" };
+    case "spawn-point": return { kind: "spawn-point", assignment: "inherit", botTeam: 1, classId: "assault" };
     case "ammo-crate": return { kind: "ammo-crate", variant: "standard" };
     case "medical-crate": return { kind: "medical-crate", variant: "standard" };
     case "objective": return { kind: "objective", radius: CHECKPOINT_POINT.radius, occupancyHeight: CHECKPOINT_RULES.occupancyHeight };
@@ -110,11 +110,12 @@ function parseMarkerConfig(type: GameplayMarkerType, value: unknown, index: numb
   }
   const config = value as Record<string, unknown>;
   if (config.kind !== type) throw new Error("Map object " + index + " has a mismatched marker configuration.");
-  if (type === "bot-spawn") {
-    if ((config.team !== 1 && config.team !== 2) || !classIds.includes(config.classId as SoldierClassId)) {
-      throw new Error("Map object " + index + " has invalid bot spawn settings.");
+  if (type === "spawn-point") {
+    if (!["inherit", "team-1", "team-2", "bot"].includes(String(config.assignment)) ||
+        (config.botTeam !== 1 && config.botTeam !== 2) || !classIds.includes(config.classId as SoldierClassId)) {
+      throw new Error("Map object " + index + " has invalid spawn point settings.");
     }
-    return { kind: "bot-spawn", team: config.team, classId: config.classId as SoldierClassId };
+    return { kind: "spawn-point", assignment: config.assignment as "inherit" | "team-1" | "team-2" | "bot", botTeam: config.botTeam, classId: config.classId as SoldierClassId };
   }
   if (type === "ammo-crate" || type === "medical-crate") {
     if (config.variant !== "standard" && config.variant !== "upgraded") {
@@ -140,17 +141,25 @@ function parseMarkerConfig(type: GameplayMarkerType, value: unknown, index: numb
  * custom maps yet.
  */
 export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]): MapModeCompatibility[] {
+  const spawnPoints = objects.filter((object) => object.kind === "marker" && object.markerType === "spawn-point");
+  const hasTeamSpawn = (team: 1 | 2) => spawnPoints.some((object) => {
+    const config = object.markerConfig ?? defaultMarkerConfig("spawn-point");
+    if (config?.kind !== "spawn-point" || config.assignment === "bot") return false;
+    if (config.assignment === "team-1") return team === 1;
+    if (config.assignment === "team-2") return team === 2;
+    return resolveMapObjectTeam(objects, object.id) === team;
+  });
   const markerCount = (type: GameplayMarkerType) =>
     objects.filter((object) => object.kind === "marker" && object.markerType === type).length;
   const requirements = (checks: Array<{ valid: boolean; description: string }>) =>
     checks.filter((check) => !check.valid).map((check) => check.description);
 
   const trainingMissing = requirements([
-    { valid: markerCount("player-spawn") > 0, description: "Add at least one Player spawn." },
+    { valid: spawnPoints.length > 0, description: "Add at least one spawn point." },
   ]);
   const checkpointMissing = requirements([
-    { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
-    { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
+    { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
+    { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
   const buildingObjects = objects.filter((object) =>
@@ -188,7 +197,7 @@ function isVector3(value: unknown): value is [number, number, number] {
 export function parseCustomMap(value: unknown): CustomMapData {
   if (!value || typeof value !== "object") throw new Error("Map file must contain a JSON object.");
   const candidate = value as Record<string, unknown>;
-  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== 4 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
+  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== 4 && candidate.formatVersion !== 5 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
     throw new Error("Unsupported map file version. Expected version 1, 2, 3, 4 or " + MAP_FILE_FORMAT_VERSION + ".");
   }
   if (typeof candidate.id !== "string" || !candidate.id.trim() ||
@@ -234,12 +243,27 @@ export function parseCustomMap(value: unknown): CustomMapData {
     if (object.teamOwner !== undefined && object.teamOwner !== null && object.teamOwner !== 1 && object.teamOwner !== 2) {
       throw new Error("Map object " + index + " has invalid team ownership.");
     }
-    const markerTypes: GameplayMarkerType[] = ["player-spawn", "team-1-spawn", "team-2-spawn", "bot-spawn", "ammo-crate", "medical-crate", "objective"];
-    if (object.kind === "marker" && !markerTypes.includes(object.markerType as GameplayMarkerType)) {
+    const legacySpawnType = object.kind === "marker" ? object.markerType : undefined;
+    const legacySpawnConfig = object.markerConfig && typeof object.markerConfig === "object"
+      ? object.markerConfig as Record<string, unknown> : undefined;
+    const markerType = object.kind !== "marker" ? undefined :
+      legacySpawnType === "player-spawn" || legacySpawnType === "team-1-spawn" ||
+      legacySpawnType === "team-2-spawn" || legacySpawnType === "bot-spawn" ? "spawn-point" :
+      object.markerType as GameplayMarkerType;
+    const markerTypes: GameplayMarkerType[] = ["spawn-point", "ammo-crate", "medical-crate", "objective"];
+    if (object.kind === "marker" && !markerTypes.includes(markerType as GameplayMarkerType)) {
       throw new Error("Map object " + index + " has an unsupported gameplay marker type.");
     }
-    const markerType = object.kind === "marker" ? object.markerType as GameplayMarkerType : undefined;
-    const markerConfig = markerType ? parseMarkerConfig(markerType, object.markerConfig, index) : undefined;
+    let rawMarkerConfig: unknown = object.markerConfig;
+    if (legacySpawnType === "player-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "inherit", botTeam: 1, classId: "assault" };
+    if (legacySpawnType === "team-1-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "team-1", botTeam: 1, classId: "assault" };
+    if (legacySpawnType === "team-2-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "team-2", botTeam: 2, classId: "assault" };
+    if (legacySpawnType === "bot-spawn") rawMarkerConfig = {
+      kind: "spawn-point", assignment: "bot",
+      botTeam: legacySpawnConfig?.team === 2 ? 2 : 1,
+      classId: classIds.includes(legacySpawnConfig?.classId as SoldierClassId) ? legacySpawnConfig?.classId : "assault",
+    };
+    const markerConfig = markerType ? parseMarkerConfig(markerType, rawMarkerConfig, index) : undefined;
     let structureGroup: StructureGroupData | undefined;
     if (object.kind === "structure-group") {
       if (object.assetId !== "radar-hq") throw new Error("Map object " + index + " has an unsupported HQ visual asset.");
