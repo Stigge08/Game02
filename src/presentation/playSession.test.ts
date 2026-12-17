@@ -4,7 +4,7 @@ import { BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction";
 import { CHECKPOINT_MAP } from "../../shared/checkpoint";
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import pageHtml from "../../index.html?raw";
-import { getMapForMode, getMapsForMode, getPlayMode } from "./playSession";
+import { getCustomMapCardFacts, getMapForMode, getMapsForMode, getPlayMode } from "./playSession";
 
 describe("mode-specific map selection", () => {
   it("loads the page stylesheet from the head before mode navigation renders", () => {
@@ -32,10 +32,23 @@ describe("mode-specific map selection", () => {
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
   });
 
-  it("keeps imported custom maps in a separate gallery list beside the official map", () => {
+  it("keeps imported maps in the same full-card gallery as the official map", () => {
     expect(pageHtml).toContain('id="custom-map-list"');
     expect(pageHtml).toContain('id="map-card"');
     expect(getMapsForMode(undefined)).toEqual([TRAINING_RANGE_MAP]);
+  });
+
+  it("derives custom map size and player/bot spawn counts from authored map data", () => {
+    const map = {
+      formatVersion: 6, id: "facts", name: "Facts",
+      bounds: { mode: "manual" as const, minX: -20, maxX: 30, minZ: -10, maxZ: 10, padding: 0 },
+      objects: [
+        { id: "p1", kind: "marker" as const, markerType: "spawn-point" as const, markerConfig: { kind: "spawn-point" as const, assignment: "team-1" as const }, position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] },
+        { id: "p2", kind: "marker" as const, markerType: "spawn-point" as const, markerConfig: { kind: "spawn-point" as const, assignment: "inherit" as const }, position: [1, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] },
+        { id: "b1", kind: "marker" as const, markerType: "spawn-point" as const, markerConfig: { kind: "spawn-point" as const, assignment: "bot" as const, botTeam: 2 as const, classId: "assault" as const }, position: [2, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] },
+      ],
+    };
+    expect(getCustomMapCardFacts(map)).toEqual({ width: 50, depth: 20, playerSpawnCount: 2, botSpawnCount: 1 });
   });
 
   it("places the scoreboard with Change Map, hidden until a map is selected", () => {
