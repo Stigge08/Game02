@@ -153,7 +153,7 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     if (config?.kind !== "spawn-point" || config.assignment === "bot") return false;
     if (config.assignment === "team-1") return team === 1;
     if (config.assignment === "team-2") return team === 2;
-    return resolveMapObjectTeam(objects, object.id) === team;
+    return object.parentId ? resolveMapObjectTeam(objects, object.parentId) === team : false;
   });
   const markerCount = (type: GameplayMarkerType) =>
     objects.filter((object) => object.kind === "marker" && object.markerType === type).length;
