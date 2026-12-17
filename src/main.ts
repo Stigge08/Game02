@@ -1253,8 +1253,11 @@ function updateConnectionControls(): void {
   playButtonLabel.textContent = actionLabel;
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
-  const canCancelConnection = status === "connecting" || status === "synchronizing";
-  menuCancelConnection.hidden = !network || !canCancelConnection;
+  const canCancelConnection = status === "connecting" || status === "synchronizing" || status === "reconnecting";
+  // Keep an escape route visible even if the network client is unavailable or
+  // reports an unexpected state while the menu still says it is connecting.
+  menuCancelConnection.hidden = false;
+  menuCancelConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETURN TO DEPLOY";
   retryConnection.hidden = !network || (!canCancelConnection && status !== "error" && status !== "disconnected");
   retryConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETRY CONNECTION";
   newSession.hidden = !network || status !== "ended";
@@ -1301,15 +1304,18 @@ async function navigateSession(href: string): Promise<void> {
   window.location.href = href;
 }
 function cancelConnection(): void {
-  // Invalidate a pending join immediately and return to the map gallery. A late
-  // Colyseus response is discarded by NetworkClient.disconnect()/waitForJoin().
+  // Invalidate an in-flight connection attempt immediately. If there is no
+  // pending attempt, this is simply a safe route back to the Deploy menu.
+  const status = network?.status;
+  const shouldDisconnect = status === "connecting" || status === "synchronizing" || status === "reconnecting";
   finishDeployArrival();
   gameMenu.openDeployMenu();
-  // Cancellation must remain available even while physics is still initializing.
   // Do not let a slow/rejected transport leave() block the menu recovery path.
-  void network?.disconnect().catch((error: unknown) => {
-    console.warn("Connection cancellation cleanup failed", error);
-  });
+  if (shouldDisconnect) {
+    void network?.disconnect().catch((error: unknown) => {
+      console.warn("Connection cancellation cleanup failed", error);
+    });
+  }
 }
 menuCancelConnection.addEventListener("click", cancelConnection);
 retryConnection.addEventListener("click", () => {
