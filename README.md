@@ -32,7 +32,7 @@ For another device on the same network, run `npm run start:lan` instead and open
 
 ## Play modes
 
-The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode currently has one authored map, previewed using its actual shared gameplay geometry.
+The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode currently has one official authored map, previewed using its actual shared gameplay geometry; local custom-map JSON files can also be imported for test sessions.
 
 The Map Editor saves local JSON files. Use **Import Custom Map JSON** in Deploy to start a server-backed test session from one of those files. Training Range, Checkpoint and Base Destruction are supported; the server validates the map and mode requirements again, and the running session is immutable. Base Destruction maps need Blender-authored structural profiles assigned to both teams.
 
