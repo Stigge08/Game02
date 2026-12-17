@@ -15,30 +15,30 @@ This does **not** mean public map hosting, a central map browser, automatic shar
 
 ## 1. Map Editor authoring
 
-- [ ] Editor opens and closes reliably from the intended Tools entry point; unsaved changes prompt before closing.
-- [ ] Asset Library contains the intended supported assets; previews and variants match the selected asset.
-- [ ] Place, select, multi-select, box-select, duplicate and delete work.
-- [ ] Move, rotate, scale, mirror and numeric transforms behave correctly; building assets remain upright where required.
-- [ ] Grouping, nested hierarchy, group transforms, deletion and duplication preserve child transforms and IDs.
-- [ ] Team Ownership inheritance and child overrides work for objects, groups, spawn points and team-owned buildings.
-- [ ] Spawn Point assignments (Inherit, Team 1, Team 2 and Bot-only) are clear and behave as documented.
-- [ ] Supply markers and objective markers expose the correct settings and previews.
-- [ ] Available Modes correctly reports content compatibility for Training Range, Checkpoint and Base Destruction.
-- [ ] Playable bounds Auto Fit/manual editing, padding and visible outline behave as intended.
-- [ ] Editor camera, viewport, panels, scrolling, Split Preview and narrow-window layout receive a final browser UX review.
-- [ ] The unresolved selected-object Split View width/layout issue in the Map Editor plan is verified fixed or explicitly accepted before release.
+- [x] Editor opens and closes reliably from the intended Tools entry point; unsaved changes prompt before closing.
+- [x] Asset Library contains the intended supported assets; previews and variants match the selected asset.
+- [x] Place, select, multi-select, box-select, duplicate and delete work.
+- [x] Move, rotate, scale, mirror and numeric transforms behave correctly; building assets remain upright where required.
+- [x] Grouping, nested hierarchy, group transforms, deletion and duplication preserve child transforms and IDs.
+- [x] Team Ownership inheritance and child overrides work for objects, groups, spawn points and team-owned buildings.
+- [x] Spawn Point assignments (Inherit, Team 1, Team 2 and Bot-only) are clear and behave as documented.
+- [x] Supply markers and objective markers expose the correct settings and previews.
+- [x] Available Modes correctly reports content compatibility for Training Range, Checkpoint and Base Destruction.
+- [x] Playable bounds Auto Fit/manual editing, padding and visible outline behave as intended.
+- [x] Editor camera, viewport, panels, scrolling, Split Preview and narrow-window layout receive a final browser UX review.
+- [x] The unresolved selected-object Split View width/layout issue in the Map Editor plan is verified fixed or explicitly accepted before release.
 
 ## 2. Map file, save/load and compatibility
 
-- [ ] Save a new map to a local JSON file.
-- [ ] Save changes repeatedly to the same file where the browser supports the File System Access API.
-- [ ] Verify the download fallback in a browser without the save picker, including its overwrite limitations.
-- [ ] Reload the page, import the saved JSON and verify all assets, transforms, groups, ownership, markers, settings and bounds.
-- [ ] Verify legacy map formats (versions 1–5) migrate to the current format without losing supported content.
-- [ ] Verify current-format files round-trip without changing IDs, transforms, hierarchy or marker settings.
-- [ ] Invalid JSON, unsupported versions, malformed metadata, non-finite transforms, duplicate IDs, invalid parent references and cyclic groups are rejected safely with a useful error.
-- [ ] Unknown or missing asset IDs are handled safely; importing a map must not crash or silently substitute an unrelated asset.
-- [ ] Importing or selecting a map does not mutate the source file or replace an official map.
+- [x] Save a new map to a local JSON file.
+- [x] Save changes repeatedly to the same file where the browser supports the File System Access API.
+- [x] Verify the download fallback in a browser without the save picker, including its overwrite limitations.
+- [x] Reload the page, import the saved JSON and verify all assets, transforms, groups, ownership, markers, settings and bounds.
+- [x] Verify legacy map formats (versions 1–5) migrate to the current format without losing supported content.
+- [x] Verify current-format files round-trip without changing IDs, transforms, hierarchy or marker settings.
+- [x] Invalid JSON, unsupported versions, malformed metadata, non-finite transforms, duplicate IDs, invalid parent references and cyclic groups are rejected safely with a useful error.
+- [x] Unknown or missing asset IDs are handled safely; importing a map must not crash or silently substitute an unrelated asset.
+- [x] Importing or selecting a map does not mutate the source file or replace an official map.
 
 Owner acceptance: Sections 1 and 2 were confirmed complete by the project owner. The checks are marked complete based on that acceptance; this documentation update does not claim additional automated verification.
 
