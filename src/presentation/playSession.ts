@@ -248,6 +248,7 @@ export class PlaySessionMenu {
     this.selectedMapActions.hidden = false;
     this.classSelection.hidden = false;
     this.classSelection.querySelector<HTMLButtonElement>(".class-option-toggle")?.focus();
+    this.onRuntimeMapSelected?.(this.selectedRuntimeMap);
     this.onDeployAvailabilityChange?.();
   }
 
