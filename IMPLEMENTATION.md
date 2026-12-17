@@ -780,8 +780,8 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 
 Implemented on `feature/global-unified-spawn-system`.
 
-- Added the engine-neutral `shared/spawnPoints.ts` contract with stable IDs, authored positions, open/team assignments, team eligibility filtering and a bounded random selection helper.
-- Training Range now places new players at server-selected open spawn points and uses the same resolver for respawns. Its sandbox teammate/enemy bot and prop placement actions remain independent, host-controlled world-placement tools.
+- Added the engine-neutral `shared/spawnPoints.ts` contract with stable IDs, authored positions, Inherit, Team 1, Team 2 and Bot-only assignments, inherited team resolution, actor eligibility filtering and bounded random selection. The legacy `SPAWN_POINTS` export is now only a compatibility projection of the unified Training Range records.
+- Training Range now places new players at server-selected Inherit spawn points and uses the same resolver for respawns. Its sandbox teammate/enemy bot and prop placement actions remain independent, host-controlled world-placement tools.
 - Checkpoint and Base Destruction now adapt their existing authored team positions to the same spawn-point contract. Team slot replacement, bot filling and team-specific respawn locations remain server-authoritative and preserve their existing positions and occupancy behavior.
 - Added focused tests for open points, team restrictions, mixed assignments, empty eligibility and random-index bounds.
 - Custom Map Editor spawn markers are not yet loaded into live sessions; runtime custom-map construction remains a separate phase.
