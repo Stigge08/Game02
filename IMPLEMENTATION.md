@@ -1,5 +1,11 @@
 # Implementation Status
 
+## Custom Maps — local library removal and authoring/import acceptance
+
+- Added a confirmed Remove action to each imported Deploy map card. It deletes only the selected map from the browser-local custom-map library; removing the currently selected map returns Deploy to the official map and clears a matching remembered-map reference.
+- Owner confirmed that all Map Editor authoring and map-file save/load/import checks in Sections 1 and 2 of the Custom Maps Go-Live Checklist are complete. This is owner acceptance; no new automated test, type-check or build result is implied by that confirmation.
+
+
 ## Custom Maps — Deploy and runtime loading acceptance
 
 - Owner browser acceptance is complete for Section 3 of the [Custom Maps Go-Live Checklist](documentation/plans/custom-maps-go-live-checklist.md): imported-map gallery presentation and compatibility, map/mode switching, session handoff and server validation, recoverable load/join failure handling, and unchanged official-map behavior.
