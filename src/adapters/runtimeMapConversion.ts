@@ -44,7 +44,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
 
   if (mode === "base-destruction") {
     const structuralTeams = new Set(entities.flatMap((entity) =>
-      entity.kind === "structure" ? [entity.team] : []));
+      entity.kind === "structure" && (entity.team === 1 || entity.team === 2) && entity.components.some((component) => component.kind !== "pane") ? [entity.team] : []));
     if (!structuralTeams.has(1) || !structuralTeams.has(2)) {
       throw new Error("Base Destruction runtime maps need structural component data for at least one building owned by each team.");
     }
