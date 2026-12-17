@@ -44,6 +44,8 @@ describe("brick fracture grid", () => {
 
   it("composes local component roll before the building's world yaw", () => {
     const brick = fractureComponent({ ...wall, roll: Math.PI / 2, yaw: Math.PI / 2 })[0];
+    const bounds = brickBounds(brick);
+    expect(bounds.maxY - bounds.minY).toBeCloseTo(brick.size[0]);
     const orientation = brickColliderBounds(brick).oriented!;
     const localUp = rotateRubbleVector({ x: 0, y: 1, z: 0 }, orientation);
     expect(localUp.x).toBeCloseTo(0);
