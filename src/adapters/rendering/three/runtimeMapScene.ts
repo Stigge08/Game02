@@ -27,7 +27,7 @@ function applyTransform(root: THREE.Object3D, transform: {
 
 function createStructureVisual(entity: Extract<RuntimeMapEntity, { kind: "structure" }>): {
   root: THREE.Group;
-  components: Map<string, THREE.Object3D>;
+  components: Map<string, THREE.Mesh>;
 } {
   const root = new THREE.Group();
   root.name = "runtime-structure-" + entity.id;
