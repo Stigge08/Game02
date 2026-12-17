@@ -7,6 +7,20 @@ export function isVisibleObject(object: Object3D): boolean {
   return true;
 }
 
+/** Rebuilds map raycast blockers without dropping the separately-created physics-box meshes. */
+export function composeMapShotBlockers(
+  officialBlockers: readonly Object3D[],
+  hiddenOfficialMeshes: ReadonlySet<Object3D>,
+  physicsBoxMeshes: readonly Object3D[],
+  mapMeshes: readonly Object3D[] = [],
+): Object3D[] {
+  return [...new Set([
+    ...officialBlockers.filter((blocker) => !hiddenOfficialMeshes.has(blocker)),
+    ...physicsBoxMeshes,
+    ...mapMeshes,
+  ])];
+}
+
 export function findPickupTarget(
   camera: Camera,
   blockers: readonly Object3D[],
