@@ -35,7 +35,7 @@ Run `npm start` and open the default game URL to join the `game` room. It suppor
 
 - Shared arena geometry and its `TRAINING_RANGE_MAP` display descriptor: `shared/arena.ts`; destructible structures: `shared/structures.ts`, `shared/fracture.ts`.
 - Room behavior: `server/rooms/GameRoom.ts` in its default `range` mode.
-- Training Range player spawn locations remain in `shared/protocol.ts`; the shared assignment, eligibility and selection contract is `shared/spawnPoints.ts`. Bot/prop placement choices and placement sizes remain in `shared/trainingRange.ts`.
+- Training Range player spawn records and the shared assignment, eligibility and selection contract are in `shared/spawnPoints.ts`. `shared/protocol.ts` retains `SPAWN_POINTS` as a compatibility projection for existing callers and tests. Bot/prop placement choices and placement sizes remain in `shared/trainingRange.ts`.
 - Training panel and client scene: `src/presentation/trainingMenu.ts`, `src/main.ts`.
 - Shared gameplay rules are documented in the relevant [system pages](../INDEX.md).
 
