@@ -89,6 +89,22 @@ function createSupplyPlaceholder(entity: Extract<RuntimeMapEntity, { kind: "supp
   return root;
 }
 
+async function createSupplyVisual(
+  entity: Extract<RuntimeMapEntity, { kind: "supply" }>,
+  loader: GLTFLoader,
+): Promise<THREE.Group> {
+  const assetId = entity.supplyType === "ammo" ? `ammo-crate-${entity.variant}` : `medical-pack-${entity.variant}`;
+  const asset = ASSET_CATALOG.find((item) => item.id === assetId);
+  if (!asset?.url) return createSupplyPlaceholder(entity);
+  const gltf = await loader.loadAsync(asset.url);
+  const root = new THREE.Group();
+  root.name = "runtime-supply-" + entity.id;
+  root.userData.runtimeEntityId = entity.id;
+  applyTransform(root, entity.transform);
+  root.add(gltf.scene.clone(true));
+  return root;
+}
+
 /** Builds the client presentation from the validated shared runtime map definition. */
 export async function buildRuntimeMapScene(
   map: RuntimeMapDefinition,
@@ -164,7 +180,7 @@ export async function buildRuntimeMapScene(
           if (node instanceof THREE.Mesh) ownedResources.push({ geometry: node.geometry, material: node.material });
         });
       } else {
-        root = createSupplyPlaceholder(entity);
+        root = await createSupplyVisual(entity, loader);
         root.traverse((node) => {
           if (node instanceof THREE.Mesh) ownedResources.push({ geometry: node.geometry, material: node.material });
         });
