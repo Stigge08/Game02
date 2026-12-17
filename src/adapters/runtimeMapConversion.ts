@@ -71,7 +71,7 @@ function convertObject(
   }
   if (object.kind === "asset") {
     const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
-    if (!entry) throw new Error("Map references an unavailable asset: " + object.assetId);
+    if (!entry?.url) throw new Error("Map references an unavailable authored GLB asset: " + object.assetId);
     const upright = entry.category === "buildings";
     const team = resolveMapObjectTeam(objects, object.id);
     const transform: RuntimeMapTransform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
