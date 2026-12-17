@@ -3244,6 +3244,47 @@ button {
   font: 8px/1.3 var(--mono);
   letter-spacing: .05em;
 }
+.custom-map-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.custom-map-list[hidden] { display: none; }
+.custom-map-list-heading {
+  margin: 0;
+  color: #aebbb3;
+  font: 8px var(--mono);
+  letter-spacing: .12em;
+}
+.custom-map-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+.custom-map-option {
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #d8f5a744;
+  background: #101b1be8;
+  color: var(--ink);
+  cursor: pointer;
+  font: 700 9px/1.35 var(--mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.custom-map-option:hover:not(:disabled),
+.custom-map-option[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.custom-map-option:disabled {
+  border-color: #66766a66;
+  color: #89968e;
+  cursor: not-allowed;
+}
+.map-selection.has-selection #custom-map-list { display: none; }
+
 .map-select-action,
 .map-change-action {
   min-height: 44px;

@@ -32,6 +32,12 @@ describe("mode-specific map selection", () => {
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
   });
 
+  it("keeps imported custom maps in a separate gallery list beside the official map", () => {
+    expect(pageHtml).toContain('id="custom-map-list"');
+    expect(pageHtml).toContain('id="map-card"');
+    expect(getMapsForMode(undefined)).toEqual([TRAINING_RANGE_MAP]);
+  });
+
   it("places the scoreboard with Change Map, hidden until a map is selected", () => {
     expect(pageHtml).toMatch(/id="selected-map-actions"[^>]* hidden>\s*<button id="change-map-button"[^>]*>[^<]+<\/button>\s*<button id="scoreboard-menu-button"/);
   });

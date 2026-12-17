@@ -64,7 +64,7 @@ import {
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
-import type { RuntimeMapDefinition } from "../shared/runtimeMap.js";
+import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
@@ -1315,11 +1315,37 @@ for (const id of ["session-range", "session-checkpoint", "session-base-destructi
 }
 async function deployFromMenu(): Promise<void> {
   const href = pendingSession;
+  if (!sessionMenu.mapSelected || sessionSwitchInProgress) return;
   if (!href) {
-    requestPointerLock();
+    const selectedMapKey = runtimeMapRoomKey(sessionMenu.runtimeMap);
+    const activeMapKey = runtimeMapRoomKey(network?.snapshot?.runtimeMap);
+    if (selectedMapKey === activeMapKey) {
+      requestPointerLock();
+      return;
+    }
+    sessionSwitchInProgress = true;
+    updateConnectionControls();
+    try {
+      if (network?.status === "online") {
+        browserInput.clearKeys();
+        const confirmed = await confirmationDialog.confirm({
+          title: "Switch to selected map?",
+          message: "Deploying to this map leaves the current room and creates a new server-backed world. Other players may remain in the old room.",
+          confirmLabel: "Switch and deploy",
+        });
+        if (!confirmed) return;
+      }
+      if (!network) return;
+      sessionMenu.rememberMode(playMode);
+      deployOnArrival = true;
+      await network.connectFresh();
+      updateConnectionControls();
+    } finally {
+      sessionSwitchInProgress = false;
+      updateConnectionControls();
+    }
     return;
   }
-  if (!sessionMenu.mapSelected || sessionSwitchInProgress) return;
   sessionSwitchInProgress = true;
   updateConnectionControls();
   try {
