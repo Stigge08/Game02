@@ -1,5 +1,5 @@
 import type { Aabb } from "./arena.js";
-import { SMALL_REMNANT_MAX_BRICKS } from "./rubble.js";
+import { rotateRubbleVector, SMALL_REMNANT_MAX_BRICKS } from "./rubble.js";
 import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, WINDOW_PANE_INTEGRITY, type StructuralComponent } from "./structures.js";
 import { StructuralSupport, type CollapseMotion } from "./structuralSupport.js";
 
@@ -35,6 +35,7 @@ export type Brick = {
   position: [number, number, number];
   size: [number, number, number];
   roll?: number;
+  yaw?: number;
   maxIntegrity: number;
   grounded: boolean;
 };
@@ -48,23 +49,33 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
   const counts = component.kind === "pane" ? [1, 1, 1] : component.size.map((extent, axis) =>
     Math.max(1, Math.round(extent / (typeof brickSize === "number" ? brickSize : brickSize[axis]))));
   const size = component.size.map((extent, axis) => extent / counts[axis]) as [number, number, number];
-  const min = component.position.map((center, axis) => center - component.size[axis] / 2);
-  const roll = component.roll;
-  const cos = Math.cos(roll ?? 0), sin = Math.sin(roll ?? 0);
+  const roll = component.roll ?? 0;
+  const yaw = component.yaw ?? 0;
+  const halfRoll = roll / 2, halfYaw = yaw / 2;
+  const q = {
+    x: -Math.sin(halfYaw) * Math.sin(halfRoll),
+    y: Math.sin(halfYaw) * Math.cos(halfRoll),
+    z: Math.cos(halfYaw) * Math.sin(halfRoll),
+    w: Math.cos(halfYaw) * Math.cos(halfRoll),
+  };
   const bricks: Brick[] = [];
   for (let iy = 0; iy < counts[1]; iy += 1) {
     for (let iz = 0; iz < counts[2]; iz += 1) {
       for (let ix = 0; ix < counts[0]; ix += 1) {
+        const local = {
+          x: size[0] * (ix + 0.5) - component.size[0] / 2,
+          y: size[1] * (iy + 0.5) - component.size[1] / 2,
+          z: size[2] * (iz + 0.5) - component.size[2] / 2,
+        };
+        const rotated = rotateRubbleVector(local, { qx: q.x, qy: q.y, qz: q.z, qw: q.w });
         const position: [number, number, number] = [
-          min[0] + size[0] * (ix + 0.5),
-          min[1] + size[1] * (iy + 0.5),
-          min[2] + size[2] * (iz + 0.5),
+          component.position[0] + rotated.x,
+          component.position[1] + rotated.y,
+          component.position[2] + rotated.z,
         ];
-        if (roll) {
-          const dx = position[0] - component.position[0], dy = position[1] - component.position[1];
-          position[0] = component.position[0] + dx * cos - dy * sin;
-          position[1] = component.position[1] + dx * sin + dy * cos;
-        }
+        const extentY = (Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) * size[1] +
+          Math.abs(2 * (q.x * q.y + q.z * q.w)) * size[0] +
+          Math.abs(2 * (q.y * q.z + q.x * q.w)) * size[2]) / 2;
         bricks.push({
           index: firstIndex + bricks.length,
           key: `${component.id}/${ix},${iy},${iz}`,
@@ -74,8 +85,9 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
           position,
           size,
           ...(roll ? { roll } : {}),
+          ...(yaw ? { yaw } : {}),
           maxIntegrity,
-          grounded: component.kind !== "pane" && position[1] - (Math.abs(sin) * size[0] + Math.abs(cos) * size[1]) / 2 <= GROUND_TOLERANCE,
+          grounded: component.kind !== "pane" && position[1] - extentY <= GROUND_TOLERANCE,
         });
       }
     }
@@ -89,38 +101,73 @@ export function fractureStructure(components: readonly StructuralComponent[]): B
   return bricks;
 }
 
-export function brickBounds(brick: Pick<Brick, "position" | "size" | "roll">): Aabb {
+function brickQuaternion(brick: Pick<Brick, "roll" | "yaw">) {
+  const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
+  return {
+    qx: -Math.sin(halfYaw) * Math.sin(halfRoll),
+    qy: Math.sin(halfYaw) * Math.cos(halfRoll),
+    qz: Math.cos(halfYaw) * Math.sin(halfRoll),
+    qw: Math.cos(halfYaw) * Math.cos(halfRoll),
+  };
+}
+
+export function brickBounds(brick: Pick<Brick, "position" | "size" | "roll" | "yaw">): Aabb {
   const [x, y, z] = brick.position;
   const [sx, sy, sz] = brick.size;
-  const cos = brick.roll ? Math.abs(Math.cos(brick.roll)) : 1, sin = brick.roll ? Math.abs(Math.sin(brick.roll)) : 0;
-  const ex = (sx * cos + sy * sin) / 2, ey = (sx * sin + sy * cos) / 2;
-  return { minX: x - ex, maxX: x + ex, minY: y - ey, maxY: y + ey, minZ: z - sz / 2, maxZ: z + sz / 2 };
+  const { qx, qy, qz, qw } = brickQuaternion(brick);
+  const ex = (Math.abs(1 - 2 * (qy * qy + qz * qz)) * sx +
+    Math.abs(2 * (qx * qy - qz * qw)) * sy +
+    Math.abs(2 * (qx * qz + qy * qw)) * sz) / 2;
+  const ey = (Math.abs(2 * (qx * qy + qz * qw)) * sx +
+    Math.abs(1 - 2 * (qx * qx + qz * qz)) * sy +
+    Math.abs(2 * (qy * qz - qx * qw)) * sz) / 2;
+  const ez = (Math.abs(2 * (qx * qz - qy * qw)) * sx +
+    Math.abs(2 * (qy * qz + qx * qw)) * sy +
+    Math.abs(1 - 2 * (qx * qx + qy * qy)) * sz) / 2;
+  return { minX: x - ex, maxX: x + ex, minY: y - ey, maxY: y + ey, minZ: z - ez, maxZ: z + ez };
 }
 
 export function brickColliderBounds(brick: Brick): Aabb {
   const { minX, maxX, minY, maxY, minZ, maxZ } = brickBounds(brick);
-  // Rapier's float32 cuboids can leave ray-sized gaps between mathematically flush bricks.
   const seam = 0.00005;
   const bounds: Aabb = { minX: minX - seam, maxX: maxX + seam, minY: minY - seam, maxY: maxY + seam, minZ: minZ - seam, maxZ: maxZ + seam };
   if (brick.kind === "pane") bounds.blocksBlast = false;
-  if (!brick.roll) return bounds;
+  if (!brick.roll && !brick.yaw) return bounds;
+  const { qx, qy, qz, qw } = brickQuaternion(brick);
   const [x, y, z] = brick.position;
   const [sx, sy, sz] = brick.size.map((extent) => extent + seam * 2);
-  return { ...bounds, oriented: { x, y, z, sx, sy, sz, qx: 0, qz: Math.sin(brick.roll / 2), qw: Math.cos(brick.roll / 2) } };
+  return { ...bounds, oriented: { x, y, z, sx, sy, sz, qx, qy, qz, qw } };
 }
 
-function pitchedNeighbors(a: Brick, b: Brick, overlapZ: number): boolean {
-  const dx = b.position[0] - a.position[0], dy = b.position[1] - a.position[1];
-  const angleA = a.roll ?? 0, angleB = b.roll ?? 0;
-  const radius = (brick: Brick, axis: number) => {
-    const angle = axis - (brick.roll ?? 0);
-    return (Math.abs(Math.cos(angle)) * brick.size[0] + Math.abs(Math.sin(angle)) * brick.size[1]) / 2;
+
+function brickAxes(brick: Brick): { axes: [number, number, number][]; half: [number, number, number] } {
+  const { qx, qy, qz, qw } = brickQuaternion(brick);
+  return {
+    axes: [
+      [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * qw), 2 * (qx * qz - qy * qw)],
+      [2 * (qx * qy - qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * qw)],
+      [2 * (qx * qz + qy * qw), 2 * (qy * qz - qx * qw), 1 - 2 * (qx * qx + qy * qy)],
+    ],
+    half: [brick.size[0] / 2, brick.size[1] / 2, brick.size[2] / 2],
   };
-  const axes = angleA === angleB ? [angleA, angleA + Math.PI / 2] : [angleA, angleA + Math.PI / 2, angleB, angleB + Math.PI / 2];
-  const overlaps = axes.map((axis) => radius(a, axis) + radius(b, axis) - Math.abs(dx * Math.cos(axis) + dy * Math.sin(axis)));
-  if (overlaps.some((overlap) => overlap < -CONTACT_TOLERANCE)) return false;
-  const xyTouch = overlaps.filter((overlap) => overlap <= CONTACT_TOLERANCE).length;
-  return overlapZ <= CONTACT_TOLERANCE ? xyTouch === 0 : xyTouch <= 1;
+}
+
+function faceConnected(a: Brick, b: Brick): boolean {
+  const aa = brickAxes(a), bb = brickAxes(b);
+  const delta = [b.position[0] - a.position[0], b.position[1] - a.position[1], b.position[2] - a.position[2]];
+  const axes = [...aa.axes, ...bb.axes].filter((axis, index, all) =>
+    all.findIndex((other) => Math.abs(axis[0] * other[0] + axis[1] * other[1] + axis[2] * other[2]) > 0.999) === index);
+  let touching = 0;
+  for (const axis of axes) {
+    const distance = Math.abs(delta[0] * axis[0] + delta[1] * axis[1] + delta[2] * axis[2]);
+    const radius = (half: number[], localAxes: number[][]) =>
+      half.reduce((sum, extent, i) => sum + extent * Math.abs(localAxes[i][0] * axis[0] +
+        localAxes[i][1] * axis[1] + localAxes[i][2] * axis[2]), 0);
+    const overlap = radius(aa.half, aa.axes) + radius(bb.half, bb.axes) - distance;
+    if (overlap < -CONTACT_TOLERANCE) return false;
+    if (overlap <= CONTACT_TOLERANCE) touching += 1;
+  }
+  return touching === 1;
 }
 
 /** Bricks are connected when they share a face: touching on one axis and overlapping on the other two. */
@@ -135,13 +182,11 @@ export function brickAdjacency(bricks: readonly Brick[]): number[][] {
       const b = sortedByX[j];
       const bb = bounds[b];
       if (bb.minX - ba.maxX > CONTACT_TOLERANCE) break;
-      const x = Math.min(ba.maxX, bb.maxX) - bb.minX;
       const y = Math.min(ba.maxY, bb.maxY) - Math.max(ba.minY, bb.minY);
       if (y < -CONTACT_TOLERANCE) continue;
       const z = Math.min(ba.maxZ, bb.maxZ) - Math.max(ba.minZ, bb.minZ);
       if (z < -CONTACT_TOLERANCE) continue;
-      const faceAxes = Number(x <= CONTACT_TOLERANCE) + Number(y <= CONTACT_TOLERANCE) + Number(z <= CONTACT_TOLERANCE);
-      if (bricks[a].roll || bricks[b].roll ? !pitchedNeighbors(bricks[a], bricks[b], z) : faceAxes !== 1) continue;
+      if (!faceConnected(bricks[a], bricks[b])) continue;
       neighbors[a].push(b);
       neighbors[b].push(a);
     }
@@ -366,14 +411,16 @@ export class BrickIntegrity {
 }
 
 export function closestPointOnBrick(brick: Brick, point: Vector): Vector {
-  if (brick.roll) {
+  if (brick.roll || brick.yaw) {
     const [x, y, z] = brick.position;
-    const [sx, sy, sz] = brick.size;
-    const dx = point.x - x, dy = point.y - y;
-    const sin = Math.sin(brick.roll), cos = Math.cos(brick.roll);
-    const localX = Math.max(-sx / 2, Math.min(sx / 2, dx * cos + dy * sin));
-    const localY = Math.max(-sy / 2, Math.min(sy / 2, dy * cos - dx * sin));
-    return { x: x + localX * cos - localY * sin, y: y + localX * sin + localY * cos, z: Math.max(z - sz / 2, Math.min(z + sz / 2, point.z)) };
+    const local = rotateRubbleVector({ x: point.x - x, y: point.y - y, z: point.z - z }, brickQuaternion(brick), true);
+    const clamped = {
+      x: Math.max(-brick.size[0] / 2, Math.min(brick.size[0] / 2, local.x)),
+      y: Math.max(-brick.size[1] / 2, Math.min(brick.size[1] / 2, local.y)),
+      z: Math.max(-brick.size[2] / 2, Math.min(brick.size[2] / 2, local.z)),
+    };
+    const world = rotateRubbleVector(clamped, brickQuaternion(brick));
+    return { x: x + world.x, y: y + world.y, z: z + world.z };
   }
   const bounds = brickBounds(brick);
   return {

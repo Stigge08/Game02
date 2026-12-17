@@ -51,7 +51,10 @@ export class SettledRubble {
           sx: Math.max(0.35, Math.min(0.75, brick.size[0] * 1.4)),
           sy: Math.max(0.2, Math.min(0.45, brick.size[1] * 0.8)),
           sz: Math.max(0.35, Math.min(0.75, brick.size[2] * 1.4)),
-          qx: 0, qz: 0, qw: 1,
+          qx: -Math.sin((brick.yaw ?? 0) / 2) * Math.sin((brick.roll ?? 0) / 2),
+          qy: Math.sin((brick.yaw ?? 0) / 2) * Math.cos((brick.roll ?? 0) / 2),
+          qz: Math.cos((brick.yaw ?? 0) / 2) * Math.sin((brick.roll ?? 0) / 2),
+          qw: Math.cos((brick.yaw ?? 0) / 2) * Math.cos((brick.roll ?? 0) / 2),
         });
       }
       const candidates = [...cells.values()];
@@ -67,9 +70,15 @@ export class SettledRubble {
         sz: Math.min(1.35, sample.sz * 1.5),
       };
       if (tipping) {
-        chunk.qw = Math.cos(0.4);
-        if (Math.abs(fall.x) >= Math.abs(fall.z)) chunk.qz = -Math.sign(fall.x) * Math.sin(0.4);
-        else chunk.qx = Math.sign(fall.z) * Math.sin(0.4);
+        const halfTip = 0.2;
+        const tip = { x: 0, y: 0, z: 0, w: Math.cos(halfTip) };
+        if (Math.abs(fall.x) >= Math.abs(fall.z)) tip.z = -Math.sign(fall.x) * Math.sin(halfTip);
+        else tip.x = Math.sign(fall.z) * Math.sin(halfTip);
+        const base = { x: chunk.qx, y: chunk.qy ?? 0, z: chunk.qz, w: chunk.qw };
+        chunk.qx = tip.x * base.w + tip.w * base.x + tip.y * base.z - tip.z * base.y;
+        chunk.qy = tip.y * base.w + tip.w * base.y + tip.z * base.x - tip.x * base.z;
+        chunk.qz = tip.z * base.w + tip.w * base.z + tip.x * base.y - tip.y * base.x;
+        chunk.qw = tip.w * base.w - tip.x * base.x - tip.y * base.y - tip.z * base.z;
       }
       this.pending.push({ chunk, remaining: 1.2 + Math.min(0.8, chunk.y * 0.1), retries: 4, health: RUBBLE_INTEGRITY });
       remaining--;
@@ -105,6 +114,7 @@ export class SettledRubble {
 
   private place({ chunk, health }: Pending, { sandbox }: BoxSim): Placed | undefined {
     const { x, y, z, sx, sy, sz, qx, qz, qw } = chunk;
+    const qy = chunk.qy ?? 0;
     const xAxis = rotateRubbleVector({ x: sx / 2, y: 0, z: 0 }, chunk);
     const yAxis = rotateRubbleVector({ x: 0, y: sy / 2, z: 0 }, chunk);
     const zAxis = rotateRubbleVector({ x: 0, y: 0, z: sz / 2 }, chunk);
@@ -121,15 +131,15 @@ export class SettledRubble {
     const size = { x: sx, y: sy, z: sz };
     const settled = { ...chunk, y: center.y };
     const bounds = boxBounds({ position: [x, center.y, z], size: [2 * extent("x"), 2 * extent("y"), 2 * extent("z")] });
-    if (qx || qz) bounds.oriented = settled;
+    if (qx || qy || qz) bounds.oriented = settled;
     for (const piece of this.placed.values()) if (overlaps(bounds, piece.bounds)) return;
-    const rotation = { x: qx, y: 0, z: qz, w: qw };
+    const rotation = { x: qx, y: qy, z: qz, w: qw };
     const occupied = sandbox.world.intersectionWithShape(center, rotation,
       new RAPIER.Cuboid(sx / 2, sy / 2, sz / 2), RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined, undefined, undefined, (collider) => sandbox.isColliderEnabled(collider.handle));
     if (occupied) return;
     const collider = sandbox.addStaticBoxCollider(center, size);
-    if (qx || qz) collider.setRotation(rotation);
+    if (qx || qy || qz) collider.setRotation(rotation);
     return { chunk: settled, bounds, collider, support: hit.collider.handle, health };
   }
 

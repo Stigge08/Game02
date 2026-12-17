@@ -1,0 +1,145 @@
+import { ASSET_CATALOG } from "../presentation/assetBrowserCatalog.js";
+import {
+  defaultMarkerConfig,
+  evaluateMapModeCompatibility,
+  resolveMapObjectTeam,
+  type CustomMapData,
+  type MapObjectData,
+} from "../presentation/mapEditorData.js";
+import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode } from "../../shared/runtimeMap.js";
+import { validateRuntimeMap } from "../../shared/runtimeMap.js";
+
+/**
+ * Converts the editor's versioned authoring document into the stable shared runtime contract.
+ * Groups remain organizational parents; editor object transforms are stored in world space.
+ */
+export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMode): RuntimeMapDefinition {
+  const compatibility = evaluateMapModeCompatibility(map.objects).find((item) => item.id === mode);
+  if (!compatibility?.compatible) {
+    throw new Error("Map is not ready for " + mode + ": " +
+      (compatibility?.missingRequirements.join(" ") ?? "Unsupported game mode."));
+  }
+
+  const entities: RuntimeMapEntity[] = [];
+  for (const object of map.objects) {
+    const entity = convertObject(object, map.objects);
+    if (entity) entities.push(entity);
+    if (object.kind === "structure-group" && object.structureGroup) {
+      for (const attachment of object.structureGroup.attachments) {
+        entities.push({
+          id: object.id + ":" + attachment.id,
+          kind: "supply",
+          supplyType: attachment.kind,
+          variant: "standard",
+          transform: { position: [...attachment.position], rotation: [...attachment.rotation], scale: [...attachment.scale] },
+          parentId: object.parentId,
+          attachmentParentId: object.id,
+        });
+      }
+    }
+  }
+
+  if (mode === "base-destruction") {
+    const structuralTeams = new Set(entities.flatMap((entity) =>
+      entity.kind === "structure" ? [entity.team] : []));
+    if (!structuralTeams.has(1) || !structuralTeams.has(2)) {
+      throw new Error("Base Destruction runtime maps need structural component data for at least one building owned by each team.");
+    }
+  }
+
+  const definition: RuntimeMapDefinition = {
+    formatVersion: 1,
+    id: map.id,
+    name: map.name,
+    mode,
+    bounds: { minX: map.bounds.minX, maxX: map.bounds.maxX, minZ: map.bounds.minZ, maxZ: map.bounds.maxZ },
+    entities,
+  };
+  validateRuntimeMap(definition);
+  return definition;
+}
+
+function convertObject(
+  object: MapObjectData,
+  objects: readonly MapObjectData[],
+): RuntimeMapEntity | undefined {
+  if (object.kind === "group") {
+    return { id: object.id, kind: "group", parentId: object.parentId, team: resolveMapObjectTeam(objects, object.id) };
+  }
+  if (object.kind === "asset") {
+    const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
+    if (!entry) throw new Error("Map references an unavailable asset: " + object.assetId);
+    const upright = entry.category === "buildings";
+    return {
+      id: object.id,
+      kind: "asset",
+      assetId: object.assetId!,
+      transform: { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] },
+      parentId: object.parentId,
+      team: resolveMapObjectTeam(objects, object.id),
+      rotationConstraint: upright ? "yaw" : "free",
+    };
+  }
+  if (object.kind === "structure-group") {
+    const group = object.structureGroup;
+    if (!group) throw new Error("Map structure group is missing structural data: " + object.id);
+    return {
+      id: object.id,
+      kind: "structure",
+      profileId: group.profileId,
+      transform: {
+        position: [...object.position],
+        rotation: [0, object.rotation[1], 0],
+        scale: [...object.scale],
+      },
+      parentId: object.parentId,
+      team: resolveMapObjectTeam(objects, object.id) ?? group.team,
+      components: group.components.map((component) => ({
+        ...component,
+        position: [...component.position],
+        size: [...component.size],
+      })),
+    };
+  }
+  const type = object.markerType ?? "spawn-point";
+  const config = object.markerConfig ?? defaultMarkerConfig(type);
+  if (!config) throw new Error("Map marker is missing configuration: " + object.id);
+  if (type === "spawn-point" && config.kind === "spawn-point") {
+    const inheritedTeam = object.parentId ? resolveMapObjectTeam(objects, object.parentId) : null;
+    return {
+      id: object.id,
+      kind: "spawn-point",
+      parentId: object.parentId,
+      spawn: {
+        id: object.id,
+        position: { x: object.position[0], y: object.position[1], z: object.position[2] },
+        assignment: config.assignment === "bot" ? "bot-only" : config.assignment,
+        ...(config.assignment === "bot"
+          ? { botTeam: config.botTeam, botClassId: config.classId }
+          : inheritedTeam === 1 || inheritedTeam === 2 ? { inheritedTeam } : {}),
+      },
+    };
+  }
+  if ((type === "ammo-crate" || type === "medical-crate") &&
+      (config.kind === "ammo-crate" || config.kind === "medical-crate")) {
+    return {
+      id: object.id,
+      kind: "supply",
+      supplyType: type === "ammo-crate" ? "ammo" : "medical",
+      variant: config.variant,
+      transform: { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] },
+      parentId: object.parentId,
+    };
+  }
+  if (type === "objective" && config.kind === "objective") {
+    return {
+      id: object.id,
+      kind: "objective",
+      position: [...object.position],
+      radius: config.radius,
+      occupancyHeight: config.occupancyHeight,
+      parentId: object.parentId,
+    };
+  }
+  throw new Error("Unsupported marker configuration on map object: " + object.id);
+}

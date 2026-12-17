@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../presentation/mapEditorData.js";
+import { convertCustomMapToRuntime } from "./runtimeMapConversion.js";
+
+const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1"): MapObjectData => ({
+  id, kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment },
+  position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+});
+
+describe("editor to runtime map conversion", () => {
+  it("converts spawn points, objective zones and supplies without engine types", () => {
+    const map = createEmptyMap("Checkpoint conversion");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "objective", kind: "marker", markerType: "objective",
+        markerConfig: { kind: "objective", radius: 8, occupancyHeight: 3 },
+        position: [4, 0, 6], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "ammo", kind: "marker", markerType: "ammo-crate",
+        markerConfig: { kind: "ammo-crate", variant: "upgraded" },
+        position: [2, 0, 1], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const runtime = convertCustomMapToRuntime(map, "checkpoint");
+    expect(runtime.entities.map((entity) => entity.kind)).toEqual(["spawn-point", "spawn-point", "objective", "supply"]);
+    expect(runtime.entities[3]).toMatchObject({ kind: "supply", supplyType: "ammo", variant: "upgraded" });
+  });
+
+  it("converts team-owned structural groups and preserves upright yaw", () => {
+    const map = createEmptyMap("Base conversion");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "building-one", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: { ...createStructureGroupData(1), attachments: [
+          { id: "ammo-locker", kind: "ammo", position: [-2, 0, -1], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        ] }, teamOwner: 1,
+        position: [3, 0, 4], rotation: [0, Math.PI / 2, 0], scale: [1, 1, 1] },
+      { id: "building-two", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(2), teamOwner: 2,
+        position: [-3, 0, -4], rotation: [0, Math.PI, 0], scale: [1, 1, 1] },
+    );
+    const runtime = convertCustomMapToRuntime(map, "base-destruction");
+    const structures = runtime.entities.filter((entity) => entity.kind === "structure");
+    expect(structures).toHaveLength(2);
+    expect(structures[0]).toMatchObject({ team: 1, transform: { rotation: [0, Math.PI / 2, 0] } });
+    expect(structures[0].kind === "structure" && structures[0].components.length).toBeGreaterThan(0);
+    expect(runtime.entities.find((entity) => entity.id === "building-one:ammo-locker")).toMatchObject({
+      kind: "supply", supplyType: "ammo", attachmentParentId: "building-one",
+    });
+  });
+
+  it("preserves organizational group hierarchy and inherited spawn ownership", () => {
+    const map = createEmptyMap("Nested checkpoint");
+    map.objects.push(
+      { id: "team-one", kind: "group", name: "Team One", teamOwner: 1,
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { ...spawn("inherited-spawn", "inherit"), parentId: "team-one" },
+      spawn("team-two-spawn", "team-2"),
+      { id: "objective", kind: "marker", markerType: "objective",
+        markerConfig: { kind: "objective", radius: 5, occupancyHeight: 2 },
+        position: [0, 0, 5], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const runtime = convertCustomMapToRuntime(map, "checkpoint");
+    expect(runtime.entities.find((entity) => entity.id === "team-one")).toMatchObject({ kind: "group", team: 1 });
+    expect(runtime.entities.find((entity) => entity.id === "inherited-spawn")).toMatchObject({
+      kind: "spawn-point", spawn: { assignment: "inherit", inheritedTeam: 1 },
+    });
+  });
+
+  it("requires structural component data for both Base Destruction teams", () => {
+    const map = createEmptyMap("Static building only");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "building-one", kind: "asset", assetId: "field-outpost", teamOwner: 1,
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "building-two", kind: "asset", assetId: "field-outpost", teamOwner: 2,
+        position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    expect(() => convertCustomMapToRuntime(map, "base-destruction"))
+      .toThrow(/structural component data for at least one building owned by each team/);
+  });
+
+  it("rejects a map whose selected mode requirements are incomplete", () => {
+    const map = createEmptyMap();
+    map.objects.push(spawn("spawn", "team-1"));
+    expect(() => convertCustomMapToRuntime(map, "checkpoint")).toThrow(/Map is not ready for checkpoint/);
+  });
+});

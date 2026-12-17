@@ -1,0 +1,77 @@
+import type { Aabb } from "./arena.js";
+import { brickAdjacency, brickColliderBounds, BrickIntegrity, fractureMapStructures, type Brick } from "./fracture.js";
+import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "./runtimeMap.js";
+import type { SpawnPoint } from "./spawnPoints.js";
+import type { StructuralComponent } from "./structures.js";
+
+export type RuntimeMapWorld = Readonly<{
+  map: RuntimeMapDefinition;
+  bricks: readonly Brick[];
+  brickColliders: readonly Aabb[];
+  integrity: BrickIntegrity;
+  teamByBrick: readonly (1 | 2 | undefined)[];
+  teamBrickIds: Readonly<{ 1: readonly number[]; 2: readonly number[] }>;
+  spawnPoints: readonly SpawnPoint[];
+  objectives: readonly Extract<RuntimeMapEntity, { kind: "objective" }>[];
+  supplies: readonly Extract<RuntimeMapEntity, { kind: "supply" }>[];
+  assets: readonly Extract<RuntimeMapEntity, { kind: "asset" }>[];
+}>;
+
+function transformStructureComponents(
+  components: readonly StructuralComponent[],
+  transform: Extract<RuntimeMapEntity, { kind: "structure" }>["transform"],
+): StructuralComponent[] {
+  const [tx, ty, tz] = transform.position;
+  const [sx, sy, sz] = transform.scale;
+  const yaw = transform.rotation[1];
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  return components.map((component) => {
+    const localX = component.position[0] * sx;
+    const localY = component.position[1] * sy;
+    const localZ = component.position[2] * sz;
+    return {
+      ...component,
+      position: [
+        tx + localX * cos + localZ * sin,
+        ty + localY,
+        tz - localX * sin + localZ * cos,
+      ] as StructuralComponent["position"],
+      size: [
+        component.size[0] * Math.abs(sx),
+        component.size[1] * Math.abs(sy),
+        component.size[2] * Math.abs(sz),
+      ] as StructuralComponent["size"],
+      yaw: yaw + (component.yaw ?? 0),
+    };
+  });
+}
+
+/** Builds isolated, server-owned structural state and collision geometry for one room. */
+export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld {
+  validateRuntimeMap(map);
+  const bricks: Brick[] = [];
+  const teamByBrick: (1 | 2 | undefined)[] = [];
+  for (const entity of map.entities) {
+    if (entity.kind !== "structure") continue;
+    const components = transformStructureComponents(entity.components, entity.transform);
+    const structureBricks = fractureMapStructures(components, bricks.length);
+    bricks.push(...structureBricks);
+    for (const brick of structureBricks) teamByBrick.push(entity.team);
+  }
+  const teamBrickIds = {
+    1: bricks.filter((brick) => brick.kind !== "pane" && teamByBrick[brick.index] === 1).map(({ index }) => index),
+    2: bricks.filter((brick) => brick.kind !== "pane" && teamByBrick[brick.index] === 2).map(({ index }) => index),
+  };
+  return {
+    map,
+    bricks,
+    brickColliders: bricks.map(brickColliderBounds),
+    integrity: new BrickIntegrity(bricks, brickAdjacency(bricks)),
+    teamByBrick,
+    teamBrickIds,
+    spawnPoints: map.entities.flatMap((entity) => entity.kind === "spawn-point" ? [entity.spawn] : []),
+    objectives: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "objective" }> => entity.kind === "objective"),
+    supplies: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "supply" }> => entity.kind === "supply"),
+    assets: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "asset" }> => entity.kind === "asset"),
+  };
+}

@@ -142,7 +142,7 @@ export const FieldToolNetState = schema({
 export const RubbleNetState = schema({
   source: t.uint16(), x: t.number(), y: t.number(), z: t.number(),
   sx: t.number(), sy: t.number(), sz: t.number(),
-  qx: t.number(), qz: t.number(), qw: t.number(),
+  qx: t.number(), qy: t.number(), qz: t.number(), qw: t.number(),
 });
 
 export const GameState = schema({

@@ -1,7 +1,7 @@
 export type OrientedBox = {
   x: number; y: number; z: number;
   sx: number; sy: number; sz: number;
-  qx: number; qz: number; qw: number;
+  qx: number; qy?: number; qz: number; qw: number;
 };
 
 /** A fixed, server-owned remnant of a fallen structural island. */
@@ -17,9 +17,16 @@ export function shattersOnLanding(mass: number, speed: number): boolean {
 }
 
 export function rotateRubbleVector<T extends { x: number; y: number; z: number }>(
-  { x, y, z }: T, { qx, qz, qw }: Pick<RubbleChunk, "qx" | "qz" | "qw">, inverse = false,
+  { x, y, z }: T, { qx, qy = 0, qz, qw }: Pick<RubbleChunk, "qx" | "qz" | "qw"> & { qy?: number }, inverse = false,
 ) {
-  const a = inverse ? -qx : qx, c = inverse ? -qz : qz;
-  const tx = -2 * c * y, ty = 2 * (c * x - a * z), tz = 2 * a * y;
-  return { x: x + qw * tx - c * ty, y: y + qw * ty + c * tx - a * tz, z: z + qw * tz + a * ty };
+  const sign = inverse ? -1 : 1;
+  const ax = qx * sign, ay = qy * sign, az = qz * sign;
+  const tx = 2 * (ay * z - az * y);
+  const ty = 2 * (az * x - ax * z);
+  const tz = 2 * (ax * y - ay * x);
+  return {
+    x: x + qw * tx + ay * tz - az * ty,
+    y: y + qw * ty + az * tx - ax * tz,
+    z: z + qw * tz + ax * ty - ay * tx,
+  };
 }

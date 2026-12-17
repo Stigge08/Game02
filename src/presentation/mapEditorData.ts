@@ -75,6 +75,22 @@ export function createStructureGroupData(team: 1 | 2): StructureGroupData {
   };
 }
 
+export function requiresYawOnlyRotation(objects: readonly MapObjectData[], objectId: string): boolean {
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  const requires = (object: MapObjectData, visited: Set<string>): boolean => {
+    if (visited.has(object.id)) return false;
+    visited.add(object.id);
+    if (object.kind === "structure-group") return true;
+    if (object.kind === "asset") {
+      return ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings");
+    }
+    if (object.kind !== "group") return false;
+    return objects.some((child) => child.parentId === object.id && requires(child, visited));
+  };
+  const object = byId.get(objectId);
+  return object ? requires(object, new Set()) : false;
+}
+
 export function resolveMapObjectTeam(objects: readonly MapObjectData[], objectId: string): 1 | 2 | null {
   const byId = new Map(objects.map((object) => [object.id, object]));
   const resolve = (object: MapObjectData, visited: Set<string>): 1 | 2 | null => {
@@ -350,6 +366,12 @@ export function parseCustomMap(value: unknown): CustomMapData {
       visited.add(cursor.id);
       cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
     }
+  }
+  // Buildings and groups containing buildings stay upright; older files may contain tilt.
+  for (const object of objects) {
+    if (!requiresYawOnlyRotation(objects, object.id)) continue;
+    object.rotation[0] = 0;
+    object.rotation[2] = 0;
   }
   return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds };
 }

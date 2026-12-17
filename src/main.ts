@@ -1819,12 +1819,13 @@ function syncBaseLockers(playExplosion: boolean): void {
 function addServerRubble(id: string, chunk: RubbleChunk): void {
   if (serverRubble.has(id) || !physicsSandbox) return;
   const { x, y, z, sx, sy, sz, qx, qz, qw } = chunk;
+  const qy = chunk.qy ?? 0;
   const collider = physicsSandbox.addStaticBoxCollider({ x, y, z }, { x: sx, y: sy, z: sz });
-  const rotation = { x: qx, y: 0, z: qz, w: qw };
+  const rotation = { x: qx, y: qy, z: qz, w: qw };
   collider.setRotation(rotation);
   const mesh = new THREE.Mesh(rubbleGeometry, toonMaterial(0x756e63));
   mesh.position.set(x, y, z);
-  mesh.quaternion.set(qx, 0, qz, qw);
+  mesh.quaternion.set(qx, qy, qz, qw);
   mesh.scale.set(sx, sy, sz);
   mesh.castShadow = true;
   mesh.receiveShadow = true;

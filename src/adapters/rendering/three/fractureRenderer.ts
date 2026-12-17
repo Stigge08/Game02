@@ -41,11 +41,18 @@ export class BrickRenderer {
       ? { mesh: this.paneMesh, instance: pane++ }
       : { mesh: this.mesh, instance: opaque++ });
     this.baseColors = bricks.map((brick) => new THREE.Color(colorFor(brick.materialId)).multiplyScalar(jitter(brick.index)));
-    this.matrices = bricks.map((brick) => new THREE.Matrix4().compose(
-      new THREE.Vector3(...brick.position),
-      new THREE.Quaternion(0, 0, Math.sin((brick.roll ?? 0) / 2), Math.cos((brick.roll ?? 0) / 2)),
-      new THREE.Vector3(...brick.size),
-    ));
+    this.matrices = bricks.map((brick) => {
+      const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
+      const rotation = new THREE.Quaternion(
+        -Math.sin(halfYaw) * Math.sin(halfRoll),
+        Math.sin(halfYaw) * Math.cos(halfRoll),
+        Math.cos(halfYaw) * Math.sin(halfRoll),
+        Math.cos(halfYaw) * Math.cos(halfRoll),
+      );
+      return new THREE.Matrix4().compose(
+        new THREE.Vector3(...brick.position), rotation, new THREE.Vector3(...brick.size),
+      );
+    });
     bricks.forEach((brick) => {
       const { mesh, instance } = this.slots[brick.index];
       mesh.setMatrixAt(instance, this.matrices[brick.index]);
@@ -152,8 +159,14 @@ export class FracturePieceRenderer {
         if ("half" in shape) this.scale.set(shape.half[0] * 2, shape.half[1] * 2, shape.half[2] * 2);
         else if (shape.kind === "ball") this.scale.setScalar(shape.radius);
         else this.scale.set(shape.radius, shape.halfHeight, shape.radius);
-        const halfRoll = (part.roll ?? 0) / 2;
-        this.local.compose(this.position.set(...part.offset), this.partRotation.set(0, 0, Math.sin(halfRoll), Math.cos(halfRoll)), this.scale);
+        const halfRoll = (part.roll ?? 0) / 2, halfYaw = (part.yaw ?? 0) / 2;
+        this.partRotation.set(
+          -Math.sin(halfYaw) * Math.sin(halfRoll),
+          Math.sin(halfYaw) * Math.cos(halfRoll),
+          Math.cos(halfYaw) * Math.sin(halfRoll),
+          Math.cos(halfYaw) * Math.cos(halfRoll),
+        );
+        this.local.compose(this.position.set(...part.offset), this.partRotation, this.scale);
         mesh.setMatrixAt(index, this.local.premultiply(this.body));
         mesh.setColorAt(index, this.colorOf(part.materialId));
       }

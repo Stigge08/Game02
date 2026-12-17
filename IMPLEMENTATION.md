@@ -1,5 +1,20 @@
 # Implementation Status
 
+## Runtime map construction foundation — in progress
+
+- Added `shared/runtimeMap.ts` with an engine-neutral runtime map contract covering assets, upright Y-axis building yaw, structural components, unified spawn points, supplies, objectives, playable bounds and hierarchy.
+- Added shared validation for metadata, bounds, finite transforms, unique entity IDs, parent references/cycles, structural component dimensions/integrity and objective dimensions.
+- Added focused contract tests in `shared/runtimeMap.test.ts`.
+- Added `src/adapters/runtimeMapConversion.ts` to convert editor v6 maps into the shared runtime contract, preserving asset/building transforms, team ownership, hierarchy groups, spawn assignments, objective zones, supply variants and attached supply references.
+- Base Destruction conversion requires actual structural component data for at least one building per team. Decorative building GLBs without structural data cannot be treated as destructible.
+- Added `src/adapters/rendering/three/runtimeMapScene.ts` to construct the client-side scene from validated runtime definitions. It builds authored GLB assets, upright structural component visuals, objective zones and supply placeholders, and exposes per-component visibility updates for replicated damage.
+- Added `shared/runtimeMapWorld.ts` as a per-room geometry factory. It transforms structural components into world space, builds isolated `BrickIntegrity` state, yaw-oriented brick collider bounds, face-adjacency data, per-team brick indexes, spawn points, objectives, supplies and asset references. It does not yet install those colliders into `GameRoom`/`BoxSim` or start custom-map sessions.
+- Extended structural bricks and collider/ray/render/debris paths to preserve upright Y-axis building yaw. Face adjacency now uses oriented-box separating axes, and detached debris/rubble retains the authored heading. Structural support balance still uses world AABB footprints as an approximation for rotated supports and needs focused validation/refinement.
+- Removed the deprecated `base-hq-facade` Blender and GLB files and removed its Asset Library presence. `BaseBuildingArt` now generates lightweight cladding templates at runtime for the existing Base Destruction tower/depot art, so those buildings no longer depend on the prototype.
+- Still not implemented: wiring the per-room geometry factory into `GameRoom`/`BoxSim`, server-authoritative custom-map collision and damage lifecycle, complete mode setup and custom-map session loading. The client scene builder is a rendering adapter only; the geometry factory is not yet used by live rooms.
+- Verification not run in this environment: `npm test`, `npm run check`, `npm run build`, or browser/two-client playtests.
+
+
 ## Map Editor consolidated bounds, unified spawns and object naming
 
 - Consolidated automatic playable bounds and unified Spawn Point authoring into one change set. Bounds support Auto Fit/manual X/Z values, configurable padding, a visible ground outline, undo/redo and local JSON save/load. Bounds are editor visualization only; runtime boundary enforcement and physical perimeter walls are not implemented.
@@ -577,7 +592,7 @@ Verification not run for this branch: focused Deploy selection tests, full npm t
 ### Map Editor split asset preview and building category
 
 - Added an optional **Split Preview** mode to the Map Editor asset library. The searchable list remains alongside an isolated 3D preview; selecting an asset only previews it; **Drop in Front** places it automatically and **Place Manually** lets the user position and confirm it in the world. The compact library retains its existing one-click placement behavior.
-- Added a Buildings catalog category for assets discovered under `art/environment/`. This currently includes `field-outpost`, `radar-hq` and the `base-hq-facade` kit; the latter is a modular building-art asset rather than a complete standalone HQ.
+- Added a Buildings catalog category for assets discovered under `art/environment/`. The former `base-hq-facade` modular prototype has since been retired and removed; Base Destruction's tower/depot cladding is generated from runtime templates instead.
 - Added catalog classification regression assertions. Tests, type-check, build and browser preview/layout checks have not yet been run.
 - Documented category ownership and the maintenance rule: every catalog asset must resolve to an intentional category. Add or adjust rules in `src/presentation/assetBrowserCatalog.ts` (`AssetCategory` and `getAssetCategory`), keep both UI filter lists in sync, and add catalog classification tests. **Other** is reserved for reviewed exceptions, not missing rules.
 
@@ -786,3 +801,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added focused tests for open points, team restrictions, mixed assignments, empty eligibility and random-index bounds.
 - Custom Map Editor spawn markers are not yet loaded into live sessions; runtime custom-map construction remains a separate phase.
 - Verification not run in this environment: `npm test`, `npm run check`, `npm run build`, or browser/multiplayer playtesting. Owner playtesting remains required for initial Training Range deployment, respawn, objective-mode bot replacement and two-client joins.
+
+
+### Map Editor upright building rotation
+
+- Constrained building assets, legacy structure groups and groups containing buildings to yaw-only rotation. The Rotate gizmo exposes only the vertical Y axis for those selections, and Object Details shows only Rotation Y; Q/E remain 15-degree yaw controls.
+- Map loading normalizes X/Z tilt to zero for those objects while preserving Y heading. Non-building assets retain their existing three-axis rotation controls.
+- Added parser coverage for legacy tilted buildings/groups and verified that non-building asset rotations remain unchanged in the data-contract test. Automated tests, type-check, build and browser interaction have not yet been run for this increment.

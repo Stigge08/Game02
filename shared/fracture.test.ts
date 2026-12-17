@@ -6,6 +6,8 @@ import {
   BrickIntegrity,
   arenaBrickAdjacency,
   brickBlastHits,
+  brickBounds,
+  brickColliderBounds,
   connectedGroups,
   fractureComponent,
   fractureStructure,
@@ -39,6 +41,18 @@ describe("brick fracture grid", () => {
     expect(connectedGroups(buildingBricks.map(({ index }) => index), adjacency)).toHaveLength(3);
   });
 });
+
+  it("fractures upright buildings with world-space yaw and oriented brick colliders", () => {
+    const rotated = fractureComponent({ ...wall, yaw: Math.PI / 2 });
+    expect(rotated[0].yaw).toBeCloseTo(Math.PI / 2);
+    expect(rotated[0].position[0]).toBeCloseTo(0);
+    expect(rotated[0].position[2]).toBeCloseTo(0.875);
+    const bounds = brickBounds(rotated[0]);
+    expect(bounds.maxX - bounds.minX).toBeCloseTo(rotated[0].size[2]);
+    expect(bounds.maxZ - bounds.minZ).toBeCloseTo(rotated[0].size[0]);
+    expect(brickColliderBounds(rotated[0]).oriented?.qy).toBeCloseTo(Math.sin(Math.PI / 4));
+    expect(new BrickIntegrity(rotated).adjacency.every((neighbors) => neighbors.length > 0)).toBe(true);
+  });
 
 describe("brick integrity", () => {
   it("caps repairs at pristine integrity and does not rebuild detached bricks", () => {

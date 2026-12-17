@@ -81,7 +81,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
       const shape = box.oriented;
       const collider = shape
         ? RAPIER.ColliderDesc.cuboid(shape.sx / 2, shape.sy / 2, shape.sz / 2)
-          .setTranslation(shape.x, shape.y, shape.z).setRotation({ x: shape.qx, y: 0, z: shape.qz, w: shape.qw })
+          .setTranslation(shape.x, shape.y, shape.z).setRotation({ x: shape.qx, y: shape.qy ?? 0, z: shape.qz, w: shape.qw })
         : RAPIER.ColliderDesc.cuboid(
           (box.maxX - box.minX) / 2,
           (box.maxY - box.minY) / 2,

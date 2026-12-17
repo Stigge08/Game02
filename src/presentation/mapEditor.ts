@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
+import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
@@ -789,6 +789,7 @@ export class MapEditor {
     else { this.selectionBox.makeEmpty(); for (const object of this.getTransformTargets()) this.selectionBox.expandByObject(object.root); if (this.selectionBox.isEmpty()) this.transformPivot.position.copy(selected[0].root.position); else this.selectionBox.getCenter(this.transformPivot.position); }
     this.transformPivot.rotation.set(0, 0, 0); this.transformPivot.scale.set(1, 1, 1);
     this.transformPivot.updateMatrixWorld(true); this.transformControls.attach(this.transformPivot);
+    this.updateTransformAxisVisibility();
   }
   private updateSelectionHelper(): void {
     if (!this.selectedIds.size) {
@@ -856,9 +857,19 @@ export class MapEditor {
       this.inspector.append(assetName);
       this.renderObjectNameConfig(selected);
     }
+    const yawOnly = requiresYawOnlyRotation(this.getMapObjects(), selected.data.id);
+    if (yawOnly) {
+      const note = document.createElement("p");
+      note.className = "map-editor-asset-source-name";
+      note.textContent = "UPRIGHT · ROTATION AROUND Y AXIS ONLY";
+      this.inspector.append(note);
+    }
     const fields: Array<{ label: string; key: "position" | "rotation" | "scale"; axis: "x" | "y" | "z" }> = [];
     for (const key of ["position", "rotation", "scale"] as const) {
-      for (const axis of ["x", "y", "z"] as const) fields.push({ label: key + " " + axis.toUpperCase(), key, axis });
+      for (const axis of ["x", "y", "z"] as const) {
+        if (key === "rotation" && yawOnly && axis !== "y") continue;
+        fields.push({ label: key + " " + axis.toUpperCase(), key, axis });
+      }
     }
     for (const field of fields) {
       const row = document.createElement("label");
@@ -1211,6 +1222,10 @@ export class MapEditor {
   }
 
   private syncData(object: PlacedObject, refreshStatus = true): void {
+    if (requiresYawOnlyRotation(this.getMapObjects(), object.data.id)) {
+      object.root.rotation.x = 0;
+      object.root.rotation.z = 0;
+    }
     object.data.position = vectorTuple(object.root.position);
     object.data.rotation = vectorTuple(object.root.rotation);
     object.data.scale = vectorTuple(object.root.scale);
@@ -1831,12 +1846,25 @@ export class MapEditor {
   private setTransformMode(mode: "translate" | "rotate"): void {
     this.transformMode = mode;
     this.transformControls.setMode(mode);
+    this.updateTransformAxisVisibility();
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-transform]")) {
       const active = button.dataset.transform === mode;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     }
     this.applyTransformSnapping();
+  }
+
+  private selectionRequiresYawOnlyRotation(): boolean {
+    const objects = this.getMapObjects();
+    return this.getTransformTargets().some((object) => requiresYawOnlyRotation(objects, object.data.id));
+  }
+
+  private updateTransformAxisVisibility(): void {
+    const yawOnly = this.transformMode === "rotate" && this.selectionRequiresYawOnlyRotation();
+    this.transformControls.showX = !yawOnly;
+    this.transformControls.showY = true;
+    this.transformControls.showZ = !yawOnly;
   }
 
   private applyTransformSnapping(): void {

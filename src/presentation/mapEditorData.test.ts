@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASSET_CATALOG } from "./assetBrowserCatalog";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType, markerConfig?: MapObjectData["markerConfig"]): MapObjectData => ({
   id, kind: "marker", markerType, ...(markerConfig ? { markerConfig } : {}), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
@@ -216,6 +216,28 @@ describe("custom map file data", () => {
     expect(modes.find((mode) => mode.id === "checkpoint")?.missingRequirements)
       .toContain("Add a Team 1 spawn point (or place one inside a Team 1 group).");
     expect(modes.find((mode) => mode.id === "training-range")?.compatible).toBe(false);
+  });
+
+  it("keeps buildings and groups containing buildings upright when loading legacy rotations", () => {
+    const building = ASSET_CATALOG.find((asset) => asset.category === "buildings");
+    const prop = ASSET_CATALOG.find((asset) => asset.category === "props");
+    expect(building).toBeDefined();
+    expect(prop).toBeDefined();
+    const source = {
+      formatVersion: 6, id: "yaw-only", name: "Yaw only",
+      objects: [
+        { id: "team", kind: "group", name: "Team", position: [0, 0, 0], rotation: [0.4, 0.2, -0.3], scale: [1, 1, 1] },
+        { id: "building", kind: "asset", assetId: building!.id, parentId: "team", position: [1, 0, 0], rotation: [0.5, 1.2, -0.6], scale: [1, 1, 1] },
+        { id: "prop", kind: "asset", assetId: prop!.id, position: [2, 0, 0], rotation: [0.3, 0.7, -0.2], scale: [1, 1, 1] },
+      ],
+    };
+    const parsed = parseCustomMap(source);
+    expect(parsed.objects[0].rotation).toEqual([0, 0.2, 0]);
+    expect(parsed.objects[1].rotation).toEqual([0, 1.2, 0]);
+    expect(parsed.objects[2].rotation).toEqual([0.3, 0.7, -0.2]);
+    expect(requiresYawOnlyRotation(parsed.objects, "team")).toBe(true);
+    expect(requiresYawOnlyRotation(parsed.objects, "building")).toBe(true);
+    expect(requiresYawOnlyRotation(parsed.objects, "prop")).toBe(false);
   });
 
   it("round-trips placed asset and spawn transforms", () => {

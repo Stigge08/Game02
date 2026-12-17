@@ -11,6 +11,8 @@ export type StructuralComponent = {
   position: [number, number, number];
   size: [number, number, number];
   roll?: number;
+  /** Upright rotation around the world Y axis, in radians. */
+  yaw?: number;
   materialId: string;
   maxIntegrity: number;
   anchored: boolean;
