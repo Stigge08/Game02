@@ -16,6 +16,7 @@ import {
   CROUCH_EYE_HEIGHT,
   MESSAGES,
   PLAYER_MAX_HEALTH,
+  PLAYER_BODY_HEIGHT,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
   type BoxHitMessage,
@@ -131,7 +132,7 @@ import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shar
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
-import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
@@ -1145,7 +1146,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         round[key] = remaining;
         if (!baseShouldCollapse(remaining, total)) continue;
         round[key] = 0;
-        const structures = this.runtimeMapDefinition.entities.filter((entity) =>
+        const structures = this.runtimeMapDefinition.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "structure" }> =>
           entity.kind === "structure" && entity.team === team);
         const center = structures.length
           ? structures.reduce((sum, entity) => ({
@@ -1577,7 +1578,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (objective) return { x: objective.position[0], y: objective.position[1], z: objective.position[2] };
     }
     if (this.mode === "base-destruction") {
-      const structures = this.runtimeMapDefinition.entities.filter((entity) =>
+      const structures = this.runtimeMapDefinition.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "structure" }> =>
         entity.kind === "structure" && entity.team === (team === 1 ? 2 : 1));
       if (structures.length) return structures.reduce((sum, entity) => ({
         x: sum.x + entity.transform.position[0] / structures.length,
