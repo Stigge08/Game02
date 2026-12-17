@@ -7,10 +7,7 @@ import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
   structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Object3D>>;
-  setEntityVisible(entityId: string, visible: boolean): void {
-    const root = roots.get(entityId);
-    if (root) root.visible = visible;
-  },
+  setEntityVisible(entityId: string, visible: boolean): void;
   setStructuralComponentVisible(entityId: string, componentId: string, visible: boolean): void;
   dispose(): void;
 }>;
@@ -202,6 +199,10 @@ export async function buildRuntimeMapScene(
   return {
     roots,
     structuralComponents,
+    setEntityVisible(entityId, visible) {
+      const root = roots.get(entityId);
+      if (root) root.visible = visible;
+    },
     setStructuralComponentVisible(entityId, componentId, visible) {
       const component = structuralComponents.get(entityId)?.get(componentId);
       if (component) component.visible = visible;
