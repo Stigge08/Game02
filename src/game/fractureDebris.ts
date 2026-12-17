@@ -82,7 +82,7 @@ export function chipParts(brick: Brick, count: 1 | 2 | 4 | 8): { center: Tuple; 
         };
         const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
         const rotated = rotateRubbleVector(local, {
-          qx: -Math.sin(halfYaw) * Math.sin(halfRoll),
+          qx: Math.sin(halfYaw) * Math.sin(halfRoll),
           qy: Math.sin(halfYaw) * Math.cos(halfRoll),
           qz: Math.cos(halfYaw) * Math.sin(halfRoll),
           qw: Math.cos(halfYaw) * Math.cos(halfRoll),
@@ -328,7 +328,7 @@ export class FractureDebris implements FractureDebrisPort {
       if (part.roll || part.yaw) {
         const halfRoll = (part.roll ?? 0) / 2, halfYaw = (part.yaw ?? 0) / 2;
         desc.setRotation({
-          x: -Math.sin(halfYaw) * Math.sin(halfRoll),
+          x: Math.sin(halfYaw) * Math.sin(halfRoll),
           y: Math.sin(halfYaw) * Math.cos(halfRoll),
           z: Math.cos(halfYaw) * Math.sin(halfRoll),
           w: Math.cos(halfYaw) * Math.cos(halfRoll),
