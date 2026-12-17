@@ -61,7 +61,7 @@ function createObjectiveVisual(entity: Extract<RuntimeMapEntity, { kind: "object
   root.position.set(...entity.position);
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(entity.radius, VISUALS.objective.ringWidth, VISUALS.objective.ringTubeSegments, VISUALS.objective.ringSegments),
-    new THREE.MeshToonMaterial({ color: 0xb48ad5 }),
+    new THREE.MeshToonMaterial({ color: VISUALS.objective.color }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = VISUALS.objective.floorOffset;
