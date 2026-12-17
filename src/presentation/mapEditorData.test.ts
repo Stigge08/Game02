@@ -203,9 +203,33 @@ describe("custom map file data", () => {
     ]);
     expect(modes.find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
     expect(modes.find((mode) => mode.id === "base-destruction")?.missingRequirements)
-      .toContain("Assign at least one building to Team 1.");
+      .toContain("Assign at least one Blender-authored structural building to Team 1.");
     expect(parseCustomMap({ ...createEmptyMap(), objects: [teamOneGroup, inheritedOne, botOnly] }).objects)
       .toEqual([teamOneGroup, inheritedOne, botOnly]);
+  });
+
+  it("marks Base Destruction ready only for team-owned Blender structural assets", () => {
+    const complete = createEmptyMap("Authored base");
+    complete.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "outpost", kind: "asset", assetId: "field-outpost", teamOwner: 1,
+        position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq", kind: "asset", assetId: "radar-hq", teamOwner: 2,
+        position: [-10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    expect(evaluateMapModeCompatibility(complete.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
+
+    const decorative = createEmptyMap("Decorative base");
+    decorative.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "one", kind: "asset", assetId: "barricade", teamOwner: 1,
+        position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "two", kind: "asset", assetId: "barricade", teamOwner: 2,
+        position: [-10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    expect(evaluateMapModeCompatibility(decorative.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(false);
   });
 
   it("does not treat a bot-only spawn as a team spawn", () => {
