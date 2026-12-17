@@ -24,7 +24,7 @@ export type RuntimeMapTransform = Readonly<{
 export type RuntimeMapEntity =
   | Readonly<{ id: string; kind: "group"; parentId?: string; team?: 1 | 2 | null }>
   | Readonly<{ id: string; kind: "asset"; assetId: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; rotationConstraint: "free" | "yaw" }>
-  | Readonly<{ id: string; kind: "structure"; profileId: string; transform: RuntimeMapTransform; parentId?: string; team: 1 | 2; components: readonly StructuralComponent[] }>
+  | Readonly<{ id: string; kind: "structure"; profileId: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; visualEntityId?: string; components: readonly StructuralComponent[] }>
   | Readonly<{ id: string; kind: "spawn-point"; spawn: SpawnPoint; parentId?: string }>
   | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; transform: RuntimeMapTransform; parentId?: string; attachmentParentId?: string }>
   | Readonly<{ id: string; kind: "objective"; position: readonly [number, number, number]; radius: number; occupancyHeight: number; parentId?: string }>;
@@ -117,6 +117,10 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
   }
   for (const entity of map.entities) {
     if (entity.parentId && !byId.has(entity.parentId)) throw new Error("Runtime map entity references a missing parent.");
+    if (entity.kind === "structure" && entity.visualEntityId) {
+      const visual = byId.get(entity.visualEntityId);
+      if (!visual || visual.kind !== "asset") throw new Error("Structural visuals must reference an authored asset entity.");
+    }
     if (entity.kind === "supply" && entity.attachmentParentId) {
       const parent = byId.get(entity.attachmentParentId);
       if (!parent || parent.kind !== "structure") throw new Error("Attached supplies must reference a structural parent.");
