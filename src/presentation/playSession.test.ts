@@ -40,6 +40,12 @@ describe("mode-specific map selection", () => {
     expect(browseMode).not.toContain("showNotice");
   });
 
+  it("provides a confirmed remove action on imported map cards", () => {
+    expect(playSessionSource).toContain('className = "custom-map-remove"');
+    expect(playSessionSource).toContain('window.confirm(`Remove "${map.name}" from this browser? This cannot be undone.`)');
+    expect(playSessionSource).toContain("removeCustomMapFromLibrary(window.localStorage, map.id)");
+  });
+
   it("keeps imported maps in the same full-card gallery as the official map", () => {
     expect(pageHtml).toContain('id="custom-map-list"');
     expect(pageHtml).toContain('id="map-card"');
