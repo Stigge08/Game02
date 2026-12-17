@@ -62,6 +62,18 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
   return definition;
 }
 
+function resolveStructuralParentId(objects: readonly MapObjectData[], parentId?: string): string | undefined {
+  let currentId = parentId;
+  while (currentId) {
+    const parent = objects.find((object) => object.id === currentId);
+    if (!parent) return undefined;
+    if (parent.kind === "structure-group") return parent.id;
+    if (parent.kind === "asset" && AUTHORED_STRUCTURE_PROFILES[parent.assetId ?? ""]) return parent.id + ":structure";
+    currentId = parent.parentId;
+  }
+  return undefined;
+}
+
 function convertObject(
   object: MapObjectData,
   objects: readonly MapObjectData[],
@@ -156,6 +168,7 @@ function convertObject(
       transform: { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] },
       team: resolveMapObjectTeam(objects, object.id),
       parentId: object.parentId,
+      attachmentParentId: resolveStructuralParentId(objects, object.parentId),
     };
   }
   if (type === "objective" && config.kind === "objective") {
