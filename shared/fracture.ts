@@ -53,7 +53,7 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
   const yaw = component.yaw ?? 0;
   const halfRoll = roll / 2, halfYaw = yaw / 2;
   const q = {
-    x: -Math.sin(halfYaw) * Math.sin(halfRoll),
+    x: Math.sin(halfYaw) * Math.sin(halfRoll),
     y: Math.sin(halfYaw) * Math.cos(halfRoll),
     z: Math.cos(halfYaw) * Math.sin(halfRoll),
     w: Math.cos(halfYaw) * Math.cos(halfRoll),
@@ -104,7 +104,7 @@ export function fractureStructure(components: readonly StructuralComponent[]): B
 function brickQuaternion(brick: Pick<Brick, "roll" | "yaw">) {
   const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
   return {
-    qx: -Math.sin(halfYaw) * Math.sin(halfRoll),
+    qx: Math.sin(halfYaw) * Math.sin(halfRoll),
     qy: Math.sin(halfYaw) * Math.cos(halfRoll),
     qz: Math.cos(halfYaw) * Math.sin(halfRoll),
     qw: Math.cos(halfYaw) * Math.cos(halfRoll),
