@@ -1156,7 +1156,11 @@ export class MapEditor {
       row.append(input); body.append(row);
     };
     if (config.kind === "spawn-point") {
-      addSelect("SPAWN ASSIGNMENT", config.assignment, [["inherit", "Inherit from parent"], ["team-1", "Team 1"], ["team-2", "Team 2"], ["bot", "Bot-only"]], (value) => update({ ...config, assignment: value as typeof config.assignment }));
+      addSelect("SPAWN ASSIGNMENT", config.assignment, [["inherit", "Inherit from parent"], ["team-1", "Team 1"], ["team-2", "Team 2"], ["bot", "Bot-only"]], (value) => {
+        const assignment = value as "inherit" | "team-1" | "team-2" | "bot";
+        if (assignment === "bot") update({ kind: "spawn-point", assignment, botTeam: config.assignment === "bot" ? config.botTeam : 1, classId: config.assignment === "bot" ? config.classId : "assault" });
+        else update({ kind: "spawn-point", assignment });
+      });
       const note = document.createElement("p");
       note.textContent = config.assignment === "inherit" ? "Inherits Team Ownership from its parent group. Team spawn points can be used by both players and bots on that team." : config.assignment === "bot" ? "Reserved for bots only. Team spawn points can also be used by bots." : "Available to players and bots assigned to this team.";
       body.append(note);
@@ -1169,7 +1173,7 @@ export class MapEditor {
     } else if (config.kind === "objective") {
       addNumber("CAPTURE RADIUS · M", config.radius, 0.5, 50, 0.5, (value) => update({ ...config, radius: value }));
       addNumber("OCCUPANCY HEIGHT · M", config.occupancyHeight, 0.5, 10, 0.25, (value) => update({ ...config, occupancyHeight: value }));
-      const note = document.createElement("p"); note.textContent = "Capture duration and scoring remain governed by the selected mode rules."; this.inspector.append(note);
+      const note = document.createElement("p"); note.textContent = "Capture duration and scoring remain governed by the selected mode rules."; body.append(note);
     }
   }
 
