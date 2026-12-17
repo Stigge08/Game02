@@ -40,6 +40,8 @@ This does **not** mean public map hosting, a central map browser, automatic shar
 - [ ] Unknown or missing asset IDs are handled safely; importing a map must not crash or silently substitute an unrelated asset.
 - [ ] Importing or selecting a map does not mutate the source file or replace an official map.
 
+Owner acceptance: Sections 1 and 2 were confirmed complete by the project owner. The checks are marked complete based on that acceptance; this documentation update does not claim additional automated verification.
+
 ## 3. Deploy and runtime loading
 
 - [x] Imported maps appear in the map gallery and show the correct name/preview/compatibility state.
