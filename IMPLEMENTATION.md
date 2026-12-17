@@ -825,3 +825,9 @@ Implemented on `feature/global-unified-spawn-system`.
 
 - The `legacy-targets` development fixture retains its target roster but explicitly uses an empty physics-box list instead of inheriting the standard Training Range boxes and barrels.
 - Added a focused regression assertion. Automated tests, type-check and build have not yet been run for this increment.
+
+
+### Imported custom-map starter prop isolation
+
+- Fixed the client physics mirror so an imported runtime map hides standard Training Range boxes and barrels that have no matching server-owned box snapshot. Server-replicated host-spawned props remain visible; official Training Range defaults remain unchanged.
+- Added focused tests for snapshot authority and missing-box behavior. Automated tests, type-check, build and browser playtesting have not yet been run for this increment.
