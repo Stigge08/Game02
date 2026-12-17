@@ -1619,7 +1619,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const pointZ = objectivePosition?.[2] ?? CHECKPOINT_POINT.z;
       const pointRadius = objective?.kind === "objective" ? objective.radius : CHECKPOINT_POINT.radius;
       const point = this.mode === "checkpoint" && Math.hypot(actor.x - pointX, actor.z - pointZ) < pointRadius
-        ? { x: pointX + (actor.team === 1 ? -0.75 : 0.75), y: 0, z: pointZ } : undefined;
+        ? { x: pointX + (actor.team === 1 ? -CHECKPOINT_RULES.botApproachOffset : CHECKPOINT_RULES.botApproachOffset), y: 0, z: pointZ } : undefined;
       const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
