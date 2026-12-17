@@ -852,3 +852,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Removed the official map's separate Select Map button. The official card now uses the same full-card click, Enter/Space keyboard activation, hover highlight and focus highlight as compatible imported-map cards.
 - The official 3D preview remains draggable to orbit; a drag does not select the map, while a simple click on the preview selects it. Change Map returns focus to the full card.
 - Updated the gallery test to assert the separate Select Map button is absent. Automated tests, type-check, build and browser interaction have not yet been run; owner verification remains required.
+
+
+### Custom map compatibility notice lifecycle
+
+- Clear the map-gallery notice whenever the user browses or switches modes, so an old incompatibility warning cannot remain visible with no map selected or in a mode where the map is supported.
+- If a previously selected custom map cannot be carried into the destination mode, show the compatibility notice again for that mode. Import-time and validation errors continue to use the same notice area.
+- Added a regression assertion for notice clearing at the start of mode-gallery rebuilding. Automated tests, type-check, build and owner browser verification have not yet been run.
