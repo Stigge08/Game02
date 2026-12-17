@@ -49,3 +49,13 @@ export function chooseSpawnPoint(
   const index = Math.floor(normalized * points.length);
   return points[index].position;
 }
+
+/** Canonical live Training Range player locations, represented using the unified inherited assignment. */
+export const TRAINING_RANGE_SPAWN_POINTS = makeSpawnPoints("training-player", "inherit", [
+  { x: 0, y: 0, z: 11 },
+  { x: -12, y: 0, z: 11 },
+  { x: 12, y: 0, z: 11 },
+  { x: -14, y: 0, z: 0 },
+  { x: 14, y: 0, z: 0 },
+  { x: 0, y: 0, z: -14 },
+]);
