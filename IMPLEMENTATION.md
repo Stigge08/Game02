@@ -34,6 +34,13 @@
 - Remaining scope: editable terrain and terrain collision, procedural map generation, publishing, collision profiles for non-structural decorative/prop assets, and advanced bot navigation. Blender-authored structural assets have full structural collision; ordinary visual-only GLBs do not gain collision implicitly.
 - Baseline verification before the current Deploy-flow correction: the owner reported `npm test` passing all 902 tests across 117 files, with `npm run check` and `npm run build` also passing. The custom-map library and deployment changes in this update still require local test execution and browser/two-client acceptance. Do not treat this correction as verified until those checks pass.
 
+## Runtime-map destruction and prop collision — implemented in source, verification pending
+
+- Runtime-map window panes now use the existing bounded fracture-debris system when an authoritative pane-destruction update arrives. Pane components still use their existing single gameplay collider; the client spawns the same small glass shard presentation used by Base Destruction. Late-join state restoration does not create duplicate shards.
+- Authored wooden and explosive barrel assets now receive matching server and client solid collision derived from their map transforms, so players and weapon traces cannot pass through them.
+- These authored-map barrel colliders are currently fixed blockers, not dynamic/pushable physics bodies. Full barrel interaction parity with the official physics barrels remains outstanding.
+- Added focused runtime-world and server-physics tests. Tests, type-check, build and browser playtesting have not yet been run for this change. Keep the Section 4 dynamic-prop/destruction gate unchecked until the owner verifies the full interaction behavior.
+
 ## Map Editor consolidated bounds, unified spawns and object naming
 
 - Consolidated automatic playable bounds and unified Spawn Point authoring into one change set. Bounds support Auto Fit/manual X/Z values, configurable padding, a visible ground outline, undo/redo and local JSON save/load. The authoritative server enforces the saved X/Z bounds for custom runtime sessions. Bounds remain separate from optional physical perimeter walls; no perimeter wall geometry is created.
