@@ -130,6 +130,41 @@ describe("custom map file data", () => {
     expect(() => parseCustomMap(invalidSpawn)).toThrow(/invalid spawn point settings/);
   });
 
+
+  it("uses one spawn point with inherited, team and bot-only assignments", () => {
+    const inherited = spawn("inherited");
+    const botOnly = spawn("bot-only", "bot");
+    const teamOneGroup: MapObjectData = {
+      id: "team-one", kind: "group", name: "Team 1", teamOwner: 1,
+      position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    };
+    const teamTwoGroup: MapObjectData = {
+      id: "team-two", kind: "group", name: "Team 2", teamOwner: 2,
+      position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    };
+    const inheritedOne = { ...inherited, id: "inherited-one", parentId: "team-one" };
+    const inheritedTwo = { ...inherited, id: "inherited-two", parentId: "team-two" };
+    const modes = evaluateMapModeCompatibility([
+      teamOneGroup, teamTwoGroup, inheritedOne, inheritedTwo, botOnly,
+      marker("objective", "objective"),
+    ]);
+    expect(modes.find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
+    expect(modes.find((mode) => mode.id === "base-destruction")?.missingRequirements)
+      .toContain("Assign at least one building to Team 1.");
+    expect(parseCustomMap({ ...createEmptyMap(), objects: [inheritedOne, botOnly] }).objects)
+      .toEqual([inheritedOne, botOnly]);
+  });
+
+  it("does not treat a bot-only spawn as a team spawn", () => {
+    const modes = evaluateMapModeCompatibility([
+      spawn("bot-one", "bot"),
+      marker("objective", "objective"),
+    ]);
+    expect(modes.find((mode) => mode.id === "checkpoint")?.missingRequirements)
+      .toContain("Add a Team 1 spawn point (or place one inside a Team 1 group).");
+    expect(modes.find((mode) => mode.id === "training-range")?.compatible).toBe(true);
+  });
+
   it("round-trips placed asset and spawn transforms", () => {
     const map = createEmptyMap();
     map.objects.push(
