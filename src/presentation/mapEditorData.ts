@@ -161,7 +161,7 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     checks.filter((check) => !check.valid).map((check) => check.description);
 
   const trainingMissing = requirements([
-    { valid: spawnPoints.length > 0, description: "Add at least one spawn point." },
+    { valid: spawnPoints.some((object) => (object.markerConfig ?? defaultMarkerConfig("spawn-point"))?.kind === "spawn-point" && (object.markerConfig ?? defaultMarkerConfig("spawn-point"))?.assignment !== "bot"), description: "Add at least one player-usable spawn point." },
   ]);
   const checkpointMissing = requirements([
     { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
@@ -204,7 +204,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
   if (!value || typeof value !== "object") throw new Error("Map file must contain a JSON object.");
   const candidate = value as Record<string, unknown>;
   if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== 4 && candidate.formatVersion !== 5 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
-    throw new Error("Unsupported map file version. Expected version 1, 2, 3, 4 or " + MAP_FILE_FORMAT_VERSION + ".");
+    throw new Error("Unsupported map file version. Expected version 1, 2, 3, 4, 5 or " + MAP_FILE_FORMAT_VERSION + ".");
   }
   if (typeof candidate.id !== "string" || !candidate.id.trim() ||
       typeof candidate.name !== "string" || !candidate.name.trim() ||
