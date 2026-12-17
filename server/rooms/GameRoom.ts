@@ -1459,12 +1459,12 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private get objectiveSpawns(): Readonly<Record<Team, readonly SpawnPoint[]>> | undefined {
     if (this.mode === "base-destruction") return {
-      1: makeSpawnPoints("base-team-1", 1, BASE_SPAWNS[1]),
-      2: makeSpawnPoints("base-team-2", 2, BASE_SPAWNS[2]),
+      1: makeSpawnPoints("base-team-1", "team-1", BASE_SPAWNS[1]),
+      2: makeSpawnPoints("base-team-2", "team-2", BASE_SPAWNS[2]),
     };
     if (this.mode === "checkpoint") return {
-      1: makeSpawnPoints("checkpoint-team-1", 1, CHECKPOINT_SPAWNS[1]),
-      2: makeSpawnPoints("checkpoint-team-2", 2, CHECKPOINT_SPAWNS[2]),
+      1: makeSpawnPoints("checkpoint-team-1", "team-1", CHECKPOINT_SPAWNS[1]),
+      2: makeSpawnPoints("checkpoint-team-2", "team-2", CHECKPOINT_SPAWNS[2]),
     };
   }
 
