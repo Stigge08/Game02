@@ -40,6 +40,11 @@ export function eligibleSpawnPoints(points: readonly SpawnPoint[], actor: SpawnA
   });
 }
 
+/** Training Range players may use every authored spawn except locations reserved for bots. */
+export function eligibleTrainingRangeSpawnPoints(points: readonly SpawnPoint[]): readonly SpawnPoint[] {
+  return points.filter((point) => point.assignment !== "bot-only");
+}
+
 /** Server-side selection primitive shared by initial deployment and respawn. */
 export function chooseSpawnPoint(
   points: readonly SpawnPoint[],
