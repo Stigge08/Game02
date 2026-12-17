@@ -1524,6 +1524,7 @@ const officialMapObjects: THREE.Object3D[] = [];
 let officialColliderCount = 0;
 let officialShotBlockers: THREE.Object3D[] = [];
 let runtimeMapWorld: RuntimeMapWorld | undefined;
+let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
 let runtimeMapLoadGeneration = 0;
 let runtimeMapMeshes = new Set<THREE.Object3D>();
@@ -1817,6 +1818,13 @@ function syncRuntimeMapStructureVisibility(): void {
       runtimeMapScene.setStructuralComponentVisible(entityId, componentId, intact);
     }
   }
+  for (const supply of runtimeMapDefinition?.entities ?? []) {
+    if (supply.kind !== "supply" || !supply.attachmentParentId) continue;
+    const components = runtimeMapWorld.componentBrickIds.get(supply.attachmentParentId);
+    const standing = !!components && [...components.values()].some((indexes) =>
+      indexes.some((index) => runtimeMapWorld!.bricks[index].kind !== "pane" && runtimeMapWorld!.integrity.isIntact(index)));
+    runtimeMapScene.setEntityVisible(supply.id, standing);
+  }
   const nonMapBlockers = shotBlockers.filter((blocker) => !runtimeMapMeshes.has(blocker));
   shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers,
     ...[...runtimeMapMeshes].filter(isObjectEffectivelyVisible));
@@ -1829,6 +1837,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapWorld = undefined;
+    runtimeMapDefinition = undefined;
     runtimeMapMeshes.clear();
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
@@ -1843,6 +1852,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   const nextWorld = buildRuntimeMapWorld(map);
   nextWorld.integrity.restore(brickSnapshot);
   runtimeMapWorld = nextWorld;
+  runtimeMapDefinition = map;
   try {
     const nextScene = await buildRuntimeMapScene(map, scene);
     if (generation !== runtimeMapLoadGeneration) {
