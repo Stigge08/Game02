@@ -23,7 +23,7 @@ export function validatePose(
   reported: PoseMessage,
   elapsedSeconds: number,
   maxY: number = ARENA_LIMITS.maxY,
-  bounds: Pick<typeof ARENA_LIMITS, "minX" | "maxX" | "minZ" | "maxZ"> = ARENA_LIMITS,
+  bounds: Readonly<{ minX: number; maxX: number; minZ: number; maxZ: number }> = ARENA_LIMITS,
 ): PoseMessage {
   let x = clamp(reported.x, bounds.minX, bounds.maxX);
   let y = clamp(reported.y, ARENA_LIMITS.minY, maxY);
