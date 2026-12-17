@@ -123,8 +123,7 @@ export class BoxSim {
 
   static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
     arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES): Promise<BoxSim> {
-    // PhysicsSandbox registers the ground collider before authored static colliders.
-    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length + 1, bricks, boxes);
+    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length, bricks, boxes);
   }
 
   moveSoldier(id: string, delta: Vec3): Vec3 | undefined {
