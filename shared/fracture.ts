@@ -75,7 +75,7 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
         ];
         const extentY = (Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) * size[1] +
           Math.abs(2 * (q.x * q.y + q.z * q.w)) * size[0] +
-          Math.abs(2 * (q.y * q.z + q.x * q.w)) * size[2]) / 2;
+          Math.abs(2 * (q.y * q.z - q.x * q.w)) * size[2]) / 2;
         bricks.push({
           index: firstIndex + bricks.length,
           key: `${component.id}/${ix},${iy},${iz}`,
