@@ -40,11 +40,11 @@ describe("runtime map server physics", () => {
       const collider = physics.boxes.sandbox.staticColliders[brick.index];
       expect(physics.boxes.brickIndexForCollider(collider.handle)).toBe(brick.index);
       const hit = physics.boxes.sandbox.world.castRay(
-        new RAPIER.Ray({ x: 0, y: 1, z: 3 }, { x: 0, y: 0, z: -1 }), 6, true,
+        new RAPIER.Ray({ x: 3, y: brick.position[1], z: brick.position[2] }, { x: -1, y: 0, z: 0 }), 6, true,
       );
       expect(hit).not.toBeNull();
       expect(hit!.collider.handle).toBe(collider.handle);
-      expect(physics.boxes.brickBlastExposed({ x: 0, y: 1, z: 3 }, brick.index, { x: 0, y: 1, z: 0 })).toBe(true);
+      expect(physics.boxes.brickBlastExposed({ x: 3, y: brick.position[1], z: brick.position[2] }, brick.index, { x: brick.position[0], y: brick.position[1], z: brick.position[2] })).toBe(true);
     } finally {
       physics.dispose();
     }
@@ -56,12 +56,12 @@ describe("runtime map server physics", () => {
       const brick = physics.world.bricks.reduce((best, candidate) =>
         Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
         Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
-      const origin = { x: 0, y: 1, z: 3 };
-      expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: 0, y: 1, z: 0 })).toBe(true);
+      const origin = { x: 3, y: brick.position[1], z: brick.position[2] };
+      expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: brick.position[0], y: brick.position[1], z: brick.position[2] })).toBe(true);
       physics.boxes.setBrickIntact(brick.index, false);
       expect(physics.boxes.isBrickIntact(brick.index)).toBe(false);
       expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: 0, y: 1, z: 0 })).toBe(false);
-      const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray(origin, { x: 0, y: 0, z: -1 }), 6, true);
+      const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray(origin, { x: -1, y: 0, z: 0 }), 6, true);
       expect(hit).toBeNull();
     } finally {
       physics.dispose();
