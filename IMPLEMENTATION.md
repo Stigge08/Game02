@@ -1,5 +1,17 @@
 # Implementation Status
 
+## Map Editor consolidated bounds, unified spawns and object naming
+
+- Consolidated automatic playable bounds and unified Spawn Point authoring into one change set. Bounds support Auto Fit/manual X/Z values, configurable padding, a visible ground outline, undo/redo and local JSON save/load. Bounds are editor visualization only; runtime boundary enforcement and physical perimeter walls are not implemented.
+- Map format v6 combines bounds data and unified spawn assignment. Existing v1-v5 maps migrate in memory; legacy Player, Team 1, Team 2 and Bot spawn markers become Spawn Points while retaining their intended assignment.
+- The editor exposes one Spawn Point placement option. Assignment defaults to Inherit from parent, with Team 1, Team 2 and optional Bot-only choices. Team-assigned points can serve both players and bots; Bot-only points are dedicated bot locations with team/class settings.
+- Training Range authoring readiness uses only player-usable unified Spawn Points (inherit, Team 1 or Team 2); Bot-only is not sufficient. Checkpoint and Base Destruction require an effective Spawn Point for each team. This is custom-map authoring validation only; the live Training Range server spawn/host-control workflow remains separately owned by shared/trainingRange.ts and server/rooms/GameRoom.ts.
+- Added editable object names for placed assets while keeping the original catalogue asset name visible in Object Details. Custom names are stored in the map file independently of the asset ID.
+- Added independent minimize controls to the Playable Bounds overlay and Gameplay Settings section. All new editor panels/tool groups must include their own minimize/expand control.
+- Preserved the latest main-branch Split View sizing rules while adding bounds styles; the selected Object Details / Transform Tools split still requires browser confirmation.
+- Automated tests cover bounds parsing, v1-v5 migration, legacy spawn migration, spawn assignment compatibility and custom object-name round-tripping. Tests, type-check and build have not been run for this consolidated branch; owner browser review remains pending.
+
+
 `npm run assets:export` exports uncommitted Radar HQ and Field Outpost Blender edits and reports unsupported scenes without overwriting them. The no-edit path and a mixed Radar HQ/unsupported run were verified with a temporary asset workspace.
 
 This page records current implementation and executed verification evidence. Historical cleanup notes and earlier results are retained below and in [the archived implementation ledger](documentation/archive/implementation-history-2026-12-14.md); they are not substitutes for verification of later changes.
@@ -25,7 +37,7 @@ This page records current implementation and executed verification evidence. His
 ## Map Editor mode compatibility
 
 - Added a live, derived mode-content check to the local Map Editor. One map can qualify for Training Range and Checkpoint at the same time; requirements are recalculated from its spawn/objective markers and are not stored as a manually editable mode list.
-- Training Range requires a player-spawn marker. Checkpoint requires Team 1 and Team 2 spawns plus an objective point. Base Destruction remains incomplete because the current map format cannot represent team-owned destructible HQ structures; the editor reports that limitation rather than presenting a false pass.
+- Training Range requires a player-usable unified Spawn Point. Checkpoint requires effective Team 1 and Team 2 Spawn Points plus an objective point. Base Destruction requires effective Team 1 and Team 2 Spawn Points plus one team-owned building per side.
 - These checks indicate authoring-content readiness only. Custom map files are still local JSON and are not loaded by the gameplay server.
 - Added focused compatibility tests. Tests, type-check, build and browser review have not been run in this environment.
 
@@ -92,7 +104,7 @@ Player muzzle effects use shared explosion-style fire and smoke textures with we
 ## Full-screen local Map Editor — initial implementation
 
 - Added a full-screen editor launched from Settings > Tools. It is separate from the gameplay scene and uses the existing authored-asset catalogue rather than a second asset inventory.
-- The initial workspace supports authored GLB placement, player/team/bot spawn markers, ammo/medical supply markers, objective markers, selection, ground-plane dragging, numeric position/rotation/scale editing, Q/E rotation, hierarchy, duplicate/delete and local JSON save/open.
+- The initial workspace supports authored GLB placement, unified Spawn Point markers (inherit, Team 1, Team 2 or Bot-only), ammo/medical supply markers, objective markers, selection, ground-plane dragging, numeric position/rotation/scale editing, Q/E rotation, hierarchy, duplicate/delete and local JSON save/open.
 - Added a versioned map-file parser and focused tests for empty-map creation, asset/spawn transform round-tripping, unsupported versions and invalid transforms.
 - Local map files reference catalogue asset IDs; no model binaries are copied into the map. The editor does not upload maps, change official map definitions or mutate active server-owned worlds.
 - Automated tests, type-check and production build have not been executed in this environment. Browser verification of full-screen layout, camera controls, model loading and save/open remains pending owner playtest. Runtime gameplay construction and map-server validation are future phases.
