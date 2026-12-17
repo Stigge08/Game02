@@ -49,8 +49,8 @@ const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 
 function brickAt(componentId: string, x: number, y: number) {
   const brick = ARENA_BRICKS.find((candidate) => candidate.componentId === componentId &&
-    Math.abs(candidate.position[0] - x) <= candidate.size[0] / 2 &&
-    Math.abs(candidate.position[1] - y) <= candidate.size[1] / 2);
+    Math.abs(candidate.position[0] - x) <= candidate.size[0] / 2 + 1e-6 &&
+    Math.abs(candidate.position[1] - y) <= candidate.size[1] / 2 + 1e-6);
   if (!brick) throw new Error(`No brick of ${componentId} at ${x}, ${y}`);
   return brick;
 }
