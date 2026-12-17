@@ -381,7 +381,13 @@ network = serverUrl
         if (snapshot.result) sessionMenu.showResults(snapshot.result, network?.localId);
         followServerBoxes(1, true);
         fractureDebris?.clear();
-        applyBrickChanges(bricks.restore(snapshot.bricks), undefined, false);
+        if (snapshot.runtimeMap) {
+          void applyRuntimeMap(snapshot.runtimeMap, snapshot.bricks).catch((error) =>
+            sessionMenu.showNotice(`Custom map could not be loaded: ${error instanceof Error ? error.message : String(error)}`));
+        } else {
+          void applyRuntimeMap(undefined);
+          applyBrickChanges(bricks.restore(snapshot.bricks), undefined, false);
+        }
         updatePlayerCamera(0);
         updateHud();
       },
@@ -412,6 +418,8 @@ network = serverUrl
           }
           ragdollSystem?.remove(target.id);
         }
+        runtimeMapWorld?.integrity.restore([]);
+        syncRuntimeMapStructureVisibility();
         spawnTargetRigs();
         for (const id of remotePlayerPositions.keys()) {
           remotePlayers?.remove(id);
@@ -805,6 +813,11 @@ network = serverUrl
       onRubble: addServerRubble,
       onRubbleRemove: removeServerRubble,
       onBricks: (updates) => {
+        if (runtimeMapWorld) {
+          runtimeMapWorld.integrity.assign(updates);
+          syncRuntimeMapStructureVisibility();
+          return;
+        }
         // Late-join state arrives without a fracture impact, so it hides bricks without spawning pieces.
         const now = performance.now();
         const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
@@ -1815,6 +1828,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
 
   const nextWorld = buildRuntimeMapWorld(map);
   nextWorld.integrity.restore(brickSnapshot);
+  runtimeMapWorld = nextWorld;
   try {
     const nextScene = await buildRuntimeMapScene(map, scene);
     if (generation !== runtimeMapLoadGeneration) {
@@ -1838,7 +1852,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
         { x: brick.size[0], y: brick.size[1], z: brick.size[2] },
       );
       if (!collider) continue;
-      collider.setRotation(brickQuaternion(brick));
+      const rotation = brickQuaternion(brick);
+      collider.setRotation({ x: rotation.qx, y: rotation.qy, z: rotation.qz, w: rotation.qw });
       runtimeMapColliders.push(collider);
       if (brick.kind !== "pane") {
         // The GLB component is the visual source; the collider remains authoritative on the server.
