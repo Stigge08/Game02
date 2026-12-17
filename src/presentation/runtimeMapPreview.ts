@@ -42,7 +42,7 @@ export class RuntimeMapPreview {
     const depth = map.bounds.maxZ - map.bounds.minZ;
     let maxY = 3;
     for (const entity of map.entities) {
-      if (entity.transform) {
+      if ("transform" in entity && entity.transform) {
         const y = entity.transform.position[1];
         maxY = Math.max(maxY, y + Math.max(...entity.transform.scale) * 4);
       } else if (entity.kind === "objective") {
