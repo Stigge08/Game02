@@ -39,6 +39,7 @@ import { PLAYER_MOVEMENT_TUNING } from "./game/playerMovementTuning";
 import { separateFromHostiles } from "../shared/actorSeparation";
 import type { FractureDebris } from "./game/fractureDebris";
 import { findPickupTarget } from "./game/pickupTarget";
+import { resolveServerBoxActive } from "./game/serverBoxVisibility";
 import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
@@ -4054,8 +4055,10 @@ function followServerBoxes(delta: number, snap = false) {
   const follow = Math.min(1, delta * 18);
   for (let index = 0; index < physicsSandbox.baseBoxCount; index += 1) {
     const snapshot = serverBoxes.get(physicsSandbox.boxIds[index]);
-    if (!snapshot) continue;
     const mesh = physicsMeshes[index];
+    const resolvedActive = resolveServerBoxActive(snapshot?.active, runtimeMapDefinition !== undefined);
+    if (resolvedActive !== undefined && resolvedActive !== mesh.visible) setBoxActive(index, resolvedActive);
+    if (!snapshot) continue;
     const changed = snapshot.active !== mesh.visible;
     if (changed) setBoxActive(index, snapshot.active);
     mesh.position.lerp(boxGoal.set(snapshot.x, snapshot.y, snapshot.z), changed ? 1 : follow);
