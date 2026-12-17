@@ -17,7 +17,6 @@ import {
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
-  SPAWN_POINTS,
   type BoxHitMessage,
   type DiedMessage,
   type DownedMessage,
@@ -130,7 +129,7 @@ import {
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
-import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, type SpawnPoint } from "../../shared/spawnPoints.js";
+import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -208,7 +207,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
-  private readonly trainingPlayerSpawns = makeSpawnPoints("training-player", "inherit", SPAWN_POINTS);
+  private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
   pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns, { kind: "player" }));
 
   messages = {
