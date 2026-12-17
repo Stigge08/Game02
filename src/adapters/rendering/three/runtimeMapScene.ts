@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_CATALOG } from "../../../presentation/assetBrowserCatalog.js";
 import { RUNTIME_MAP_VISUALS as VISUALS } from "../../../presentation/runtimeMapVisuals.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
+import { brickQuaternion } from "../../../../shared/fracture.js";
 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
@@ -45,7 +46,8 @@ function createStructureVisual(entity: Extract<RuntimeMapEntity, { kind: "struct
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = component.id;
     mesh.position.set(...component.position);
-    mesh.rotation.z = component.roll ?? 0;
+    const rotation = brickQuaternion({ yaw: component.yaw ?? 0, roll: component.roll ?? 0 });
+    mesh.quaternion.set(rotation.qx, rotation.qy, rotation.qz, rotation.qw);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { runtimeEntityId: entity.id, structuralComponentId: component.id, materialId: component.materialId };
@@ -159,11 +161,32 @@ export async function buildRuntimeMapScene(
             const componentId = node.userData.structuralComponentId;
             if (typeof componentId === "string") nodes.set(componentId, node);
           });
+          const fallback = createStructureVisual(entity);
           for (const component of entity.components) {
             const node = nodes.get(component.id);
-            if (node) components.set(component.id, node);
+            const fallbackMesh = fallback.components.get(component.id);
+            if (node) {
+              components.set(component.id, node);
+              if (fallbackMesh) {
+                fallbackMesh.parent?.remove(fallbackMesh);
+                fallbackMesh.geometry.dispose();
+                const materials = Array.isArray(fallbackMesh.material) ? fallbackMesh.material : [fallbackMesh.material];
+                for (const material of materials) material.dispose();
+              }
+            } else if (fallbackMesh) {
+              components.set(component.id, fallbackMesh);
+            }
           }
           if (components.size === entity.components.length) {
+            if (components.size !== nodes.size) {
+              fallback.root.position.set(0, 0, 0);
+              fallback.root.rotation.set(0, 0, 0);
+              fallback.root.scale.set(1, 1, 1);
+              visual.add(fallback.root);
+              fallback.root.traverse((node) => {
+                if (node instanceof THREE.Mesh) ownedResources.push({ geometry: node.geometry, material: node.material });
+              });
+            }
             structuralComponents.set(entity.id, components);
             roots.set(entity.id, visual);
             continue;
