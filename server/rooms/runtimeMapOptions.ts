@@ -26,7 +26,7 @@ export function parseRuntimeMapOption(value: unknown, expectedMode: RuntimeMapMo
   if (map.mode !== expectedMode) throw new Error("Runtime map mode does not match the requested room.");
   const spawns = map.entities.flatMap((entity) => entity.kind === "spawn-point" ? [entity.spawn] : []);
   if (map.mode === "training-range") {
-    if (!eligibleSpawnPoints(spawns, { kind: "player" }).length) {
+    if (!eligibleSpawnPoints(spawns, { kind: "player", team: 1 }).length) {
       throw new Error("Training Range runtime maps need at least one player-usable spawn point.");
     }
   } else {
