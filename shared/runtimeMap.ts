@@ -139,7 +139,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       for (const component of entity.components) {
         if (!component || typeof component !== "object" || typeof component.id !== "string" || !component.id.trim() || component.id.length > RUNTIME_MAP_LIMITS.maxIdLength || componentIds.has(component.id) ||
             !["support", "wall", "roof", "pane"].includes(component.kind) || !finiteVector(component.position) ||
-            !finiteVector(component.size) || component.size.some((part) => part <= 0) ||
+            !finiteVector(component.size) || component.size.some((part: number) => part <= 0) ||
             (typeof component.materialId !== "string" || !component.materialId.trim()) || (component.roll !== undefined && !Number.isFinite(component.roll)) ||
             (component.yaw !== undefined && !Number.isFinite(component.yaw)) ||
             !Number.isFinite(component.maxIntegrity) || component.maxIntegrity <= 0) {
