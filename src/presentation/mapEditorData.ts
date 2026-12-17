@@ -3,6 +3,7 @@ import { ASSET_CATALOG } from "./assetBrowserCatalog.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 
 export const MAP_FILE_FORMAT_VERSION = 6;
@@ -189,13 +190,13 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
   const buildingObjects = objects.filter((object) =>
-    (object.kind === "asset" && ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings")) ||
+    (object.kind === "asset" && AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""] !== undefined) ||
     (object.kind === "structure-group" && (object.structureGroup?.components.length ?? 0) > 0));
   const baseMissing = requirements([
     { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
     { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
-    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one building to Team 1." },
-    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one building to Team 2." },
+    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one Blender-authored structural building to Team 1." },
+    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one Blender-authored structural building to Team 2." },
   ]);
 
   return [
