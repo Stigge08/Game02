@@ -154,7 +154,7 @@ export async function buildRuntimeMapScene(
       if (entity.kind === "structure") {
         const visual = entity.visualEntityId ? roots.get(entity.visualEntityId) : undefined;
         if (visual) {
-          const components = new Map<string, THREE.Object3D>();
+          const components = new Map<string, THREE.Mesh>();
           const nodes = new Map<string, THREE.Object3D>();
           visual.traverse((node) => {
             if (node.name) nodes.set(node.name, node);
