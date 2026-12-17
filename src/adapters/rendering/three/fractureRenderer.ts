@@ -44,7 +44,7 @@ export class BrickRenderer {
     this.matrices = bricks.map((brick) => {
       const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
       const rotation = new THREE.Quaternion(
-        -Math.sin(halfYaw) * Math.sin(halfRoll),
+        Math.sin(halfYaw) * Math.sin(halfRoll),
         Math.sin(halfYaw) * Math.cos(halfRoll),
         Math.cos(halfYaw) * Math.sin(halfRoll),
         Math.cos(halfYaw) * Math.cos(halfRoll),
@@ -161,7 +161,7 @@ export class FracturePieceRenderer {
         else this.scale.set(shape.radius, shape.halfHeight, shape.radius);
         const halfRoll = (part.roll ?? 0) / 2, halfYaw = (part.yaw ?? 0) / 2;
         this.partRotation.set(
-          -Math.sin(halfYaw) * Math.sin(halfRoll),
+          Math.sin(halfYaw) * Math.sin(halfRoll),
           Math.sin(halfYaw) * Math.cos(halfRoll),
           Math.cos(halfYaw) * Math.sin(halfRoll),
           Math.cos(halfYaw) * Math.cos(halfRoll),
