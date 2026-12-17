@@ -73,6 +73,9 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       [minX, maxX, minZ, maxZ].some((value) => Math.abs(value) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude)) {
     throw new Error("Runtime map bounds are invalid.");
   }
+  const botSpawnCount = map.entities.filter((entity) =>
+    entity.kind === "spawn-point" && entity.spawn.assignment === "bot-only").length;
+  if (botSpawnCount > RUNTIME_MAP_LIMITS.maxBots) throw new Error("Runtime map exceeds the configured bot spawn limit.");
   const byId = new Map<string, RuntimeMapEntity>();
   for (const entity of map.entities) {
     if (!entity || typeof entity !== "object" || Array.isArray(entity) ||
