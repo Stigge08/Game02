@@ -51,7 +51,7 @@ import {
   type BrickChange,
   type BrickHit,
 } from "../../shared/fracture.js";
-import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
+import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_RULES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import {
   BASE_AMMO_STATIONS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_MAX_FEET_Y, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
   baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw, baseStationStanding, getBaseBrickAdjacency,
