@@ -1597,6 +1597,7 @@ let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
 let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
+let runtimeMapBarrelIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
@@ -1900,9 +1901,36 @@ function syncRuntimeMapStructureVisibility(): void {
     ...[...runtimeMapMeshes].filter(isObjectEffectivelyVisible));
 }
 
+function clearRuntimeMapBarrelBodies(): void {
+  if (!physicsSandbox) return;
+  for (const index of [...runtimeMapBarrelIndexes].sort((a, b) => b - a)) {
+    const mesh = physicsMeshes[index];
+    if (mesh) {
+      const blockerIndex = shotBlockers.indexOf(mesh);
+      if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+      scene.remove(mesh);
+      mesh.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        node.geometry.dispose();
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
+      });
+      physicsMeshes.splice(index, 1);
+    }
+    const fire = boxFires.get(index);
+    if (fire) scene.remove(fire.fire.root);
+    const shifted = [...boxFires.entries()].filter(([key]) => key !== index)
+      .map(([key, value]) => [key > index ? key - 1 : key, value] as const);
+    boxFires.clear();
+    for (const [key, value] of shifted) boxFires.set(key, value);
+    physicsSandbox.removeRuntimeBox(index);
+  }
+  runtimeMapBarrelIndexes = [];
+}
+
 async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   brickSnapshot: readonly { index: number; value: number }[] = []): Promise<void> {
   const generation = ++runtimeMapLoadGeneration;
+  clearRuntimeMapBarrelBodies();
   if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
   runtimeMapDebrisIndexes = [];
   if (!map) {
@@ -1973,17 +2001,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       );
       if (collider) runtimeMapColliders.push(collider);
     }
-    // Authored barrel GLBs are visual assets; give each one matching local solid collision.
-    for (const barrel of nextWorld.barrels) {
-      const collider = physicsSandbox?.addStaticBoxCollider(
-        { x: barrel.position[0], y: barrel.position[1], z: barrel.position[2] },
-        { x: barrel.radius * 2, y: barrel.height, z: barrel.radius * 2 },
-      );
-      if (collider) runtimeMapColliders.push(collider);
-    }
     const mapMeshes = new Set<THREE.Object3D>();
     for (const root of new Set(nextScene.roots.values())) {
       root.traverse((node) => { if (node instanceof THREE.Mesh) mapMeshes.add(node); });
+    }
+    for (const barrel of nextWorld.barrels) {
+      nextScene.setEntityVisible(barrel.id, false);
+      nextScene.roots.get(barrel.id)?.traverse((node) => {
+        if (node instanceof THREE.Mesh) mapMeshes.delete(node);
+      });
     }
     runtimeMapMeshes = mapMeshes;
     const officialMeshes = new Set<THREE.Object3D>();
@@ -1992,10 +2018,26 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     }
     const nonMapBlockers = officialShotBlockers.filter((blocker) => !officialMeshes.has(blocker));
     shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers, ...mapMeshes);
+    for (const barrel of nextWorld.barrels) {
+      const index = physicsSandbox?.addRuntimeBarrel(
+        `runtime-map-barrel:${barrel.id}`,
+        { x: barrel.position[0], y: barrel.position[1], z: barrel.position[2] },
+        barrel.kind, barrel.radius, barrel.height,
+      );
+      if (index === undefined) continue;
+      runtimeMapBarrelIndexes.push(index);
+      addPhysicsMesh(index);
+      physicsMeshes[index].scale.set(
+        barrel.radius / BARREL_RADIUS, barrel.height / BARREL_HEIGHT, barrel.radius / BARREL_RADIUS,
+      );
+      const fire = boxFires.get(index);
+      if (fire) fire.height = barrel.height;
+    }
     syncRuntimeMapStructureVisibility();
   } catch (error) {
     if (generation !== runtimeMapLoadGeneration) return;
     console.error("Could not construct custom runtime map presentation", error);
+    clearRuntimeMapBarrelBodies();
     if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
     runtimeMapDebrisIndexes = [];
     runtimeMapScene?.dispose();
@@ -4077,11 +4119,14 @@ const boxGoalRotation = new THREE.Quaternion();
 function followServerBoxes(delta: number, snap = false) {
   if (!physicsSandbox) return;
   const follow = Math.min(1, delta * 18);
-  for (let index = 0; index < physicsSandbox.baseBoxCount; index += 1) {
+  for (let index = 0; index < physicsSandbox.bodies.length; index += 1) {
     const snapshot = serverBoxes.get(physicsSandbox.boxIds[index]);
     const mesh = physicsMeshes[index];
-    const resolvedActive = resolveServerBoxActive(snapshot?.active, runtimeMapDefinition !== undefined);
-    if (resolvedActive !== undefined && resolvedActive !== mesh.visible) setBoxActive(index, resolvedActive);
+    if (!mesh) continue;
+    if (index < physicsSandbox.baseBoxCount) {
+      const resolvedActive = resolveServerBoxActive(snapshot?.active, runtimeMapDefinition !== undefined);
+      if (resolvedActive !== undefined && resolvedActive !== mesh.visible) setBoxActive(index, resolvedActive);
+    }
     if (!snapshot) continue;
     const changed = snapshot.active !== mesh.visible;
     if (changed) setBoxActive(index, snapshot.active);
