@@ -9,7 +9,8 @@ export const MAP_FILE_FORMAT_VERSION = 6;
 
 export type GameplayMarkerType = "spawn-point" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
-  | { kind: "spawn-point"; assignment: "inherit" | "team-1" | "team-2" | "bot"; botTeam: 1 | 2; classId: SoldierClassId }
+  | { kind: "spawn-point"; assignment: "inherit" | "team-1" | "team-2" }
+  | { kind: "spawn-point"; assignment: "bot"; botTeam: 1 | 2; classId: SoldierClassId }
   | { kind: "ammo-crate"; variant: PackVariant }
   | { kind: "medical-crate"; variant: PackVariant }
   | { kind: "objective"; radius: number; occupancyHeight: number };
@@ -94,7 +95,7 @@ const classIds: readonly SoldierClassId[] = ["assault", "medic", "support", "eng
 
 export function defaultMarkerConfig(type: GameplayMarkerType): MapMarkerConfig | undefined {
   switch (type) {
-    case "spawn-point": return { kind: "spawn-point", assignment: "inherit", botTeam: 1, classId: "assault" };
+    case "spawn-point": return { kind: "spawn-point", assignment: "inherit" };
     case "ammo-crate": return { kind: "ammo-crate", variant: "standard" };
     case "medical-crate": return { kind: "medical-crate", variant: "standard" };
     case "objective": return { kind: "objective", radius: CHECKPOINT_POINT.radius, occupancyHeight: CHECKPOINT_RULES.occupancyHeight };
@@ -111,11 +112,16 @@ function parseMarkerConfig(type: GameplayMarkerType, value: unknown, index: numb
   const config = value as Record<string, unknown>;
   if (config.kind !== type) throw new Error("Map object " + index + " has a mismatched marker configuration.");
   if (type === "spawn-point") {
-    if (!["inherit", "team-1", "team-2", "bot"].includes(String(config.assignment)) ||
-        (config.botTeam !== 1 && config.botTeam !== 2) || !classIds.includes(config.classId as SoldierClassId)) {
+    if (!["inherit", "team-1", "team-2", "bot"].includes(String(config.assignment))) {
       throw new Error("Map object " + index + " has invalid spawn point settings.");
     }
-    return { kind: "spawn-point", assignment: config.assignment as "inherit" | "team-1" | "team-2" | "bot", botTeam: config.botTeam, classId: config.classId as SoldierClassId };
+    if (config.assignment === "bot") {
+      if ((config.botTeam !== 1 && config.botTeam !== 2) || !classIds.includes(config.classId as SoldierClassId)) {
+        throw new Error("Map object " + index + " has invalid bot-only spawn settings.");
+      }
+      return { kind: "spawn-point", assignment: "bot", botTeam: config.botTeam, classId: config.classId as SoldierClassId };
+    }
+    return { kind: "spawn-point", assignment: config.assignment as "inherit" | "team-1" | "team-2" };
   }
   if (type === "ammo-crate" || type === "medical-crate") {
     if (config.variant !== "standard" && config.variant !== "upgraded") {
@@ -255,9 +261,9 @@ export function parseCustomMap(value: unknown): CustomMapData {
       throw new Error("Map object " + index + " has an unsupported gameplay marker type.");
     }
     let rawMarkerConfig: unknown = object.markerConfig;
-    if (legacySpawnType === "player-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "inherit", botTeam: 1, classId: "assault" };
-    if (legacySpawnType === "team-1-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "team-1", botTeam: 1, classId: "assault" };
-    if (legacySpawnType === "team-2-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "team-2", botTeam: 2, classId: "assault" };
+    if (legacySpawnType === "player-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "inherit" };
+    if (legacySpawnType === "team-1-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "team-1" };
+    if (legacySpawnType === "team-2-spawn") rawMarkerConfig = { kind: "spawn-point", assignment: "team-2" };
     if (legacySpawnType === "bot-spawn") rawMarkerConfig = {
       kind: "spawn-point", assignment: "bot",
       botTeam: legacySpawnConfig?.team === 2 ? 2 : 1,
