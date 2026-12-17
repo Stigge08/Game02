@@ -82,6 +82,7 @@ export class RuntimeMapPreview {
         notice.className = "map-preview-error";
         notice.textContent = `3D map preview unavailable: ${message}`;
         this.host.replaceChildren(notice);
+        cancelAnimationFrame(this.frame);
       }
     });
   }
@@ -149,7 +150,6 @@ export class RuntimeMapPreview {
     cancelAnimationFrame(this.frame);
     this.abort.abort();
     this.observer.disconnect();
-    this.runtimeScene?.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh || object instanceof THREE.InstancedMesh) {
         object.geometry.dispose();
@@ -157,6 +157,7 @@ export class RuntimeMapPreview {
         materials.forEach((material) => material.dispose());
       }
     });
+    this.runtimeScene?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.host.replaceChildren();
