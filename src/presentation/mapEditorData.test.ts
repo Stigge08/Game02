@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import { ASSET_CATALOG } from "./assetBrowserCatalog";
 import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
-const marker = (id: string, markerType: GameplayMarkerType): MapObjectData => ({
-  id, kind: "marker", markerType, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+const marker = (id: string, markerType: GameplayMarkerType, markerConfig?: MapObjectData["markerConfig"]): MapObjectData => ({
+  id, kind: "marker", markerType, ...(markerConfig ? { markerConfig } : {}), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
 });
+const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" | "bot" = "inherit"): MapObjectData =>
+  marker(id, "spawn-point", { kind: "spawn-point", assignment, botTeam: 1, classId: "assault" });
 
 describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
     const map = createEmptyMap("Test layout");
     expect(map.name).toBe("Test layout");
-    expect(map.formatVersion).toBe(5);
+    expect(map.formatVersion).toBe(6);
     expect(map.objects).toEqual([]);
     expect(map.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
     expect(map.id).toBeTruthy();
@@ -25,14 +27,15 @@ describe("custom map file data", () => {
       ],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(5);
-    expect(migrated.objects[0].markerConfig).toEqual({ kind: "bot-spawn", team: 1, classId: "assault" });
+    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.objects[0].markerType).toBe("spawn-point");
+    expect(migrated.objects[0].markerConfig).toEqual({ kind: "spawn-point", assignment: "bot", botTeam: 1, classId: "assault" });
     expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
   });
 
   it("migrates version 2 maps without changing their gameplay objects", () => {
-    const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [marker("team", "team-1-spawn")] };
-    expect(parseCustomMap(legacy)).toMatchObject({ ...legacy, formatVersion: 5, bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 } });
+    const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } as unknown as MapObjectData] };
+    expect(parseCustomMap(legacy)).toMatchObject({ ...legacy, formatVersion: 6, bounds: { mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 } });
   });
 
   it("migrates version 4 maps and supplies automatic playable bounds", () => {
@@ -43,12 +46,12 @@ describe("custom map file data", () => {
   });
 
   it("preserves valid manual bounds", () => {
-    const source = { formatVersion: 5, id: "manual", name: "Manual", objects: [], bounds: { mode: "manual", minX: -40, maxX: 60, minZ: -30, maxZ: 50, padding: 12 } };
+    const source = { formatVersion: 6, id: "manual", name: "Manual", objects: [], bounds: { mode: "manual", minX: -40, maxX: 60, minZ: -30, maxZ: 50, padding: 12 } };
     expect(parseCustomMap(source).bounds).toEqual(source.bounds);
   });
 
   it("rejects invalid playable bounds", () => {
-    const source = { formatVersion: 5, id: "bad-bounds", name: "Bad bounds", objects: [], bounds: { mode: "manual", minX: 10, maxX: -10, minZ: -10, maxZ: 10, padding: -1 } };
+    const source = { formatVersion: 6, id: "bad-bounds", name: "Bad bounds", objects: [], bounds: { mode: "manual", minX: 10, maxX: -10, minZ: -10, maxZ: 10, padding: -1 } };
     expect(() => parseCustomMap(source)).toThrow("Map bounds contain invalid dimensions or padding.");
   });
 
@@ -110,7 +113,7 @@ describe("custom map file data", () => {
   it("round-trips configured bot, supply and objective markers", () => {
     const map = createEmptyMap();
     map.objects.push(
-      { ...marker("bot", "bot-spawn"), markerConfig: { kind: "bot-spawn", team: 2, classId: "medic" } },
+      { ...spawn("bot", "bot"), markerConfig: { kind: "spawn-point", assignment: "bot", botTeam: 2, classId: "medic" } },
       { ...marker("ammo", "ammo-crate"), markerConfig: { kind: "ammo-crate", variant: "upgraded" } },
       { ...marker("medical", "medical-crate"), markerConfig: { kind: "medical-crate", variant: "standard" } },
       { ...marker("objective", "objective"), markerConfig: { kind: "objective", radius: 6.5, occupancyHeight: 3 } },
@@ -122,16 +125,16 @@ describe("custom map file data", () => {
     const map = createEmptyMap();
     map.objects.push({ ...marker("objective", "objective"), markerConfig: { kind: "objective", radius: 0, occupancyHeight: 2 } });
     expect(() => parseCustomMap(map)).toThrow(/invalid objective zone dimensions/);
-    const invalidBot = createEmptyMap();
-    invalidBot.objects.push({ ...marker("bot", "bot-spawn"), markerConfig: { kind: "bot-spawn", team: 3, classId: "assault" } as never });
-    expect(() => parseCustomMap(invalidBot)).toThrow(/invalid bot spawn settings/);
+    const invalidSpawn = createEmptyMap();
+    invalidSpawn.objects.push({ ...spawn("invalid", "bot"), markerConfig: { kind: "spawn-point", assignment: "bot", botTeam: 3, classId: "assault" } as never });
+    expect(() => parseCustomMap(invalidSpawn)).toThrow(/invalid spawn point settings/);
   });
 
   it("round-trips placed asset and spawn transforms", () => {
     const map = createEmptyMap();
     map.objects.push(
       { id: "asset-1", kind: "asset", assetId: "barricade", position: [1, 0, 2], rotation: [0, 1, 0], scale: [1, 1, 1] },
-      marker("spawn-1", "team-1-spawn"),
+      spawn("spawn-1", "team-1"),
     );
     expect(parseCustomMap(JSON.parse(JSON.stringify(map)))).toEqual(map);
   });
@@ -145,13 +148,13 @@ describe("custom map file data", () => {
 
   it("derives Training Range and Checkpoint availability from required markers", () => {
     const empty = evaluateMapModeCompatibility([]);
-    expect(empty.find((mode) => mode.id === "training-range")?.missingRequirements).toEqual(["Add at least one Player spawn."]);
+    expect(empty.find((mode) => mode.id === "training-range")?.missingRequirements).toEqual(["Add at least one spawn point."]);
     expect(empty.find((mode) => mode.id === "checkpoint")?.missingRequirements).toHaveLength(3);
 
     const modes = evaluateMapModeCompatibility([
-      marker("player", "player-spawn"),
-      marker("blue", "team-1-spawn"),
-      marker("red", "team-2-spawn"),
+      spawn("player"),
+      spawn("blue", "team-1"),
+      spawn("red", "team-2"),
       marker("point", "objective"),
     ]);
     expect(modes.find((mode) => mode.id === "training-range")?.compatible).toBe(true);
@@ -159,7 +162,7 @@ describe("custom map file data", () => {
   });
 
   it("requires at least one team-owned building per side for Base Destruction", () => {
-    const spawns = [marker("blue", "team-1-spawn"), marker("red", "team-2-spawn")];
+    const spawns = [spawn("blue", "team-1"), spawn("red", "team-2")];
     const missing = evaluateMapModeCompatibility(spawns).find((mode) => mode.id === "base-destruction");
     expect(missing?.compatible).toBe(false);
     expect(missing?.missingRequirements).toContain("Assign at least one building to Team 1.");
@@ -233,8 +236,8 @@ describe("custom map file data", () => {
 
   it("qualifies destructible HQs through inherited Team group ownership", () => {
     const modes = evaluateMapModeCompatibility([
-      marker("blue-spawn", "team-1-spawn"),
-      marker("red-spawn", "team-2-spawn"),
+      spawn("blue-spawn", "team-1"),
+      spawn("red-spawn", "team-2"),
       { id: "team-1", kind: "group", name: "Team 1", teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
       { id: "team-2", kind: "group", name: "Team 2", teamOwner: 2, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
       { id: "hq-1", kind: "structure-group", assetId: "radar-hq", parentId: "team-1", structureGroup: createStructureGroupData(1), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
