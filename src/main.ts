@@ -1786,6 +1786,90 @@ function buildArena() {
   officialShotBlockers = [...shotBlockers];
 }
 
+function syncRuntimeMapStructureVisibility(): void {
+  if (!runtimeMapWorld || !runtimeMapScene) return;
+  for (const [entityId, components] of runtimeMapWorld.componentBrickIds) {
+    for (const [componentId, indexes] of components) {
+      const intact = indexes.some((index) => runtimeMapWorld!.integrity.isIntact(index));
+      runtimeMapScene.setStructuralComponentVisible(entityId, componentId, intact);
+    }
+  }
+}
+
+async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
+  brickSnapshot: readonly { index: number; value: number }[] = []): Promise<void> {
+  const generation = ++runtimeMapLoadGeneration;
+  if (!map) {
+    runtimeMapScene?.dispose();
+    runtimeMapScene = undefined;
+    runtimeMapWorld = undefined;
+    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
+    for (const object of officialMapObjects) object.visible = true;
+    baseBuildingArt?.setVisible(true);
+    shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
+    for (const target of targets) target.root.visible = true;
+    spawnTargetRigs();
+    return;
+  }
+
+  const nextWorld = buildRuntimeMapWorld(map);
+  nextWorld.integrity.restore(brickSnapshot);
+  try {
+    const nextScene = await buildRuntimeMapScene(map, scene);
+    if (generation !== runtimeMapLoadGeneration) {
+      nextScene.dispose();
+      return;
+    }
+    runtimeMapScene?.dispose();
+    runtimeMapScene = nextScene;
+    runtimeMapWorld = nextWorld;
+    for (const object of officialMapObjects) object.visible = false;
+    baseBuildingArt?.setVisible(false);
+    for (const target of targets) {
+      target.root.visible = false;
+      ragdollSystem?.remove(target.id);
+    }
+    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
+    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (const brick of nextWorld.bricks) {
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
+        { x: brick.size[0], y: brick.size[1], z: brick.size[2] },
+      );
+      if (!collider) continue;
+      collider.setRotation(brickQuaternion(brick));
+      runtimeMapColliders.push(collider);
+      if (brick.kind !== "pane") {
+        // The GLB component is the visual source; the collider remains authoritative on the server.
+      }
+    }
+    const mapMeshes = new Set<THREE.Object3D>();
+    for (const root of new Set(nextScene.roots.values())) {
+      root.traverse((node) => { if (node instanceof THREE.Mesh) mapMeshes.add(node); });
+    }
+    const officialMeshes = new Set<THREE.Object3D>();
+    for (const root of officialMapObjects) {
+      root.traverse((node) => { if (node instanceof THREE.Mesh) officialMeshes.add(node); });
+    }
+    const nonMapBlockers = officialShotBlockers.filter((blocker) => !officialMeshes.has(blocker));
+    shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers, ...mapMeshes);
+    syncRuntimeMapStructureVisibility();
+  } catch (error) {
+    if (generation !== runtimeMapLoadGeneration) return;
+    console.error("Could not construct custom runtime map presentation", error);
+    runtimeMapScene?.dispose();
+    runtimeMapScene = undefined;
+    runtimeMapWorld = undefined;
+    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
+    for (const object of officialMapObjects) object.visible = true;
+    baseBuildingArt?.setVisible(true);
+    shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
+    throw error;
+  }
+}
+
 /**
  * Applies brick transitions to collision and rendering. Bricks that break spawn local fracture
  * pieces: destroyed bricks become primitive chips, detached groups fall as compound islands.
