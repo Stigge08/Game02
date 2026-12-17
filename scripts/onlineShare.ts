@@ -22,7 +22,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 function startTunnel(name: string, port: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn("cloudflared", [
+    const executable = process.env.CLOUDFLARED_PATH?.trim() || "cloudflared";
+    const child = spawn(executable, [
       "tunnel", "--no-autoupdate", "--loglevel", "info", "--url", `http://127.0.0.1:${port}`,
       "--http-host-header", `127.0.0.1:${port}`,
     ], { stdio: ["ignore", "pipe", "pipe"] });
