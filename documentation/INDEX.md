@@ -40,6 +40,7 @@ Use this page to find the one document that owns a topic. Read only the document
 
 - [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering.
 - [Full-screen Map Editor plan](plans/fullscreen-map-editor.md) — local custom-map authoring, asset placement and the versioned map-file contract.
+- [Custom Maps Go-Live Checklist](plans/custom-maps-go-live-checklist.md) — end-to-end release gate for Map Editor authoring, JSON save/import, runtime loading, all supported modes, multiplayer, physics and verification.
 - Implementation entry points: `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts`, `src/presentation/mapEditor.ts` and the Character Rig showcase in `src/presentation/animationGallery.ts`.
 
 ## Production UI
