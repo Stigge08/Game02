@@ -428,14 +428,18 @@ export class NetworkClient implements NetworkPort {
     return this.remoteIds.size;
   }
 
+  private isConnectionBlocked(): boolean {
+    return this.statusValue === "connecting" || this.statusValue === "ended";
+  }
+
   async connect(): Promise<void> {
-    if (this.room || this.statusValue === "connecting" || this.statusValue === "ended") return;
+    if (this.room || this.isConnectionBlocked()) return;
     // Capture the lifecycle generation before the first await so an immediate
     // disconnect can cancel a join that is still waiting for map changes.
     const generation = ++this.generation;
     await this.mapChange;
     if (generation !== this.generation) return;
-    if (this.room || this.statusValue === "connecting" || this.statusValue === "ended") return;
+    if (this.room || this.isConnectionBlocked()) return;
     this.snapshotValue = undefined;
     this.setStatus("connecting");
     const stored = this.readSession();
