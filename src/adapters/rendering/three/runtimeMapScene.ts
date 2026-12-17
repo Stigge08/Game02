@@ -162,6 +162,7 @@ export async function buildRuntimeMapScene(
             if (typeof componentId === "string") nodes.set(componentId, node);
           });
           const fallback = createStructureVisual(entity);
+          let hasFallbackComponents = false;
           for (const component of entity.components) {
             const node = nodes.get(component.id);
             const fallbackMesh = fallback.components.get(component.id);
@@ -174,11 +175,12 @@ export async function buildRuntimeMapScene(
                 for (const material of materials) material.dispose();
               }
             } else if (fallbackMesh) {
+              hasFallbackComponents = true;
               components.set(component.id, fallbackMesh);
             }
           }
           if (components.size === entity.components.length) {
-            if (components.size !== nodes.size) {
+            if (hasFallbackComponents) {
               fallback.root.position.set(0, 0, 0);
               fallback.root.rotation.set(0, 0, 0);
               fallback.root.scale.set(1, 1, 1);
