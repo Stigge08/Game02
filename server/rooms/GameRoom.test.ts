@@ -428,6 +428,77 @@ describe("game room", () => {
     } finally { await host.leave(); }
   });
 
+  it("enables host controls and transfers the host in imported Training Range maps", async () => {
+    const runtimeMap = {
+      formatVersion: 1 as const,
+      id: "host-controls-test",
+      name: "Host controls test",
+      mode: "training-range" as const,
+      bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+      entities: [
+        { id: "spawn-one", kind: "spawn-point" as const, spawn: {
+          id: "spawn-one", position: { x: -4, y: 0, z: 0 }, assignment: "inherit" as const,
+        } },
+        { id: "spawn-two", kind: "spawn-point" as const, spawn: {
+          id: "spawn-two", position: { x: 4, y: 0, z: 0 }, assignment: "inherit" as const,
+        } },
+      ],
+    };
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(GAME_ROOM, { runtimeMap });
+    const guest = await client.joinById<GameState>(host.roomId);
+    host.onMessage("*", () => {});
+    guest.onMessage("*", () => {});
+    const local = matchMaker.getLocalRoomById(host.roomId);
+    if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing imported Training Range");
+    try {
+      expect(host.state.training.host).toBe(host.sessionId);
+      expect(local.boxes.indexOf("training-barrel-explosive-0")).toBeGreaterThanOrEqual(0);
+      host.send(MESSAGES.pose, { ...pose, x: 0, z: 4 });
+      await expect.poll(() => local.state.players.get(host.sessionId)?.z).toBe(4);
+
+      const denied = vi.fn();
+      guest.onMessage(MESSAGES.sparringNotice, denied);
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror" });
+      await expect.poll(() => denied.mock.calls.length).toBe(1);
+      expect(host.state.training.mirror).toBe(false);
+
+      host.send(MESSAGES.trainingAction, { kind: "spawn", item: "standing-enemy", classId: "recon" });
+      await expect.poll(() => [...local.state.players.values()].filter(actor => actor.bot).length).toBe(1);
+      const bot = [...local.state.players.values()].find(actor => actor.bot)!;
+      expect(bot).toMatchObject({ team: 2, classId: "recon" });
+
+      host.send(MESSAGES.trainingAction, { kind: "spawn", item: "explosive-barrel" });
+      const barrelIndex = local.boxes.indexOf("training-barrel-explosive-0");
+      await expect.poll(() => local.boxes!.snapshot(barrelIndex).active).toBe(true);
+      const botStep = vi.spyOn(SparringBrain.prototype, "step");
+      try {
+        host.send(MESSAGES.trainingAction, { kind: "freeze", frozen: true });
+        await expect.poll(() => guest.state.training.frozen).toBe(true);
+        const frozenSteps = botStep.mock.calls.length;
+        local["tickSparring"](BOT.updateIntervalSeconds, [...local.state.players.values()]);
+        expect(botStep).toHaveBeenCalledTimes(frozenSteps);
+      } finally {
+        botStep.mockRestore();
+      }
+
+      host.send(MESSAGES.trainingAction, { kind: "clear" });
+      await expect.poll(() => local.state.players.size).toBe(2);
+      expect(local.state.training.mirror).toBe(false);
+      expect(local.boxes.snapshot(barrelIndex)).toMatchObject({ active: false, burning: false });
+
+      await host.leave();
+      await expect.poll(() => guest.state.training.host).toBe(guest.sessionId);
+      guest.send(MESSAGES.pose, { ...pose, x: 0, z: 4 });
+      await expect.poll(() => local.state.players.get(guest.sessionId)?.z).toBe(4);
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror" });
+      await expect.poll(() => guest.state.training.mirror).toBe(true);
+    } finally {
+      if (host.connection.isOpen) await host.leave();
+      await guest.leave();
+    }
+  });
+
   it("authorizes host-only placement, freeze and clear, and transfers control after leaving", async () => {
     const client = new Client(`http://localhost:${PORT}`);
     const room = await client.create<GameState>(GAME_ROOM);

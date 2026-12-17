@@ -814,3 +814,9 @@ Implemented on `feature/global-unified-spawn-system`.
 - Constrained building assets, legacy structure groups and groups containing buildings to yaw-only rotation. The Rotate gizmo exposes only the vertical Y axis for those selections, and Object Details shows only Rotation Y; Q/E remain 15-degree yaw controls.
 - Map loading normalizes X/Z tilt to zero for those objects while preserving Y heading. Non-building assets retain their existing three-axis rotation controls.
 - Added parser coverage for legacy tilted buildings/groups and verified that non-building asset rotations remain unchanged in the data-contract test. Automated tests, type-check, build and browser interaction have not yet been run for this increment.
+
+## Imported Training Range host controls
+
+- Enabled the existing server-authoritative Training Range host actions in imported Training Range rooms. The first human player is host, non-host requests are rejected, and host ownership transfers when the host finally leaves.
+- Imported Training Range physics now provisions the same disabled barrel pool used by the official range, so host-spawned wooden and explosive barrels work without adding those props to Checkpoint or Base Destruction maps.
+- Freeze now pauses bot simulation in imported Training Range rooms as well as the official range. Automated verification and owner browser testing are pending.

@@ -1384,9 +1384,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     return this.mode === "range" && !this.runtimeMapDefinition && this.scenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
   }
 
+  /** Host controls are available in the official range and imported Training Range sessions. */
+  private get trainingControlsEnabled(): boolean {
+    return this.mode === "range" && (this.standardTraining || !!this.runtimeMapDefinition);
+  }
+
   private handleTrainingAction(client: Client, input: unknown): void {
     const notice = (text: string) => client.send(MESSAGES.sparringNotice, text);
-    if (!this.standardTraining || client.sessionId !== this.state.training.host) {
+    if (!this.trainingControlsEnabled || client.sessionId !== this.state.training.host) {
       notice("Only the Training Range host can change the range.");
       return;
     }
@@ -1624,7 +1629,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private tickSparring(delta: number, players: readonly PlayerState[]): void {
-    if (this.bots.size === 0 || !this.canFight() || (this.standardTraining && this.state.training.frozen)) return;
+    if (this.bots.size === 0 || !this.canFight() || (this.trainingControlsEnabled && this.state.training.frozen)) return;
     const step = Math.min(delta, BOT.maxTickSeconds);
     this.moveBots(step);
     this.decisionElapsed += step;
@@ -2083,7 +2088,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     });
     if (this.runtimeMapDefinition) {
       this.sim.targets.length = 0;
-      this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition);
+      this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition, [], this.mode === "range");
       this.staticBlockers = [...this.runtimeMapPhysics.staticBlockers];
       this.brickColliders = [...this.runtimeMapPhysics.world.brickColliders];
       this.bricks = this.runtimeMapPhysics.world.integrity;
@@ -2412,10 +2417,10 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.host = client.sessionId;
       player.team = 1;
     }
-    if (this.standardTraining) {
-      if (!this.state.training.host) this.state.training.host = client.sessionId;
-      if (this.trainingCombat) player.team = 1;
+    if (this.trainingControlsEnabled && !this.state.training.host) {
+      this.state.training.host = client.sessionId;
     }
+    if (this.standardTraining && this.trainingCombat) player.team = 1;
     this.addActor(player);
     if (this.runtimeMapDefinition && this.mode === "range") this.fillRuntimeTrainingBots();
     if (this.standardTraining && !this.trainingStarted) {
@@ -2550,7 +2555,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
       return;
     }
-    if (this.standardTraining) {
+    if (this.trainingControlsEnabled) {
       this.removeActor(client.sessionId);
       if (this.state.training.host === client.sessionId) {
         const humans = [...this.state.players.values()].filter(actor => !actor.bot);

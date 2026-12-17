@@ -29,6 +29,26 @@ const yawedWall: RuntimeMapDefinition = {
 };
 
 describe("runtime map server physics", () => {
+  it("adds the disabled training barrel pool only when requested", async () => {
+    const physics = await createRuntimeMapPhysics({
+      formatVersion: 1,
+      id: "training-props-test",
+      name: "Training props test",
+      mode: "training-range",
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      entities: [{ id: "spawn", kind: "spawn-point", spawn: {
+        id: "spawn", position: { x: 0, y: 0, z: 0 }, assignment: "inherit",
+      } }],
+    }, [], true);
+    try {
+      const index = physics.boxes.indexOf("training-barrel-explosive-0");
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(physics.boxes.snapshot(index).active).toBe(false);
+    } finally {
+      physics.dispose();
+    }
+  });
+
   it("installs yaw-oriented structural bricks as authoritative Rapier colliders", async () => {
     const physics = await createRuntimeMapPhysics(yawedWall);
     try {

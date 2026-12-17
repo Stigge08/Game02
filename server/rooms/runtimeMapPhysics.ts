@@ -5,6 +5,7 @@ import type { BrickChange, BrickHit } from "../../shared/fracture.js";
 import type { Team } from "../../shared/playSession.js";
 import { BoxSim } from "./boxSim.js";
 import { runtimeMapGroundColliders } from "../../shared/runtimeMapGround.js";
+import { TRAINING_BARRELS } from "../../shared/trainingRange.js";
 
 export type RuntimeMapPhysics = Readonly<{
   world: RuntimeMapWorld;
@@ -27,12 +28,14 @@ export type RuntimeMapPhysics = Readonly<{
 export async function createRuntimeMapPhysics(
   definition: RuntimeMapDefinition,
   staticColliders: readonly Aabb[] = [],
+  includeTrainingProps = false,
 ): Promise<RuntimeMapPhysics> {
   const world = buildRuntimeMapWorld(definition);
   const shotBlockers = [...staticColliders, ...world.brickColliders];
   const groundColliders = runtimeMapGroundColliders(definition.bounds);
   const physicsArena = [...staticColliders, ...groundColliders];
-  const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders, []);
+  const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders,
+    includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : []);
   const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
   const teamRemaining = { ...teamTotal };
   const publishChanges = (changes: readonly BrickChange[]) => {
