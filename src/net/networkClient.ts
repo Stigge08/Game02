@@ -230,6 +230,7 @@ export class NetworkClient implements NetworkPort {
   private replaying = false;
   private readonly events: NetworkEvents;
   private runtimeMap?: RuntimeMapDefinition;
+  private mapChange: Promise<void> = Promise.resolve();
   private recoveryDeadline?: ReturnType<typeof setTimeout>;
   private readonly incarnation = globalThis.crypto?.randomUUID?.() ??
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -260,11 +261,14 @@ export class NetworkClient implements NetworkPort {
   }
 
   setRuntimeMap(map: RuntimeMapDefinition | undefined): void {
-    if (this.room || this.statusValue === "connecting" || this.statusValue === "synchronizing" || this.statusValue === "online") {
-      throw new Error("Select the runtime map before connecting to a game session.");
-    }
-    this.runtimeMap = map;
-    this.clearSession();
+    this.mapChange = this.mapChange.then(async () => {
+      if (runtimeMapRoomKey(map) === runtimeMapRoomKey(this.runtimeMap)) return;
+      if (this.room || this.statusValue !== "disconnected") await this.disconnect();
+      this.runtimeMap = map;
+      this.clearSession();
+    }).catch((error: unknown) => {
+      this.setStatus("error", error instanceof Error ? error.message : String(error));
+    });
   }
 
   get snapshot(): SessionSnapshot | undefined { return this.snapshotValue; }
@@ -425,6 +429,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   async connect(): Promise<void> {
+    await this.mapChange;
     if (this.room || this.statusValue === "connecting" || this.statusValue === "ended") return;
     const generation = ++this.generation;
     this.snapshotValue = undefined;
