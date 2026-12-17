@@ -27,6 +27,7 @@ export type RuntimeMapPhysics = Readonly<{
  */
 export async function createRuntimeMapPhysics(
   definition: RuntimeMapDefinition,
+  staticColliders: readonly Aabb[] = [],
   includeTrainingProps = false,
 ): Promise<RuntimeMapPhysics> {
   const world = buildRuntimeMapWorld(definition);
