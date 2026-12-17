@@ -2088,7 +2088,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     });
     if (this.runtimeMapDefinition) {
       this.sim.targets.length = 0;
-      this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition, this.mode === "range");
+      this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition, [], this.mode === "range");
       this.staticBlockers = [...this.runtimeMapPhysics.staticBlockers];
       this.brickColliders = [...this.runtimeMapPhysics.world.brickColliders];
       this.bricks = this.runtimeMapPhysics.world.integrity;
