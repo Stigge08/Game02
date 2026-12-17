@@ -51,7 +51,7 @@ export class SettledRubble {
           sx: Math.max(0.35, Math.min(0.75, brick.size[0] * 1.4)),
           sy: Math.max(0.2, Math.min(0.45, brick.size[1] * 0.8)),
           sz: Math.max(0.35, Math.min(0.75, brick.size[2] * 1.4)),
-          qx: -Math.sin((brick.yaw ?? 0) / 2) * Math.sin((brick.roll ?? 0) / 2),
+          qx: Math.sin((brick.yaw ?? 0) / 2) * Math.sin((brick.roll ?? 0) / 2),
           qy: Math.sin((brick.yaw ?? 0) / 2) * Math.cos((brick.roll ?? 0) / 2),
           qz: Math.cos((brick.yaw ?? 0) / 2) * Math.sin((brick.roll ?? 0) / 2),
           qw: Math.cos((brick.yaw ?? 0) / 2) * Math.cos((brick.roll ?? 0) / 2),
