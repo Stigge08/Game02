@@ -37,9 +37,9 @@
 ## Runtime-map destruction and prop collision — implemented in source, verification pending
 
 - Runtime-map window panes now use the existing bounded fracture-debris system when an authoritative pane-destruction update arrives. Pane components still use their existing single gameplay collider; the client spawns the same small glass shard presentation used by Base Destruction. Late-join state restoration does not create duplicate shards.
-- Authored wooden and explosive barrel assets now receive matching server and client solid collision derived from their map transforms, so players and weapon traces cannot pass through them.
-- These authored-map barrel colliders are currently fixed blockers, not dynamic/pushable physics bodies. Full barrel interaction parity with the official physics barrels remains outstanding.
-- Added focused runtime-world and server-physics tests. Tests, type-check, build and browser playtesting have not yet been run for this change. Keep the Section 4 dynamic-prop/destruction gate unchecked until the owner verifies the full interaction behavior.
+- Authored wooden and explosive barrels now enter the existing BoxSim path as scaled Rapier cylinders. The server owns their movement, impulses, grabs, firearm damage, explosive fuses and detonation; their snapshots are replicated through the existing box state.
+- Clients create matching kinematic cylinder mirrors and use the standard barrel presentation, replacing the static authored GLB while the runtime session is active. The old fixed AABB barrel blockers have been removed.
+- Added focused tests for dynamic server barrels, client kinematic mirrors, scaled collider dimensions and explosive detonation. Tests, type-check, build and browser playtesting have not yet been run. Keep the Section 4 dynamic-prop/destruction gate unchecked until owner verification.
 
 ## Map Editor consolidated bounds, unified spawns and object naming
 
