@@ -130,7 +130,7 @@ import {
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
-import { chooseSpawnPoint, makeSpawnPoints, type SpawnPoint } from "../../shared/spawnPoints.js";
+import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, type SpawnPoint } from "../../shared/spawnPoints.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -209,7 +209,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
   private readonly trainingPlayerSpawns = makeSpawnPoints("training-player", "open", SPAWN_POINTS);
-  pickSpawn = () => chooseSpawnPoint(this.trainingPlayerSpawns);
+  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns));
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
@@ -1482,7 +1482,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
-      for (const spawn of spawns[team]) {
+      for (const spawn of eligibleSpawnPoints(spawns[team], team)) {
         if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn.position);
       }
     }
@@ -1494,7 +1494,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!actor.bot && (actor.team === 1 || actor.team === 2)) humans[actor.team]++;
     }
     const team = !this.host || humans[1] < humans[2] ? 1 : 2;
-    const replaceable = spawns[team].map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
+    const replaceable = eligibleSpawnPoints(spawns[team], team).map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
     const slot = replaceable.find(({ occupant }) => !occupant) ??
       replaceable.find(({ occupant }) => occupant?.bot && (!occupant.alive || occupant.downed)) ??
       replaceable.find(({ occupant }) => occupant?.bot);
@@ -2243,6 +2243,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
     const spawns = this.objectiveSpawns;
     if (spawns) this.assignObjectiveSlot(player, spawns);
+    else if (this.mode === "range") Object.assign(player, this.pickSpawn());
     else if (this.mode !== "range") {
       this.host = client.sessionId;
       player.team = 1;
