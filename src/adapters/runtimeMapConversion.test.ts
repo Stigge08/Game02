@@ -95,9 +95,9 @@ describe("editor to runtime map conversion", () => {
     map.objects.push(
       spawn("spawn-one", "team-1"),
       spawn("spawn-two", "team-2"),
-      { id: "building-one", kind: "asset", assetId: "field-outpost", teamOwner: 1,
+      { id: "building-one", kind: "asset", assetId: "supply-locker", teamOwner: 1,
         position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      { id: "building-two", kind: "asset", assetId: "field-outpost", teamOwner: 2,
+      { id: "building-two", kind: "asset", assetId: "supply-locker", teamOwner: 2,
         position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     );
     expect(() => convertCustomMapToRuntime(map, "base-destruction"))
