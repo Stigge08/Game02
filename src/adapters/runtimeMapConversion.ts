@@ -1,4 +1,5 @@
 import { ASSET_CATALOG } from "../presentation/assetBrowserCatalog.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import {
   defaultMarkerConfig,
   evaluateMapModeCompatibility,
@@ -22,8 +23,9 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
 
   const entities: RuntimeMapEntity[] = [];
   for (const object of map.objects) {
-    const entity = convertObject(object, map.objects);
-    if (entity) entities.push(entity);
+    const converted = convertObject(object, map.objects);
+    if (Array.isArray(converted)) entities.push(...converted);
+    else if (converted) entities.push(converted);
     if (object.kind === "structure-group" && object.structureGroup) {
       for (const attachment of object.structureGroup.attachments) {
         entities.push({
@@ -62,7 +64,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
 function convertObject(
   object: MapObjectData,
   objects: readonly MapObjectData[],
-): RuntimeMapEntity | undefined {
+): RuntimeMapEntity | RuntimeMapEntity[] | undefined {
   if (object.kind === "group") {
     return { id: object.id, kind: "group", parentId: object.parentId, team: resolveMapObjectTeam(objects, object.id) };
   }
@@ -70,15 +72,38 @@ function convertObject(
     const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
     if (!entry) throw new Error("Map references an unavailable asset: " + object.assetId);
     const upright = entry.category === "buildings";
-    return {
+    const team = resolveMapObjectTeam(objects, object.id);
+    const transform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
+    const assetEntity: RuntimeMapEntity = {
       id: object.id,
       kind: "asset",
       assetId: object.assetId!,
-      transform: { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] },
+      transform,
       parentId: object.parentId,
-      team: resolveMapObjectTeam(objects, object.id),
+      team,
       rotationConstraint: upright ? "yaw" : "free",
     };
+    const profile = AUTHORED_STRUCTURE_PROFILES[object.assetId!];
+    if (!profile) return assetEntity;
+    const structureEntity: RuntimeMapEntity = {
+      id: object.id + ":structure",
+      kind: "structure",
+      profileId: profile.id,
+      transform: {
+        position: [...object.position],
+        rotation: [0, object.rotation[1], 0],
+        scale: [...object.scale],
+      },
+      parentId: object.parentId,
+      team,
+      visualEntityId: object.id,
+      components: profile.components.map((component) => ({
+        ...component,
+        position: [...component.position],
+        size: [...component.size],
+      })),
+    };
+    return [assetEntity, structureEntity];
   }
   if (object.kind === "structure-group") {
     const group = object.structureGroup;
