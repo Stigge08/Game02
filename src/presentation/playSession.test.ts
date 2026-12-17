@@ -28,13 +28,14 @@ describe("mode-specific map selection", () => {
   it("opens Deploy on the map gallery with class configuration hidden", () => {
     expect(pageHtml).toMatch(/<button id="play-button"[^>]* disabled>/);
     expect(pageHtml).toContain('id="map-gallery"');
-    expect(pageHtml).toContain('id="select-map-button"');
+    expect(pageHtml).not.toContain('id="select-map-button"');
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
   });
 
   it("keeps imported maps in the same full-card gallery as the official map", () => {
     expect(pageHtml).toContain('id="custom-map-list"');
     expect(pageHtml).toContain('id="map-card"');
+    expect(pageHtml).not.toContain('id="select-map-button"');
     expect(getMapsForMode(undefined)).toEqual([TRAINING_RANGE_MAP]);
   });
 
