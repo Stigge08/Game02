@@ -1,8 +1,23 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
-import { findPickupTarget } from "./pickupTarget";
+import { composeMapShotBlockers, findPickupTarget } from "./pickupTarget";
 
 describe("pickup targeting", () => {
+  it("preserves physics-box blockers when rebuilding official and custom map blockers", () => {
+    const officialMapMesh = new Mesh();
+    const officialNonMapMesh = new Mesh();
+    const physicsBoxMesh = new Mesh();
+    const customMapMesh = new Mesh();
+    const hiddenOfficialMeshes = new Set([officialMapMesh]);
+
+    expect(composeMapShotBlockers(
+      [officialMapMesh, officialNonMapMesh], hiddenOfficialMeshes, [physicsBoxMesh], [customMapMesh],
+    )).toEqual([officialNonMapMesh, physicsBoxMesh, customMapMesh]);
+    expect(composeMapShotBlockers(
+      [officialMapMesh, officialNonMapMesh], new Set(), [physicsBoxMesh],
+    )).toEqual([officialMapMesh, officialNonMapMesh, physicsBoxMesh]);
+  });
+
   it("selects only the nearest visible box within reach", () => {
     const camera = new PerspectiveCamera();
     const geometry = new BoxGeometry(1, 1, 1);
