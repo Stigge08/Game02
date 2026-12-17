@@ -21,7 +21,7 @@ function waitForOutput(child: ChildProcess, pattern: RegExp): Promise<RegExpMatc
     child.stdout?.on("data", read);
     child.stderr?.on("data", read);
     child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`Launcher exited ${code}:\n${output}`)); });
+    child.once("close", (code, signal) => {\n      clearTimeout(timer);\n      reject(new Error(`Launcher exited ${signal ?? code}:\\n${output.slice(-4000)}`));\n    });
   });
 }
 
