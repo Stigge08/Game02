@@ -1982,7 +1982,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const runtimeAmmoStations = this.runtimeMapPhysics?.world.supplies
+    const runtimeAmmoStations = this.runtimeMapSupplies()
       .filter((supply) => supply.supplyType === "ammo")
       .map((supply) => ({
         id: supply.id, x: supply.transform.position[0],
@@ -1999,7 +1999,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!player) return false;
       const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
       const baseStation = baseStations.find(({ id }) => id === source);
-      const runtimeStation = this.runtimeMapPhysics?.world.supplies.find(({ id }) => id === source);
+      const runtimeStation = this.runtimeMapSupplies().find(({ id }) => id === source);
       if (baseStation && player.team !== baseStation.team) return false;
       if (runtimeStation && (runtimeStation.team === 1 || runtimeStation.team === 2) && player.team !== runtimeStation.team) return false;
       const station = stations.find(({ id }) => id === source);
@@ -2185,8 +2185,17 @@ export class GameRoom extends Room<{ state: GameState }> {
       weapons: [...inventory.getAll(), grenades, adhesive ?? carried(STICKY_BOMB_CAPACITY, STICKY_BOMB_CAPACITY)] };
   }
 
+  private runtimeMapSupplies() {
+    return (this.runtimeMapPhysics?.world.supplies ?? []).filter((supply) => {
+      if (!supply.attachmentParentId) return true;
+      const components = this.runtimeMapPhysics?.world.componentBrickIds.get(supply.attachmentParentId);
+      return !!components && [...components.values()].some((indexes) =>
+        indexes.some((index) => this.bricks.bricks[index].kind !== "pane" && this.bricks.isIntact(index)));
+    });
+  }
+
   private stepRuntimeMedicalStations(delta: number): Map<string, MedicalKitFeedback> | undefined {
-    const stations = this.runtimeMapPhysics?.world.supplies.filter((supply) => supply.supplyType === "medical") ?? [];
+    const stations = this.runtimeMapSupplies().filter((supply) => supply.supplyType === "medical");
     if (!stations.length) return undefined;
     const feedback = new Map<string, MedicalKitFeedback>();
     for (const station of stations) {
