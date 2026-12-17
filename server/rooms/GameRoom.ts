@@ -130,7 +130,7 @@ import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shar
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
-import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
@@ -2010,7 +2010,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const runtimeMode = this.mode === "range" ? "training-range" : this.mode;
     this.runtimeMapDefinition = parseRuntimeMapOption(options.runtimeMap, runtimeMode);
     if (this.roomId) await this.setMetadata({
-      ...this.metadata, scenario: scenario.id, runtimeMapId: this.runtimeMapDefinition?.id ?? "official",
+      ...this.metadata, scenario: scenario.id, runtimeMapId: runtimeMapRoomKey(this.runtimeMapDefinition),
     });
     if (this.runtimeMapDefinition) {
       this.sim.targets.length = 0;
@@ -2285,12 +2285,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (spawns) this.fillObjectiveBotSlots(spawns);
   }
 
-  onJoin(client: Client, options: { scenario?: unknown } = {}) {
+  onJoin(client: Client, options: { scenario?: unknown; runtimeMapId?: unknown } = {}) {
     const scenarioId = options.scenario === undefined ? DEFAULT_DEVELOPMENT_SCENARIO : options.scenario;
     if (typeof scenarioId !== "string" || !getDevelopmentScenario(scenarioId)) {
       throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
     }
     if (scenarioId !== this.scenario.id) throw new Error("Requested scenario does not match this room");
+    const expectedRuntimeMapId = runtimeMapRoomKey(this.runtimeMapDefinition);
+    if (options.runtimeMapId !== undefined && options.runtimeMapId !== expectedRuntimeMapId) {
+      throw new Error("Requested runtime map does not match this room.");
+    }
     GameRoom.onlineRooms.add(this);
     GameRoom.onlineHumans.add(client.sessionId);
     const player = new PlayerState();
