@@ -57,7 +57,7 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     const components = transformStructureComponents(entity.components, entity.transform);
     const structureBricks = fractureMapStructures(components, bricks.length);
     bricks.push(...structureBricks);
-    for (const brick of structureBricks) teamByBrick.push(entity.team);
+    for (const brick of structureBricks) teamByBrick.push(entity.team === 1 || entity.team === 2 ? entity.team : undefined);
   }
   const teamAllBrickIds = {
     1: bricks.filter((brick) => teamByBrick[brick.index] === 1).map(({ index }) => index),
