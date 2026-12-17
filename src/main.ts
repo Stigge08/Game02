@@ -975,7 +975,7 @@ network = serverUrl
 sessionMenu = new PlaySessionMenu(getElement, playMode,
   () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), () => {
     updateConnectionControls();
-  });
+  }, (runtimeMap) => network?.setRuntimeMap(runtimeMap));
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
