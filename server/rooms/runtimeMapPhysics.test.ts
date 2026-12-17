@@ -86,6 +86,12 @@ describe("runtime map server physics", () => {
         assetId: "barrel-wooden",
         transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
         rotationConstraint: "free",
+      }, {
+        id: "explosive-barrel",
+        kind: "asset",
+        assetId: "barrel-explosive",
+        transform: { position: [3, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        rotationConstraint: "free",
       }],
     });
     try {
