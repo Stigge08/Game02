@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import { SOLDIER_CLASSES, type SoldierClassId } from "../../shared/soldierClasses.js";
 import { getSoldierArmorProfile } from "../../shared/soldierProtection.js";
@@ -7,7 +8,7 @@ export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "
 export type AssetVariantOption = { id: string; label: string };
 export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string; variants?: readonly AssetVariantOption[] };
 
-const glbUrls = import.meta.glob<string>("../../art/**/*.glb", { eager: true, import: "default", query: "?url" });
+const glbUrls = import.meta.glob("../../art/**/*.glb", { eager: true, import: "default", query: "?url" }) as Record<string, string>;
 const weaponIds = new Set<string>([...WEAPON_CATALOGUE, ...LAUNCHER_CATALOGUE].map((weapon) => weapon.id));
 const toolAssetIds: Record<string, readonly string[]> = {
   "breach-kit": ["breach-charge", "breach-detonator"],
