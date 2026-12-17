@@ -1768,7 +1768,7 @@ function buildArena() {
   if (baseDestruction) {
     void import("./adapters/rendering/three/baseBuildingArt")
       .then(({ BaseBuildingArt }) => BaseBuildingArt.load(scene, toonMaterial, (index) => bricks.isIntact(index)))
-      .then((art) => { baseBuildingArt = art; })
+      .then((art) => { baseBuildingArt = art; art.setVisible(!runtimeMapWorld); })
       .catch((error: unknown) => console.error("Could not load Base Destruction building art", error));
   }
 
