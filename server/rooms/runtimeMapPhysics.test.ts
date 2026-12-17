@@ -60,7 +60,7 @@ describe("runtime map server physics", () => {
       expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: brick.position[0], y: brick.position[1], z: brick.position[2] })).toBe(true);
       physics.boxes.setBrickIntact(brick.index, false);
       expect(physics.boxes.isBrickIntact(brick.index)).toBe(false);
-      expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: 0, y: 1, z: 0 })).toBe(false);
+      expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: brick.position[0], y: brick.position[1], z: brick.position[2] })).toBe(false);
       const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray(origin, { x: -1, y: 0, z: 0 }), 6, true);
       expect(hit).toBeNull();
     } finally {
