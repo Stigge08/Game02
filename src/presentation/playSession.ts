@@ -4,6 +4,7 @@ import { CHECKPOINT_MAP, CHECKPOINT_RULES, type CheckpointResult } from "../../s
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import type { GameState } from "../../shared/gameState";
 import { MapPreview } from "./mapPreview.js";
+import { RuntimeMapPreview } from "./runtimeMapPreview.js";
 import { DeploySelectionState } from "./deploySelection.js";
 import { parseCustomMap } from "./mapEditorData.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
@@ -75,7 +76,7 @@ export class PlaySessionMenu {
   private readonly classSelection: HTMLElement;
   private selection = new DeploySelectionState([]);
   private readonly onDeployAvailabilityChange?: () => void;
-  private mapPreview?: MapPreview;
+  private mapPreview?: { dispose(): void };
   readonly browseMode: (mode: string | undefined) => void;
   private baseRound?: GameState["round"];
   private checkpointHost = false;
@@ -344,7 +345,11 @@ export class PlaySessionMenu {
     this.mapCard.setAttribute("aria-label", `${map.name}. Imported custom ${runtime.mode} map.`);
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
-    this.mapPreviewHost.textContent = "CUSTOM MAP · 3D PREVIEW WILL BE ADDED IN THE NEXT STEP";
+    try {
+      this.mapPreview = new RuntimeMapPreview(this.mapPreviewHost, runtime);
+    } catch (error) {
+      this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
+    }
     return true;
   }
 
