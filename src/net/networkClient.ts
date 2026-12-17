@@ -557,6 +557,7 @@ export class NetworkClient implements NetworkPort {
     this.recoveryDeadline = undefined;
     const room = this.room;
     this.room = undefined;
+    this.activeRuntimeMapKey = undefined;
     this.remoteIds.clear();
     this.remoteAlive.clear();
     this.remoteDowned.clear();
