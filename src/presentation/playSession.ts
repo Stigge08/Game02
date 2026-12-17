@@ -331,8 +331,8 @@ export class PlaySessionMenu {
 
   updateBaseRound(round: GameState["round"], localId?: string): void {
     this.baseRound = round;
-    const blue = baseStandingPercent(round.blueBase, BASE_BRICK_IDS[1].length);
-    const red = baseStandingPercent(round.redBase, BASE_BRICK_IDS[2].length);
+    const blue = baseStandingPercent(round.blueBase, round.blueBaseTotal);
+    const red = baseStandingPercent(round.redBase, round.redBaseTotal);
     for (const team of [1, 2] as const) {
       const value = team === 1 ? blue : red;
       if (this.baseBars[team].value !== value) this.baseBars[team].value = value;
