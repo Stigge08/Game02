@@ -3292,14 +3292,25 @@ button {
 }
 .custom-map-card {
   border-color: #d8f5a744;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 .custom-map-card .map-card-details {
   gap: 10px;
 }
-.custom-map-card .map-select-action:disabled {
-  border-color: #66766a66;
-  background: #263331;
-  color: #a3afa7;
+.custom-map-card:not([aria-disabled="true"]):hover {
+  border-color: var(--lime);
+  background: #1b2b27;
+  box-shadow: 0 0 0 1px #cbf27a66, 0 14px 32px #07100e88;
+}
+.custom-map-card:not([aria-disabled="true"]):focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+  border-color: var(--lime);
+  background: #1b2b27;
+  box-shadow: 0 0 0 1px #cbf27a66;
+}
+.custom-map-card[aria-disabled="true"] {
   cursor: not-allowed;
 }
 .map-selection.has-selection #custom-map-list { display: none; }
