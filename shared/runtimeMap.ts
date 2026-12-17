@@ -4,6 +4,11 @@ import { AUTHORED_ASSET_IDS } from "./authoredAssetIds.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 
 export const RUNTIME_MAP_FORMAT_VERSION = 1;
+export const RUNTIME_MAP_DEFAULTS = Object.freeze({
+  trainingBotTeam: 2 as const,
+  trainingBotClassId: "assault" as const,
+});
+
 export const RUNTIME_MAP_LIMITS = Object.freeze({
   maxSerializedBytes: 1_048_576,
   maxEntities: 4_096,
