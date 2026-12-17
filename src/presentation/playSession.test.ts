@@ -4,6 +4,7 @@ import { BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction";
 import { CHECKPOINT_MAP } from "../../shared/checkpoint";
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import pageHtml from "../../index.html?raw";
+import playSessionSource from "./playSession.ts?raw";
 import { getMapForMode, getMapsForMode, getPlayMode } from "./playSession";
 
 describe("mode-specific map selection", () => {
@@ -30,6 +31,11 @@ describe("mode-specific map selection", () => {
     expect(pageHtml).toContain('id="map-gallery"');
     expect(pageHtml).toContain('id="select-map-button"');
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
+  });
+
+  it("uses the runtime 3D preview for selected imported maps instead of placeholder text", () => {
+    expect(playSessionSource).toContain("new RuntimeMapPreview(this.mapPreviewHost, runtime)");
+    expect(playSessionSource).not.toContain("3D PREVIEW WILL BE ADDED IN THE NEXT STEP");
   });
 
   it("keeps imported custom maps in a separate gallery list beside the official map", () => {
