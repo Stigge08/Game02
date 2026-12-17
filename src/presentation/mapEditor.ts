@@ -848,6 +848,14 @@ export class MapEditor {
     heading.className = "map-editor-selected-name";
     heading.textContent = this.getDisplayLabel(selected);
     this.inspector.append(heading);
+    if (selected.data.kind === "asset" && selected.data.assetId) {
+      const assetEntry = ASSET_CATALOG.find((entry) => entry.id === selected.data.assetId);
+      const assetName = document.createElement("p");
+      assetName.className = "map-editor-asset-source-name";
+      assetName.textContent = "ASSET: " + (assetEntry?.name ?? selected.data.assetId);
+      this.inspector.append(assetName);
+      this.renderObjectNameConfig(selected);
+    }
     const fields: Array<{ label: string; key: "position" | "rotation" | "scale"; axis: "x" | "y" | "z" }> = [];
     for (const key of ["position", "rotation", "scale"] as const) {
       for (const axis of ["x", "y", "z"] as const) fields.push({ label: key + " " + axis.toUpperCase(), key, axis });
@@ -892,6 +900,31 @@ export class MapEditor {
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
     if (selected.data.kind === "structure-group" && selected.data.structureGroup) this.renderStructureGroupConfig(selected);
+  }
+
+  private renderObjectNameConfig(selected: PlacedObject): void {
+    const row = document.createElement("label");
+    row.className = "map-editor-number-field";
+    row.textContent = "OBJECT NAME";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 48;
+    input.value = selected.data.name ?? selected.label;
+    input.addEventListener("change", () => {
+      const name = input.value.trim();
+      if (!name) {
+        input.value = selected.data.name ?? selected.label;
+        return;
+      }
+      selected.data.name = name;
+      selected.label = name;
+      const heading = this.inspector.querySelector<HTMLElement>(".map-editor-selected-name");
+      if (heading) heading.textContent = name;
+      this.refreshHierarchy();
+      this.recordHistory();
+    }, { signal: this.abort.signal });
+    row.append(input);
+    this.inspector.append(row);
   }
 
   private renderTeamOwnershipConfig(selected: PlacedObject): void {
