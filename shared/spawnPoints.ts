@@ -1,27 +1,41 @@
 import type { Team } from "./playSession.js";
 
-/** A mode-authored spawn location. Assignment is either open to all actors or restricted to one team. */
+export type SpawnAssignment = "inherit" | "team-1" | "team-2" | "bot-only";
+export type SpawnActor = Readonly<{ kind: "player" | "bot"; team?: Team }>;
+
+/** Engine-neutral authored spawn data. A missing inheritedTeam means an open, unowned location. */
 export type SpawnPoint = Readonly<{
   id: string;
   position: Readonly<{ x: number; y: number; z: number }>;
-  assignment: "open" | Team;
+  assignment: SpawnAssignment;
+  inheritedTeam?: Team;
+  botTeam?: Team;
 }>;
 
 export function makeSpawnPoints(
   idPrefix: string,
-  assignment: "open" | Team,
+  assignment: SpawnAssignment,
   positions: readonly Readonly<{ x: number; y: number; z: number }>[],
+  options: Readonly<{ inheritedTeam?: Team; botTeam?: Team }> = {},
 ): readonly SpawnPoint[] {
   return positions.map((position, index) => ({
     id: `${idPrefix}-${index + 1}`,
     position,
     assignment,
+    ...options,
   }));
 }
 
-/** Open points are valid in unteamed modes; assigned points require the matching team. */
-export function eligibleSpawnPoints(points: readonly SpawnPoint[], team?: Team): readonly SpawnPoint[] {
-  return points.filter((point) => point.assignment === "open" || point.assignment === team);
+/** Resolves inherited ownership and separates player-usable points from Bot-only locations. */
+export function eligibleSpawnPoints(points: readonly SpawnPoint[], actor: SpawnActor): readonly SpawnPoint[] {
+  return points.filter((point) => {
+    if (point.assignment === "bot-only") {
+      return actor.kind === "bot" && (point.botTeam === undefined || point.botTeam === actor.team);
+    }
+    const assignedTeam = point.assignment === "team-1" ? 1
+      : point.assignment === "team-2" ? 2 : point.inheritedTeam;
+    return assignedTeam === undefined || assignedTeam === actor.team;
+  });
 }
 
 /** Server-side selection primitive shared by initial deployment and respawn. */
@@ -31,6 +45,7 @@ export function chooseSpawnPoint(
 ): Readonly<{ x: number; y: number; z: number }> {
   if (points.length === 0) throw new Error("No eligible spawn points are available");
   const sample = random();
-  const index = Math.min(points.length - 1, Math.max(0, Math.floor(sample * points.length)));
+  const normalized = Number.isFinite(sample) ? Math.min(1 - Number.EPSILON, Math.max(0, sample)) : 0;
+  const index = Math.floor(normalized * points.length);
   return points[index].position;
 }
