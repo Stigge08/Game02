@@ -1544,10 +1544,35 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!this.host) this.state.round.host = this.host = player.id;
   }
 
+  private runtimeTeamTarget(team: Team): Vec3 | undefined {
+    if (!this.runtimeMapDefinition) return undefined;
+    if (this.mode === "checkpoint") {
+      const objective = this.runtimeMapDefinition.entities.find((entity) => entity.kind === "objective");
+      if (objective) return { x: objective.position[0], y: objective.position[1], z: objective.position[2] };
+    }
+    if (this.mode === "base-destruction") {
+      const structures = this.runtimeMapDefinition.entities.filter((entity) =>
+        entity.kind === "structure" && entity.team === (team === 1 ? 2 : 1));
+      if (structures.length) return structures.reduce((sum, entity) => ({
+        x: sum.x + entity.transform.position[0] / structures.length,
+        y: sum.y + entity.transform.position[1] / structures.length,
+        z: sum.z + entity.transform.position[2] / structures.length,
+      }), { x: 0, y: 0, z: 0 });
+    }
+    return {
+      x: (this.runtimeMapDefinition.bounds.minX + this.runtimeMapDefinition.bounds.maxX) / 2,
+      y: 0,
+      z: (this.runtimeMapDefinition.bounds.minZ + this.runtimeMapDefinition.bounds.maxZ) / 2,
+    };
+  }
+
   private botBrain(actor: PlayerState, reactionOffset: number): SparringBrain {
     const team = actor.team === 2 ? 2 : 1;
     const spawn = this.actorSpawns.get(actor.id) ?? actor;
-    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
+    const target = this.runtimeTeamTarget(team);
+    const route = this.runtimeMapDefinition && target
+      ? [spawn, target]
+      : this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
       : this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL;
     return new SparringBrain(route, reactionOffset);
   }
@@ -1585,8 +1610,13 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!actor?.alive || actor.downed || bot.standing || !inventory || !this.boxes) continue;
       const visible = this.visibleOpponent(actor, players);
       const leader = this.standardTraining ? this.state.players.get(this.state.training.host) : undefined;
-      const point = this.mode === "checkpoint" && Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) < CHECKPOINT_POINT.radius
-        ? { x: actor.team === 1 ? -0.75 : 0.75, y: 0, z: 0 } : undefined;
+      const objective = this.runtimeMapDefinition?.entities.find((entity) => entity.kind === "objective");
+      const objectivePosition = objective?.kind === "objective" ? objective.position : undefined;
+      const pointX = objectivePosition?.[0] ?? CHECKPOINT_POINT.x;
+      const pointZ = objectivePosition?.[2] ?? CHECKPOINT_POINT.z;
+      const pointRadius = objective?.kind === "objective" ? objective.radius : CHECKPOINT_POINT.radius;
+      const point = this.mode === "checkpoint" && Math.hypot(actor.x - pointX, actor.z - pointZ) < pointRadius
+        ? { x: pointX + (actor.team === 1 ? -0.75 : 0.75), y: 0, z: pointZ } : undefined;
       const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
