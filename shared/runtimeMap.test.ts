@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateRuntimeMap, type RuntimeMapDefinition } from "./runtimeMap.js";
+import { RUNTIME_MAP_LIMITS, runtimeMapRoomKey, validateRuntimeMap, type RuntimeMapDefinition } from "./runtimeMap.js";
 
 const map = (): RuntimeMapDefinition => ({
   formatVersion: 1, id: "test-map", name: "Test map", mode: "training-range",
@@ -12,6 +12,18 @@ const map = (): RuntimeMapDefinition => ({
 describe("runtime map contract", () => {
   it("accepts a valid engine-neutral map", () => {
     expect(() => validateRuntimeMap(map())).not.toThrow();
+  });
+
+  it("produces stable matchmaking keys and enforces centralized payload limits", () => {
+    const value = map();
+    expect(runtimeMapRoomKey(value)).toBe(runtimeMapRoomKey({ ...value, entities: [...value.entities] }));
+    expect(runtimeMapRoomKey(value)).not.toBe(runtimeMapRoomKey({ ...value, name: "Different map" }));
+    expect(RUNTIME_MAP_LIMITS.maxEntities).toBeGreaterThan(0);
+    expect(() => validateRuntimeMap({ ...value, entities: Array.from(
+      { length: RUNTIME_MAP_LIMITS.maxEntities + 1 }, (_, index) => ({
+        ...value.entities[0], id: `spawn-${index}`,
+      }),
+    ) })).toThrow("Runtime map metadata or mode is invalid.");
   });
 
   it("rejects duplicate entity IDs", () => {
