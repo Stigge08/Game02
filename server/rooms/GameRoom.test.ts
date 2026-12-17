@@ -486,7 +486,9 @@ describe("game room", () => {
 
       await host.leave();
       await expect.poll(() => guest.state.training.host).toBe(guest.sessionId);
-      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point: { x: 0, y: 0, z: 8 } });
+      guest.send(MESSAGES.pose, { ...pose, x: 0, z: 4 });
+      await expect.poll(() => local.state.players.get(guest.sessionId)?.z).toBe(4);
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point: { x: 0, y: 0, z: -4 } });
       await expect.poll(() => guest.state.training.mirror).toBe(true);
     } finally {
       if (host.connection.isOpen) await host.leave();
