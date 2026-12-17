@@ -720,25 +720,23 @@ export class NetworkClient implements NetworkPort {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
     });
-    // Brick changes are batched per patch so the client can group detached bricks into islands.
+    // Collect every changed key during a patch, then emit exactly one batch after it is applied.
     const pendingBricks = new Map<number, number>();
-    let bricksFlushScheduled = false;
     callbacks.onChange("bricks", (key, value) => {
       if (this.room !== room || generation !== this.generation) return;
       const index = Number(key);
       if (!Number.isInteger(index) || typeof value !== "number") return;
       pendingBricks.set(index, value);
-      if (bricksFlushScheduled) return;
-      bricksFlushScheduled = true;
-      const epoch = this.epoch;
-      queueMicrotask(() => {
-        bricksFlushScheduled = false;
-        const batch = [...pendingBricks].map(([brick, brickValue]) => ({ index: brick, value: brickValue }));
+    });
+    room.onStateChange(() => {
+      if (this.room !== room || generation !== this.generation || pendingBricks.size === 0) {
         pendingBricks.clear();
-        if (epoch !== this.epoch || generation !== this.generation) return;
-        this.delayed(() => {
-          if (this.room === room) this.events.onBricks?.(batch);
-        });
+        return;
+      }
+      const batch = [...pendingBricks].map(([brick, value]) => ({ index: brick, value }));
+      pendingBricks.clear();
+      this.delayed(() => {
+        if (this.room === room && generation === this.generation) this.events.onBricks?.(batch);
       });
     });
     room.onMessage(MESSAGES.fracture, (impact: FractureMessage) => this.delayed(() => {
