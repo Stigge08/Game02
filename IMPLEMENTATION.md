@@ -786,3 +786,5 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added focused tests for open points, team restrictions, mixed assignments, empty eligibility and random-index bounds.
 - Custom Map Editor spawn markers are not yet loaded into live sessions; runtime custom-map construction remains a separate phase.
 - Verification not run in this environment: `npm test`, `npm run check`, `npm run build`, or browser/multiplayer playtesting. Owner playtesting remains required for initial Training Range deployment, respawn, objective-mode bot replacement and two-client joins.
+
+- **Legacy target fixture isolation:** the `legacy-targets` development scenario now keeps its target roster but explicitly starts with no physics boxes or barrels, instead of inheriting the standard Training Range prop list. A focused regression assertion was added; automated verification is pending.
