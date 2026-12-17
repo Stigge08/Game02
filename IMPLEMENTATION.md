@@ -838,3 +838,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Replaced the imported-map name-only buttons with full map cards matching the official map gallery layout. Compatible imported maps show an isolated runtime 3D preview, compatibility subtitle, playable dimensions, player spawn count, optional bot spawn count and Select Map action. Incompatible maps show the same card structure with the compatibility error and a disabled action.
 - Custom preview instances are disposed when a map is selected, the gallery is rebuilt or the Deploy menu is disposed. Selecting an imported map also renders its runtime preview in the selected-map summary card.
 - Automated tests, type-check, build and owner browser verification have not yet been run. Verify initial Deploy shows no selected map, all custom cards render correctly, selection/collapse/change-map works, and official-map preview remains unchanged.
+
+
+### Custom map Deploy cards: full-card selection
+
+- Removed the per-card Select Map button. Compatible imported-map cards are now selectable across the full card surface and support Enter/Space keyboard activation, with hover and focus highlighting.
+- Kept the runtime 3D preview interactive: dragging within the preview orbits the camera and does not select the map; a simple click in the preview still selects it. Incompatible cards remain non-interactive.
+- Automated tests, type-check, build and browser interaction have not yet been run. Owner verification is needed for full-card click/keyboard selection, hover/focus styling, preview click-to-select and drag-to-orbit, and disabled incompatible cards.
