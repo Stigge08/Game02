@@ -31,9 +31,14 @@ export async function createRuntimeMapPhysics(
   includeTrainingProps = false,
 ): Promise<RuntimeMapPhysics> {
   const world = buildRuntimeMapWorld(definition);
-  const shotBlockers = [...staticColliders, ...world.brickColliders];
+  const barrelColliders = world.barrels.map(({ position, radius, height }) => ({
+    minX: position[0] - radius, maxX: position[0] + radius,
+    minY: position[1] - height / 2, maxY: position[1] + height / 2,
+    minZ: position[2] - radius, maxZ: position[2] + radius,
+  }));
+  const shotBlockers = [...staticColliders, ...barrelColliders, ...world.brickColliders];
   const groundColliders = runtimeMapGroundColliders(definition.bounds);
-  const physicsArena = [...staticColliders, ...groundColliders];
+  const physicsArena = [...staticColliders, ...barrelColliders, ...groundColliders];
   const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders,
     includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : []);
   const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
@@ -52,7 +57,7 @@ export async function createRuntimeMapPhysics(
   return {
     world,
     boxes,
-    staticBlockers: staticColliders,
+    staticBlockers: [...staticColliders, ...barrelColliders],
     shotBlockers,
     teamRemaining: (team) => teamRemaining[team],
     teamTotal: (team) => teamTotal[team],
