@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints } from "./spawnPoints.js";
+import { chooseSpawnPoint, eligibleSpawnPoints, eligibleTrainingRangeSpawnPoints, makeSpawnPoints } from "./spawnPoints.js";
 
 const positions = [
   { x: 1, y: 0, z: 2 },
@@ -27,6 +27,19 @@ describe("shared spawn points", () => {
     expect(eligibleSpawnPoints(points, { kind: "player", team: 1 }).map(({ id }) => id)).toEqual(["blue-1"]);
     expect(eligibleSpawnPoints(points, { kind: "bot", team: 2 }).map(({ id }) => id)).toEqual(["red-1"]);
     expect(eligibleSpawnPoints(points, { kind: "player" })).toEqual([]);
+  });
+
+  it("allows Training Range players to use authored team and inherited spawns but not Bot-only points", () => {
+    const points = [
+      ...makeSpawnPoints("inherited", "inherit", positions.slice(0, 1), { inheritedTeam: 2 }),
+      ...makeSpawnPoints("team-one", "team-1", positions.slice(1, 2)),
+      ...makeSpawnPoints("team-two", "team-2", positions.slice(0, 1)),
+      ...makeSpawnPoints("bot", "bot-only", positions.slice(1, 2), { botTeam: 2 }),
+    ];
+
+    expect(eligibleTrainingRangeSpawnPoints(points).map(({ id }) => id)).toEqual([
+      "inherited-1", "team-one-1", "team-two-1",
+    ]);
   });
 
   it("allows Bot-only points only to bots with the configured team", () => {
