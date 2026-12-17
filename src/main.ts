@@ -991,6 +991,10 @@ network = serverUrl
       },
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
+let hasDeployed = false;
+let deployOnArrival = false;
+let pendingSession: string | undefined;
+let sessionSwitchInProgress = false;
 sessionMenu = new PlaySessionMenu(getElement, playMode,
   () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), () => {
     updateConnectionControls();
@@ -1227,10 +1231,7 @@ const confirmationDialog = new ConfirmationDialog(
   getElement<HTMLButtonElement>("#confirmation-cancel"),
 );
 function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
-let hasDeployed = false;
-let deployOnArrival = false;
-let pendingSession: string | undefined;
-let sessionSwitchInProgress = false;
+
 function finishDeployArrival(): void {
   deployOnArrival = false;
   document.documentElement.classList.remove("deploy-arrival");
