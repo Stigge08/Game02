@@ -34,6 +34,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
           supplyType: attachment.kind,
           variant: "standard",
           transform: { position: [...attachment.position], rotation: [...attachment.rotation], scale: [...attachment.scale] },
+          team: resolveMapObjectTeam(map.objects, object.id),
           parentId: object.parentId,
           attachmentParentId: object.id,
         });
@@ -153,6 +154,7 @@ function convertObject(
       supplyType: type === "ammo-crate" ? "ammo" : "medical",
       variant: config.variant,
       transform: { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] },
+      team: resolveMapObjectTeam(objects, object.id),
       parentId: object.parentId,
     };
   }
