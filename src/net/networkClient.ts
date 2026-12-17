@@ -577,8 +577,10 @@ export class NetworkClient implements NetworkPort {
     this.clearSession();
     this.ready?.();
     this.ready = undefined;
-    if (room) await room.leave();
+    // Publish the cancelled state before waiting for the transport to close. This
+    // keeps the menu usable even when Colyseus leave() itself is slow to settle.
     this.setStatus("disconnected");
+    if (room) await room.leave();
   }
 
   private bind(room: Room<GameState>): void {
