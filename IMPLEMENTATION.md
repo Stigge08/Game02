@@ -831,3 +831,10 @@ Implemented on `feature/global-unified-spawn-system`.
 
 - Fixed the client physics mirror so an imported runtime map hides standard Training Range boxes and barrels that have no matching server-owned box snapshot. Server-replicated host-spawned props remain visible; official Training Range defaults remain unchanged.
 - Added focused tests for snapshot authority and missing-box behavior. Automated tests, type-check, build and browser playtesting have not yet been run for this increment.
+
+
+### Imported custom-map Deploy preview
+
+- Replaced the selected custom map's placeholder text with an isolated Three.js preview built from the validated runtime map definition. It loads the authored GLB assets and renders structural components, objectives, supplies and the generated ground in the Deploy preview pane.
+- The preview has its own scene, camera, renderer and lifecycle; it does not create gameplay physics, join a room or alter the selected runtime map. Orbit, drag-to-look, resize handling and visibility pausing follow the official map preview behavior.
+- Automated tests, type-check, build and owner browser verification have not yet been run for this increment. Verify representative maps in Training Range, Checkpoint and Base Destruction, including maps with structural buildings and supply attachments.
