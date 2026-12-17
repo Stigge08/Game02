@@ -28,6 +28,7 @@ export const CHECKPOINT_RULES = {
   captureSeconds: 2,
   scoreIntervalSeconds: 1,
   occupancyHeight: 2,
+  botApproachOffset: 0.75,
 } as const;
 
 const teams = [1, 2] as const;
