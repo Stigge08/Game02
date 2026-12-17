@@ -2080,14 +2080,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       this.boxes = this.runtimeMapPhysics.boxes;
       if (this.mode === "base-destruction") this.restoreBaseIntegrity();
-      if (this.mode === "checkpoint") {
-        const objective = this.runtimeMapPhysics.world.objectives[0];
-        if (!objective) throw new Error("Checkpoint runtime map objective is missing.");
-        this.round = new CheckpointRound({
-          x: objective.position[0], z: objective.position[2],
-          radius: objective.radius, occupancyHeight: objective.occupancyHeight,
-        });
-      }
+      if (this.mode === "checkpoint") this.round = this.createCheckpointRound();
       this.state.round.number = this.roundNumber;
     } else if (this.mode === "checkpoint" || this.mode === "base-destruction") {
       const base = this.mode === "base-destruction";
@@ -2319,12 +2312,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sendInventory(id);
   }
 
+  private createCheckpointRound(): CheckpointRound {
+    const objective = this.runtimeMapPhysics?.world.objectives[0];
+    return objective ? new CheckpointRound({
+      x: objective.position[0], z: objective.position[2],
+      radius: objective.radius, occupancyHeight: objective.occupancyHeight,
+    }) : new CheckpointRound();
+  }
+
   private resetObjectiveWorld(): void {
     this.punches.clear();
     this.firearmProjectiles.clear();
     this.checkpointResult = undefined;
     this.spots.clear();
-    if (this.mode === "checkpoint") this.round = new CheckpointRound();
+    if (this.mode === "checkpoint") this.round = this.createCheckpointRound();
     Object.assign(this.state.round, {
       active: false, owner: 0, contested: false, blue: 0, red: 0, winner: 0,
       capturingTeam: 0, captureProgress: 0, number: ++this.roundNumber,
