@@ -1217,6 +1217,7 @@ getElement<HTMLButtonElement>("#export-legacy-tuning").addEventListener("click",
 const connectionStatus = getElement<HTMLElement>("#connection-status");
 const playButtonStatus = getElement<HTMLElement>("#play-button-status");
 const retryConnection = getElement<HTMLButtonElement>("#retry-connection");
+const menuCancelConnection = getElement<HTMLButtonElement>("#menu-cancel-connection");
 const newSession = getElement<HTMLButtonElement>("#new-session");
 const confirmationDialog = new ConfirmationDialog(
   getElement<HTMLDialogElement>("#confirmation-dialog"),
@@ -1253,6 +1254,7 @@ function updateConnectionControls(): void {
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
   const canCancelConnection = status === "connecting" || status === "synchronizing";
+  menuCancelConnection.hidden = !network || !canCancelConnection;
   retryConnection.hidden = !network || (!canCancelConnection && status !== "error" && status !== "disconnected");
   retryConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETRY CONNECTION";
   newSession.hidden = !network || status !== "ended";
@@ -1309,6 +1311,7 @@ function cancelConnection(): void {
     console.warn("Connection cancellation cleanup failed", error);
   });
 }
+menuCancelConnection.addEventListener("click", cancelConnection);
 retryConnection.addEventListener("click", () => {
   if (!network) return;
   if (network.status === "connecting" || network.status === "synchronizing") cancelConnection();
