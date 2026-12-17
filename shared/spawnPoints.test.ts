@@ -7,38 +7,43 @@ const positions = [
 ] as const;
 
 describe("shared spawn points", () => {
-  it("keeps open Training Range points available without a team", () => {
-    const points = makeSpawnPoints("range", "open", positions);
-    expect(eligibleSpawnPoints(points)).toEqual(points);
+  it("allows unowned inherited points for Training Range players", () => {
+    const points = makeSpawnPoints("range", "inherit", positions);
+    expect(eligibleSpawnPoints(points, { kind: "player" })).toEqual(points);
     expect(chooseSpawnPoint(points, () => 0.75)).toBe(positions[1]);
   });
 
-  it("restricts assigned points to their matching team", () => {
-    const points = [
-      ...makeSpawnPoints("blue", 1, positions.slice(0, 1)),
-      ...makeSpawnPoints("red", 2, positions.slice(1)),
-    ];
-    expect(eligibleSpawnPoints(points, 1).map(({ id }) => id)).toEqual(["blue-1"]);
-    expect(eligibleSpawnPoints(points, 2).map(({ id }) => id)).toEqual(["red-1"]);
-    expect(eligibleSpawnPoints(points)).toEqual([]);
+  it("resolves inherited team ownership", () => {
+    const points = makeSpawnPoints("inherited", "inherit", positions, { inheritedTeam: 1 });
+    expect(eligibleSpawnPoints(points, { kind: "player", team: 1 })).toEqual(points);
+    expect(eligibleSpawnPoints(points, { kind: "player", team: 2 })).toEqual([]);
   });
 
-  it("allows open points alongside team-assigned points", () => {
+  it("restricts explicit team assignments to matching actors", () => {
     const points = [
-      ...makeSpawnPoints("open", "open", positions.slice(0, 1)),
-      ...makeSpawnPoints("team-1", 1, positions.slice(1)),
+      ...makeSpawnPoints("blue", "team-1", positions.slice(0, 1)),
+      ...makeSpawnPoints("red", "team-2", positions.slice(1)),
     ];
-    expect(eligibleSpawnPoints(points, 1).map(({ id }) => id)).toEqual(["open-1", "team-1-1"]);
-    expect(eligibleSpawnPoints(points, 2).map(({ id }) => id)).toEqual(["open-1"]);
+    expect(eligibleSpawnPoints(points, { kind: "player", team: 1 }).map(({ id }) => id)).toEqual(["blue-1"]);
+    expect(eligibleSpawnPoints(points, { kind: "bot", team: 2 }).map(({ id }) => id)).toEqual(["red-1"]);
+    expect(eligibleSpawnPoints(points, { kind: "player" })).toEqual([]);
+  });
+
+  it("allows Bot-only points only to bots with the configured team", () => {
+    const points = makeSpawnPoints("bot", "bot-only", positions, { botTeam: 2 });
+    expect(eligibleSpawnPoints(points, { kind: "player", team: 2 })).toEqual([]);
+    expect(eligibleSpawnPoints(points, { kind: "bot", team: 1 })).toEqual([]);
+    expect(eligibleSpawnPoints(points, { kind: "bot", team: 2 })).toEqual(points);
   });
 
   it("rejects selection when no eligible spawn points exist", () => {
     expect(() => chooseSpawnPoint([])).toThrow("No eligible spawn points are available");
   });
 
-  it("clamps an injected random sample to a valid index", () => {
-    const points = makeSpawnPoints("range", "open", positions);
+  it("clamps injected random samples to valid indexes", () => {
+    const points = makeSpawnPoints("range", "inherit", positions);
     expect(chooseSpawnPoint(points, () => 1)).toBe(positions[1]);
     expect(chooseSpawnPoint(points, () => -1)).toBe(positions[0]);
+    expect(chooseSpawnPoint(points, () => Number.NaN)).toBe(positions[0]);
   });
 });
