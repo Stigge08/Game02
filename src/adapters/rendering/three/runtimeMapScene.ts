@@ -129,6 +129,24 @@ export async function buildRuntimeMapScene(
   };
 
   try {
+    const groundGeometry = new THREE.PlaneGeometry(
+      map.bounds.maxX - map.bounds.minX,
+      map.bounds.maxZ - map.bounds.minZ,
+    );
+    const groundMaterial = new THREE.MeshToonMaterial({ color: 0x78816f, side: THREE.DoubleSide });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.name = "runtime-map-ground";
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(
+      (map.bounds.minX + map.bounds.maxX) / 2,
+      -0.005,
+      (map.bounds.minZ + map.bounds.maxZ) / 2,
+    );
+    ground.receiveShadow = true;
+    scene.add(ground);
+    added.push(ground);
+    ownedResources.push({ geometry: groundGeometry, material: groundMaterial });
+
     // Load authored GLB visuals first so structural profiles can bind to their named Blender meshes.
     for (const entity of map.entities) {
       if (entity.kind !== "asset") continue;
