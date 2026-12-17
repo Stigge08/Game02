@@ -7,7 +7,7 @@ import {
   type CustomMapData,
   type MapObjectData,
 } from "../presentation/mapEditorData.js";
-import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode } from "../../shared/runtimeMap.js";
+import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode, RuntimeMapTransform } from "../../shared/runtimeMap.js";
 import { validateRuntimeMap } from "../../shared/runtimeMap.js";
 
 /**
@@ -73,7 +73,7 @@ function convertObject(
     if (!entry) throw new Error("Map references an unavailable asset: " + object.assetId);
     const upright = entry.category === "buildings";
     const team = resolveMapObjectTeam(objects, object.id);
-    const transform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
+    const transform: RuntimeMapTransform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
     const assetEntity: RuntimeMapEntity = {
       id: object.id,
       kind: "asset",
