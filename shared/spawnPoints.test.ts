@@ -30,10 +30,11 @@ describe("shared spawn points", () => {
   });
 
   it("allows Bot-only points only to bots with the configured team", () => {
-    const points = makeSpawnPoints("bot", "bot-only", positions, { botTeam: 2 });
+    const points = makeSpawnPoints("bot", "bot-only", positions, { botTeam: 2, botClassId: "medic" });
     expect(eligibleSpawnPoints(points, { kind: "player", team: 2 })).toEqual([]);
     expect(eligibleSpawnPoints(points, { kind: "bot", team: 1 })).toEqual([]);
     expect(eligibleSpawnPoints(points, { kind: "bot", team: 2 })).toEqual(points);
+    expect(points[0].botClassId).toBe("medic");
   });
 
   it("rejects selection when no eligible spawn points exist", () => {
