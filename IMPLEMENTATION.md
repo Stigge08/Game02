@@ -831,3 +831,10 @@ Implemented on `feature/global-unified-spawn-system`.
 
 - Fixed the client physics mirror so an imported runtime map hides standard Training Range boxes and barrels that have no matching server-owned box snapshot. Server-replicated host-spawned props remain visible; official Training Range defaults remain unchanged.
 - Added focused tests for snapshot authority and missing-box behavior. Automated tests, type-check, build and browser playtesting have not yet been run for this increment.
+
+
+### Custom map Deploy gallery cards
+
+- Replaced the imported-map name-only buttons with full map cards matching the official map gallery layout. Compatible imported maps show an isolated runtime 3D preview, compatibility subtitle, playable dimensions, player spawn count, optional bot spawn count and Select Map action. Incompatible maps show the same card structure with the compatibility error and a disabled action.
+- Custom preview instances are disposed when a map is selected, the gallery is rebuilt or the Deploy menu is disposed. Selecting an imported map also renders its runtime preview in the selected-map summary card.
+- Automated tests, type-check, build and owner browser verification have not yet been run. Verify initial Deploy shows no selected map, all custom cards render correctly, selection/collapse/change-map works, and official-map preview remains unchanged.
