@@ -2379,6 +2379,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       bricks: this.bricks.snapshot(), scenario: this.scenario.id,
       spots: [...this.spots.values()].flatMap((record) => visibleSpot(record, player, Date.now()) ?? []),
       result: this.checkpointResult,
+      runtimeMap: this.runtimeMapDefinition,
     } satisfies SessionSnapshot);
   }
 
