@@ -67,6 +67,26 @@ describe("runtime map server physics", () => {
     }
   });
 
+  it("applies authoritative structural damage and aggregates loss by team", async () => {
+    const physics = await createRuntimeMapPhysics(yawedWall);
+    try {
+      const brick = physics.world.bricks.reduce((best, candidate) =>
+        Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
+        Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
+      const before = physics.teamRemaining(1);
+      const changes = physics.applyDamage([{ index: brick.index, damage: brick.maxIntegrity }]);
+      expect(changes.some(({ index, value }) => index === brick.index && value <= 0)).toBe(true);
+      expect(physics.boxes.isBrickIntact(brick.index)).toBe(false);
+      expect(physics.teamRemaining(1)).toBeLessThan(before);
+      expect(physics.teamRemaining(2)).toBe(0);
+      physics.detachTeam(1);
+      expect(physics.teamRemaining(1)).toBe(0);
+      expect(physics.world.teamBrickIds[1].every((index) => !physics.boxes.isBrickIntact(index))).toBe(true);
+    } finally {
+      physics.dispose();
+    }
+  });
+
   it("rejects malformed runtime maps before allocating a physics world", async () => {
     await expect(createRuntimeMapPhysics({
       ...yawedWall,
