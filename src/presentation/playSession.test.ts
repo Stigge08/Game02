@@ -33,8 +33,11 @@ describe("mode-specific map selection", () => {
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
   });
 
-  it("clears stale map compatibility notices whenever the mode gallery is rebuilt", () => {
-    expect(playSessionSource).toMatch(/this\.browseMode = \(previewMode\) => \{\s*this\.notice\.textContent = "";/);
+  it("clears stale map notices and does not warn when a prior selection is unavailable in the new mode", () => {
+    const browseMode = playSessionSource.split("this.browseMode = (previewMode) => {")[1]?.split("this.browseMode(mode);")[0];
+    expect(browseMode).toBeDefined();
+    expect(browseMode).toMatch(/^\s*this\.notice\.textContent = "";/);
+    expect(browseMode).not.toContain("showNotice");
   });
 
   it("keeps imported maps in the same full-card gallery as the official map", () => {
