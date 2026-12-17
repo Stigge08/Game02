@@ -890,7 +890,7 @@ describe("game room", () => {
 
   it("Heavy sentry shells explode on an intercepting barrel and damage nearby players", async () => {
     const client = new Client(`http://localhost:${PORT}`);
-    const owner = await client.create(GAME_ROOM, { scenario: "legacy-targets" });
+    const owner = await client.create(GAME_ROOM, { scenario: "standard" });
     owner.onMessage("*", () => {});
     const explosions: ExplosionMessage[] = [];
     owner.onMessage(MESSAGES.explosion, (event) => explosions.push(event));
@@ -902,6 +902,7 @@ describe("game room", () => {
       owner.send(MESSAGES.setClassLoadout, { classId: "support", toolOptionIds: ["sentry-gun-kit-heavy"] });
       await wait(100);
       const barrelIndex = local.boxes.sandbox.boxBarrels.findIndex((kind) => kind === "explosive");
+      expect(barrelIndex, "standard scenario must include an explosive barrel").toBeGreaterThanOrEqual(0);
       const barrel = local.boxes.sandbox.bodies[barrelIndex];
       let moved = false;
       const broadcast = local.broadcast.bind(local);
