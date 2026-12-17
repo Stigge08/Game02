@@ -34,6 +34,8 @@ For another device on the same network, run `npm run start:lan` instead and open
 
 The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode currently has one authored map, previewed using its actual shared gameplay geometry.
 
+The Map Editor saves local JSON files. Use **Import Custom Map JSON** in Deploy to start a server-backed test session from one of those files. Training Range, Checkpoint and Base Destruction are supported; the server validates the map and mode requirements again, and the running session is immutable. Base Destruction maps need Blender-authored structural profiles assigned to both teams.
+
 The three playable modes are:
 
 - **Training Range** — the default server-backed sandbox. Press T to open the controls panel and choose a loadout or, as host, add, freeze, and clear bots and props.
@@ -83,6 +85,7 @@ Stand within view and reach of a supply station or a deployed Support ammo crate
 - Range bots, the local mirror and developer-only targets use the shared animated character/ragdoll foundation.
 - Five class roles and class-configured loadouts, including medical/ammunition packs, breach/proximity bombs, sentries, artillery, binoculars and repair interactions.
 - First-/third-person camera selection, server-owned development scenarios, legacy-preset export and isolated animation inspection.
+- A local Map Editor-to-runtime workflow for immutable custom-map test sessions, including Blender-authored structural destruction, team-owned integrity, authored spawns, supplies, objectives and playable bounds.
 
 The game is still a prototype. It has no production authentication, matchmaking, durable server-restart recovery, vehicle gameplay or production deployment. Advanced tactical AI, final art/audio and broader map content remain unfinished.
 
