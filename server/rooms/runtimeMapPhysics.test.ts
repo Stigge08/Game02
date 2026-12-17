@@ -53,7 +53,9 @@ describe("runtime map server physics", () => {
   it("removes a destroyed runtime brick from Rapier collision and blast exposure", async () => {
     const physics = await createRuntimeMapPhysics(yawedWall);
     try {
-      const brick = physics.world.bricks[0];
+      const brick = physics.world.bricks.reduce((best, candidate) =>
+        Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
+        Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
       const origin = { x: 0, y: 1, z: 3 };
       expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: 0, y: 1, z: 0 })).toBe(true);
       physics.boxes.setBrickIntact(brick.index, false);
