@@ -19,7 +19,7 @@
 
 **Client responsibilities:** input collection, current human movement simulation, collision mirrors, local presentation, interpolation, requests and nonblocking cosmetic effects.
 
-**Server-authoritative decisions:** accepted pose bounds/rates, shot validation and hits, health/death/respawn, target behavior/state, box/explosive outcomes, blast effects, structural brick integrity/support and ragdoll triggers (death, impulse, lifetime). Human movement remains client-simulated with server validation, not fully server-simulated.
+**Server-authoritative decisions:** accepted pose bounds/rates, shot validation and hits, health/death/respawn, spawn-point eligibility and selection, target behavior/state, box/explosive outcomes, blast effects, structural brick integrity/support and ragdoll triggers (death, impulse, lifetime). Human movement remains client-simulated with server validation, not fully server-simulated.
 
 Never trust client-declared damage, victim IDs or final physical state. Validate origin/reach, rate, ownership, line of sight and action preconditions server-side.
 
