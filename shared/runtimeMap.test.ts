@@ -32,6 +32,18 @@ describe("runtime map contract", () => {
       .toThrow("Runtime map entity IDs must be non-empty and unique.");
   });
 
+  it("rejects assets outside the generated authored GLB catalog", () => {
+    const value = map();
+    expect(() => validateRuntimeMap({
+      ...value,
+      entities: [{
+        id: "unknown-asset", kind: "asset", assetId: "missing-model",
+        transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        rotationConstraint: "free",
+      }],
+    })).toThrow("Runtime asset ID is invalid.");
+  });
+
   it("rejects missing parents and hierarchy cycles", () => {
     const value = map();
     expect(() => validateRuntimeMap({ ...value, entities: [{ ...value.entities[0], parentId: "missing" }] }))
