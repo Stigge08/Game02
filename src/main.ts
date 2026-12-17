@@ -1252,7 +1252,9 @@ function updateConnectionControls(): void {
   playButtonLabel.textContent = actionLabel;
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
-  retryConnection.hidden = !network || (status !== "error" && status !== "disconnected");
+  const canCancelConnection = status === "connecting" || status === "synchronizing";
+  retryConnection.hidden = !network || (!canCancelConnection && status !== "error" && status !== "disconnected");
+  retryConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETRY CONNECTION";
   newSession.hidden = !network || status !== "ended";
   const labels = {
     disconnected: "Not connected.",
@@ -1296,7 +1298,19 @@ async function navigateSession(href: string): Promise<void> {
   await network?.disconnect();
   window.location.href = href;
 }
-retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
+function cancelConnection(): void {
+  // Invalidate a pending join immediately and return to the map gallery. A late
+  // Colyseus response is discarded by NetworkClient.disconnect()/waitForJoin().
+  finishDeployArrival();
+  gameMenu.openDeployMenu();
+  void network?.disconnect();
+}
+retryConnection.addEventListener("click", () => {
+  if (!physicsReady || !network) return;
+  if (network.status === "connecting" || network.status === "synchronizing") cancelConnection();
+  else void network.connect();
+});
+getElement<HTMLButtonElement>("#cancel-deploy-arrival").addEventListener("click", cancelConnection);
 newSession.addEventListener("click", () => void requestFreshSession());
 for (const id of ["session-range", "session-checkpoint", "session-base-destruction"]) {
   getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", (event) => {
