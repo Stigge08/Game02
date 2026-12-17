@@ -12,6 +12,7 @@ export type RuntimeMapWorld = Readonly<{
   teamByBrick: readonly (1 | 2 | undefined)[];
   teamBrickIds: Readonly<{ 1: readonly number[]; 2: readonly number[] }>;
   teamAllBrickIds: Readonly<{ 1: readonly number[]; 2: readonly number[] }>;
+  componentBrickIds: ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>;
   spawnPoints: readonly SpawnPoint[];
   objectives: readonly Extract<RuntimeMapEntity, { kind: "objective" }>[];
   supplies: readonly Extract<RuntimeMapEntity, { kind: "supply" }>[];
@@ -52,10 +53,16 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
   validateRuntimeMap(map);
   const bricks: Brick[] = [];
   const teamByBrick: (1 | 2 | undefined)[] = [];
+  const componentBrickIds = new Map<string, ReadonlyMap<string, readonly number[]>>();
   for (const entity of map.entities) {
     if (entity.kind !== "structure") continue;
     const components = transformStructureComponents(entity.components, entity.transform);
     const structureBricks = fractureMapStructures(components, bricks.length);
+    const componentIds = new Map<string, readonly number[]>();
+    for (const component of components) {
+      componentIds.set(component.id, structureBricks.filter((brick) => brick.componentId === component.id).map(({ index }) => index));
+    }
+    componentBrickIds.set(entity.id, componentIds);
     bricks.push(...structureBricks);
     for (const brick of structureBricks) teamByBrick.push(entity.team === 1 || entity.team === 2 ? entity.team : undefined);
   }
@@ -75,6 +82,7 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     teamByBrick,
     teamBrickIds,
     teamAllBrickIds,
+    componentBrickIds,
     spawnPoints: map.entities.flatMap((entity) => entity.kind === "spawn-point" ? [entity.spawn] : []),
     objectives: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "objective" }> => entity.kind === "objective"),
     supplies: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "supply" }> => entity.kind === "supply"),
