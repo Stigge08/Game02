@@ -12,7 +12,7 @@ The Training Range is the main systems test environment for movement, weapons, b
 - Pushable, throwable and inspectable physics objects.
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
 - A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after two seconds in visible proximity.
-- Fresh rooms start with one teammate, two enemies and three mixed barrels at randomized, checked locations. Starter bot classes are random. Humans share the teammate's side.
+- Fresh rooms place each human at a server-selected open Training Range spawn point. Respawns use the same shared spawn-point resolver and current Training Range spawn set. Humans share the teammate's side once training combat begins. The host can still add teammate/enemy bots and props at validated world positions; those sandbox placement actions are separate from player spawn selection.
 - Buildings, cover, the gate and perimeter walls use fine brick grids that take firearm/explosive damage and can lose support. Falling pieces are nonblocking; settled rubble can be stood on or shot apart.
 - Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
 
@@ -35,11 +35,11 @@ Run `npm start` and open the default game URL to join the `game` room. It suppor
 
 - Shared arena geometry and its `TRAINING_RANGE_MAP` display descriptor: `shared/arena.ts`; destructible structures: `shared/structures.ts`, `shared/fracture.ts`.
 - Room behavior: `server/rooms/GameRoom.ts` in its default `range` mode.
-- Spawn choices and placement sizes: `shared/trainingRange.ts`.
+- Training Range player spawn locations remain in `shared/protocol.ts`; the shared assignment, eligibility and selection contract is `shared/spawnPoints.ts`. Bot/prop placement choices and placement sizes remain in `shared/trainingRange.ts`.
 - Training panel and client scene: `src/presentation/trainingMenu.ts`, `src/main.ts`.
 - Shared gameplay rules are documented in the relevant [system pages](../INDEX.md).
 
 
 ## Map Editor authoring note
 
-The local Map Editor's Training Range content check uses the unified **Spawn Point** marker only. Inherit from parent, Team 1 and Team 2 assignments are player-usable; Bot-only is a dedicated bot location and does not satisfy the Training Range player-spawn requirement. Legacy Player/Team/Bot spawn markers in imported custom-map files migrate to the unified Spawn Point type. This is an authoring compatibility check only: the live Training Range continues to use its server-owned spawn and host-control flow described above; custom maps are not yet loaded into gameplay.
+The local Map Editor's Training Range content check uses the unified **Spawn Point** marker only. Inherit from parent, Team 1 and Team 2 assignments are player-usable; Bot-only is a dedicated bot location and does not satisfy the Training Range player-spawn requirement. Legacy Player/Team/Bot spawn markers in imported custom-map files migrate to the unified Spawn Point type. The live Training Range now uses the same server-side spawn-point contract and resolver as the objective modes. The editor-authored spawn-point data is not yet loaded into gameplay; custom maps remain outside the runtime map-loading scope.
