@@ -19,7 +19,7 @@
   <body>
     <main id="game">
       <canvas id="game-canvas" tabindex="-1" aria-label="First-person shooter game"></canvas>
-      <div id="deploy-arrival-status" role="status">Joining game&hellip;</div>
+      <div id="deploy-arrival-status" role="status"><span>Joining game&hellip;</span><button id="cancel-deploy-arrival" type="button">CANCEL AND RETURN TO DEPLOY</button></div>
       <div id="bolt-scope" aria-hidden="true" hidden>
         <div class="scope-aperture"><span id="bolt-scope-zoom">2×</span></div>
       </div>
@@ -294,6 +294,9 @@
             >
               SETTINGS
             </button>
+            <button id="menu-cancel-connection" class="menu-cancel-connection" type="button">
+              RETURN TO DEPLOY
+            </button>
           </nav>
           <section
             class="menu-panel class-panel"
@@ -332,6 +335,10 @@
                       </div>
                       <span id="map-selection-count" class="map-selection-count">MAPS AVAILABLE</span>
                     </div>
+                    <div class="custom-map-import">
+                      <button id="import-custom-map-button" class="map-change-action" type="button">IMPORT CUSTOM MAP JSON</button>
+                      <input id="custom-map-file" type="file" accept=".json,application/json" hidden>
+                    </div>
                     <div class="map-gallery" id="map-gallery">
                       <article id="map-card" class="map-card">
                         <div class="map-preview-frame">
@@ -349,6 +356,7 @@
                           </div>
                         </div>
                       </article>
+                      <div id="custom-map-list" class="custom-map-list" aria-label="Imported custom maps" hidden></div>
                     </div>
                   </section>
                   <output id="connection-status" class="visually-hidden" role="status"></output>

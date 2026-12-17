@@ -45,6 +45,8 @@ import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySn
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getLauncher, getPrimaryWeapon, type LauncherId, type PrimaryWeaponId } from "../../shared/weapons.js";
 import type { TrainingAction } from "../../shared/trainingRange.js";
+import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { JOIN_TIMEOUT_MS, waitForJoin } from "./joinTimeout.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -228,6 +230,9 @@ export class NetworkClient implements NetworkPort {
   private rehydrate?: () => void;
   private replaying = false;
   private readonly events: NetworkEvents;
+  private runtimeMap?: RuntimeMapDefinition;
+  private activeRuntimeMapKey?: string;
+  private mapChange: Promise<void> = Promise.resolve();
   private recoveryDeadline?: ReturnType<typeof setTimeout>;
   private readonly incarnation = globalThis.crypto?.randomUUID?.() ??
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -254,6 +259,16 @@ export class NetworkClient implements NetworkPort {
           if (this.statusValue === "online" || this.replaying || key === "onOnlineCount") (callback as (...values: unknown[]) => void)(...args);
         };
       },
+    });
+  }
+
+  setRuntimeMap(map: RuntimeMapDefinition | undefined): void {
+    // Selecting a map only changes the next deployment target. Keep the current room
+    // alive until the player explicitly deploys and connectFresh() starts the new room.
+    this.mapChange = this.mapChange.then(() => {
+      if (runtimeMapRoomKey(map) !== runtimeMapRoomKey(this.runtimeMap)) this.runtimeMap = map;
+    }).catch((error: unknown) => {
+      this.setStatus("error", error instanceof Error ? error.message : String(error));
     });
   }
 
@@ -414,20 +429,42 @@ export class NetworkClient implements NetworkPort {
     return this.remoteIds.size;
   }
 
+  private isConnectionBlocked(): boolean {
+    return this.statusValue === "connecting" || this.statusValue === "ended";
+  }
+
   async connect(): Promise<void> {
-    if (this.room || this.statusValue === "connecting" || this.statusValue === "ended") return;
+    if (this.room || this.isConnectionBlocked()) return;
+    // Capture the lifecycle generation before the first await so an immediate
+    // disconnect can cancel a join that is still waiting for map changes.
     const generation = ++this.generation;
+    await this.mapChange;
+    if (generation !== this.generation) return;
+    if (this.room || this.isConnectionBlocked()) return;
     this.snapshotValue = undefined;
     this.setStatus("connecting");
+    const joiningMap = this.runtimeMap;
     const stored = this.readSession();
     const ready = new Promise<void>((resolve) => { this.ready = resolve; });
     try {
       const client = new Client(this.url);
-      const room = stored
-        ? await client.reconnect<GameState>(stored.token)
-        : await client.joinOrCreate<GameState>(this.roomName, { scenario: this.options.scenario ?? "standard" });
-      if (generation !== this.generation) { await room.leave(); return; }
+      const joinRequest = stored
+        ? client.reconnect<GameState>(stored.token)
+        : client.joinOrCreate<GameState>(this.roomName, {
+          scenario: this.options.scenario ?? "standard",
+          runtimeMap: joiningMap,
+          runtimeMapId: runtimeMapRoomKey(joiningMap),
+        });
+      const room = await waitForJoin(
+        joinRequest,
+        JOIN_TIMEOUT_MS,
+        () => generation === this.generation,
+        (lateRoom) => { void lateRoom.leave().catch(() => {}); },
+        "Joining the game server timed out. Check the server connection and try again.",
+      );
+      if (!room) return;
       this.room = room;
+      this.activeRuntimeMapKey = runtimeMapRoomKey(joiningMap);
       this.resumedValue = !!stored;
       Object.assign(room.reconnection, {
         maxEnqueuedMessages: 0, minUptime: 0, minDelay: 1000, maxDelay: 1000,
@@ -439,6 +476,8 @@ export class NetworkClient implements NetworkPort {
       await ready;
     } catch (error) {
       if (generation !== this.generation) return;
+      // Invalidate a join request that may still resolve after its timeout.
+      this.generation++;
       this.ready?.();
       this.ready = undefined;
       if (stored) this.clearSession();
@@ -452,7 +491,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   private sessionScope(): string {
-    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard"]);
+    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard", this.activeRuntimeMapKey ?? runtimeMapRoomKey(this.runtimeMap)]);
   }
 
   private readSession(): { token: string } | undefined {
@@ -489,6 +528,7 @@ export class NetworkClient implements NetworkPort {
     this.recoveryDeadline = undefined;
     this.epoch++;
     this.room = undefined;
+    this.activeRuntimeMapKey = undefined;
     this.remoteIds.clear();
     this.remoteAlive.clear();
     this.remoteDowned.clear();
@@ -527,6 +567,7 @@ export class NetworkClient implements NetworkPort {
     this.recoveryDeadline = undefined;
     const room = this.room;
     this.room = undefined;
+    this.activeRuntimeMapKey = undefined;
     this.remoteIds.clear();
     this.remoteAlive.clear();
     this.remoteDowned.clear();
@@ -536,8 +577,10 @@ export class NetworkClient implements NetworkPort {
     this.clearSession();
     this.ready?.();
     this.ready = undefined;
-    if (room) await room.leave();
+    // Publish the cancelled state before waiting for the transport to close. This
+    // keeps the menu usable even when Colyseus leave() itself is slow to settle.
     this.setStatus("disconnected");
+    if (room) await room.leave();
   }
 
   private bind(room: Room<GameState>): void {
@@ -701,24 +744,23 @@ export class NetworkClient implements NetworkPort {
       emitTarget(id, target);
       callbacks.onChange(target, () => emitTarget(id, target));
     });
-    // Brick changes are batched per patch so the client can group detached bricks into islands.
+    // Collect every changed key during a patch, then emit exactly one batch after it is applied.
     const pendingBricks = new Map<number, number>();
-    let bricksFlushScheduled = false;
     callbacks.onChange("bricks", (key, value) => {
+      if (this.room !== room || generation !== this.generation) return;
       const index = Number(key);
       if (!Number.isInteger(index) || typeof value !== "number") return;
       pendingBricks.set(index, value);
-      if (bricksFlushScheduled) return;
-      bricksFlushScheduled = true;
-      const epoch = this.epoch;
-      queueMicrotask(() => {
-        bricksFlushScheduled = false;
-        const batch = [...pendingBricks].map(([brick, brickValue]) => ({ index: brick, value: brickValue }));
+    });
+    room.onStateChange(() => {
+      if (this.room !== room || generation !== this.generation || pendingBricks.size === 0) {
         pendingBricks.clear();
-        if (epoch !== this.epoch || generation !== this.generation) return;
-        this.delayed(() => {
-          if (this.room === room) this.events.onBricks?.(batch);
-        });
+        return;
+      }
+      const batch = [...pendingBricks].map(([brick, value]) => ({ index: brick, value }));
+      pendingBricks.clear();
+      this.delayed(() => {
+        if (this.room === room && generation === this.generation) this.events.onBricks?.(batch);
       });
     });
     room.onMessage(MESSAGES.fracture, (impact: FractureMessage) => this.delayed(() => {
@@ -902,7 +944,11 @@ export class NetworkClient implements NetworkPort {
       for (const sentry of room.state.sentries.values()) emitSentry(sentry);
       for (const [id, ragdoll] of room.state.ragdolls) emitRagdoll(ragdoll, id);
       const bricks = [...room.state.bricks].map(([index, value]) => ({ index: Number(index), value }));
-      if (bricks.length) this.delayed(() => this.events.onBricks?.(bricks));
+      if (bricks.length && this.room === room && generation === this.generation) {
+        this.delayed(() => {
+          if (this.room === room && generation === this.generation) this.events.onBricks?.(bricks);
+        });
+      }
       emitFieldTools(room.state);
       this.events.onRound?.(room.state.round);
       this.events.onTraining?.(room.state.training);

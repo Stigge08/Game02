@@ -961,10 +961,28 @@ button {
   z-index: 20;
   inset: 0;
   display: grid;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
   background: #172324;
   color: var(--ink);
   font: 600 14px var(--mono);
+}
+
+#cancel-deploy-arrival {
+  padding: 12px 16px;
+  border: 1px solid #dce6df80;
+  background: #263b35;
+  color: var(--ink);
+  cursor: pointer;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.08em;
+}
+
+#cancel-deploy-arrival:hover,
+#cancel-deploy-arrival:focus-visible {
+  border-color: var(--lime);
+  outline: none;
 }
 
 .deploy-arrival #start-screen {
@@ -1088,6 +1106,17 @@ button {
 .menu-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--lime);
   color: var(--lime);
+}
+
+.menu-tabs .menu-cancel-connection {
+  border: 1px solid #d98b6a80;
+  color: #f0ad8e;
+}
+
+.menu-tabs .menu-cancel-connection:hover,
+.menu-tabs .menu-cancel-connection:focus-visible {
+  border-color: #f0ad8e;
+  color: #fff0e8;
 }
 
 .menu-tabs button:focus-visible,
@@ -3244,6 +3273,47 @@ button {
   font: 8px/1.3 var(--mono);
   letter-spacing: .05em;
 }
+.custom-map-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.custom-map-list[hidden] { display: none; }
+.custom-map-list-heading {
+  margin: 0;
+  color: #aebbb3;
+  font: 8px var(--mono);
+  letter-spacing: .12em;
+}
+.custom-map-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+.custom-map-option {
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #d8f5a744;
+  background: #101b1be8;
+  color: var(--ink);
+  cursor: pointer;
+  font: 700 9px/1.35 var(--mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.custom-map-option:hover:not(:disabled),
+.custom-map-option[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.custom-map-option:disabled {
+  border-color: #66766a66;
+  color: #89968e;
+  cursor: not-allowed;
+}
+.map-selection.has-selection #custom-map-list { display: none; }
+
 .map-select-action,
 .map-change-action {
   min-height: 44px;
@@ -3551,4 +3621,10 @@ button {
   .class-option-profile-summary {
     font-size: 6px;
   }
+}
+
+.custom-map-import {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.75rem 0 0;
 }

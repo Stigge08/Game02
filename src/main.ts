@@ -39,6 +39,7 @@ import { PLAYER_MOVEMENT_TUNING } from "./game/playerMovementTuning";
 import { separateFromHostiles } from "../shared/actorSeparation";
 import type { FractureDebris } from "./game/fractureDebris";
 import { findPickupTarget } from "./game/pickupTarget";
+import { resolveServerBoxActive } from "./game/serverBoxVisibility";
 import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
@@ -56,12 +57,17 @@ import type { GameState } from "../shared/gameState";
 import { DamageIndicator } from "./presentation/damageIndicator";
 import {
   brickColliderBounds,
+  brickQuaternion,
   BrickIntegrity,
   connectedGroups,
   MAX_FRACTURE_PIECES,
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
+import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
+import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
+import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
+import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
 import { BARREL_HEIGHT, EXPLOSIVE_BARREL } from "../shared/barrels";
@@ -377,7 +383,13 @@ network = serverUrl
         if (snapshot.result) sessionMenu.showResults(snapshot.result, network?.localId);
         followServerBoxes(1, true);
         fractureDebris?.clear();
-        applyBrickChanges(bricks.restore(snapshot.bricks), undefined, false);
+        if (snapshot.runtimeMap) {
+          void applyRuntimeMap(snapshot.runtimeMap, snapshot.bricks).catch((error) =>
+            sessionMenu.showNotice(`Custom map could not be loaded: ${error instanceof Error ? error.message : String(error)}`));
+        } else {
+          void applyRuntimeMap(undefined);
+          applyBrickChanges(bricks.restore(snapshot.bricks), undefined, false);
+        }
         updatePlayerCamera(0);
         updateHud();
       },
@@ -408,6 +420,9 @@ network = serverUrl
           }
           ragdollSystem?.remove(target.id);
         }
+        runtimeMapWorld?.integrity.restore([]);
+        for (const collider of runtimeMapColliders) collider.setEnabled(true);
+        syncRuntimeMapStructureVisibility();
         spawnTargetRigs();
         for (const id of remotePlayerPositions.keys()) {
           remotePlayers?.remove(id);
@@ -801,6 +816,12 @@ network = serverUrl
       onRubble: addServerRubble,
       onRubbleRemove: removeServerRubble,
       onBricks: (updates) => {
+        if (runtimeMapWorld) {
+          for (const update of updates) runtimeMapColliders[update.index]?.setEnabled(update.value > 0);
+          runtimeMapWorld.integrity.assign(updates);
+          syncRuntimeMapStructureVisibility();
+          return;
+        }
         // Late-join state arrives without a fracture impact, so it hides bricks without spawning pieces.
         const now = performance.now();
         const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
@@ -972,10 +993,16 @@ network = serverUrl
       },
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
+let hasDeployed = false;
+let deployOnArrival = false;
+let pendingSession: string | undefined;
+let sessionSwitchInProgress = false;
+let sessionMenuReady = false;
 sessionMenu = new PlaySessionMenu(getElement, playMode,
   () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), () => {
-    updateConnectionControls();
-  });
+    if (sessionMenuReady) updateConnectionControls();
+  }, (runtimeMap) => network?.setRuntimeMap(runtimeMap));
+sessionMenuReady = true;
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
@@ -1198,6 +1225,7 @@ getElement<HTMLButtonElement>("#export-legacy-tuning").addEventListener("click",
 const connectionStatus = getElement<HTMLElement>("#connection-status");
 const playButtonStatus = getElement<HTMLElement>("#play-button-status");
 const retryConnection = getElement<HTMLButtonElement>("#retry-connection");
+const menuCancelConnection = getElement<HTMLButtonElement>("#menu-cancel-connection");
 const newSession = getElement<HTMLButtonElement>("#new-session");
 const confirmationDialog = new ConfirmationDialog(
   getElement<HTMLDialogElement>("#confirmation-dialog"),
@@ -1207,10 +1235,7 @@ const confirmationDialog = new ConfirmationDialog(
   getElement<HTMLButtonElement>("#confirmation-cancel"),
 );
 function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
-let hasDeployed = false;
-let deployOnArrival = false;
-let pendingSession: string | undefined;
-let sessionSwitchInProgress = false;
+
 function finishDeployArrival(): void {
   deployOnArrival = false;
   document.documentElement.classList.remove("deploy-arrival");
@@ -1233,7 +1258,13 @@ function updateConnectionControls(): void {
   playButtonLabel.textContent = actionLabel;
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
-  retryConnection.hidden = !network || (status !== "error" && status !== "disconnected");
+  const canCancelConnection = status === "connecting" || status === "synchronizing" || status === "reconnecting";
+  // Keep an escape route visible even if the network client is unavailable or
+  // reports an unexpected state while the menu still says it is connecting.
+  menuCancelConnection.hidden = false;
+  menuCancelConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETURN TO DEPLOY";
+  retryConnection.hidden = !network || (!canCancelConnection && status !== "error" && status !== "disconnected");
+  retryConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETRY CONNECTION";
   newSession.hidden = !network || status !== "ended";
   const labels = {
     disconnected: "Not connected.",
@@ -1256,6 +1287,7 @@ function updateConnectionControls(): void {
   connectionStatus.classList.toggle("visually-hidden", !guidance && !networkDetail);
   if (connectionStatus.textContent !== announcement) connectionStatus.textContent = announcement;
 }
+updateConnectionControls();
 async function startFreshSession(): Promise<void> {
   hasDeployed = false;
   if (!physicsReady || !network) {
@@ -1277,7 +1309,27 @@ async function navigateSession(href: string): Promise<void> {
   await network?.disconnect();
   window.location.href = href;
 }
-retryConnection.addEventListener("click", () => { if (physicsReady) void network?.connect(); });
+function cancelConnection(): void {
+  // Invalidate an in-flight connection attempt immediately. If there is no
+  // pending attempt, this is simply a safe route back to the Deploy menu.
+  const status = network?.status;
+  const shouldDisconnect = status === "connecting" || status === "synchronizing" || status === "reconnecting";
+  finishDeployArrival();
+  gameMenu.openDeployMenu();
+  // Do not let a slow/rejected transport leave() block the menu recovery path.
+  if (shouldDisconnect) {
+    void network?.disconnect().catch((error: unknown) => {
+      console.warn("Connection cancellation cleanup failed", error);
+    });
+  }
+}
+menuCancelConnection.addEventListener("click", cancelConnection);
+retryConnection.addEventListener("click", () => {
+  if (!network) return;
+  if (network.status === "connecting" || network.status === "synchronizing") cancelConnection();
+  else if (physicsReady) void network.connect();
+});
+getElement<HTMLButtonElement>("#cancel-deploy-arrival").addEventListener("click", cancelConnection);
 newSession.addEventListener("click", () => void requestFreshSession());
 for (const id of ["session-range", "session-checkpoint", "session-base-destruction"]) {
   getElement<HTMLAnchorElement>(`#${id}`).addEventListener("click", (event) => {
@@ -1296,11 +1348,37 @@ for (const id of ["session-range", "session-checkpoint", "session-base-destructi
 }
 async function deployFromMenu(): Promise<void> {
   const href = pendingSession;
+  if (!sessionMenu.mapSelected || sessionSwitchInProgress) return;
   if (!href) {
-    requestPointerLock();
+    const selectedMapKey = runtimeMapRoomKey(sessionMenu.runtimeMap);
+    const activeMapKey = runtimeMapRoomKey(network?.snapshot?.runtimeMap);
+    if (selectedMapKey === activeMapKey) {
+      requestPointerLock();
+      return;
+    }
+    sessionSwitchInProgress = true;
+    updateConnectionControls();
+    try {
+      if (network?.status === "online") {
+        browserInput.clearKeys();
+        const confirmed = await confirmationDialog.confirm({
+          title: "Switch to selected map?",
+          message: "Deploying to this map leaves the current room and creates a new server-backed world. Other players may remain in the old room.",
+          confirmLabel: "Switch and deploy",
+        });
+        if (!confirmed) return;
+      }
+      if (!network) return;
+      sessionMenu.rememberMode(playMode);
+      deployOnArrival = true;
+      await network.connectFresh();
+      updateConnectionControls();
+    } finally {
+      sessionSwitchInProgress = false;
+      updateConnectionControls();
+    }
     return;
   }
-  if (!sessionMenu.mapSelected || sessionSwitchInProgress) return;
   sessionSwitchInProgress = true;
   updateConnectionControls();
   try {
@@ -1501,6 +1579,15 @@ type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
 const allColliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
+const officialMapObjects: THREE.Object3D[] = [];
+let officialColliderCount = 0;
+let officialShotBlockers: THREE.Object3D[] = [];
+let runtimeMapWorld: RuntimeMapWorld | undefined;
+let runtimeMapDefinition: RuntimeMapDefinition | undefined;
+let runtimeMapScene: RuntimeMapScene | undefined;
+let runtimeMapLoadGeneration = 0;
+let runtimeMapMeshes = new Set<THREE.Object3D>();
+const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
 const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", packActorId, () => syncWeaponPresentation());
@@ -1664,6 +1751,7 @@ function createBox(
 }
 
 function buildArena() {
+  const existingChildren = new Set(scene.children);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(38, 38),
     toonMaterial(WORLD_MATERIALS["material-ground"]),
@@ -1756,7 +1844,7 @@ function buildArena() {
   if (baseDestruction) {
     void import("./adapters/rendering/three/baseBuildingArt")
       .then(({ BaseBuildingArt }) => BaseBuildingArt.load(scene, toonMaterial, (index) => bricks.isIntact(index)))
-      .then((art) => { baseBuildingArt = art; })
+      .then((art) => { baseBuildingArt = art; art.setVisible(!runtimeMapWorld); })
       .catch((error: unknown) => console.error("Could not load Base Destruction building art", error));
   }
 
@@ -1768,6 +1856,140 @@ function buildArena() {
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(CHECKPOINT_POINT.x, 0.02, CHECKPOINT_POINT.z);
     scene.add(ring);
+  }
+  officialMapObjects.push(...scene.children.filter((object) => !existingChildren.has(object)));
+  officialColliderCount = allColliders.length;
+  officialShotBlockers = [...shotBlockers];
+}
+
+function isObjectEffectivelyVisible(object: THREE.Object3D): boolean {
+  for (let current: THREE.Object3D | null = object; current; current = current.parent) {
+    if (!current.visible) return false;
+  }
+  return true;
+}
+
+function syncRuntimeMapStructureVisibility(): void {
+  if (!runtimeMapWorld || !runtimeMapScene) return;
+  for (const [entityId, components] of runtimeMapWorld.componentBrickIds) {
+    for (const [componentId, indexes] of components) {
+      const intact = indexes.some((index) => runtimeMapWorld!.integrity.isIntact(index));
+      runtimeMapScene.setStructuralComponentVisible(entityId, componentId, intact);
+    }
+  }
+  for (const supply of runtimeMapDefinition?.entities ?? []) {
+    if (supply.kind !== "supply" || !supply.attachmentParentId) continue;
+    const components = runtimeMapWorld.componentBrickIds.get(supply.attachmentParentId);
+    const standing = !!components && [...components.values()].some((indexes) =>
+      indexes.some((index) => runtimeMapWorld!.bricks[index].kind !== "pane" && runtimeMapWorld!.integrity.isIntact(index)));
+    runtimeMapScene.setEntityVisible(supply.id, standing);
+  }
+  const nonMapBlockers = shotBlockers.filter((blocker) => !runtimeMapMeshes.has(blocker));
+  shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers,
+    ...[...runtimeMapMeshes].filter(isObjectEffectivelyVisible));
+}
+
+async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
+  brickSnapshot: readonly { index: number; value: number }[] = []): Promise<void> {
+  const generation = ++runtimeMapLoadGeneration;
+  if (!map) {
+    runtimeMapScene?.dispose();
+    runtimeMapScene = undefined;
+    runtimeMapWorld = undefined;
+    runtimeMapDefinition = undefined;
+    runtimeMapMeshes.clear();
+    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
+    for (const object of officialMapObjects) object.visible = true;
+    baseBuildingArt?.setVisible(true);
+    shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
+    for (const target of targets) {
+      target.root.visible = true;
+      ragdollSystem?.remove(target.id);
+    }
+    spawnTargetRigs();
+    return;
+  }
+
+  const nextWorld = buildRuntimeMapWorld(map);
+  nextWorld.integrity.restore(brickSnapshot);
+  runtimeMapWorld = nextWorld;
+  runtimeMapDefinition = map;
+  try {
+    const nextScene = await buildRuntimeMapScene(map, scene);
+    if (generation !== runtimeMapLoadGeneration) {
+      nextScene.dispose();
+      return;
+    }
+    runtimeMapScene?.dispose();
+    runtimeMapScene = nextScene;
+    runtimeMapWorld = nextWorld;
+    for (const object of officialMapObjects) object.visible = false;
+    baseBuildingArt?.setVisible(false);
+    for (const target of targets) {
+      for (const mesh of ragdollSystem?.meshes(target.id) ?? []) {
+        const index = shotBlockers.indexOf(mesh);
+        if (index >= 0) shotBlockers.splice(index, 1);
+      }
+      target.root.visible = false;
+      ragdollSystem?.remove(target.id);
+    }
+    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
+    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (const brick of nextWorld.bricks) {
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
+        { x: brick.size[0], y: brick.size[1], z: brick.size[2] },
+      );
+      if (!collider) continue;
+      const rotation = brickQuaternion(brick);
+      collider.setRotation({ x: rotation.qx, y: rotation.qy, z: rotation.qz, w: rotation.qw });
+      collider.setEnabled(nextWorld.integrity.isIntact(brick.index));
+      runtimeMapColliders.push(collider);
+      if (brick.kind !== "pane") {
+        // The GLB component is the visual source; the collider remains authoritative on the server.
+      }
+    }
+    // Keep brick colliders at the start of this array because replicated brick
+    // indexes address runtimeMapColliders directly.
+    for (const ground of runtimeMapGroundColliders(map.bounds)) {
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
+        { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
+      );
+      if (collider) runtimeMapColliders.push(collider);
+    }
+    const mapMeshes = new Set<THREE.Object3D>();
+    for (const root of new Set(nextScene.roots.values())) {
+      root.traverse((node) => { if (node instanceof THREE.Mesh) mapMeshes.add(node); });
+    }
+    runtimeMapMeshes = mapMeshes;
+    const officialMeshes = new Set<THREE.Object3D>();
+    for (const root of officialMapObjects) {
+      root.traverse((node) => { if (node instanceof THREE.Mesh) officialMeshes.add(node); });
+    }
+    const nonMapBlockers = officialShotBlockers.filter((blocker) => !officialMeshes.has(blocker));
+    shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers, ...mapMeshes);
+    syncRuntimeMapStructureVisibility();
+  } catch (error) {
+    if (generation !== runtimeMapLoadGeneration) return;
+    console.error("Could not construct custom runtime map presentation", error);
+    runtimeMapScene?.dispose();
+    runtimeMapScene = undefined;
+    runtimeMapWorld = undefined;
+    runtimeMapDefinition = undefined;
+    runtimeMapMeshes.clear();
+    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
+    for (const object of officialMapObjects) object.visible = true;
+    baseBuildingArt?.setVisible(true);
+    shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
+    for (const target of targets) {
+      target.root.visible = true;
+      ragdollSystem?.remove(target.id);
+    }
+    spawnTargetRigs();
+    throw error;
   }
 }
 
@@ -1819,12 +2041,13 @@ function syncBaseLockers(playExplosion: boolean): void {
 function addServerRubble(id: string, chunk: RubbleChunk): void {
   if (serverRubble.has(id) || !physicsSandbox) return;
   const { x, y, z, sx, sy, sz, qx, qz, qw } = chunk;
+  const qy = chunk.qy ?? 0;
   const collider = physicsSandbox.addStaticBoxCollider({ x, y, z }, { x: sx, y: sy, z: sz });
-  const rotation = { x: qx, y: 0, z: qz, w: qw };
+  const rotation = { x: qx, y: qy, z: qz, w: qw };
   collider.setRotation(rotation);
   const mesh = new THREE.Mesh(rubbleGeometry, toonMaterial(0x756e63));
   mesh.position.set(x, y, z);
-  mesh.quaternion.set(qx, 0, qz, qw);
+  mesh.quaternion.set(qx, qy, qz, qw);
   mesh.scale.set(sx, sy, sz);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -3832,8 +4055,10 @@ function followServerBoxes(delta: number, snap = false) {
   const follow = Math.min(1, delta * 18);
   for (let index = 0; index < physicsSandbox.baseBoxCount; index += 1) {
     const snapshot = serverBoxes.get(physicsSandbox.boxIds[index]);
-    if (!snapshot) continue;
     const mesh = physicsMeshes[index];
+    const resolvedActive = resolveServerBoxActive(snapshot?.active, runtimeMapDefinition !== undefined);
+    if (resolvedActive !== undefined && resolvedActive !== mesh.visible) setBoxActive(index, resolvedActive);
+    if (!snapshot) continue;
     const changed = snapshot.active !== mesh.visible;
     if (changed) setBoxActive(index, snapshot.active);
     mesh.position.lerp(boxGoal.set(snapshot.x, snapshot.y, snapshot.z), changed ? 1 : follow);

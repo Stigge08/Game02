@@ -7,6 +7,7 @@ import {
   ExplosiveNetState, MedicalKitNetState, AmmoCrateNetState, SentryNetState, FieldToolNetState, RagdollNetState,
 } from "../shared/gameState.js";
 import type { SessionSnapshot } from "../shared/session.js";
+import type { RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
@@ -399,6 +400,35 @@ describe("network client", () => {
       expect(client.snapshot!.inventory.weapons[0].ammo).toBe(initialAmmo);
       expect(transport(client).state.players.get(client.localId!)!.x).not.toBe(-10);
     } finally { await peer.disconnect(); await client.disconnect(); }
+  });
+
+  it("keeps the active room and its recovery scope while a different map is selected", async () => {
+    const storage = memoryStorage();
+    const client = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
+    const pendingMap: RuntimeMapDefinition = {
+      formatVersion: 1,
+      id: "pending-map-selection",
+      name: "Pending map",
+      mode: "training-range",
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      entities: [],
+    };
+    try {
+      await client.connect();
+      const activeRoom = transport(client);
+      client.setRuntimeMap(pendingMap);
+      await wait(0);
+      expect(client.status).toBe("online");
+      expect(transport(client)).toBe(activeRoom);
+      expect(client.snapshot?.runtimeMap).toBeUndefined();
+
+      activeRoom.connection.close();
+      await expect.poll(() => client.status, { timeout: 5000 }).toBe("online");
+      expect(transport(client)).toBe(activeRoom);
+      expect(client.snapshot?.runtimeMap).toBeUndefined();
+    } finally {
+      await client.disconnect();
+    }
   });
 
   it("cancels a pending join and scopes saved recovery to its endpoint and mode", async () => {

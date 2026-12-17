@@ -11,6 +11,12 @@ describe("pose validation", () => {
     expect(pose).toMatchObject({ x: ARENA_LIMITS.maxX, y: ARENA_LIMITS.minY, z: ARENA_LIMITS.minZ });
   });
 
+  it("clamps players to the selected runtime map bounds", () => {
+    const bounds = { minX: -12, maxX: 18, minZ: -8, maxZ: 22 };
+    const accepted = validatePose(undefined, { ...origin, x: 100, y: 1, z: -100 }, 0, 10, bounds);
+    expect(accepted).toMatchObject({ x: 18, y: 1, z: -8 });
+  });
+
   it("limits horizontal movement to the speed cap for the elapsed time", () => {
     const pose = validatePose(origin, { ...origin, x: 10 }, 0.1);
     expect(pose.x).toBeCloseTo(MAX_HORIZONTAL_SPEED * 0.1);

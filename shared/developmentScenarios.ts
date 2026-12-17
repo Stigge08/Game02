@@ -41,7 +41,7 @@ const stressBoxes = (count: number): BoxDef[] => Array.from({ length: count }, (
 export const DEVELOPMENT_SCENARIOS: readonly DevelopmentScenario[] = [
   standard,
   { ...standard, id: "quiet", label: "Quiet range", targetFiring: false },
-  { ...standard, id: "legacy-targets", label: "Legacy target test fixture", targets: TARGET_DEFS, targetFiring: true },
+  { ...standard, id: "legacy-targets", label: "Legacy target test fixture", boxes: [], targets: TARGET_DEFS, targetFiring: true },
   { ...standard, id: "invincible", label: "Invincible range", invincible: true },
   {
     ...standard, id: "physics", label: "Physics comparison", targetFiring: false,

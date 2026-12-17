@@ -48,6 +48,23 @@ describe("settled rubble", () => {
     } finally { sim.dispose(); }
   });
 
+  it("retains a building's Y-axis heading in settled rubble", async () => {
+    const sim = await BoxSim.create([], [], [], []);
+    try {
+      sim.step(1 / 60, () => {});
+      const field = new SettledRubble();
+      const bricks = fractureComponent({
+        id: "yawed-wall", kind: "wall", position: [0, 0.205, 0], size: [1.6, 0.4, 0.4],
+        yaw: Math.PI / 2, materialId: "material-structure-wall", maxIntegrity: 100, anchored: false,
+      }, 0, 0.4);
+      field.schedule(bricks.map(({ index }) => ({ index, value: BRICK_DETACHED, previous: 100 })),
+        bricks, brickAdjacency(bricks), sim);
+      const { added } = field.step(2, sim);
+      expect(added).toHaveLength(1);
+      expect(added[0][1].qy).toBeCloseTo(Math.sin(Math.PI / 4));
+    } finally { sim.dispose(); }
+  });
+
   it.each([
     ["a single falling brick", 0.205, 1],
     ["a small falling cluster", 0.205, SMALL_REMNANT_MAX_BRICKS],

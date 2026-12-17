@@ -11,10 +11,12 @@ import {
   isShotMessage,
   isThrowMessage,
   MAX_PLAYERS,
+  ARENA_LIMITS,
   EYE_HEIGHT,
   CROUCH_EYE_HEIGHT,
   MESSAGES,
   PLAYER_MAX_HEALTH,
+  PLAYER_BODY_HEIGHT,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
   type BoxHitMessage,
@@ -51,7 +53,7 @@ import {
   type BrickChange,
   type BrickHit,
 } from "../../shared/fracture.js";
-import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
+import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_RESUPPLY_STATIONS, CHECKPOINT_ROUTES, CHECKPOINT_RULES, CHECKPOINT_SPAWNS, CheckpointRound } from "../../shared/checkpoint.js";
 import {
   BASE_AMMO_STATIONS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_BRICK_IDS, BASE_CENTERS, BASE_MAX_FEET_Y, BASE_SPAWNS, BASE_STATIONS, BASE_TEAM_BY_BRICK,
   baseBotRoute, baseRoundWinner, baseShouldCollapse, baseSpawnYaw, baseStationStanding, getBaseBrickAdjacency,
@@ -129,7 +131,10 @@ import {
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
-import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
+import { chooseSpawnPoint, eligibleSpawnPoints, eligibleTrainingRangeSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
+import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../shared/runtimeMap.js";
+import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
+import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -208,7 +213,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
   private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
-  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns, { kind: "player" }));
+  private runtimeMapDefinition?: RuntimeMapDefinition;
+  private runtimeMapPhysics?: RuntimeMapPhysics;
+  pickSpawn = () => chooseSpawnPoint(eligibleTrainingRangeSpawnPoints(this.runtimeMapPhysics?.world.spawnPoints ?? this.trainingPlayerSpawns));
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
@@ -273,7 +280,10 @@ export class GameRoom extends Room<{ state: GameState }> {
         lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         elapsed,
-        this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
+        this.runtimeMapDefinition
+          ? Math.max(ARENA_LIMITS.maxY, Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
+          : this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
+        this.runtimeMapDefinition ? this.runtimeMapDefinition.bounds : ARENA_LIMITS,
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
@@ -1064,7 +1074,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Applies authoritative brick damage, tells clients where it came from and replicates the result. */
   damageBricks(hits: readonly BrickHit[], impact: Vec3, strength: number): BrickChange[] {
     if (this.mode === "base-destruction" && !this.canFight()) return [];
-    const changes = this.bricks.applyDamages(hits);
+    const changes = this.runtimeMapPhysics?.applyDamage(hits) ?? this.bricks.applyDamages(hits);
     this.publishBrickChanges(changes, impact, strength);
     if (this.mode === "base-destruction") this.updateBaseIntegrity(changes);
     return changes;
@@ -1096,7 +1106,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private refreshShotBlockers(): void {
     const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
-    const staticBlockers = this.mode === "base-destruction" ? this.staticBlockers.filter((_, index) => {
+    const staticBlockers = this.mode === "base-destruction" && !this.runtimeMapPhysics ? this.staticBlockers.filter((_, index) => {
       const standing = baseStationStanding(BASE_AMMO_STATIONS[index], (brick) => this.bricks.isIntact(brick));
       this.boxes?.sandbox.setStaticColliderEnabled(index, standing);
       return standing;
@@ -1114,16 +1124,42 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private baseRemaining(team: number): number {
-    return team === 1 ? this.state.round.blueBase : this.state.round.redBase;
+    return this.runtimeMapPhysics?.teamRemaining(team as 1 | 2) ??
+      (team === 1 ? this.state.round.blueBase : this.state.round.redBase);
   }
 
   private restoreBaseIntegrity(): void {
-    this.state.round.blueBase = BASE_BRICK_IDS[1].length;
-    this.state.round.redBase = BASE_BRICK_IDS[2].length;
+    this.state.round.blueBaseTotal = this.runtimeMapPhysics?.teamTotal(1) ?? BASE_BRICK_IDS[1].length;
+    this.state.round.redBaseTotal = this.runtimeMapPhysics?.teamTotal(2) ?? BASE_BRICK_IDS[2].length;
+    this.state.round.blueBase = this.state.round.blueBaseTotal;
+    this.state.round.redBase = this.state.round.redBaseTotal;
   }
 
   private updateBaseIntegrity(changes: readonly BrickChange[]): void {
     const round = this.state.round;
+    if (this.runtimeMapPhysics && this.runtimeMapDefinition) {
+      for (const team of TEAMS) {
+        const key = team === 1 ? "blueBase" : "redBase";
+        const total = this.runtimeMapPhysics.teamTotal(team);
+        const remaining = this.runtimeMapPhysics.teamRemaining(team);
+        if (!total || round[key] === 0) continue;
+        round[key] = remaining;
+        if (!baseShouldCollapse(remaining, total)) continue;
+        round[key] = 0;
+        const structures = this.runtimeMapDefinition.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "structure" }> =>
+          entity.kind === "structure" && entity.team === team);
+        const center = structures.length
+          ? structures.reduce((sum, entity) => ({
+            x: sum.x + entity.transform.position[0] / structures.length,
+            y: sum.y + entity.transform.position[1] / structures.length,
+            z: sum.z + entity.transform.position[2] / structures.length,
+          }), { x: 0, y: 0, z: 0 })
+          : { x: (this.runtimeMapDefinition.bounds.minX + this.runtimeMapDefinition.bounds.maxX) / 2,
+            y: 0, z: (this.runtimeMapDefinition.bounds.minZ + this.runtimeMapDefinition.bounds.maxZ) / 2 };
+        this.publishBrickChanges(this.runtimeMapPhysics.detachTeam(team), center, BLAST_FRACTURE_STRENGTH);
+      }
+      return;
+    }
     const lost = { 1: 0, 2: 0 };
     for (const change of changes) {
       const team = BASE_TEAM_BY_BRICK[change.index];
@@ -1345,12 +1381,17 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private get standardTraining(): boolean {
-    return this.mode === "range" && this.scenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
+    return this.mode === "range" && !this.runtimeMapDefinition && this.scenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
+  }
+
+  /** Host controls are available in the official range and imported Training Range sessions. */
+  private get trainingControlsEnabled(): boolean {
+    return this.mode === "range" && (this.standardTraining || !!this.runtimeMapDefinition);
   }
 
   private handleTrainingAction(client: Client, input: unknown): void {
     const notice = (text: string) => client.send(MESSAGES.sparringNotice, text);
-    if (!this.standardTraining || client.sessionId !== this.state.training.host) {
+    if (!this.trainingControlsEnabled || client.sessionId !== this.state.training.host) {
       notice("Only the Training Range host can change the range.");
       return;
     }
@@ -1447,7 +1488,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   private addBot(team: Team, spawn: Vec3, classId: SoldierClassId = "assault", standing = false): void {
     const id = `sparring-${++this.botSequence}`;
     const actor = new PlayerState();
-    const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
+    const target = this.runtimeTeamTarget(team);
+    const yaw = target
+      ? Math.atan2(target.x - spawn.x, spawn.z - target.z)
+      : this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(actor, spawn, { id, team, bot: true, yaw });
     this.addActor(actor);
     const loadout = getDefaultSoldierLoadout(classId);
@@ -1458,6 +1502,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private get objectiveSpawns(): Readonly<Record<Team, readonly SpawnPoint[]>> | undefined {
+    if (this.runtimeMapPhysics && this.mode !== "range") return {
+      1: eligibleSpawnPoints(this.runtimeMapPhysics.world.spawnPoints, { kind: "player", team: 1 }),
+      2: eligibleSpawnPoints(this.runtimeMapPhysics.world.spawnPoints, { kind: "player", team: 2 }),
+    };
     if (this.mode === "base-destruction") return {
       1: makeSpawnPoints("base-team-1", "team-1", BASE_SPAWNS[1]),
       2: makeSpawnPoints("base-team-2", "team-2", BASE_SPAWNS[2]),
@@ -1478,11 +1526,27 @@ export class GameRoom extends Room<{ state: GameState }> {
     return !this.state.round.winner && (this.mode !== "base-destruction" || this.baseRemaining(team) > 0);
   }
 
+  private fillRuntimeTrainingBots(): void {
+    if (!this.runtimeMapPhysics || this.mode !== "range") return;
+    const spawns = this.runtimeMapPhysics.world.spawnPoints.filter((spawn) => spawn.assignment === "bot-only")
+      .slice(0, RUNTIME_MAP_LIMITS.maxBots);
+    for (const spawn of spawns) {
+      if (this.objectiveSlotOccupant(spawn)) continue;
+      this.addBot(spawn.botTeam ?? RUNTIME_MAP_DEFAULTS.trainingBotTeam, spawn.position, spawn.botClassId ?? RUNTIME_MAP_DEFAULTS.trainingBotClassId);
+    }
+  }
+
   private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
+      let spawned = [...this.bots.keys()].filter((id) => this.state.players.get(id)?.team === team).length;
+      const limit = this.runtimeMapPhysics ? RUNTIME_MAP_LIMITS.maxBotsPerTeam : spawns[team].length;
       for (const spawn of eligibleSpawnPoints(spawns[team], { kind: "bot", team })) {
-        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn.position);
+        if (spawned >= limit) break;
+        if (!this.objectiveSlotOccupant(spawn)) {
+          this.addBot(team, spawn.position);
+          spawned += 1;
+        }
       }
     }
   }
@@ -1503,16 +1567,44 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.removeActor(slot.occupant.id);
     }
     const alive = this.canSpawnInObjectiveSlot(team);
-    const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
+    const target = this.runtimeTeamTarget(team);
+    const yaw = target
+      ? Math.atan2(target.x - slot.spawn.position.x, slot.spawn.position.z - target.z)
+      : this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(player, slot.spawn.position, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
     this.actorSpawns.set(player.id, slot.spawn.position);
     if (!this.host) this.state.round.host = this.host = player.id;
   }
 
+  private runtimeTeamTarget(team: Team): Vec3 | undefined {
+    if (!this.runtimeMapDefinition) return undefined;
+    if (this.mode === "checkpoint") {
+      const objective = this.runtimeMapDefinition.entities.find((entity) => entity.kind === "objective");
+      if (objective) return { x: objective.position[0], y: objective.position[1], z: objective.position[2] };
+    }
+    if (this.mode === "base-destruction") {
+      const structures = this.runtimeMapDefinition.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "structure" }> =>
+        entity.kind === "structure" && entity.team === (team === 1 ? 2 : 1));
+      if (structures.length) return structures.reduce((sum, entity) => ({
+        x: sum.x + entity.transform.position[0] / structures.length,
+        y: sum.y + entity.transform.position[1] / structures.length,
+        z: sum.z + entity.transform.position[2] / structures.length,
+      }), { x: 0, y: 0, z: 0 });
+    }
+    return {
+      x: (this.runtimeMapDefinition.bounds.minX + this.runtimeMapDefinition.bounds.maxX) / 2,
+      y: 0,
+      z: (this.runtimeMapDefinition.bounds.minZ + this.runtimeMapDefinition.bounds.maxZ) / 2,
+    };
+  }
+
   private botBrain(actor: PlayerState, reactionOffset: number): SparringBrain {
     const team = actor.team === 2 ? 2 : 1;
     const spawn = this.actorSpawns.get(actor.id) ?? actor;
-    const route = this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
+    const target = this.runtimeTeamTarget(team);
+    const route = this.runtimeMapDefinition && target
+      ? [spawn, target]
+      : this.mode === "base-destruction" ? baseBotRoute(team, spawn.x)
       : this.mode === "checkpoint" ? CHECKPOINT_ROUTES[team][spawn.x < 0 ? 0 : 1] : SPARRING_PATROL;
     return new SparringBrain(route, reactionOffset);
   }
@@ -1537,7 +1629,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private tickSparring(delta: number, players: readonly PlayerState[]): void {
-    if (this.bots.size === 0 || !this.canFight() || (this.standardTraining && this.state.training.frozen)) return;
+    if (this.bots.size === 0 || !this.canFight() || (this.trainingControlsEnabled && this.state.training.frozen)) return;
     const step = Math.min(delta, BOT.maxTickSeconds);
     this.moveBots(step);
     this.decisionElapsed += step;
@@ -1550,8 +1642,13 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!actor?.alive || actor.downed || bot.standing || !inventory || !this.boxes) continue;
       const visible = this.visibleOpponent(actor, players);
       const leader = this.standardTraining ? this.state.players.get(this.state.training.host) : undefined;
-      const point = this.mode === "checkpoint" && Math.hypot(actor.x - CHECKPOINT_POINT.x, actor.z - CHECKPOINT_POINT.z) < CHECKPOINT_POINT.radius
-        ? { x: actor.team === 1 ? -0.75 : 0.75, y: 0, z: 0 } : undefined;
+      const objective = this.runtimeMapDefinition?.entities.find((entity) => entity.kind === "objective");
+      const objectivePosition = objective?.kind === "objective" ? objective.position : undefined;
+      const pointX = objectivePosition?.[0] ?? CHECKPOINT_POINT.x;
+      const pointZ = objectivePosition?.[2] ?? CHECKPOINT_POINT.z;
+      const pointRadius = objective?.kind === "objective" ? objective.radius : CHECKPOINT_POINT.radius;
+      const point = this.mode === "checkpoint" && Math.hypot(actor.x - pointX, actor.z - pointZ) < pointRadius
+        ? { x: pointX + (actor.team === 1 ? -CHECKPOINT_RULES.botApproachOffset : CHECKPOINT_RULES.botApproachOffset), y: 0, z: pointZ } : undefined;
       const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
@@ -1876,12 +1973,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       Object.assign(synced, snapshot);
     }
     for (const id of this.state.sentries.keys()) if (!liveSentries.has(id)) this.state.sentries.delete(id);
-    const baseStations = this.mode === "base-destruction"
+    const baseStations = this.mode === "base-destruction" && !this.runtimeMapPhysics
       ? BASE_STATIONS.filter((station) => baseStationStanding(station, (index) => this.bricks.isIntact(index))) : [];
-    const baseMedical = this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) : undefined;
+    const medicalFeedback = new Map<string, MedicalKitFeedback>([
+      ...(this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) ?? [] : []),
+      ...(this.canFight() ? this.stepRuntimeMedicalStations(delta) ?? [] : []),
+    ]);
     this.medicalKits?.step(delta, this.state.players.values(),
       (position) => this.broadcast(MESSAGES.medicalKitDepleted, position),
-      (playerId, feedback) => this.sendMedicalKitFeedback(playerId, feedback?.origin ? feedback : baseMedical?.get(playerId) ?? feedback));
+      (playerId, feedback) => this.sendMedicalKitFeedback(playerId,
+        feedback?.origin ? feedback : medicalFeedback.get(playerId) ?? feedback));
     const liveMedicalKits = new Set<string>();
     for (const snapshot of this.medicalKits?.snapshots() ?? []) {
       liveMedicalKits.add(snapshot.id);
@@ -1896,8 +1997,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const stations = this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
-      : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS;
+    const runtimeAmmoStations = this.runtimeMapPhysics ? this.runtimeMapSupplies()
+      .filter((supply) => supply.supplyType === "ammo")
+      .map((supply) => ({
+        id: supply.id, x: supply.transform.position[0],
+        y: supply.transform.position[1], z: supply.transform.position[2],
+      })) : undefined;
+    const stations = runtimeAmmoStations ?? (this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
+      : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS);
     this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
       if (this.dropped.has(id) || (!this.bots.has(id) && !this.clients.some((client) => client.sessionId === id))) return false;
       const entries = this.ammunitionEntries(id);
@@ -1907,7 +2014,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!player) return false;
       const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
       const baseStation = baseStations.find(({ id }) => id === source);
+      const runtimeStation = this.runtimeMapSupplies().find(({ id }) => id === source);
       if (baseStation && player.team !== baseStation.team) return false;
+      if (runtimeStation && (runtimeStation.team === 1 || runtimeStation.team === 2) && player.team !== runtimeStation.team) return false;
       const station = stations.find(({ id }) => id === source);
       return station ? this.canSeePack(eye, stationSupplyPoint(station), 0) : this.canSeePack(eye, point);
     }, (id, source) => {
@@ -1963,7 +2072,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.evaluateBaseRound();
   }
 
-  async onCreate(options: { scenario?: unknown } = {}) {
+  async onCreate(options: { scenario?: unknown; runtimeMap?: unknown } = {}) {
     const scenarioId = options.scenario === undefined ? DEFAULT_DEVELOPMENT_SCENARIO : options.scenario;
     const scenario = typeof scenarioId === "string" ? getDevelopmentScenario(scenarioId) : undefined;
     if (!scenario) throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
@@ -1972,8 +2081,23 @@ export class GameRoom extends Room<{ state: GameState }> {
       throw new Error("Development scenarios require range mode and GAME02_DEVELOPMENT_SCENARIOS=1");
     }
     this.scenario = scenario;
-    if (this.roomId) await this.setMetadata({ ...this.metadata, scenario: scenario.id });
-    if (this.mode === "checkpoint" || this.mode === "base-destruction") {
+    const runtimeMode = this.mode === "range" ? "training-range" : this.mode;
+    this.runtimeMapDefinition = parseRuntimeMapOption(options.runtimeMap, runtimeMode);
+    if (this.roomId) await this.setMetadata({
+      ...this.metadata, scenario: scenario.id, runtimeMapId: runtimeMapRoomKey(this.runtimeMapDefinition),
+    });
+    if (this.runtimeMapDefinition) {
+      this.sim.targets.length = 0;
+      this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition, [], this.mode === "range");
+      this.staticBlockers = [...this.runtimeMapPhysics.staticBlockers];
+      this.brickColliders = [...this.runtimeMapPhysics.world.brickColliders];
+      this.bricks = this.runtimeMapPhysics.world.integrity;
+      this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
+      this.boxes = this.runtimeMapPhysics.boxes;
+      if (this.mode === "base-destruction") this.restoreBaseIntegrity();
+      if (this.mode === "checkpoint") this.round = this.createCheckpointRound();
+      this.state.round.number = this.roundNumber;
+    } else if (this.mode === "checkpoint" || this.mode === "base-destruction") {
       const base = this.mode === "base-destruction";
       this.sim.targets.length = 0;
       this.staticBlockers = (base ? BASE_BOXES : CHECKPOINT_BOXES).map(boxBounds);
@@ -2007,7 +2131,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       Object.assign(synced, this.boxes.snapshot(index));
       this.state.boxes.set(synced.id, synced);
     }
-    this.sim.firing = this.mode === "range" && GameRoom.targetsFire && scenario.targetFiring;
+    this.sim.firing = !this.runtimeMapDefinition && this.mode === "range" && GameRoom.targetsFire && scenario.targetFiring;
     for (const target of this.sim.targets) {
       const synced = new TargetNetState();
       synced.id = target.def.id;
@@ -2074,6 +2198,39 @@ export class GameRoom extends Room<{ state: GameState }> {
       ? carried(this.stickyAmmo.get(id) ?? 0, STICKY_BOMB_CAPACITY) : undefined;
     return { player, inventory, grenades, adhesive,
       weapons: [...inventory.getAll(), grenades, adhesive ?? carried(STICKY_BOMB_CAPACITY, STICKY_BOMB_CAPACITY)] };
+  }
+
+  private runtimeMapSupplies() {
+    return (this.runtimeMapPhysics?.world.supplies ?? []).filter((supply) => {
+      if (!supply.attachmentParentId) return true;
+      const components = this.runtimeMapPhysics?.world.componentBrickIds.get(supply.attachmentParentId);
+      return !!components && [...components.values()].some((indexes) =>
+        indexes.some((index) => this.bricks.bricks[index].kind !== "pane" && this.bricks.isIntact(index)));
+    });
+  }
+
+  private stepRuntimeMedicalStations(delta: number): Map<string, MedicalKitFeedback> | undefined {
+    const stations = this.runtimeMapSupplies().filter((supply) => supply.supplyType === "medical");
+    if (!stations.length) return undefined;
+    const feedback = new Map<string, MedicalKitFeedback>();
+    for (const station of stations) {
+      const [x, y, z] = station.transform.position;
+      const origin = stationSupplyPoint({ id: station.id, x, y, z });
+      for (const player of this.state.players.values()) {
+        if ((station.team === 1 || station.team === 2) && player.team !== station.team) continue;
+        if (!player.alive || player.downed || this.dropped.has(player.id) || player.health >= PLAYER_MAX_HEALTH) continue;
+        const distance = Math.hypot(player.x - x, player.y - y, player.z - z);
+        const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+        if (distance > MEDICAL_KIT.radius || !this.canSeePack(eye, origin, 0)) continue;
+        player.health = Math.min(PLAYER_MAX_HEALTH, player.health + MEDICAL_KIT.healingPerSecond * delta);
+        feedback.set(player.id, {
+          state: player.health >= PLAYER_MAX_HEALTH ? "full" : "healing",
+          capacity: MEDICAL_KIT.capacity[station.variant], remaining: MEDICAL_KIT.capacity[station.variant],
+          distance, origin,
+        });
+      }
+    }
+    return feedback;
   }
 
   private stepBaseMedicalStations(delta: number, stations: typeof BASE_STATIONS): Map<string, MedicalKitFeedback> | undefined {
@@ -2179,17 +2336,26 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sendInventory(id);
   }
 
+  private createCheckpointRound(): CheckpointRound {
+    const objective = this.runtimeMapPhysics?.world.objectives[0];
+    return objective ? new CheckpointRound({
+      x: objective.position[0], y: objective.position[1], z: objective.position[2],
+      radius: objective.radius, occupancyHeight: objective.occupancyHeight,
+    }) : new CheckpointRound();
+  }
+
   private resetObjectiveWorld(): void {
     this.punches.clear();
     this.firearmProjectiles.clear();
     this.checkpointResult = undefined;
     this.spots.clear();
-    if (this.mode === "checkpoint") this.round = new CheckpointRound();
+    if (this.mode === "checkpoint") this.round = this.createCheckpointRound();
     Object.assign(this.state.round, {
       active: false, owner: 0, contested: false, blue: 0, red: 0, winner: 0,
       capturingTeam: 0, captureProgress: 0, number: ++this.roundNumber,
     });
-    this.bricks = new BrickIntegrity(this.bricks.bricks, this.bricks.adjacency);
+    if (this.runtimeMapPhysics) this.runtimeMapPhysics.reset();
+    else this.bricks = new BrickIntegrity(this.bricks.bricks, this.bricks.adjacency);
     if (this.mode === "base-destruction") this.restoreBaseIntegrity();
     if (this.boxes) this.rubble.clear(this.boxes);
     this.state.rubble.clear();
@@ -2197,7 +2363,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const key of this.state.bricks.keys()) this.boxes?.setBrickIntact(Number(key), true);
     this.state.bricks.clear();
     this.boxes?.clearExplosives();
-    if (this.mode === "base-destruction" && this.boxes) {
+    if (this.mode === "base-destruction" && !this.runtimeMapPhysics && this.boxes) {
       for (const { id, position } of BASE_BARRELS) {
         this.boxes.resetBarrel(this.boxes.indexOf(id), { ...position, y: 0 });
       }
@@ -2227,12 +2393,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (spawns) this.fillObjectiveBotSlots(spawns);
   }
 
-  onJoin(client: Client, options: { scenario?: unknown } = {}) {
+  onJoin(client: Client, options: { scenario?: unknown; runtimeMapId?: unknown } = {}) {
     const scenarioId = options.scenario === undefined ? DEFAULT_DEVELOPMENT_SCENARIO : options.scenario;
     if (typeof scenarioId !== "string" || !getDevelopmentScenario(scenarioId)) {
       throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
     }
     if (scenarioId !== this.scenario.id) throw new Error("Requested scenario does not match this room");
+    const expectedRuntimeMapId = runtimeMapRoomKey(this.runtimeMapDefinition);
+    if (options.runtimeMapId !== undefined && options.runtimeMapId !== expectedRuntimeMapId) {
+      throw new Error("Requested runtime map does not match this room.");
+    }
     GameRoom.onlineRooms.add(this);
     GameRoom.onlineHumans.add(client.sessionId);
     const player = new PlayerState();
@@ -2242,16 +2412,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
     const spawns = this.objectiveSpawns;
     if (spawns) this.assignObjectiveSlot(player, spawns);
-    else if (this.mode === "range") Object.assign(player, this.pickSpawn());
+    else if (this.mode === "range") Object.assign(player, this.pickSpawn(), this.runtimeMapDefinition ? { team: 1 } : {});
     else {
       this.host = client.sessionId;
       player.team = 1;
     }
-    if (this.standardTraining) {
-      if (!this.state.training.host) this.state.training.host = client.sessionId;
-      if (this.trainingCombat) player.team = 1;
+    if (this.trainingControlsEnabled && !this.state.training.host) {
+      this.state.training.host = client.sessionId;
     }
+    if (this.standardTraining && this.trainingCombat) player.team = 1;
     this.addActor(player);
+    if (this.runtimeMapDefinition && this.mode === "range") this.fillRuntimeTrainingBots();
     if (this.standardTraining && !this.trainingStarted) {
       this.trainingStarted = true;
       if (GameRoom.seedTraining) this.seedTrainingRange();
@@ -2317,6 +2488,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       bricks: this.bricks.snapshot(), scenario: this.scenario.id,
       spots: [...this.spots.values()].flatMap((record) => visibleSpot(record, player, Date.now()) ?? []),
       result: this.checkpointResult,
+      runtimeMap: this.runtimeMapDefinition,
     } satisfies SessionSnapshot);
   }
 
@@ -2358,7 +2530,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentries?.clear();
     this.sentryProjectiles.clear();
     this.firearmProjectiles.clear();
-    this.boxes?.dispose();
+    if (this.runtimeMapPhysics) this.runtimeMapPhysics.dispose();
+    else this.boxes?.dispose();
   }
 
   onLeave(client: Client, _code: CloseCode) {
@@ -2382,7 +2555,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       }
       return;
     }
-    if (this.standardTraining) {
+    if (this.trainingControlsEnabled) {
       this.removeActor(client.sessionId);
       if (this.state.training.host === client.sessionId) {
         const humans = [...this.state.players.values()].filter(actor => !actor.bot);

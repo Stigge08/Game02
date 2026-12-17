@@ -1,0 +1,155 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import RAPIER from "@dimforge/rapier3d-compat";
+import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { createRuntimeMapPhysics } from "./runtimeMapPhysics.js";
+
+const yawedWall: RuntimeMapDefinition = {
+  formatVersion: 1,
+  id: "runtime-wall-test",
+  name: "Runtime wall test",
+  mode: "training-range",
+  bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+  entities: [{
+    id: "wall",
+    kind: "structure",
+    profileId: "test-wall",
+    team: 1,
+    transform: { position: [0, 1, 0], rotation: [0, Math.PI / 2, 0], scale: [1, 1, 1] },
+    components: [{
+      id: "wall-panel",
+      kind: "wall",
+      position: [0, 0, 0],
+      size: [4, 2, 0.2],
+      materialId: "material-structure-wall",
+      maxIntegrity: 100,
+      anchored: false,
+    }],
+  }],
+};
+
+describe("runtime map server physics", () => {
+  it("adds the disabled training barrel pool only when requested", async () => {
+    const physics = await createRuntimeMapPhysics({
+      formatVersion: 1,
+      id: "training-props-test",
+      name: "Training props test",
+      mode: "training-range",
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      entities: [{ id: "spawn", kind: "spawn-point", spawn: {
+        id: "spawn", position: { x: 0, y: 0, z: 0 }, assignment: "inherit",
+      } }],
+    }, [], true);
+    try {
+      const index = physics.boxes.indexOf("training-barrel-explosive-0");
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(physics.boxes.snapshot(index).active).toBe(false);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("installs yaw-oriented structural bricks as authoritative Rapier colliders", async () => {
+    const physics = await createRuntimeMapPhysics(yawedWall);
+    try {
+      expect(physics.world.bricks.length).toBeGreaterThan(0);
+      expect(physics.shotBlockers).toHaveLength(physics.world.brickColliders.length);
+      const brick = physics.world.bricks.reduce((best, candidate) =>
+        Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
+        Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
+      const collider = physics.boxes.sandbox.staticColliders[brick.index];
+      expect(physics.boxes.brickIndexForCollider(collider.handle)).toBe(brick.index);
+      // Rapier refreshes its scene-query broad phase during a world step; the
+      // colliders have just been created and no gameplay tick has run yet.
+      physics.boxes.sandbox.world.step();
+      const hit = physics.boxes.sandbox.world.castRay(
+        new RAPIER.Ray({ x: 3, y: brick.position[1], z: brick.position[2] }, { x: -1, y: 0, z: 0 }), 6, true,
+      );
+      expect(hit).not.toBeNull();
+      expect(hit!.collider.handle).toBe(collider.handle);
+      expect(physics.boxes.brickBlastExposed({ x: 3, y: brick.position[1], z: brick.position[2] }, brick.index, { x: brick.position[0], y: brick.position[1], z: brick.position[2] })).toBe(true);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("provides solid ground across imported map bounds beyond the default sandbox floor", async () => {
+    const physics = await createRuntimeMapPhysics({
+      ...yawedWall,
+      bounds: { minX: -30, maxX: 30, minZ: -25, maxZ: 25 },
+    });
+    try {
+      physics.boxes.sandbox.world.step();
+      const hit = physics.boxes.sandbox.world.castRay(
+        new RAPIER.Ray({ x: 25, y: 2, z: 0 }, { x: 0, y: -1, z: 0 }), 4, true,
+      );
+      expect(hit).not.toBeNull();
+      expect(hit!.timeOfImpact).toBeCloseTo(2);
+      // The ground is physical support, not an extra structural/shot blocker.
+      expect(physics.shotBlockers).toHaveLength(physics.world.brickColliders.length);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("removes a destroyed runtime brick from Rapier collision and blast exposure", async () => {
+    const physics = await createRuntimeMapPhysics(yawedWall);
+    try {
+      const brick = physics.world.bricks.reduce((best, candidate) =>
+        Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
+        Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
+      const origin = { x: 3, y: brick.position[1], z: brick.position[2] };
+      expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: brick.position[0], y: brick.position[1], z: brick.position[2] })).toBe(true);
+      physics.boxes.setBrickIntact(brick.index, false);
+      expect(physics.boxes.isBrickIntact(brick.index)).toBe(false);
+      const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray(origin, { x: -1, y: 0, z: 0 }), 6, true);
+      expect(hit).toBeNull();
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("applies authoritative structural damage and aggregates loss by team", async () => {
+    const physics = await createRuntimeMapPhysics(yawedWall);
+    try {
+      const brick = physics.world.bricks.reduce((best, candidate) =>
+        Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
+        Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
+      const before = physics.teamRemaining(1);
+      const changes = physics.applyDamage([{ index: brick.index, damage: brick.maxIntegrity }]);
+      expect(changes.some(({ index, value }) => index === brick.index && value <= 0)).toBe(true);
+      expect(physics.boxes.isBrickIntact(brick.index)).toBe(false);
+      expect(physics.teamRemaining(1)).toBeLessThan(before);
+      expect(physics.teamRemaining(2)).toBe(0);
+      physics.detachTeam(1);
+      expect(physics.teamRemaining(1)).toBe(0);
+      expect(physics.world.teamBrickIds[1].every((index) => !physics.boxes.isBrickIntact(index))).toBe(true);
+      expect(physics.world.teamAllBrickIds[1].every((index) => !physics.boxes.isBrickIntact(index))).toBe(true);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("restores pristine structural state and re-enables all team colliders", async () => {
+    const physics = await createRuntimeMapPhysics(yawedWall);
+    try {
+      const brick = physics.world.bricks[0];
+      physics.applyDamage([{ index: brick.index, damage: brick.maxIntegrity }]);
+      expect(physics.teamRemaining(1)).toBeLessThan(physics.teamTotal(1));
+      const changes = physics.reset();
+      expect(changes.length).toBeGreaterThan(0);
+      expect(physics.teamRemaining(1)).toBe(physics.teamTotal(1));
+      expect(physics.boxes.isBrickIntact(brick.index)).toBe(true);
+      expect(physics.boxes.sandbox.staticColliders[brick.index].isEnabled()).toBe(true);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("rejects malformed runtime maps before allocating a physics world", async () => {
+    await expect(createRuntimeMapPhysics({
+      ...yawedWall,
+      bounds: { minX: 2, maxX: 1, minZ: -1, maxZ: 1 },
+    })).rejects.toThrow("Runtime map bounds are invalid.");
+  });
+});

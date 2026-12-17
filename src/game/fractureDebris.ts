@@ -6,7 +6,7 @@ import {
 } from "../../shared/fracture.js";
 import { STRUCTURAL_MATERIALS, structuralDensity } from "../../shared/structures.js";
 import { PHYSICS_GRAVITY } from "../../shared/physicsBoxes.js";
-import { SMALL_REMNANT_MAX_BRICKS, shattersOnLanding } from "../../shared/rubble.js";
+import { rotateRubbleVector, SMALL_REMNANT_MAX_BRICKS, shattersOnLanding } from "../../shared/rubble.js";
 import { DEBRIS_GROUP } from "./physicsGroups.js";
 import type { FractureDebrisPort } from "../application/ports/physics.js";
 
@@ -28,7 +28,7 @@ export type PieceShape =
   | { kind: "cylinder"; halfHeight: number; radius: number }
   | { kind: "cone"; halfHeight: number; radius: number };
 
-export type PiecePart = { shape: PieceShape; offset: Tuple; materialId: string; brick: number; roll?: number };
+export type PiecePart = { shape: PieceShape; offset: Tuple; materialId: string; brick: number; roll?: number; yaw?: number };
 export type FracturePiece = {
   id: number;
   body: RAPIER.RigidBody;
@@ -75,10 +75,22 @@ export function chipParts(brick: Brick, count: 1 | 2 | 4 | 8): { center: Tuple; 
   for (let ix = 0; ix < divisions[0]; ix += 1) {
     for (let iy = 0; iy < divisions[1]; iy += 1) {
       for (let iz = 0; iz < divisions[2]; iz += 1) {
+        const local = {
+          x: -brick.size[0] / 2 + cell[0] * (ix + 0.5),
+          y: -brick.size[1] / 2 + cell[1] * (iy + 0.5),
+          z: -brick.size[2] / 2 + cell[2] * (iz + 0.5),
+        };
+        const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
+        const rotated = rotateRubbleVector(local, {
+          qx: Math.sin(halfYaw) * Math.sin(halfRoll),
+          qy: Math.sin(halfYaw) * Math.cos(halfRoll),
+          qz: Math.cos(halfYaw) * Math.sin(halfRoll),
+          qw: Math.cos(halfYaw) * Math.cos(halfRoll),
+        });
         const center: Tuple = [
-          brick.position[0] - brick.size[0] / 2 + cell[0] * (ix + 0.5),
-          brick.position[1] - brick.size[1] / 2 + cell[1] * (iy + 0.5),
-          brick.position[2] - brick.size[2] / 2 + cell[2] * (iz + 0.5),
+          brick.position[0] + rotated.x,
+          brick.position[1] + rotated.y,
+          brick.position[2] + rotated.z,
         ];
         const half = cell.map((extent) => (extent / 2) * CHIP_SCALE) as Tuple;
         const smallest = Math.min(...half);
@@ -89,7 +101,7 @@ export function chipParts(brick: Brick, count: 1 | 2 | 4 | 8): { center: Tuple; 
           roll < 0.7 ? { kind: "ball", radius: smallest } :
           roll < 0.88 ? { kind: "cylinder", halfHeight: half[1], radius: Math.min(half[0], half[2]) } :
           { kind: "cone", halfHeight: half[1], radius: Math.min(half[0], half[2]) };
-        chips.push({ center, part: { shape, offset: [0, 0, 0], materialId: brick.materialId, brick: brick.index } });
+        chips.push({ center, part: { shape, offset: [0, 0, 0], materialId: brick.materialId, brick: brick.index, roll: brick.roll, yaw: brick.yaw } });
       }
     }
   }
@@ -177,6 +189,7 @@ export class FractureDebris implements FractureDebrisPort {
       materialId: brick.materialId,
       brick: brick.index,
       roll: brick.roll,
+      yaw: brick.yaw,
     }));
     const rng = random(indexes[0] * 13 + 5);
     const velocity = fall ? { x: fall.x * 0.6, y: 0, z: fall.z * 0.6 }
@@ -312,7 +325,15 @@ export class FractureDebris implements FractureDebrisPort {
         .setFriction(FRICTION.get(part.materialId) ?? 0.7)
         .setRestitution(0.05)
         .setCollisionGroups(DEBRIS_GROUP);
-      if (part.roll) desc.setRotation({ x: 0, y: 0, z: Math.sin(part.roll / 2), w: Math.cos(part.roll / 2) });
+      if (part.roll || part.yaw) {
+        const halfRoll = (part.roll ?? 0) / 2, halfYaw = (part.yaw ?? 0) / 2;
+        desc.setRotation({
+          x: Math.sin(halfYaw) * Math.sin(halfRoll),
+          y: Math.sin(halfYaw) * Math.cos(halfRoll),
+          z: Math.cos(halfYaw) * Math.sin(halfRoll),
+          w: Math.cos(halfYaw) * Math.cos(halfRoll),
+        });
+      }
       if (shatterable) {
         const brick = this.brick(part.brick);
         const weight = brick.size[0] * brick.size[1] * brick.size[2] * density * -PHYSICS_GRAVITY;

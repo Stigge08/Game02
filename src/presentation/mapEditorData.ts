@@ -3,6 +3,7 @@ import { ASSET_CATALOG } from "./assetBrowserCatalog.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 
 export const MAP_FILE_FORMAT_VERSION = 6;
@@ -73,6 +74,22 @@ export function createStructureGroupData(team: 1 | 2): StructureGroupData {
     })),
     attachments: [],
   };
+}
+
+export function requiresYawOnlyRotation(objects: readonly MapObjectData[], objectId: string): boolean {
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  const requires = (object: MapObjectData, visited: Set<string>): boolean => {
+    if (visited.has(object.id)) return false;
+    visited.add(object.id);
+    if (object.kind === "structure-group") return true;
+    if (object.kind === "asset") {
+      return ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings");
+    }
+    if (object.kind !== "group") return false;
+    return objects.some((child) => child.parentId === object.id && requires(child, visited));
+  };
+  const object = byId.get(objectId);
+  return object ? requires(object, new Set()) : false;
 }
 
 export function resolveMapObjectTeam(objects: readonly MapObjectData[], objectId: string): 1 | 2 | null {
@@ -173,13 +190,13 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     { valid: markerCount("objective") > 0, description: "Add an objective point." },
   ]);
   const buildingObjects = objects.filter((object) =>
-    (object.kind === "asset" && ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings")) ||
-    (object.kind === "structure-group" && (object.structureGroup?.components.length ?? 0) > 0));
+    (object.kind === "asset" && AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""]?.components.some((component) => component.kind !== "pane")) ||
+    (object.kind === "structure-group" && (object.structureGroup?.components.some((component) => component.kind !== "pane") ?? false)));
   const baseMissing = requirements([
     { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
     { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
-    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one building to Team 1." },
-    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one building to Team 2." },
+    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one Blender-authored structural building to Team 1." },
+    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one Blender-authored structural building to Team 2." },
   ]);
 
   return [
@@ -350,6 +367,12 @@ export function parseCustomMap(value: unknown): CustomMapData {
       visited.add(cursor.id);
       cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
     }
+  }
+  // Buildings and groups containing buildings stay upright; older files may contain tilt.
+  for (const object of objects) {
+    if (!requiresYawOnlyRotation(objects, object.id)) continue;
+    object.rotation[0] = 0;
+    object.rotation[2] = 0;
   }
   return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds };
 }

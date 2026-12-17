@@ -32,7 +32,9 @@ For another device on the same network, run `npm run start:lan` instead and open
 
 ## Play modes
 
-The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode currently has one authored map, previewed using its actual shared gameplay geometry.
+The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode has an official authored map, previewed using its actual shared gameplay geometry. Imported custom maps appear as additional map options and never replace the official map.
+
+The Map Editor saves local JSON files. Use **Import Custom Map JSON** in Deploy to add a map to the browser’s local custom-map library. Imported maps remain available across page navigation and appear in every mode they support; incompatible modes are clearly disabled. Selecting a map does not interrupt the current room. Deploy starts a new server-backed session for that map, and the server validates it again before the immutable session begins. Base Destruction maps need Blender-authored structural profiles assigned to both teams.
 
 The three playable modes are:
 
@@ -83,6 +85,7 @@ Stand within view and reach of a supply station or a deployed Support ammo crate
 - Range bots, the local mirror and developer-only targets use the shared animated character/ragdoll foundation.
 - Five class roles and class-configured loadouts, including medical/ammunition packs, breach/proximity bombs, sentries, artillery, binoculars and repair interactions.
 - First-/third-person camera selection, server-owned development scenarios, legacy-preset export and isolated animation inspection.
+- A local Map Editor-to-runtime workflow for immutable custom-map test sessions, including Blender-authored structural destruction, team-owned integrity, authored spawns, supplies, objectives and playable bounds.
 
 The game is still a prototype. It has no production authentication, matchmaking, durable server-restart recovery, vehicle gameplay or production deployment. Advanced tactical AI, final art/audio and broader map content remain unfinished.
 

@@ -66,7 +66,7 @@ describe("authoritative session recovery", () => {
       inventory.length = 0;
       await expect.poll(() => observed.length).toBe(1);
       observed.length = 0;
-      expect(initial).toMatchObject({ version: 2, scenario: "standard", pose, health: 100, bricks: [] });
+      expect(initial).toMatchObject({ version: 3, scenario: "standard", pose, health: 100, bricks: [] });
       room.send(MESSAGES.shot, { weapon: 0, origin: { x: 0, y: EYE_HEIGHT, z: 12 }, direction: { x: 0, y: 1, z: 0 } });
       await expect.poll(() => inventory.length).toBe(1);
       expect(inventory[0].weapons[0].ammo).toBe(initial.inventory.weapons[0].ammo - 1);

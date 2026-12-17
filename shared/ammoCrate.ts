@@ -28,7 +28,7 @@ export type ResupplyStation = Readonly<{ id: string; x: number; y: number; z: nu
 export const SUPPLY_STATION_SIZE = [0.94, 1.12, 0.72] as const;
 
 export function stationSupplyPoint(station: ResupplyStation): SupplyOrigin {
-  return { x: station.x, y: SUPPLY_STATION_SIZE[1] + 0.02, z: station.z };
+  return { x: station.x, y: station.y + SUPPLY_STATION_SIZE[1] + 0.02, z: station.z };
 }
 
 export type RefillableWeapon = {

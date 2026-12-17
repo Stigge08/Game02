@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { AMMO_CRATE, AmmoCrateStock, refillAmmunition, STICKY_BOMB_CAPACITY } from "./ammoCrate.js";
+import { AMMO_CRATE, AmmoCrateStock, refillAmmunition, stationSupplyPoint, STICKY_BOMB_CAPACITY, SUPPLY_STATION_SIZE } from "./ammoCrate.js";
 import { WeaponSystem } from "../src/game/weapon.js";
 import { WEAPON_CATALOGUE } from "./weapons.js";
 
 describe("ammunition crate stock", () => {
+  it("places supply interaction origins relative to the authored station height", () => {
+    expect(stationSupplyPoint({ id: "station", x: 2, y: 3, z: -4 })).toEqual({
+      x: 2, y: 3 + SUPPLY_STATION_SIZE[1] + 0.02, z: -4,
+    });
+  });
+
   it.each(["standard", "upgraded"] as const)("spends proportional %s stock and allows repeat resupply", (variant) => {
     const stock = new AmmoCrateStock(variant);
     const weapon = { ammo: 10, reserveAmmo: 95, magazineSize: 10, reserve: 100, reloadTimer: 0 };

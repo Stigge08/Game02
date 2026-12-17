@@ -7,8 +7,8 @@ import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../shared/playSession.js
 export const server = defineServer({
   greet: false,
   rooms: {
-    [GAME_ROOM]: defineRoom(GameRoom).filterBy(["scenario"]),
-    [CHECKPOINT_ROOM]: defineRoom(CheckpointRoom),
-    [BASE_DESTRUCTION_ROOM]: defineRoom(BaseDestructionRoom),
+    [GAME_ROOM]: defineRoom(GameRoom).filterBy(["scenario", "runtimeMapId"]),
+    [CHECKPOINT_ROOM]: defineRoom(CheckpointRoom).filterBy(["runtimeMapId"]),
+    [BASE_DESTRUCTION_ROOM]: defineRoom(BaseDestructionRoom).filterBy(["runtimeMapId"]),
   },
 });

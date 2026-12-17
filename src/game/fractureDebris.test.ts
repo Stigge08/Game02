@@ -37,6 +37,23 @@ describe("fracture debris", () => {
     expect(new Set(chipParts(column[1], 8).concat(chipParts(column[2], 8)).map((chip) => chip.part.shape.kind)).size).toBeGreaterThan(1);
   });
 
+  it("rotates chip centers and collider orientation with an upright building", () => {
+    const brick = fractureComponent({
+      id: "yawed-wall", kind: "wall", position: [4, 2, 6], size: [2, 0.25, 0.2],
+      yaw: Math.PI / 2, materialId: "material-structure-wall", maxIntegrity: 100, anchored: false,
+    })[0];
+    const chips = chipParts(brick, 4);
+    expect(chips.every(({ part }) => part.yaw === Math.PI / 2)).toBe(true);
+    expect(chips.some(({ center }) => Math.abs(center[2] - brick.position[2]) > 0.05)).toBe(true);
+    const physics = world();
+    try {
+      const debris = new FractureDebris(physics, [brick]);
+      debris.spawnDestroyed([brick.index]);
+      expect([...debris.values()].every(({ body }) =>
+        Math.abs(body.collider(0).rotation().y - Math.sin(Math.PI / 4)) < 1e-6)).toBe(true);
+    } finally { physics.free(); }
+  });
+
   it("shatters a whole window into thin, nonblocking glass fragments", () => {
     const physics = world();
     try {

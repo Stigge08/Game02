@@ -1,28 +1,30 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Box3, Color, DataTexture, InstancedMesh, Matrix4, Mesh, MeshToonMaterial, Raycaster, Scene, Vector3 } from "three";
+import { Box3, Color, DataTexture, Group, InstancedMesh, Matrix4, Mesh, MeshToonMaterial, Raycaster, Scene, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import facadeUrl from "../../../../art/environment/base-hq-facade/base-hq-facade.glb?url&inline";
 import outpostUrl from "../../../../art/environment/field-outpost/field-outpost.glb?url&inline";
 import hqUrl from "../../../../art/environment/radar-hq/radar-hq.glb?url&inline";
 import { BASE_BRICKS, BASE_BUILDINGS } from "../../../../shared/baseDestruction";
 import { brickBounds } from "../../../../shared/fracture";
-import { BaseBuildingArt } from "./baseBuildingArt";
+import { BaseBuildingArt, createBaseFacadeKit } from "./baseBuildingArt";
 import { BrickRenderer } from "./fractureRenderer";
 import { createToonMaterialFactory } from "./world";
 
+type LoadedGltf = Awaited<ReturnType<GLTFLoader["parseAsync"]>>;
+
 describe("Base Destruction building art", () => {
-  let asset: Awaited<ReturnType<GLTFLoader["parseAsync"]>>;
-  let outpost: typeof asset;
-  let hq: typeof asset;
+  let facadeKit: Group;
+  let outpost: LoadedGltf;
+  let hq: LoadedGltf;
   beforeAll(async () => {
     const loader = new GLTFLoader();
-    [asset, outpost, hq] = await Promise.all([facadeUrl, outpostUrl, hqUrl].map(async (url) =>
+    facadeKit = createBaseFacadeKit();
+    [outpost, hq] = await Promise.all([outpostUrl, hqUrl].map(async (url) =>
       loader.parseAsync(await (await fetch(url)).arrayBuffer(), "")));
   });
 
   it("tints only the HQ unit plates and removes the radar with its mounting bricks", () => {
     const scene = new Scene();
-    const art = new BaseBuildingArt(scene, asset.scene, (color) => new MeshToonMaterial({ color }), () => true, { hq: hq.scene });
+    const art = new BaseBuildingArt(scene, facadeKit, (color) => new MeshToonMaterial({ color }), () => true, { hq: hq.scene });
     for (const team of [1, 2]) {
       const id = `base-${team}-hq`;
       const details = scene.getObjectByName(`${id}-details`)!;
@@ -50,7 +52,7 @@ describe("Base Destruction building art", () => {
     const samples = new Map(BASE_BUILDINGS.flatMap(({ id, site }) => site.name === "outpost" || site.name === "hq" ? [] :
       [[sample(`${id}-0-front-header`), templates[site.name]] as const]));
     const scene = new Scene();
-    const art = new BaseBuildingArt(scene, asset.scene, (color) => new MeshToonMaterial({ color }),
+    const art = new BaseBuildingArt(scene, facadeKit, (color) => new MeshToonMaterial({ color }),
       (index) => !samples.has(index));
     const meshes = scene.children.filter((node): node is InstancedMesh => node instanceof InstancedMesh);
     const triangles = meshes.reduce((sum, mesh) =>
@@ -99,7 +101,7 @@ describe("Base Destruction building art", () => {
       const { minY, maxY } = brickBounds(brick);
       return brick.componentId === "base-1-outpost-canopy-fore-post" && minY < 0.56 && maxY > 0.56;
     })!;
-    const art = new BaseBuildingArt(scene, asset.scene, (color) => new MeshToonMaterial({ color }),
+    const art = new BaseBuildingArt(scene, facadeKit, (color) => new MeshToonMaterial({ color }),
       (index) => index !== post.index, { outpost: outpost.scene });
     const detailGroups = [1, 2].map((team) => scene.getObjectByName(`base-${team}-outpost-details`)!);
     expect(detailGroups[0].getObjectByName("main-roof")).toBeUndefined();
@@ -151,7 +153,7 @@ describe("Base Destruction building art", () => {
 
   it("removes only the plinth section attached to a damaged wall brick on either outpost", () => {
     const scene = new Scene();
-    const art = new BaseBuildingArt(scene, asset.scene, (color) => new MeshToonMaterial({ color }), () => true, { outpost: outpost.scene });
+    const art = new BaseBuildingArt(scene, facadeKit, (color) => new MeshToonMaterial({ color }), () => true, { outpost: outpost.scene });
     scene.updateMatrixWorld(true);
     for (const team of [1, 2]) {
       const id = `base-${team}-outpost`;
@@ -178,7 +180,7 @@ describe("Base Destruction building art", () => {
     const bricks = new BrickRenderer(scene, BASE_BRICKS, () => 0xffffff, finish(0xffffff), finish(0xffffff));
     const opaque = BASE_BRICKS.filter(({ kind }) => kind !== "pane");
     try {
-      const art = new BaseBuildingArt(scene, asset.scene, finish, () => true, { outpost: outpost.scene });
+      const art = new BaseBuildingArt(scene, facadeKit, finish, () => true, { outpost: outpost.scene });
       scene.updateMatrixWorld(true);
       for (const team of [1, 2]) {
         const id = `base-${team}-outpost`;
@@ -208,7 +210,7 @@ describe("Base Destruction building art", () => {
     const finish = createToonMaterialFactory(gradient);
     const bricks = new BrickRenderer(scene, BASE_BRICKS, () => 0xffffff, finish(0xffffff), finish(0xffffff, { transparent: true }));
     try {
-      new BaseBuildingArt(scene, asset.scene, finish, () => true, { outpost: outpost.scene });
+      new BaseBuildingArt(scene, facadeKit, finish, () => true, { outpost: outpost.scene });
       scene.updateMatrixWorld(true);
       for (const team of [1, 2]) {
         const detail = scene.getObjectByName(`base-${team}-outpost-details`)!;
@@ -258,7 +260,7 @@ describe("Base Destruction building art", () => {
     const scene = new Scene();
     const gradient = new DataTexture();
     try {
-      const art = new BaseBuildingArt(scene, asset.scene, createToonMaterialFactory(gradient), () => true, { outpost: outpost.scene });
+      const art = new BaseBuildingArt(scene, facadeKit, createToonMaterialFactory(gradient), () => true, { outpost: outpost.scene });
       scene.updateMatrixWorld(true);
       for (const team of [1, 2]) {
         const id = `base-${team}-outpost`;

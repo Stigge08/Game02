@@ -2,10 +2,59 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { BASE_BRICKS, BASE_BUILDINGS } from "../../../../shared/baseDestruction";
 
-const kitUrl = new URL("../../../../art/environment/base-hq-facade/base-hq-facade.glb", import.meta.url).href;
 const outpostUrl = new URL("../../../../art/environment/field-outpost/field-outpost.glb", import.meta.url).href;
 const hqUrl = new URL("../../../../art/environment/radar-hq/radar-hq.glb", import.meta.url).href;
 const teamTrim = { 1: 0x4c83a8, 2: 0xb66056 };
+
+function createTemplate(name: string, geometry: THREE.BufferGeometry, materialName = "Facade",
+  color: THREE.ColorRepresentation = 0x777d80): THREE.Group {
+  const group = new THREE.Group();
+  group.name = name;
+  const material = new THREE.MeshStandardMaterial({ color });
+  material.name = materialName;
+  group.add(new THREE.Mesh(geometry, material));
+  return group;
+}
+
+/** Small runtime-generated cladding details replace the retired prototype GLB kit. */
+export function createBaseFacadeKit(): THREE.Group {
+  const kit = new THREE.Group();
+  const add = (name: string, geometry: THREE.BufferGeometry, materialName?: string, color?: THREE.ColorRepresentation) =>
+    kit.add(createTemplate(name, geometry, materialName, color));
+  add("TowerPanel", new THREE.BoxGeometry(1, 1, 0.075), "TowerPanel", 0x858d91);
+  add("AmmoPanel", new THREE.BoxGeometry(1, 1, 0.075), "AmmoPanel", 0x8c897b);
+  add("MedicalPanel", new THREE.BoxGeometry(1, 1, 0.075), "MedicalPanel", 0x87958a);
+  add("DeckFascia", new THREE.BoxGeometry(1, 0.12, 0.12));
+  add("Runoff", new THREE.BoxGeometry(0.08, 0.5, 0.05), "Runoff", 0x555d61);
+  const ladder = new THREE.Group();
+  ladder.name = "LadderSection";
+  const ladderMaterial = new THREE.MeshStandardMaterial({ color: 0x4b5358 });
+  ladder.add(new THREE.Mesh(new THREE.BoxGeometry(0.055, 1, 0.055), ladderMaterial));
+  const rail = ladder.children[0].clone();
+  rail.position.x = 0.42;
+  ladder.children[0].position.x = -0.42;
+  ladder.add(rail);
+  for (let index = 1; index <= 5; index++) {
+    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.045, 0.055), ladderMaterial);
+    rung.position.y = -0.5 + index / 6;
+    ladder.add(rung);
+  }
+  kit.add(ladder);
+  add("AmmoMarker", new THREE.BoxGeometry(0.62, 0.28, 0.045), "AmmoMarker", 0xb89c54);
+  add("MedicalMarker", new THREE.BoxGeometry(0.62, 0.28, 0.045), "MedicalMarker", 0x78a98a);
+  const louver = new THREE.Group();
+  louver.name = "Louver";
+  const louverMaterial = new THREE.MeshStandardMaterial({ color: 0x4c555a });
+  for (let index = 0; index < 4; index++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(1, 0.045, 0.045), louverMaterial);
+    slat.position.y = (index - 1.5) * 0.16;
+    louver.add(slat);
+  }
+  kit.add(louver);
+  add("OpeningTrim", new THREE.BoxGeometry(1, 1, 0.065), "TeamTrim", 0xffffff);
+  kit.updateMatrixWorld(true);
+  return kit;
+}
 const wallPanels = {
   "tower-west": "TowerPanel", "tower-east": "TowerPanel",
   ammo: "AmmoPanel", health: "MedicalPanel",
@@ -20,6 +69,7 @@ type ArtMaterial = (color: THREE.ColorRepresentation, extra?: THREE.MeshToonMate
 type AuthoredBuildings = Partial<Record<"hq" | "outpost", THREE.Group>>;
 
 export class BaseBuildingArt {
+  private readonly roots: THREE.Object3D[] = [];
   private readonly slots = new Map<number, PanelSlot[]>();
   private readonly attached = new Map<number, THREE.Object3D[]>();
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -27,8 +77,8 @@ export class BaseBuildingArt {
   static async load(scene: THREE.Scene, material: ArtMaterial,
     isIntact: (index: number) => boolean): Promise<BaseBuildingArt> {
     const loader = new GLTFLoader();
-    const [kit, outpost, hq] = await Promise.all([kitUrl, outpostUrl, hqUrl].map((url) => loader.loadAsync(url)));
-    return new BaseBuildingArt(scene, kit.scene, material, isIntact, { hq: hq.scene, outpost: outpost.scene });
+    const [outpost, hq] = await Promise.all([outpostUrl, hqUrl].map((url) => loader.loadAsync(url)));
+    return new BaseBuildingArt(scene, createBaseFacadeKit(), material, isIntact, { hq: hq.scene, outpost: outpost.scene });
   }
 
   constructor(scene: THREE.Scene, asset: THREE.Group, material: ArtMaterial,
@@ -133,6 +183,7 @@ export class BaseBuildingArt {
         });
         mesh.frustumCulled = false;
         scene.add(mesh);
+        this.roots.push(mesh);
       });
     }
   }
@@ -181,7 +232,12 @@ export class BaseBuildingArt {
         }
       }
       scene.add(group);
+      this.roots.push(group);
     }
+  }
+
+  setVisible(visible: boolean): void {
+    for (const root of this.roots) root.visible = visible;
   }
 
   setBrick(index: number, intact: boolean): void {

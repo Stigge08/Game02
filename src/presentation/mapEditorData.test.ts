@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASSET_CATALOG } from "./assetBrowserCatalog";
-import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
+import { createEmptyMap, createStructureGroupData, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type GameplayMarkerType, type MapObjectData } from "./mapEditorData";
 
 const marker = (id: string, markerType: GameplayMarkerType, markerConfig?: MapObjectData["markerConfig"]): MapObjectData => ({
   id, kind: "marker", markerType, ...(markerConfig ? { markerConfig } : {}), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
@@ -203,9 +203,33 @@ describe("custom map file data", () => {
     ]);
     expect(modes.find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
     expect(modes.find((mode) => mode.id === "base-destruction")?.missingRequirements)
-      .toContain("Assign at least one building to Team 1.");
+      .toContain("Assign at least one Blender-authored structural building to Team 1.");
     expect(parseCustomMap({ ...createEmptyMap(), objects: [teamOneGroup, inheritedOne, botOnly] }).objects)
       .toEqual([teamOneGroup, inheritedOne, botOnly]);
+  });
+
+  it("marks Base Destruction ready only for team-owned Blender structural assets", () => {
+    const complete = createEmptyMap("Authored base");
+    complete.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "outpost", kind: "asset", assetId: "field-outpost", teamOwner: 1,
+        position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "hq", kind: "asset", assetId: "radar-hq", teamOwner: 2,
+        position: [-10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    expect(evaluateMapModeCompatibility(complete.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
+
+    const decorative = createEmptyMap("Decorative base");
+    decorative.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "one", kind: "asset", assetId: "barricade", teamOwner: 1,
+        position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "two", kind: "asset", assetId: "barricade", teamOwner: 2,
+        position: [-10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    expect(evaluateMapModeCompatibility(decorative.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(false);
   });
 
   it("does not treat a bot-only spawn as a team spawn", () => {
@@ -216,6 +240,28 @@ describe("custom map file data", () => {
     expect(modes.find((mode) => mode.id === "checkpoint")?.missingRequirements)
       .toContain("Add a Team 1 spawn point (or place one inside a Team 1 group).");
     expect(modes.find((mode) => mode.id === "training-range")?.compatible).toBe(false);
+  });
+
+  it("keeps buildings and groups containing buildings upright when loading legacy rotations", () => {
+    const building = ASSET_CATALOG.find((asset) => asset.category === "buildings");
+    const prop = ASSET_CATALOG.find((asset) => asset.category === "props");
+    expect(building).toBeDefined();
+    expect(prop).toBeDefined();
+    const source = {
+      formatVersion: 6, id: "yaw-only", name: "Yaw only",
+      objects: [
+        { id: "team", kind: "group", name: "Team", position: [0, 0, 0], rotation: [0.4, 0.2, -0.3], scale: [1, 1, 1] },
+        { id: "building", kind: "asset", assetId: building!.id, parentId: "team", position: [1, 0, 0], rotation: [0.5, 1.2, -0.6], scale: [1, 1, 1] },
+        { id: "prop", kind: "asset", assetId: prop!.id, position: [2, 0, 0], rotation: [0.3, 0.7, -0.2], scale: [1, 1, 1] },
+      ],
+    };
+    const parsed = parseCustomMap(source);
+    expect(parsed.objects[0].rotation).toEqual([0, 0.2, 0]);
+    expect(parsed.objects[1].rotation).toEqual([0, 1.2, 0]);
+    expect(parsed.objects[2].rotation).toEqual([0.3, 0.7, -0.2]);
+    expect(requiresYawOnlyRotation(parsed.objects, "team")).toBe(true);
+    expect(requiresYawOnlyRotation(parsed.objects, "building")).toBe(true);
+    expect(requiresYawOnlyRotation(parsed.objects, "prop")).toBe(false);
   });
 
   it("round-trips placed asset and spawn transforms", () => {
@@ -253,8 +299,8 @@ describe("custom map file data", () => {
     const spawns = [spawn("blue", "team-1"), spawn("red", "team-2")];
     const missing = evaluateMapModeCompatibility(spawns).find((mode) => mode.id === "base-destruction");
     expect(missing?.compatible).toBe(false);
-    expect(missing?.missingRequirements).toContain("Assign at least one building to Team 1.");
-    expect(missing?.missingRequirements).toContain("Assign at least one building to Team 2.");
+    expect(missing?.missingRequirements).toContain("Assign at least one Blender-authored structural building to Team 1.");
+    expect(missing?.missingRequirements).toContain("Assign at least one Blender-authored structural building to Team 2.");
 
     const genericBuilding = ASSET_CATALOG.find((asset) => asset.category === "buildings" && asset.id !== "radar-hq");
     expect(genericBuilding).toBeDefined();
@@ -263,7 +309,7 @@ describe("custom map file data", () => {
       { id: "building-blue", kind: "asset", assetId: genericBuilding!.id, teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     ]).find((mode) => mode.id === "base-destruction");
     expect(teamOneOnly?.compatible).toBe(false);
-    expect(teamOneOnly?.missingRequirements).toEqual(["Assign at least one building to Team 2."]);
+    expect(teamOneOnly?.missingRequirements).toEqual(["Assign at least one Blender-authored structural building to Team 2."]);
 
     const ready = evaluateMapModeCompatibility([
       ...spawns,

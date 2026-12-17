@@ -23,10 +23,11 @@ export function validatePose(
   reported: PoseMessage,
   elapsedSeconds: number,
   maxY: number = ARENA_LIMITS.maxY,
+  bounds: Readonly<{ minX: number; maxX: number; minZ: number; maxZ: number }> = ARENA_LIMITS,
 ): PoseMessage {
-  let x = clamp(reported.x, ARENA_LIMITS.minX, ARENA_LIMITS.maxX);
+  let x = clamp(reported.x, bounds.minX, bounds.maxX);
   let y = clamp(reported.y, ARENA_LIMITS.minY, maxY);
-  let z = clamp(reported.z, ARENA_LIMITS.minZ, ARENA_LIMITS.maxZ);
+  let z = clamp(reported.z, bounds.minZ, bounds.maxZ);
 
   if (previous) {
     const seconds = clamp(elapsedSeconds, 0, MAX_ELAPSED_SECONDS);
