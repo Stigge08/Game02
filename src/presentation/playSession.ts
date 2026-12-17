@@ -91,7 +91,6 @@ export class PlaySessionMenu {
   private readonly mapName;
   private readonly mapDescription;
   private readonly mapSummary;
-  private readonly selectMapButton: HTMLButtonElement;
   private readonly importCustomMapButton: HTMLButtonElement;
   private readonly customMapFile: HTMLInputElement;
   private readonly customMapList: HTMLElement;
@@ -154,11 +153,46 @@ export class PlaySessionMenu {
     this.mapName = get<HTMLElement>("#map-name");
     this.mapDescription = get<HTMLElement>("#map-description");
     this.mapSummary = get<HTMLElement>("#map-summary");
-    this.selectMapButton = get<HTMLButtonElement>("#select-map-button");
     this.importCustomMapButton = get<HTMLButtonElement>("#import-custom-map-button");
     this.customMapFile = get<HTMLInputElement>("#custom-map-file");
     this.customMapList = get<HTMLElement>("#custom-map-list");
     this.mapPreviewHost = get<HTMLElement>("#map-preview");
+    this.mapCard.setAttribute("role", "button");
+    this.mapCard.tabIndex = 0;
+    this.mapCard.setAttribute("aria-disabled", "false");
+    let officialPreviewPointerStart: { x: number; y: number } | undefined;
+    let officialPreviewWasDragged = false;
+    this.mapCard.addEventListener("pointerdown", (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".map-preview-canvas")) return;
+      officialPreviewPointerStart = { x: event.clientX, y: event.clientY };
+      officialPreviewWasDragged = false;
+    });
+    this.mapCard.addEventListener("pointermove", (event) => {
+      if (!officialPreviewPointerStart || officialPreviewWasDragged) return;
+      officialPreviewWasDragged = Math.hypot(
+        event.clientX - officialPreviewPointerStart.x,
+        event.clientY - officialPreviewPointerStart.y,
+      ) > 5;
+    });
+    this.mapCard.addEventListener("click", (event) => {
+      if (this.mapSelection.classList.contains("has-selection")) return;
+      if (event.target instanceof Element && event.target.closest("#selected-map-actions")) return;
+      if (event.target instanceof Element && event.target.closest(".map-preview-canvas") && officialPreviewWasDragged) {
+        officialPreviewWasDragged = false;
+        officialPreviewPointerStart = undefined;
+        return;
+      }
+      officialPreviewWasDragged = false;
+      officialPreviewPointerStart = undefined;
+      rememberedCustomSelection = undefined;
+      this.selectMap(selectedMapId);
+    });
+    this.mapCard.addEventListener("keydown", (event) => {
+      if (this.mapSelection.classList.contains("has-selection") || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      rememberedCustomSelection = undefined;
+      this.selectMap(selectedMapId);
+    });
     this.changeMapButton = get<HTMLButtonElement>("#change-map-button");
     this.selectedMapActions = get<HTMLElement>("#selected-map-actions");
     this.classSelection = get<HTMLElement>("#class-selection");
@@ -336,8 +370,8 @@ export class PlaySessionMenu {
       this.classSelection.hidden = true;
       this.mapSelection.classList.remove("has-selection");
       this.customMapList.hidden = this.customMaps.length === 0;
-      this.selectMapButton.hidden = false;
-      this.selectMapButton.setAttribute("aria-expanded", "false");
+      this.mapCard.tabIndex = 0;
+      this.mapCard.setAttribute("aria-disabled", "false");
       this.selectedMapActions.hidden = true;
       this.mapSelectionCount.hidden = false;
       this.mapPreview?.dispose();
@@ -355,10 +389,6 @@ export class PlaySessionMenu {
       }
     };
     this.browseMode(mode);
-    this.selectMapButton.addEventListener("click", () => {
-      rememberedCustomSelection = undefined;
-      this.selectMap(selectedMapId);
-    });
     this.changeMapButton.addEventListener("click", () => {
       selectedMapId = selectedMap.id;
       renderCustomMapList(currentMode);
@@ -439,8 +469,8 @@ export class PlaySessionMenu {
     this.mapSelectionTitle.textContent = "Selected map";
     this.mapCard.setAttribute("aria-label", `${this.mapName.textContent}. ${this.mapDescription.textContent}. Selected map.`);
     this.mapSelectionCount.hidden = true;
-    this.selectMapButton.hidden = true;
-    this.selectMapButton.setAttribute("aria-expanded", "true");
+    this.mapCard.tabIndex = -1;
+    this.mapCard.setAttribute("aria-disabled", "true");
     this.selectedMapActions.hidden = false;
     this.classSelection.hidden = false;
     if (focusClass) this.classSelection.querySelector<HTMLButtonElement>(".class-option-toggle")?.focus();
@@ -501,10 +531,11 @@ export class PlaySessionMenu {
     }
     this.mapCard.setAttribute("aria-label", `${map.name}. ${map.description}. Select this map to continue.`);
     this.mapSelectionCount.hidden = false;
-    this.selectMapButton.hidden = false;
+    this.mapCard.tabIndex = 0;
+    this.mapCard.setAttribute("aria-disabled", "false");
     this.selectedMapActions.hidden = true;
     this.classSelection.hidden = true;
-    this.selectMapButton.focus();
+    this.mapCard.focus();
     this.onDeployAvailabilityChange?.();
   }
 
