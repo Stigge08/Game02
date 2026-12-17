@@ -4,6 +4,7 @@ import { BASE_DESTRUCTION_MAP } from "../../shared/baseDestruction";
 import { CHECKPOINT_MAP } from "../../shared/checkpoint";
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import pageHtml from "../../index.html?raw";
+import playSessionSource from "./playSession.ts?raw";
 import { getCustomMapCardFacts, getMapForMode, getMapsForMode, getPlayMode } from "./playSession";
 
 describe("mode-specific map selection", () => {
@@ -30,6 +31,10 @@ describe("mode-specific map selection", () => {
     expect(pageHtml).toContain('id="map-gallery"');
     expect(pageHtml).not.toContain('id="select-map-button"');
     expect(pageHtml).toMatch(/id="class-selection"[\s\S]{0,180}hidden/);
+  });
+
+  it("clears stale map compatibility notices whenever the mode gallery is rebuilt", () => {
+    expect(playSessionSource).toMatch(/this\.browseMode = \(previewMode\) => \{\s*this\.notice\.textContent = "";/);
   });
 
   it("keeps imported maps in the same full-card gallery as the official map", () => {
