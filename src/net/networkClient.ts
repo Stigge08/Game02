@@ -724,6 +724,7 @@ export class NetworkClient implements NetworkPort {
     const pendingBricks = new Map<number, number>();
     let bricksFlushScheduled = false;
     callbacks.onChange("bricks", (key, value) => {
+      if (this.room !== room || generation !== this.generation) return;
       const index = Number(key);
       if (!Number.isInteger(index) || typeof value !== "number") return;
       pendingBricks.set(index, value);
@@ -921,7 +922,11 @@ export class NetworkClient implements NetworkPort {
       for (const sentry of room.state.sentries.values()) emitSentry(sentry);
       for (const [id, ragdoll] of room.state.ragdolls) emitRagdoll(ragdoll, id);
       const bricks = [...room.state.bricks].map(([index, value]) => ({ index: Number(index), value }));
-      if (bricks.length) this.delayed(() => this.events.onBricks?.(bricks));
+      if (bricks.length && this.room === room && generation === this.generation) {
+        this.delayed(() => {
+          if (this.room === room && generation === this.generation) this.events.onBricks?.(bricks);
+        });
+      }
       emitFieldTools(room.state);
       this.events.onRound?.(room.state.round);
       this.events.onTraining?.(room.state.training);
