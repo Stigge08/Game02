@@ -995,10 +995,13 @@ let hasDeployed = false;
 let deployOnArrival = false;
 let pendingSession: string | undefined;
 let sessionSwitchInProgress = false;
+let sessionMenuReady = false;
 sessionMenu = new PlaySessionMenu(getElement, playMode,
   () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), () => {
-    updateConnectionControls();
+    if (sessionMenuReady) updateConnectionControls();
   }, (runtimeMap) => network?.setRuntimeMap(runtimeMap));
+sessionMenuReady = true;
+updateConnectionControls();
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
