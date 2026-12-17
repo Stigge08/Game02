@@ -4,7 +4,7 @@
 
 - Added a single Spawn Point marker, removing Player Spawn, Team 1 Spawn, Team 2 Spawn and Bot Spawn as separate placement tools.
 - Spawn assignment defaults to Inherit from parent and can be set to Team 1, Team 2 or Bot-only. Inherited assignment resolves the parent hierarchy's Team Ownership. Team spawn points are available to both human players and bots on that team; Bot-only points are an optional dedicated bot location with configurable bot team/class.
-- Training Range authoring readiness now requires any spawn point. Checkpoint and Base Destruction require effective Team 1 and Team 2 spawn points; Bot-only points do not satisfy team spawn requirements.
+- Training Range authoring readiness now requires a player-usable spawn point (inherit, Team 1 or Team 2); Bot-only is not sufficient. Checkpoint and Base Destruction require effective Team 1 and Team 2 spawn points; Bot-only points do not satisfy team spawn requirements.
 - Map format v6 migrates legacy player/team/bot spawn markers while preserving their intent: Player becomes inherited, Team 1/2 remain assigned, and Bot becomes Bot-only with its existing team/class.
 - Added independent minimize controls to the Playable Bounds overlay and Gameplay Settings section. New editor tool/settings panels should always be independently minimizable.
 - Automated tests were added/updated for migration, spawn assignment validation, inherited team compatibility and Bot-only compatibility. They have not yet been executed; type-check, build and browser review remain pending.
@@ -41,7 +41,7 @@ This page records current implementation and executed verification evidence. His
 ## Map Editor mode compatibility
 
 - Added a live, derived mode-content check to the local Map Editor. One map can qualify for Training Range and Checkpoint at the same time; requirements are recalculated from its spawn/objective markers and are not stored as a manually editable mode list.
-- Training Range requires a player-spawn marker. Checkpoint requires Team 1 and Team 2 spawns plus an objective point. Base Destruction remains incomplete because the current map format cannot represent team-owned destructible HQ structures; the editor reports that limitation rather than presenting a false pass.
+- Training Range requires a player-usable Spawn Point. Checkpoint requires effective Team 1 and Team 2 Spawn Points plus an objective point. Base Destruction requires effective Team 1 and Team 2 Spawn Points plus one team-owned building per side.
 - These checks indicate authoring-content readiness only. Custom map files are still local JSON and are not loaded by the gameplay server.
 - Added focused compatibility tests. Tests, type-check, build and browser review have not been run in this environment.
 
