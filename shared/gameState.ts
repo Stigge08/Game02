@@ -159,6 +159,8 @@ export const GameState = schema({
     host: t.string().default(""),
     blueBase: t.uint16().default(0),
     redBase: t.uint16().default(0),
+    blueBaseTotal: t.uint32().default(0),
+    redBaseTotal: t.uint32().default(0),
   }),
   training: schema({
     host: t.string().default(""),
