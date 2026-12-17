@@ -32,6 +32,13 @@ describe("runtime map contract", () => {
       .toThrow("Runtime map entity IDs must be non-empty and unique.");
   });
 
+  it("rejects malformed entity payloads without dereferencing missing fields", () => {
+    const value = map();
+    expect(() => validateRuntimeMap({ ...value, entities: [null] as never })).toThrow("Runtime map contains an unsupported entity.");
+    expect(() => validateRuntimeMap({ ...value, entities: [{ id: "bad", kind: "asset", assetId: "radar-hq",
+      transform: null, rotationConstraint: "yaw" }] as never })).toThrow("Runtime map entity transform is invalid.");
+  });
+
   it("rejects assets outside the generated authored GLB catalog", () => {
     const value = map();
     expect(() => validateRuntimeMap({
