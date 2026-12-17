@@ -17,6 +17,7 @@ export function parseRuntimeMapOption(value: unknown, expectedMode: RuntimeMapMo
   let serialized: string;
   try { serialized = JSON.stringify(candidate); }
   catch { throw new Error("Runtime map payload cannot be serialized."); }
+  if (typeof serialized !== "string") throw new Error("Runtime map payload cannot be serialized.");
   if (encoder.encode(serialized).byteLength > RUNTIME_MAP_LIMITS.maxSerializedBytes) {
     throw new Error("Runtime map payload exceeds the configured size limit.");
   }
