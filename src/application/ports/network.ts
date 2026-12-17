@@ -58,6 +58,7 @@ export interface NetworkPort {
   readonly remotePlayerCount: number;
   readonly simulated: boolean;
   getScoreboardSnapshot(): ScoreboardSource | undefined;
+  setRuntimeMap(map: RuntimeMapDefinition | undefined): void;
   connect(): Promise<void>;
   connectFresh(): Promise<void>;
   disconnect(): Promise<void>;
