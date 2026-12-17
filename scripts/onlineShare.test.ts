@@ -96,7 +96,7 @@ setInterval(() => {}, 1000);
 
   it("reports tunnel startup failure and exits without printing a link", async () => {
     const directory = await mkdtemp(join(tmpdir(), "game-share-failure-"));
-    await writeFile(join(directory, "cloudflared"), \`#!\${process.execPath}\nconsole.error('test tunnel failure'); process.exit(1);\n\`, { mode: 0o755 });
+    await writeFile(join(directory, "cloudflared"), `#!${process.execPath}\nconsole.error("test tunnel failure"); process.exit(1);\n`, { mode: 0o755 });
     const child = spawn(process.execPath, ["--import", "tsx", "scripts/onlineShare.ts"], {
       cwd: process.cwd(),
       env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`, CLOUDFLARED_PATH: join(directory, "cloudflared") },
