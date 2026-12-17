@@ -160,8 +160,12 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
   const requirements = (checks: Array<{ valid: boolean; description: string }>) =>
     checks.filter((check) => !check.valid).map((check) => check.description);
 
+  const hasPlayerSpawn = spawnPoints.some((object) => {
+    const config = object.markerConfig ?? defaultMarkerConfig("spawn-point");
+    return config?.kind === "spawn-point" && config.assignment !== "bot";
+  });
   const trainingMissing = requirements([
-    { valid: spawnPoints.some((object) => (object.markerConfig ?? defaultMarkerConfig("spawn-point"))?.kind === "spawn-point" && (object.markerConfig ?? defaultMarkerConfig("spawn-point"))?.assignment !== "bot"), description: "Add at least one player-usable spawn point." },
+    { valid: hasPlayerSpawn, description: "Add at least one player-usable spawn point." },
   ]);
   const checkpointMissing = requirements([
     { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
