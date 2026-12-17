@@ -32,7 +32,7 @@ export {
 
 const MAX_STEPS_PER_FRAME = 5;
 
-type BoxMaterial = { friction?: number; restitution?: number; barrel?: BarrelKind };
+type BoxMaterial = { friction?: number; restitution?: number; barrel?: BarrelKind; radius?: number };
 export type StressBoxKind = "box" | "barrel";
 
 export class PhysicsSandbox implements PhysicsSandboxPort {
@@ -93,8 +93,8 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
         );
       this.staticColliders.push(world.createCollider(collider));
     }
-    this.bodies = boxes.map(({ position, mass, size, friction, restitution, barrel }) =>
-      this.createBox(position, mass, size, { friction, restitution, barrel }),
+    this.bodies = boxes.map(({ position, mass, size, friction, restitution, barrel, barrelRadius }) =>
+      this.createBox(position, mass, size, { friction, restitution, barrel, radius: barrelRadius }),
     );
     boxes.forEach((box, index) => { if (box.initiallyDisabled) this.setBoxEnabled(index, false); });
   }
@@ -175,6 +175,47 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     return true;
   }
 
+  /** Adds a server-driven barrel mirror as a kinematic cylinder. */
+  addRuntimeBarrel(
+    id: string,
+    position: { x: number; y: number; z: number },
+    kind: BarrelKind,
+    radius: number,
+    height: number,
+  ): number {
+    if (this.boxIds.includes(id)) throw new Error(`Duplicate physics box id: ${id}`);
+    const body = this.createBox(position, ASSET.barrels.mass, height, {
+      barrel: kind,
+      radius,
+      friction: ASSET.barrels.friction,
+      restitution: ASSET.barrels.restitution,
+    });
+    body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    this.bodies.push(body);
+    this.boxSizes.push(height);
+    this.boxIds.push(id);
+    this.boxMaterials.push(ASSET.barrels.materialId[kind]);
+    this.boxKinds.push("barrel");
+    this.boxBarrels.push(kind);
+    this.boxExplosives.push(kind === "explosive");
+    return this.bodies.length - 1;
+  }
+
+  /** Removes one appended runtime box and keeps every parallel box array aligned. */
+  removeRuntimeBox(index: number): void {
+    if (!Number.isInteger(index) || index < this.baseBoxCount || index >= this.bodies.length) {
+      throw new RangeError(`Unknown runtime box: ${index}`);
+    }
+    this.world.removeRigidBody(this.bodies[index]);
+    this.bodies.splice(index, 1);
+    this.boxSizes.splice(index, 1);
+    this.boxIds.splice(index, 1);
+    this.boxMaterials.splice(index, 1);
+    this.boxKinds.splice(index, 1);
+    this.boxBarrels.splice(index, 1);
+    this.boxExplosives.splice(index, 1);
+  }
+
   /** Adds a fixed world collider for an offline blockout prop. */
   addStaticBoxCollider(position: { x: number; y: number; z: number }, size: { x: number; y: number; z: number }): RAPIER.Collider {
     return this.world.createCollider(
@@ -228,7 +269,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     const body = this.world.createRigidBody(desc);
     this.world.createCollider(
       (material.barrel
-        ? RAPIER.ColliderDesc.cylinder(size / 2, BARREL_RADIUS)
+        ? RAPIER.ColliderDesc.cylinder(size / 2, material.radius ?? BARREL_RADIUS)
         : RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2))
         .setMass(mass)
         .setFriction(material.friction ?? DEFAULT_BOX_FRICTION)
