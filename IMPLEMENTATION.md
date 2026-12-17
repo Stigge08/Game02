@@ -774,3 +774,15 @@ Implemented on `feature/map-editor-gameplay-entity-config` (pending review).
 - Refined Split View workspace allocation: the left pane retains its established width, the central map viewport receives the remaining workspace width, and the Hierarchy remains in its right-side column on desktop. The viewport is the main editor canvas that renders the map scene; its canvas is sized to fill that central region.
 - Expanded the Map Editor plan with future phases for automatic playable bounds, editable heightmap terrain, and seeded/configurable procedural map generation. Generation settings include mode, planned players, map size, building/cover density, team layout and terrain style; generated maps remain editable and must pass mode/spawn/overlap validation.
 - No tests, type-check, build or browser layout verification have been run for this documentation/CSS update. Owner browser review remains required to confirm the central viewport expands as intended at desktop and medium widths.
+
+
+### Global unified runtime spawn selection
+
+Implemented on `feature/global-unified-spawn-system`.
+
+- Added the engine-neutral `shared/spawnPoints.ts` contract with stable IDs, authored positions, open/team assignments, team eligibility filtering and a bounded random selection helper.
+- Training Range now places new players at server-selected open spawn points and uses the same resolver for respawns. Its sandbox teammate/enemy bot and prop placement actions remain independent, host-controlled world-placement tools.
+- Checkpoint and Base Destruction now adapt their existing authored team positions to the same spawn-point contract. Team slot replacement, bot filling and team-specific respawn locations remain server-authoritative and preserve their existing positions and occupancy behavior.
+- Added focused tests for open points, team restrictions, mixed assignments, empty eligibility and random-index bounds.
+- Custom Map Editor spawn markers are not yet loaded into live sessions; runtime custom-map construction remains a separate phase.
+- Verification not run in this environment: `npm test`, `npm run check`, `npm run build`, or browser/multiplayer playtesting. Owner playtesting remains required for initial Training Range deployment, respawn, objective-mode bot replacement and two-client joins.
