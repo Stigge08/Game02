@@ -65,6 +65,36 @@ describe("custom map file data", () => {
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
   });
 
+
+  it("preserves custom object names independently from the catalogue asset id", () => {
+    const map = createEmptyMap();
+    map.objects.push({
+      id: "named-barrel", kind: "asset", assetId: "barrel-explosive",
+      name: "Fuel Depot Barrel",
+      position: [1, 0, 2], rotation: [0, 0, 0], scale: [1, 1, 1],
+    });
+    const parsed = parseCustomMap(JSON.parse(JSON.stringify(map)));
+    expect(parsed.objects[0]).toMatchObject({
+      kind: "asset", assetId: "barrel-explosive", name: "Fuel Depot Barrel",
+    });
+  });
+
+  it("migrates legacy Player and Team 2 spawn markers into the unified options", () => {
+    const legacy = {
+      formatVersion: 5, id: "legacy-spawns", name: "Legacy spawns",
+      objects: [
+        { id: "player", kind: "marker", markerType: "player-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        { id: "team-two", kind: "marker", markerType: "team-2-spawn", position: [2, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      ],
+    };
+    const migrated = parseCustomMap(legacy);
+    expect(migrated.objects.map((object) => object.markerType)).toEqual(["spawn-point", "spawn-point"]);
+    expect(migrated.objects.map((object) => object.markerConfig)).toEqual([
+      { kind: "spawn-point", assignment: "inherit" },
+      { kind: "spawn-point", assignment: "team-2" },
+    ]);
+  });
+
   it("preserves valid manual bounds", () => {
     const source = { formatVersion: 6, id: "manual", name: "Manual", objects: [], bounds: { mode: "manual", minX: -40, maxX: 60, minZ: -30, maxZ: 50, padding: 12 } };
     expect(parseCustomMap(source).bounds).toEqual(source.bounds);
