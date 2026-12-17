@@ -29,7 +29,7 @@ describe("runtime map contract", () => {
   it("rejects duplicate entity IDs", () => {
     const value = map();
     expect(() => validateRuntimeMap({ ...value, entities: [...value.entities, ...value.entities] }))
-      .toThrow("Runtime map entity IDs must be non-empty and unique.");
+      .toThrow("Runtime map entity IDs must be non-empty, bounded and unique.");
   });
 
   it("rejects malformed entity payloads without dereferencing missing fields", () => {
