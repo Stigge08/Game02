@@ -1128,8 +1128,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private restoreBaseIntegrity(): void {
-    this.state.round.blueBase = this.runtimeMapPhysics?.teamTotal(1) ?? BASE_BRICK_IDS[1].length;
-    this.state.round.redBase = this.runtimeMapPhysics?.teamTotal(2) ?? BASE_BRICK_IDS[2].length;
+    this.state.round.blueBaseTotal = this.runtimeMapPhysics?.teamTotal(1) ?? BASE_BRICK_IDS[1].length;
+    this.state.round.redBaseTotal = this.runtimeMapPhysics?.teamTotal(2) ?? BASE_BRICK_IDS[2].length;
+    this.state.round.blueBase = this.state.round.blueBaseTotal;
+    this.state.round.redBase = this.state.round.redBaseTotal;
   }
 
   private updateBaseIntegrity(changes: readonly BrickChange[]): void {
