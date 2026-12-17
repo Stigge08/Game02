@@ -70,7 +70,7 @@ import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
-import { BARREL_HEIGHT, EXPLOSIVE_BARREL } from "../shared/barrels";
+import { BARREL_HEIGHT, BARREL_RADIUS, EXPLOSIVE_BARREL } from "../shared/barrels";
 import { WINDOW_GLASS_MATERIAL_ID } from "../shared/structures";
 import { attachAuthoredBarrel, createBarrelMesh, showAuthoredBarrelDamage } from "./adapters/rendering/three/barrelModels";
 import {
