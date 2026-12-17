@@ -46,6 +46,7 @@ import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySna
 import { getLauncher, getPrimaryWeapon, type LauncherId, type PrimaryWeaponId } from "../../shared/weapons.js";
 import type { TrainingAction } from "../../shared/trainingRange.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { JOIN_TIMEOUT_MS, waitForJoin } from "./joinTimeout.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -447,14 +448,21 @@ export class NetworkClient implements NetworkPort {
     const ready = new Promise<void>((resolve) => { this.ready = resolve; });
     try {
       const client = new Client(this.url);
-      const room = stored
-        ? await client.reconnect<GameState>(stored.token)
-        : await client.joinOrCreate<GameState>(this.roomName, {
+      const joinRequest = stored
+        ? client.reconnect<GameState>(stored.token)
+        : client.joinOrCreate<GameState>(this.roomName, {
           scenario: this.options.scenario ?? "standard",
           runtimeMap: joiningMap,
           runtimeMapId: runtimeMapRoomKey(joiningMap),
         });
-      if (generation !== this.generation) { await room.leave(); return; }
+      const room = await waitForJoin(
+        joinRequest,
+        JOIN_TIMEOUT_MS,
+        () => generation === this.generation,
+        (lateRoom) => { void lateRoom.leave().catch(() => {}); },
+        "Joining the game server timed out. Check the server connection and try again.",
+      );
+      if (!room) return;
       this.room = room;
       this.activeRuntimeMapKey = runtimeMapRoomKey(joiningMap);
       this.resumedValue = !!stored;
@@ -468,6 +476,8 @@ export class NetworkClient implements NetworkPort {
       await ready;
     } catch (error) {
       if (generation !== this.generation) return;
+      // Invalidate a join request that may still resolve after its timeout.
+      this.generation++;
       this.ready?.();
       this.ready = undefined;
       if (stored) this.clearSession();
