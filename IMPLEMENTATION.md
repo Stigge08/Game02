@@ -845,3 +845,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Removed the per-card Select Map button. Compatible imported-map cards are now selectable across the full card surface and support Enter/Space keyboard activation, with hover and focus highlighting.
 - Kept the runtime 3D preview interactive: dragging within the preview orbits the camera and does not select the map; a simple click in the preview still selects it. Incompatible cards remain non-interactive.
 - Automated tests, type-check, build and browser interaction have not yet been run. Owner verification is needed for full-card click/keyboard selection, hover/focus styling, preview click-to-select and drag-to-orbit, and disabled incompatible cards.
+
+
+### Official map Deploy card uses full-card selection
+
+- Removed the official map's separate Select Map button. The official card now uses the same full-card click, Enter/Space keyboard activation, hover highlight and focus highlight as compatible imported-map cards.
+- The official 3D preview remains draggable to orbit; a drag does not select the map, while a simple click on the preview selects it. Change Map returns focus to the full card.
+- Updated the gallery test to assert the separate Select Map button is absent. Automated tests, type-check, build and browser interaction have not yet been run; owner verification remains required.
