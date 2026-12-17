@@ -2243,7 +2243,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const spawns = this.objectiveSpawns;
     if (spawns) this.assignObjectiveSlot(player, spawns);
     else if (this.mode === "range") Object.assign(player, this.pickSpawn());
-    else if (this.mode !== "range") {
+    else {
       this.host = client.sessionId;
       player.team = 1;
     }
