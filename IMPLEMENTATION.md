@@ -20,7 +20,7 @@
 
 ## Map Editor consolidated bounds, unified spawns and object naming
 
-- Consolidated automatic playable bounds and unified Spawn Point authoring into one change set. Bounds support Auto Fit/manual X/Z values, configurable padding, a visible ground outline, undo/redo and local JSON save/load. Bounds are editor visualization only; runtime boundary enforcement and physical perimeter walls are not implemented.
+- Consolidated automatic playable bounds and unified Spawn Point authoring into one change set. Bounds support Auto Fit/manual X/Z values, configurable padding, a visible ground outline, undo/redo and local JSON save/load. The authoritative server enforces the saved X/Z bounds for custom runtime sessions. Bounds remain separate from optional physical perimeter walls; no perimeter wall geometry is created.
 - Map format v6 combines bounds data and unified spawn assignment. Existing v1-v5 maps migrate in memory; legacy Player, Team 1, Team 2 and Bot spawn markers become Spawn Points while retaining their intended assignment.
 - The editor exposes one Spawn Point placement option. Assignment defaults to Inherit from parent, with Team 1, Team 2 and optional Bot-only choices. Team-assigned points can serve both players and bots; Bot-only points are dedicated bot locations with team/class settings.
 - Training Range authoring readiness uses only player-usable unified Spawn Points (inherit, Team 1 or Team 2); Bot-only is not sufficient. Checkpoint and Base Destruction require an effective Spawn Point for each team. This is custom-map authoring validation only; the live Training Range server spawn/host-control workflow remains separately owned by shared/trainingRange.ts and server/rooms/GameRoom.ts.
@@ -56,7 +56,7 @@ This page records current implementation and executed verification evidence. His
 
 - Added a live, derived mode-content check to the local Map Editor. One map can qualify for Training Range and Checkpoint at the same time; requirements are recalculated from its spawn/objective markers and are not stored as a manually editable mode list.
 - Training Range requires a player-usable unified Spawn Point. Checkpoint requires effective Team 1 and Team 2 Spawn Points plus an objective point. Base Destruction requires effective Team 1 and Team 2 Spawn Points plus one team-owned building per side.
-- These checks indicate authoring-content readiness only. Custom map files are still local JSON and are not loaded by the gameplay server.
+- These checks indicate authoring-content readiness. Custom JSON files can now be imported from Deploy and loaded into immutable server-backed test sessions; the server validates them again before constructing gameplay.
 - Added focused compatibility tests. Tests, type-check, build and browser review have not been run in this environment.
 
 ## Current playable experiences
