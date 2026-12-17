@@ -138,10 +138,7 @@ export class MapEditor {
           '<section class="map-editor-marker-section map-editor-collapsible" aria-label="Gameplay markers" data-collapsible="gameplay-markers">' +
             '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><div class="map-editor-heading-actions"><small>EDITOR DATA</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Gameplay Markers" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body"><div class="map-editor-marker-list">' +
-              '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
-              '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
-              '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
-              '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
+              '<button type="button" data-marker="spawn-point" class="map-editor-place-marker">＋ Spawn point</button>' +
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
               '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
@@ -161,7 +158,7 @@ export class MapEditor {
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
           '<div class="map-editor-selection-rectangle" aria-hidden="true"></div>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · BOX SELECT OR CLICK/DRAG · SHIFT ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
-          '<div class="map-editor-bounds-panel"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><span data-bounds-mode>AUTO</span></div><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div>' +
+          '<section class="map-editor-bounds-panel map-editor-collapsible" data-collapsible="playable-bounds"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><div class="map-editor-heading-actions"><span data-bounds-mode>AUTO</span><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Playable Bounds" title="Minimize">−</button></div></div><div class="map-editor-collapsible-body"><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div></section>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -442,7 +439,9 @@ export class MapEditor {
 
   private createMarkerRoot(type: GameplayMarkerType, ghost = false, config = defaultMarkerConfig(type)): THREE.Group {
     const root = new THREE.Group();
-    const color = this.markerColor(type);
+    const color = type === "spawn-point" && config?.kind === "spawn-point"
+      ? config.assignment === "team-1" ? "#5da7d7" : config.assignment === "team-2" ? "#d97870" : config.assignment === "bot" ? "#e58f52" : "#d4dca0"
+      : this.markerColor(type);
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -586,19 +585,16 @@ export class MapEditor {
 
   private markerLabel(type: GameplayMarkerType): string {
     const labels: Record<GameplayMarkerType, string> = {
-      "player-spawn": "Player Spawn", "team-1-spawn": "Team 1 Spawn", "team-2-spawn": "Team 2 Spawn",
-      "bot-spawn": "Bot Spawn", "ammo-crate": "Ammo Crate", "medical-crate": "Medical Crate", objective: "Objective Point",
+      "spawn-point": "Spawn Point", "ammo-crate": "Ammo Crate", "medical-crate": "Medical Crate", objective: "Objective Point",
     };
     return labels[type];
   }
 
   private markerColor(type: GameplayMarkerType): string {
-    if (type === "team-1-spawn") return "#5da7d7";
-    if (type === "team-2-spawn") return "#d97870";
+    if (type === "spawn-point") return "#d4dca0";
     if (type === "ammo-crate") return "#e0b65f";
     if (type === "medical-crate") return "#75c58c";
     if (type === "objective") return "#d3a0ed";
-    if (type === "bot-spawn") return "#e58f52";
     return "#d4dca0";
   }
 
@@ -1133,9 +1129,15 @@ export class MapEditor {
       }, { signal: this.abort.signal });
       row.append(input); this.inspector.append(row);
     };
-    if (config.kind === "bot-spawn") {
-      addSelect("BOT TEAM", String(config.team), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, team: Number(value) as 1 | 2 }));
-      addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item): [string, string] => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
+    if (config.kind === "spawn-point") {
+      addSelect("SPAWN ASSIGNMENT", config.assignment, [["inherit", "Inherit from parent"], ["team-1", "Team 1"], ["team-2", "Team 2"], ["bot", "Bot-only"]], (value) => update({ ...config, assignment: value as typeof config.assignment }));
+      const note = document.createElement("p");
+      note.textContent = config.assignment === "inherit" ? "Inherits Team Ownership from its parent group. Team spawn points can be used by both players and bots on that team." : config.assignment === "bot" ? "Reserved for bots only. Team spawn points can also be used by bots." : "Available to players and bots assigned to this team.";
+      this.inspector.append(note);
+      if (config.assignment === "bot") {
+        addSelect("BOT TEAM", String(config.botTeam), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, botTeam: Number(value) as 1 | 2 }));
+        addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item): [string, string] => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
+      }
     } else if (config.kind === "ammo-crate" || config.kind === "medical-crate") {
       addSelect("SUPPLY VARIANT", config.variant, [["standard", "Standard"], ["upgraded", "Upgraded"]], (value) => update({ ...config, variant: value as "standard" | "upgraded" }));
     } else if (config.kind === "objective") {
@@ -1481,7 +1483,7 @@ export class MapEditor {
   }
 
   private placeMarkerFromData(data: MapObjectData): void {
-    const type = data.markerType ?? "player-spawn";
+    const type = data.markerType ?? "spawn-point";
     if (!data.name) data.name = this.getNextObjectName(this.markerLabel(type));
     const root = this.createMarkerRoot(type, false, data.markerConfig ?? defaultMarkerConfig(type));
     root.position.set(...data.position);
