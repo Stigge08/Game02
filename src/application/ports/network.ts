@@ -6,6 +6,7 @@ import type { RepairTarget } from "../../../shared/repairTool.js";
 import type { ArtilleryRequest } from "../../../shared/artillery.js";
 import type { SeparationNeighbor } from "../../../shared/actorSeparation.js";
 import type { TrainingAction } from "../../../shared/trainingRange.js";
+import type { RuntimeMapDefinition } from "../../../shared/runtimeMap.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
