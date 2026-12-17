@@ -70,7 +70,7 @@ describe("custom map file data", () => {
       }],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(5);
+    expect(migrated.formatVersion).toBe(6);
     expect(migrated.objects[0].teamOwner).toBe(2);
     expect(resolveMapObjectTeam(migrated.objects, "hq")).toBe(2);
   });
