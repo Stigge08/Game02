@@ -1,4 +1,5 @@
 import type { Team } from "./playSession.js";
+import type { SoldierClassId } from "./soldierClasses.js";
 
 export type SpawnAssignment = "inherit" | "team-1" | "team-2" | "bot-only";
 export type SpawnActor = Readonly<{ kind: "player" | "bot"; team?: Team }>;
@@ -10,13 +11,14 @@ export type SpawnPoint = Readonly<{
   assignment: SpawnAssignment;
   inheritedTeam?: Team;
   botTeam?: Team;
+  botClassId?: SoldierClassId;
 }>;
 
 export function makeSpawnPoints(
   idPrefix: string,
   assignment: SpawnAssignment,
   positions: readonly Readonly<{ x: number; y: number; z: number }>[],
-  options: Readonly<{ inheritedTeam?: Team; botTeam?: Team }> = {},
+  options: Readonly<{ inheritedTeam?: Team; botTeam?: Team; botClassId?: SoldierClassId }> = {},
 ): readonly SpawnPoint[] {
   return positions.map((position, index) => ({
     id: `${idPrefix}-${index + 1}`,
