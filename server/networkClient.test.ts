@@ -433,6 +433,13 @@ describe("network client", () => {
     } finally {
       await client.disconnect();
       if (roomId && playerId) {
+        const serverRoom = matchMaker.getLocalRoomById(roomId) as GameRoom | undefined;
+        console.log("disconnect cleanup diagnostic", {
+          clientStatus: client.status,
+          roomStillRegistered: !!serverRoom,
+          playerStillPresent: !!serverRoom?.state.players.has(playerId),
+          playerStillReservedForReconnect: !!serverRoom?.["dropped"].has(playerId),
+        });
         await expect.poll(() => {
           const room = matchMaker.getLocalRoomById(roomId!) as GameRoom | undefined;
           return !room?.state.players.has(playerId!);
