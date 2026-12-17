@@ -23,7 +23,7 @@ describe("runtime map contract", () => {
       { length: RUNTIME_MAP_LIMITS.maxEntities + 1 }, (_, index) => ({
         ...value.entities[0], id: `spawn-${index}`,
       }),
-    ) })).toThrow("Runtime map metadata or mode is invalid.");
+    ) })).toThrow("Runtime map metadata or format version is invalid.");
   });
 
   it("rejects duplicate entity IDs", () => {
