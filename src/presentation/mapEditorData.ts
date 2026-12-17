@@ -166,8 +166,8 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     (object.kind === "asset" && ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings")) ||
     (object.kind === "structure-group" && (object.structureGroup?.components.length ?? 0) > 0));
   const baseMissing = requirements([
-    { valid: markerCount("team-1-spawn") > 0, description: "Add a Team 1 spawn." },
-    { valid: markerCount("team-2-spawn") > 0, description: "Add a Team 2 spawn." },
+    { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
+    { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
     { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one building to Team 1." },
     { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one building to Team 2." },
   ]);
