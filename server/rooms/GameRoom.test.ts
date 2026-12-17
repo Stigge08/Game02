@@ -472,12 +472,15 @@ describe("game room", () => {
       const barrelIndex = local.boxes.indexOf("training-barrel-explosive-0");
       await expect.poll(() => local.boxes!.snapshot(barrelIndex).active).toBe(true);
       const botStep = vi.spyOn(SparringBrain.prototype, "step");
-      host.send(MESSAGES.trainingAction, { kind: "freeze", frozen: true });
-      await expect.poll(() => guest.state.training.frozen).toBe(true);
-      const frozenSteps = botStep.mock.calls.length;
-      local["tickSparring"](BOT.updateIntervalSeconds, [...local.state.players.values()]);
-      expect(botStep).toHaveBeenCalledTimes(frozenSteps);
-      botStep.mockRestore();
+      try {
+        host.send(MESSAGES.trainingAction, { kind: "freeze", frozen: true });
+        await expect.poll(() => guest.state.training.frozen).toBe(true);
+        const frozenSteps = botStep.mock.calls.length;
+        local["tickSparring"](BOT.updateIntervalSeconds, [...local.state.players.values()]);
+        expect(botStep).toHaveBeenCalledTimes(frozenSteps);
+      } finally {
+        botStep.mockRestore();
+      }
 
       host.send(MESSAGES.trainingAction, { kind: "clear" });
       await expect.poll(() => local.state.players.size).toBe(2);
