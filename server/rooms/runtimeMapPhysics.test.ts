@@ -98,7 +98,7 @@ describe("runtime map server physics", () => {
       expect(changes.length).toBeGreaterThan(0);
       expect(physics.teamRemaining(1)).toBe(physics.teamTotal(1));
       expect(physics.boxes.isBrickIntact(brick.index)).toBe(true);
-      expect(physics.boxes.sandbox.staticColliders[brick.index].isEnabled()).toBe(true);
+      expect(physics.boxes.sandbox.staticColliders[brick.index + 1].isEnabled()).toBe(true);
     } finally {
       physics.dispose();
     }
