@@ -11,6 +11,8 @@ export type RuntimeMapPhysics = Readonly<{
   staticBlockers: readonly Aabb[];
   shotBlockers: readonly Aabb[];
   teamRemaining(team: Team): number;
+  teamTotal(team: Team): number;
+  reset(): BrickChange[];
   applyDamage(hits: readonly BrickHit[]): BrickChange[];
   detachTeam(team: Team): BrickChange[];
   dispose(): void;
@@ -28,7 +30,8 @@ export async function createRuntimeMapPhysics(
   const world = buildRuntimeMapWorld(definition);
   const shotBlockers = [...staticColliders, ...world.brickColliders];
   const boxes = await BoxSim.create(shotBlockers, staticColliders, world.brickColliders, []);
-  const teamRemaining = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
+  const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
+  const teamRemaining = { ...teamTotal };
   const publishChanges = (changes: readonly BrickChange[]) => {
     for (const change of changes) {
       const brick = world.bricks[change.index];
@@ -46,8 +49,16 @@ export async function createRuntimeMapPhysics(
     staticBlockers: staticColliders,
     shotBlockers,
     teamRemaining: (team) => teamRemaining[team],
+    teamTotal: (team) => teamTotal[team],
+    reset: () => {
+      const changes = world.integrity.restore([]);
+      for (const change of changes) boxes.setBrickIntact(change.index, true);
+      teamRemaining[1] = teamTotal[1];
+      teamRemaining[2] = teamTotal[2];
+      return changes;
+    },
     applyDamage: (hits) => publishChanges(world.integrity.applyDamages(hits)),
-    detachTeam: (team) => publishChanges(world.integrity.detach(world.teamBrickIds[team])),
+    detachTeam: (team) => publishChanges(world.integrity.detach(world.teamAllBrickIds[team])),
     dispose: () => boxes.dispose(),
   };
 }
