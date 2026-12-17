@@ -407,6 +407,7 @@ describe("network client", () => {
     const client = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
     let roomId: string | undefined;
     let playerId: string | undefined;
+    let leaveCodes: number[] = [];
     const pendingMap: RuntimeMapDefinition = {
       formatVersion: 1,
       id: "pending-map-selection",
@@ -420,7 +421,6 @@ describe("network client", () => {
       const activeRoom = transport(client);
       roomId = activeRoom.roomId;
       playerId = client.localId;
-      const leaveCodes: number[] = [];
       activeRoom.onLeave((code) => leaveCodes.push(code));
       client.setRuntimeMap(pendingMap);
       await wait(0);
@@ -444,7 +444,6 @@ describe("network client", () => {
           serverClientIds: serverRoom?.clients.map((entry) => entry.sessionId),
           hasReservedSeat: serverRoom?.hasReservedSeat(playerId),
           clientLeaveCodes: leaveCodes,
-          clientConnectionOpen: activeRoom.connection.isOpen,
         });
         await expect.poll(() => {
           const room = matchMaker.getLocalRoomById(roomId!) as GameRoom | undefined;
