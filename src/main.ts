@@ -1906,12 +1906,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapWorld = undefined;
+    runtimeMapDefinition = undefined;
     runtimeMapMeshes.clear();
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
     for (const object of officialMapObjects) object.visible = true;
     baseBuildingArt?.setVisible(true);
     shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
+    for (const target of targets) target.root.visible = true;
+    spawnTargetRigs();
     throw error;
   }
 }
