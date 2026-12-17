@@ -405,6 +405,8 @@ describe("network client", () => {
   it("keeps the active room and its recovery scope while a different map is selected", async () => {
     const storage = memoryStorage();
     const client = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
+    let roomId: string | undefined;
+    let playerId: string | undefined;
     const pendingMap: RuntimeMapDefinition = {
       formatVersion: 1,
       id: "pending-map-selection",
@@ -416,6 +418,8 @@ describe("network client", () => {
     try {
       await client.connect();
       const activeRoom = transport(client);
+      roomId = activeRoom.roomId;
+      playerId = client.localId;
       client.setRuntimeMap(pendingMap);
       await wait(0);
       expect(client.status).toBe("online");
@@ -427,13 +431,13 @@ describe("network client", () => {
       expect(transport(client)).toBe(activeRoom);
       expect(client.snapshot?.runtimeMap).toBeUndefined();
     } finally {
-      const roomId = activeRoom.roomId;
-      const playerId = client.localId;
       await client.disconnect();
-      await expect.poll(() => {
-        const room = matchMaker.getLocalRoomById(roomId) as GameRoom | undefined;
-        return !room?.state.players.has(playerId!);
-      }).toBe(true);
+      if (roomId && playerId) {
+        await expect.poll(() => {
+          const room = matchMaker.getLocalRoomById(roomId!) as GameRoom | undefined;
+          return !room?.state.players.has(playerId!);
+        }).toBe(true);
+      }
     }
   });
 
