@@ -1872,6 +1872,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       if (!collider) continue;
       const rotation = brickQuaternion(brick);
       collider.setRotation({ x: rotation.qx, y: rotation.qy, z: rotation.qz, w: rotation.qw });
+      collider.setEnabled(nextWorld.integrity.isIntact(brick.index));
       runtimeMapColliders.push(collider);
       if (brick.kind !== "pane") {
         // The GLB component is the visual source; the collider remains authoritative on the server.
