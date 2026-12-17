@@ -890,7 +890,7 @@ describe("game room", () => {
 
   it("Heavy sentry shells explode on an intercepting barrel and damage nearby players", async () => {
     const client = new Client(`http://localhost:${PORT}`);
-    const owner = await client.create(GAME_ROOM, { scenario: "standard" });
+    const owner = await client.create(GAME_ROOM, { scenario: "physics" });
     owner.onMessage("*", () => {});
     const explosions: ExplosionMessage[] = [];
     owner.onMessage(MESSAGES.explosion, (event) => explosions.push(event));
