@@ -53,6 +53,25 @@ describe("runtime map server physics", () => {
     }
   });
 
+  it("provides solid ground across imported map bounds beyond the default sandbox floor", async () => {
+    const physics = await createRuntimeMapPhysics({
+      ...yawedWall,
+      bounds: { minX: -30, maxX: 30, minZ: -25, maxZ: 25 },
+    });
+    try {
+      physics.boxes.sandbox.world.step();
+      const hit = physics.boxes.sandbox.world.castRay(
+        new RAPIER.Ray({ x: 25, y: 2, z: 0 }, { x: 0, y: -1, z: 0 }), 4, true,
+      );
+      expect(hit).not.toBeNull();
+      expect(hit!.timeOfImpact).toBeCloseTo(2);
+      // The ground is physical support, not an extra structural/shot blocker.
+      expect(physics.shotBlockers).toHaveLength(physics.world.brickColliders.length);
+    } finally {
+      physics.dispose();
+    }
+  });
+
   it("removes a destroyed runtime brick from Rapier collision and blast exposure", async () => {
     const physics = await createRuntimeMapPhysics(yawedWall);
     try {

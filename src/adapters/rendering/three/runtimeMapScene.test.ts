@@ -22,9 +22,20 @@ describe("runtime map scene", () => {
         structureGroup: createStructureGroupData(2), teamOwner: 2,
         position: [-4, 0, -8], rotation: [0, Math.PI, 0], scale: [1, 1, 1] },
     );
-    const runtime = convertCustomMapToRuntime(map, "base-destruction");
+    const runtime = {
+      ...convertCustomMapToRuntime(map, "base-destruction"),
+      bounds: { minX: -30, maxX: 30, minZ: -20, maxZ: 20 },
+    };
     const scene = new THREE.Scene();
     const built = await buildRuntimeMapScene(runtime, scene);
+    const ground = scene.getObjectByName("runtime-map-ground") as THREE.Mesh;
+    expect(ground).toBeDefined();
+    ground.geometry.computeBoundingBox();
+    const groundSize = new THREE.Vector3();
+    ground.geometry.boundingBox!.getSize(groundSize);
+    expect(groundSize.x).toBeCloseTo(60);
+    expect(groundSize.y).toBeCloseTo(40);
+    expect(ground.position.toArray()).toEqual([0, -0.005, 0]);
     const blue = built.roots.get("blue-building")!;
     expect(blue.position.toArray()).toEqual([4, 0, 8]);
     expect(blue.rotation.y).toBeCloseTo(Math.PI / 3);
