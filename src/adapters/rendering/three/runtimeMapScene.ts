@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_CATALOG } from "../../../presentation/assetBrowserCatalog.js";
+import { RUNTIME_MAP_VISUALS as VISUALS } from "../../../presentation/runtimeMapVisuals.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
 
 export type RuntimeMapScene = Readonly<{
@@ -10,10 +11,7 @@ export type RuntimeMapScene = Readonly<{
   dispose(): void;
 }>;
 
-const teamColors: Record<1 | 2, THREE.ColorRepresentation> = { 1: 0x5b9fc5, 2: 0xc76c62 };
-const componentColors: Record<"support" | "wall" | "roof" | "pane", THREE.ColorRepresentation> = {
-  support: 0x777b80, wall: 0x9b9b91, roof: 0x6d7478, pane: 0x9ccbd4,
-};
+
 
 function applyTransform(root: THREE.Object3D, transform: {
   position: readonly [number, number, number];
@@ -36,12 +34,12 @@ function createStructureVisual(entity: Extract<RuntimeMapEntity, { kind: "struct
   const components = new Map<string, THREE.Object3D>();
   for (const component of entity.components) {
     const geometry = new THREE.BoxGeometry(...component.size);
-    const teamColor = entity.team === 1 || entity.team === 2 ? teamColors[entity.team] : 0x92979b;
-    const color = component.kind === "pane" ? componentColors.pane : teamColor;
+    const teamColor = entity.team === 1 || entity.team === 2 ? VISUALS.teamColors[entity.team] : VISUALS.neutralStructureColor;
+    const color = component.kind === "pane" ? VISUALS.componentColors.pane : teamColor;
     const material = new THREE.MeshToonMaterial({
-      color: component.kind === "pane" ? color : new THREE.Color(color).lerp(new THREE.Color(componentColors[component.kind]), 0.35),
+      color: component.kind === "pane" ? color : new THREE.Color(color).lerp(new THREE.Color(VISUALS.componentColors[component.kind]), VISUALS.componentTintMix),
       transparent: component.kind === "pane",
-      opacity: component.kind === "pane" ? 0.38 : 1,
+      opacity: component.kind === "pane" ? VISUALS.paneOpacity : 1,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = component.id;
@@ -62,14 +60,14 @@ function createObjectiveVisual(entity: Extract<RuntimeMapEntity, { kind: "object
   root.userData.runtimeEntityId = entity.id;
   root.position.set(...entity.position);
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(entity.radius, 0.08, 8, 48),
+    new THREE.TorusGeometry(entity.radius, VISUALS.objective.ringWidth, VISUALS.objective.ringTubeSegments, VISUALS.objective.ringSegments),
     new THREE.MeshToonMaterial({ color: 0xb48ad5 }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.06;
+  ring.position.y = VISUALS.objective.floorOffset;
   const volume = new THREE.Mesh(
-    new THREE.CylinderGeometry(entity.radius, entity.radius, entity.occupancyHeight, 48, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xb48ad5, transparent: true, opacity: 0.08, wireframe: true, depthWrite: false }),
+    new THREE.CylinderGeometry(entity.radius, entity.radius, entity.occupancyHeight, VISUALS.objective.ringSegments, 1, true),
+    new THREE.MeshBasicMaterial({ color: VISUALS.objective.color, transparent: true, opacity: VISUALS.objective.volumeOpacity, wireframe: true, depthWrite: false }),
   );
   volume.position.y = entity.occupancyHeight / 2;
   root.add(ring, volume);
@@ -81,10 +79,10 @@ function createSupplyPlaceholder(entity: Extract<RuntimeMapEntity, { kind: "supp
   root.name = "runtime-supply-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
   applyTransform(root, entity.transform);
-  const color = entity.supplyType === "ammo" ? 0x718c55 : 0x8c7aa7;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 0.65),
+  const color = entity.supplyType === "ammo" ? VISUALS.supply.ammoColor : VISUALS.supply.medicalColor;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(VISUALS.supply.width, VISUALS.supply.height, VISUALS.supply.depth),
     new THREE.MeshToonMaterial({ color }));
-  body.position.y = 0.35;
+  body.position.y = VISUALS.supply.baseOffset;
   body.castShadow = true;
   body.receiveShadow = true;
   root.add(body);
