@@ -309,7 +309,7 @@ describe("custom map file data", () => {
       { id: "building-blue", kind: "asset", assetId: genericBuilding!.id, teamOwner: 1, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     ]).find((mode) => mode.id === "base-destruction");
     expect(teamOneOnly?.compatible).toBe(false);
-    expect(teamOneOnly?.missingRequirements).toEqual(["Assign at least one building to Team 2."]);
+    expect(teamOneOnly?.missingRequirements).toEqual(["Assign at least one Blender-authored structural building to Team 2."]);
 
     const ready = evaluateMapModeCompatibility([
       ...spawns,
