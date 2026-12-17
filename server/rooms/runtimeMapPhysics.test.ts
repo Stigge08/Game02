@@ -82,6 +82,23 @@ describe("runtime map server physics", () => {
       physics.detachTeam(1);
       expect(physics.teamRemaining(1)).toBe(0);
       expect(physics.world.teamBrickIds[1].every((index) => !physics.boxes.isBrickIntact(index))).toBe(true);
+      expect(physics.world.teamAllBrickIds[1].every((index) => !physics.boxes.isBrickIntact(index))).toBe(true);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it("restores pristine structural state and re-enables all team colliders", async () => {
+    const physics = await createRuntimeMapPhysics(yawedWall);
+    try {
+      const brick = physics.world.bricks[0];
+      physics.applyDamage([{ index: brick.index, damage: brick.maxIntegrity }]);
+      expect(physics.teamRemaining(1)).toBeLessThan(physics.teamTotal(1));
+      const changes = physics.reset();
+      expect(changes.length).toBeGreaterThan(0);
+      expect(physics.teamRemaining(1)).toBe(physics.teamTotal(1));
+      expect(physics.boxes.isBrickIntact(brick.index)).toBe(true);
+      expect(physics.boxes.sandbox.staticColliders[brick.index].isEnabled()).toBe(true);
     } finally {
       physics.dispose();
     }
