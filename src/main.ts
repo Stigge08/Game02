@@ -1675,6 +1675,7 @@ function createBox(
 }
 
 function buildArena() {
+  const existingChildren = new Set(scene.children);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(38, 38),
     toonMaterial(WORLD_MATERIALS["material-ground"]),
@@ -1780,6 +1781,9 @@ function buildArena() {
     ring.position.set(CHECKPOINT_POINT.x, 0.02, CHECKPOINT_POINT.z);
     scene.add(ring);
   }
+  officialMapObjects.push(...scene.children.filter((object) => !existingChildren.has(object)));
+  officialColliderCount = allColliders.length;
+  officialShotBlockers = [...shotBlockers];
 }
 
 /**
