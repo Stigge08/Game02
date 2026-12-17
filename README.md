@@ -95,4 +95,4 @@ Start at the [Documentation Index](documentation/INDEX.md). It identifies the si
 
 ## Test and verification
 
-Run `npm test`, `npm run check` and `npm run build`. Test-file presence is not proof that tests passed. Current evidence and limitations are tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+Run `npm test`, `npm run check` and `npm run build` locally. GitHub Actions also runs the test suite and production build on every branch push and pull request targeting `main`. Test-file presence is not proof that tests passed; check the Actions result for the exact commit. Current evidence and limitations are tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
