@@ -206,6 +206,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     if (!Number.isInteger(index) || index < this.baseBoxCount || index >= this.bodies.length) {
       throw new RangeError(`Unknown runtime box: ${index}`);
     }
+    this.disabledColliders.delete(this.bodies[index].collider(0).handle);
     this.world.removeRigidBody(this.bodies[index]);
     this.bodies.splice(index, 1);
     this.boxSizes.splice(index, 1);
