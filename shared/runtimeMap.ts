@@ -26,7 +26,7 @@ export type RuntimeMapEntity =
   | Readonly<{ id: string; kind: "asset"; assetId: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; rotationConstraint: "free" | "yaw" }>
   | Readonly<{ id: string; kind: "structure"; profileId: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; visualEntityId?: string; components: readonly StructuralComponent[] }>
   | Readonly<{ id: string; kind: "spawn-point"; spawn: SpawnPoint; parentId?: string }>
-  | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; transform: RuntimeMapTransform; parentId?: string; attachmentParentId?: string }>
+  | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; transform: RuntimeMapTransform; team?: 1 | 2 | null; parentId?: string; attachmentParentId?: string }>
   | Readonly<{ id: string; kind: "objective"; position: readonly [number, number, number]; radius: number; occupancyHeight: number; parentId?: string }>;
 
 export type RuntimeMapDefinition = Readonly<{
