@@ -887,7 +887,7 @@ export class MapEditor {
       row.append(input);
       this.inspector.append(row);
     }
-    this.renderTeamOwnershipConfig(selected);
+    if (!(selected.data.kind === "marker" && selected.data.markerType === "spawn-point")) this.renderTeamOwnershipConfig(selected);
     if (selected.data.kind === "group") this.renderGroupConfig(selected);
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
