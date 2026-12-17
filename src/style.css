@@ -3287,29 +3287,19 @@ button {
 }
 .custom-map-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-.custom-map-option {
-  min-width: 0;
-  min-height: 42px;
-  padding: 9px 12px;
-  border: 1px solid #d8f5a744;
-  background: #101b1be8;
-  color: var(--ink);
-  cursor: pointer;
-  font: 700 9px/1.35 var(--mono);
-  text-align: left;
-  overflow-wrap: anywhere;
+.custom-map-card {
+  border-color: #d8f5a744;
 }
-.custom-map-option:hover:not(:disabled),
-.custom-map-option[aria-pressed="true"] {
-  border-color: var(--lime);
-  color: var(--lime);
+.custom-map-card .map-card-details {
+  gap: 10px;
 }
-.custom-map-option:disabled {
+.custom-map-card .map-select-action:disabled {
   border-color: #66766a66;
-  color: #89968e;
+  background: #263331;
+  color: #a3afa7;
   cursor: not-allowed;
 }
 .map-selection.has-selection #custom-map-list { display: none; }
