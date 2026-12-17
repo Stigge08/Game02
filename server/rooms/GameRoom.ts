@@ -2315,7 +2315,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private createCheckpointRound(): CheckpointRound {
     const objective = this.runtimeMapPhysics?.world.objectives[0];
     return objective ? new CheckpointRound({
-      x: objective.position[0], z: objective.position[2],
+      x: objective.position[0], y: objective.position[1], z: objective.position[2],
       radius: objective.radius, occupancyHeight: objective.occupancyHeight,
     }) : new CheckpointRound();
   }
