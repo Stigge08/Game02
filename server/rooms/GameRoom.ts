@@ -213,7 +213,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
   private runtimeMapDefinition?: RuntimeMapDefinition;
   private runtimeMapPhysics?: RuntimeMapPhysics;
-  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns, { kind: "player" }));
+  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.runtimeMapPhysics?.world.spawnPoints ?? this.trainingPlayerSpawns, { kind: "player" }));
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
@@ -1489,7 +1489,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private get objectiveSpawns(): Readonly<Record<Team, readonly SpawnPoint[]>> | undefined {
-    if (this.runtimeMapPhysics) return {
+    if (this.runtimeMapPhysics && this.mode !== "range") return {
       1: eligibleSpawnPoints(this.runtimeMapPhysics.world.spawnPoints, { kind: "player", team: 1 }),
       2: eligibleSpawnPoints(this.runtimeMapPhysics.world.spawnPoints, { kind: "player", team: 2 }),
     };
@@ -1911,7 +1911,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       Object.assign(synced, snapshot);
     }
     for (const id of this.state.sentries.keys()) if (!liveSentries.has(id)) this.state.sentries.delete(id);
-    const baseStations = this.mode === "base-destruction"
+    const baseStations = this.mode === "base-destruction" && !this.runtimeMapPhysics
       ? BASE_STATIONS.filter((station) => baseStationStanding(station, (index) => this.bricks.isIntact(index))) : [];
     const baseMedical = this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) : undefined;
     this.medicalKits?.step(delta, this.state.players.values(),
@@ -2255,7 +2255,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const key of this.state.bricks.keys()) this.boxes?.setBrickIntact(Number(key), true);
     this.state.bricks.clear();
     this.boxes?.clearExplosives();
-    if (this.mode === "base-destruction" && this.boxes) {
+    if (this.mode === "base-destruction" && !this.runtimeMapPhysics && this.boxes) {
       for (const { id, position } of BASE_BARRELS) {
         this.boxes.resetBarrel(this.boxes.indexOf(id), { ...position, y: 0 });
       }
