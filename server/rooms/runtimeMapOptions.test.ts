@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../src/presentation/mapEditorData.js";
+import { RUNTIME_MAP_LIMITS } from "../../shared/runtimeMap.js";
 import { convertCustomMapToRuntime } from "../../src/adapters/runtimeMapConversion.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
@@ -22,7 +23,7 @@ describe("runtime map room options", () => {
     const runtime = convertCustomMapToRuntime(map, "training-range");
     expect(parseRuntimeMapOption(JSON.stringify(runtime), "training-range")?.id).toBe(runtime.id);
     expect(() => parseRuntimeMapOption("{", "training-range")).toThrow("not valid JSON");
-    expect(() => parseRuntimeMapOption(" ".repeat(1_048_577), "training-range")).toThrow("size limit");
+    expect(() => parseRuntimeMapOption(" ".repeat(RUNTIME_MAP_LIMITS.maxSerializedBytes + 1), "training-range")).toThrow("size limit");
   });
 
   it("rejects a room-mode mismatch and incomplete objective maps", () => {
