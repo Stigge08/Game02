@@ -1,6 +1,8 @@
 import type { Aabb } from "../../shared/arena.js";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import type { BrickChange, BrickHit } from "../../shared/fracture.js";
+import type { Team } from "../../shared/playSession.js";
 import { BoxSim } from "./boxSim.js";
 
 export type RuntimeMapPhysics = Readonly<{
@@ -8,6 +10,9 @@ export type RuntimeMapPhysics = Readonly<{
   boxes: BoxSim;
   staticBlockers: readonly Aabb[];
   shotBlockers: readonly Aabb[];
+  teamRemaining(team: Team): number;
+  applyDamage(hits: readonly BrickHit[]): BrickChange[];
+  detachTeam(team: Team): BrickChange[];
   dispose(): void;
 }>;
 
@@ -23,11 +28,26 @@ export async function createRuntimeMapPhysics(
   const world = buildRuntimeMapWorld(definition);
   const shotBlockers = [...staticColliders, ...world.brickColliders];
   const boxes = await BoxSim.create(shotBlockers, staticColliders, world.brickColliders, []);
+  const teamRemaining = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
+  const publishChanges = (changes: readonly BrickChange[]) => {
+    for (const change of changes) {
+      const brick = world.bricks[change.index];
+      if (change.previous > 0 && change.value <= 0 && brick.kind !== "pane") {
+        const team = world.teamByBrick[change.index];
+        if (team === 1 || team === 2) teamRemaining[team] = Math.max(0, teamRemaining[team] - 1);
+      }
+      boxes.setBrickIntact(change.index, change.value > 0);
+    }
+    return [...changes];
+  };
   return {
     world,
     boxes,
     staticBlockers: staticColliders,
     shotBlockers,
+    teamRemaining: (team) => teamRemaining[team],
+    applyDamage: (hits) => publishChanges(world.integrity.applyDamages(hits)),
+    detachTeam: (team) => publishChanges(world.integrity.detach(world.teamBrickIds[team])),
     dispose: () => boxes.dispose(),
   };
 }
