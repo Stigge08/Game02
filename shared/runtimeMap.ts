@@ -1,4 +1,5 @@
 import type { StructuralComponent } from "./structures.js";
+import { getSoldierClassDefinition } from "./soldierClasses.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 
 export const RUNTIME_MAP_FORMAT_VERSION = 1;
@@ -104,12 +105,17 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
     if ("position" in entity && !finiteVector(entity.position)) {
       throw new Error("Runtime map entity position is invalid.");
     }
-    if (entity.kind === "spawn-point" && (!entity.spawn || typeof entity.spawn !== "object" || !entity.spawn.position ||
+    if (entity.kind === "spawn-point" && (!entity.spawn || typeof entity.spawn !== "object" ||
+        typeof entity.spawn.id !== "string" || !entity.spawn.id.trim() || !entity.spawn.position ||
         !finiteVector([entity.spawn.position.x, entity.spawn.position.y, entity.spawn.position.z]) ||
-        !["inherit", "team-1", "team-2", "bot-only"].includes(entity.spawn.assignment))) {
+        !["inherit", "team-1", "team-2", "bot-only"].includes(entity.spawn.assignment) ||
+        (entity.spawn.inheritedTeam !== undefined && entity.spawn.inheritedTeam !== 1 && entity.spawn.inheritedTeam !== 2) ||
+        (entity.spawn.botTeam !== undefined && entity.spawn.botTeam !== 1 && entity.spawn.botTeam !== 2) ||
+        (entity.spawn.botClassId !== undefined && !getSoldierClassDefinition(entity.spawn.botClassId)))) {
       throw new Error("Runtime spawn point data is invalid.");
     }
-    if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !entity.assetId.trim())) throw new Error("Runtime asset ID is invalid.");
+    if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !entity.assetId.trim() ||
+        !["free", "yaw"].includes(entity.rotationConstraint))) throw new Error("Runtime asset ID is invalid.");
     if (entity.kind === "supply" && !["standard", "upgraded"].includes(entity.variant)) throw new Error("Runtime supply variant is invalid.");
     if (entity.kind === "structure") {
       if (typeof entity.profileId !== "string" || !entity.profileId.trim() || !Array.isArray(entity.components) ||
