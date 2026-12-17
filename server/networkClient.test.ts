@@ -427,7 +427,13 @@ describe("network client", () => {
       expect(transport(client)).toBe(activeRoom);
       expect(client.snapshot?.runtimeMap).toBeUndefined();
     } finally {
+      const roomId = activeRoom.roomId;
+      const playerId = client.localId;
       await client.disconnect();
+      await expect.poll(() => {
+        const room = matchMaker.getLocalRoomById(roomId) as GameRoom | undefined;
+        return !room?.state.players.has(playerId!);
+      }).toBe(true);
     }
   });
 
