@@ -1,5 +1,6 @@
 import type { StructuralComponent } from "./structures.js";
 import { getSoldierClassDefinition } from "./soldierClasses.js";
+import { AUTHORED_ASSET_IDS } from "./authoredAssetIds.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 
 export const RUNTIME_MAP_FORMAT_VERSION = 1;
@@ -114,7 +115,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
         (entity.spawn.botClassId !== undefined && !getSoldierClassDefinition(entity.spawn.botClassId)))) {
       throw new Error("Runtime spawn point data is invalid.");
     }
-    if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !entity.assetId.trim() ||
+    if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !AUTHORED_ASSET_IDS.has(entity.assetId) ||
         !["free", "yaw"].includes(entity.rotationConstraint))) throw new Error("Runtime asset ID is invalid.");
     if (entity.kind === "supply" && !["standard", "upgraded"].includes(entity.variant)) throw new Error("Runtime supply variant is invalid.");
     if (entity.kind === "structure") {
