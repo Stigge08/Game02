@@ -42,13 +42,15 @@ This does **not** mean public map hosting, a central map browser, automatic shar
 
 ## 3. Deploy and runtime loading
 
-- [ ] Imported maps appear in the map gallery and show the correct name/preview/compatibility state.
-- [ ] Incompatible maps are disabled with a clear reason; compatible maps can be selected in each supported mode.
-- [ ] Changing map or mode does not leave stale selections, duplicate UI listeners, stuck connection states or stale room state.
-- [ ] Starting a session sends the selected map data/reference through the expected path; the server independently validates it.
-- [ ] The server constructs an immutable session map and rejects invalid or unsupported runtime content.
-- [ ] A failed map load or failed join returns the player to a recoverable Deploy state with a useful error.
-- [ ] Official maps continue to load and play exactly as before.
+- [x] Imported maps appear in the map gallery and show the correct name/preview/compatibility state.
+- [x] Incompatible maps are disabled with a clear reason; compatible maps can be selected in each supported mode.
+- [x] Changing map or mode does not leave stale selections, duplicate UI listeners, stuck connection states or stale room state.
+- [x] Starting a session sends the selected map data/reference through the expected path; the server independently validates it.
+- [x] The server constructs an immutable session map and rejects invalid or unsupported runtime content.
+- [x] A failed map load or failed join returns the player to a recoverable Deploy state with a useful error.
+- [x] Official maps continue to load and play exactly as before.
+
+Owner acceptance: Section 3 was completed through Deploy-flow browser testing. The final compatibility-notice correction was confirmed: changing modes clears stale custom-map selection state, and the warning is shown only when a selected map is actually incompatible with the active mode.
 
 ## 4. Runtime world, ground, bounds and physics
 
@@ -122,4 +124,4 @@ This does **not** mean public map hosting, a central map browser, automatic shar
 
 The default-ground increment has passed its focused tests (10 tests), client/server TypeScript checks and production build. Owner browser testing confirmed ground support in all three modes and unchanged official-map ground. The save/export → reload → re-import check is still pending, as is the full test suite.
 
-The broader custom-map feature is **not ready for go-live solely because the ground increment passed**. The remaining authoring, file-contract, validation, mode-specific, multiplayer, performance and release checks above must be completed and evidenced. Keep checklist items unchecked until the exact behavior has been tested.
+The Deploy and runtime-loading acceptance checks in Section 3 have now been completed by the owner through browser testing, including the final mode-switch compatibility-warning correction. Section 4 and the remaining authoring, file-contract, mode-specific, multiplayer, performance and release checks are still open. The broader custom-map feature is **not ready for go-live** solely because Sections 1–3 are complete or the ground increment passed. Keep remaining checklist items unchecked until the exact behavior has been tested and evidenced.
