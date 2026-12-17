@@ -1076,10 +1076,36 @@ export class MapEditor {
     const type = selected.data.markerType!;
     const config = selected.data.markerConfig ?? defaultMarkerConfig(type);
     if (!config) return;
-    const heading = document.createElement("strong");
-    heading.className = "map-editor-selected-name";
-    heading.textContent = "GAMEPLAY SETTINGS";
-    this.inspector.append(heading);
+    const section = document.createElement("section");
+    section.className = "map-editor-collapsible map-editor-marker-settings";
+    section.dataset.collapsible = "marker-settings";
+    const heading = document.createElement("div");
+    heading.className = "map-editor-panel-heading";
+    const title = document.createElement("strong");
+    title.textContent = "GAMEPLAY SETTINGS";
+    const actions = document.createElement("div");
+    actions.className = "map-editor-heading-actions";
+    const minimize = document.createElement("button");
+    minimize.type = "button";
+    minimize.textContent = "−";
+    minimize.setAttribute("data-collapse-toggle", "");
+    minimize.setAttribute("aria-expanded", "true");
+    minimize.setAttribute("aria-label", "Minimize Gameplay Settings");
+    minimize.title = "Minimize";
+    actions.append(minimize);
+    heading.append(title, actions);
+    const body = document.createElement("div");
+    body.className = "map-editor-collapsible-body";
+    minimize.addEventListener("click", () => {
+      body.hidden = !body.hidden;
+      section.classList.toggle("is-collapsed", body.hidden);
+      minimize.textContent = body.hidden ? "+" : "−";
+      minimize.setAttribute("aria-expanded", String(!body.hidden));
+      minimize.setAttribute("aria-label", (body.hidden ? "Expand " : "Minimize ") + "Gameplay Settings");
+      minimize.title = body.hidden ? "Expand" : "Minimize";
+    }, { signal: this.abort.signal });
+    section.append(heading, body);
+    this.inspector.append(section);
     const update = (next: MapMarkerConfig) => {
       selected.data.markerConfig = next;
       if (next.kind === "objective") {
@@ -1116,7 +1142,7 @@ export class MapEditor {
       }
       select.value = value;
       select.addEventListener("change", () => onChange(select.value), { signal: this.abort.signal });
-      row.append(select); this.inspector.append(row);
+      row.append(select); body.append(row);
     };
     const addNumber = (label: string, value: number, min: number, max: number, step: number, onChange: (value: number) => void) => {
       const row = document.createElement("label");
@@ -1127,13 +1153,13 @@ export class MapEditor {
         if (Number.isFinite(next) && next >= min && next <= max) onChange(next);
         else input.value = String(value);
       }, { signal: this.abort.signal });
-      row.append(input); this.inspector.append(row);
+      row.append(input); body.append(row);
     };
     if (config.kind === "spawn-point") {
       addSelect("SPAWN ASSIGNMENT", config.assignment, [["inherit", "Inherit from parent"], ["team-1", "Team 1"], ["team-2", "Team 2"], ["bot", "Bot-only"]], (value) => update({ ...config, assignment: value as typeof config.assignment }));
       const note = document.createElement("p");
       note.textContent = config.assignment === "inherit" ? "Inherits Team Ownership from its parent group. Team spawn points can be used by both players and bots on that team." : config.assignment === "bot" ? "Reserved for bots only. Team spawn points can also be used by bots." : "Available to players and bots assigned to this team.";
-      this.inspector.append(note);
+      body.append(note);
       if (config.assignment === "bot") {
         addSelect("BOT TEAM", String(config.botTeam), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, botTeam: Number(value) as 1 | 2 }));
         addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item): [string, string] => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
