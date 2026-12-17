@@ -1108,6 +1108,17 @@ button {
   color: var(--lime);
 }
 
+.menu-tabs .menu-cancel-connection {
+  border: 1px solid #d98b6a80;
+  color: #f0ad8e;
+}
+
+.menu-tabs .menu-cancel-connection:hover,
+.menu-tabs .menu-cancel-connection:focus-visible {
+  border-color: #f0ad8e;
+  color: #fff0e8;
+}
+
 .menu-tabs button:focus-visible,
 .class-option-toggle:focus-visible {
   outline: 2px solid var(--lime);
