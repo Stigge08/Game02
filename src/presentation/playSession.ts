@@ -9,7 +9,7 @@ import { DeploySelectionState } from "./deploySelection.js";
 import { parseCustomMap } from "./mapEditorData.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { RUNTIME_MAP_LIMITS, type RuntimeMapDefinition, type RuntimeMapMode } from "../../shared/runtimeMap.js";
-import { loadCustomMapLibrary, saveCustomMapToLibrary } from "./customMapLibrary.js";
+import { loadCustomMapLibrary, removeCustomMapFromLibrary, saveCustomMapToLibrary } from "./customMapLibrary.js";
 import type { CustomMapData } from "./mapEditorData.js";
 
 type ElementOf = <T extends Element>(selector: string) => T;
@@ -244,6 +244,12 @@ export class PlaySessionMenu {
         const facts = getCustomMapCardFacts(map);
         const card = document.createElement("article");
         card.className = "map-card custom-map-card";
+        card.setAttribute("role", "group");
+        const selectionSurface = document.createElement("div");
+        selectionSurface.className = "custom-map-select-surface";
+        selectionSurface.setAttribute("role", "button");
+        selectionSurface.tabIndex = runtime ? 0 : -1;
+        selectionSurface.setAttribute("aria-disabled", String(!runtime));
         const previewFrame = document.createElement("div");
         previewFrame.className = "map-preview-frame";
         const previewHost = document.createElement("div");
@@ -298,27 +304,24 @@ export class PlaySessionMenu {
           summary.append(tag);
         }
         details.append(overline, title, subtitle, summary);
-        card.setAttribute("role", "button");
-        card.tabIndex = runtime ? 0 : -1;
-        card.setAttribute("aria-disabled", String(!runtime));
-        card.setAttribute("aria-label", runtime
+        selectionSurface.setAttribute("aria-label", runtime
           ? `Select ${map.name}. ${formatMapDimension(facts.width)} by ${formatMapDimension(facts.depth)} metres. ${facts.playerSpawnCount} player spawn points.`
           : `${map.name}. Not compatible with this mode. ${errorMessage}`);
         let previewPointerStart: { x: number; y: number } | undefined;
         let previewWasDragged = false;
-        card.addEventListener("pointerdown", (event) => {
+        selectionSurface.addEventListener("pointerdown", (event) => {
           if (!(event.target instanceof Element) || !event.target.closest(".map-preview-canvas")) return;
           previewPointerStart = { x: event.clientX, y: event.clientY };
           previewWasDragged = false;
         });
-        card.addEventListener("pointermove", (event) => {
+        selectionSurface.addEventListener("pointermove", (event) => {
           if (!previewPointerStart || previewWasDragged) return;
           previewWasDragged = Math.hypot(
             event.clientX - previewPointerStart.x,
             event.clientY - previewPointerStart.y,
           ) > 5;
         });
-        card.addEventListener("click", (event) => {
+        selectionSurface.addEventListener("click", (event) => {
           if (!runtime) return;
           if (event.target instanceof Element && event.target.closest(".map-preview-canvas") && previewWasDragged) {
             previewWasDragged = false;
@@ -330,13 +333,38 @@ export class PlaySessionMenu {
           rememberedCustomSelection = mapId;
           this.selectMap(mapId);
         });
-        card.addEventListener("keydown", (event) => {
+        selectionSurface.addEventListener("keydown", (event) => {
           if (!runtime || (event.key !== "Enter" && event.key !== " ")) return;
           event.preventDefault();
           rememberedCustomSelection = mapId;
           this.selectMap(mapId);
         });
-        card.append(previewFrame, details);
+        selectionSurface.append(previewFrame, details);
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "custom-map-remove";
+        removeButton.textContent = "REMOVE";
+        removeButton.setAttribute("aria-label", `Remove imported map ${map.name}`);
+        removeButton.addEventListener("click", () => {
+          if (!window.confirm(`Remove "${map.name}" from this browser? This cannot be undone.`)) return;
+          try {
+            this.customMaps = removeCustomMapFromLibrary(window.localStorage, map.id);
+            if (rememberedCustomSelection === mapId) rememberedCustomSelection = undefined;
+            if (lastPlayedMap === mapId) {
+              window.localStorage.removeItem("blockout.last-play-map");
+              lastPlayedMap = undefined;
+            }
+            if (this.selection.selectedMapId === mapId) {
+              this.browseMode(currentMode);
+            } else {
+              renderCustomMapList(currentMode);
+            }
+          } catch (error) {
+            this.showNotice(`Could not remove "${map.name}": ${error instanceof Error ? error.message : String(error)}`);
+          }
+        });
+        card.append(selectionSurface, removeButton);
         options.append(card);
       }
       this.customMapList.append(heading, options);
