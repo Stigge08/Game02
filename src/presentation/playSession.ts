@@ -143,6 +143,7 @@ export class PlaySessionMenu {
     let selectedMap = getMapForMode(mode);
     let selectedMapId: string = selectedMap.id;
     let currentMode = mode;
+    let rememberedCustomSelection = lastPlayedMap?.startsWith("custom:") ? lastPlayedMap : undefined;
     const renderSummary = (labels: readonly string[]) => {
       this.mapSummary.replaceChildren(...labels.map((label) => {
         const tag = document.createElement("span");
@@ -181,7 +182,10 @@ export class PlaySessionMenu {
           ? `${map.name} · NOT AVAILABLE IN THIS MODE`
           : `${map.name} · SELECT MAP`;
         if (errorMessage) button.title = errorMessage;
-        button.addEventListener("click", () => this.selectMap(mapId));
+        button.addEventListener("click", () => {
+          rememberedCustomSelection = mapId;
+          this.selectMap(mapId);
+        });
         options.append(button);
       }
       this.customMapList.append(heading, options);
@@ -192,6 +196,7 @@ export class PlaySessionMenu {
       const previousSelection = this.selection.selectedMapId;
       const preserveCustom = this.selection.step === "class" && previousSelection?.startsWith("custom:")
         ? previousSelection : undefined;
+      if (preserveCustom) rememberedCustomSelection = preserveCustom;
       currentMode = previewMode;
       const maps = getMapsForMode(previewMode);
       selectedMap = getMapForMode(previewMode);
@@ -200,12 +205,13 @@ export class PlaySessionMenu {
       this.selection = new DeploySelectionState(availableIds);
       const rememberedCustom = lastPlayed === getModeId(previewMode) && lastPlayedMap?.startsWith("custom:")
         ? lastPlayedMap : undefined;
-      const preferredCustom = [preserveCustom, rememberedCustom]
+      const preferredCustom = [preserveCustom, rememberedCustomSelection, rememberedCustom]
         .find((id): id is string => !!id && this.customMapRuntimes.has(id));
       selectedMapId = preferredCustom ?? selectedMap.id;
       this.selectedRuntimeMap = undefined;
       this.mapSelectionTitle.textContent = "Choose a map";
-      this.mapSelectionCount.textContent = `${maps.length + compatibleCustomCount} MAPS AVAILABLE`;
+      const availableMapCount = maps.length + compatibleCustomCount;
+      this.mapSelectionCount.textContent = `${availableMapCount} ${availableMapCount === 1 ? "MAP" : "MAPS"} AVAILABLE`;
       this.mapName.textContent = selectedMap.name;
       this.mapDescription.textContent = selectedMap.description;
       renderSummary(selectedMap.summary.split("·").map((label) => label.trim()));
@@ -232,7 +238,10 @@ export class PlaySessionMenu {
       }
     };
     this.browseMode(mode);
-    this.selectMapButton.addEventListener("click", () => this.selectMap(selectedMapId));
+    this.selectMapButton.addEventListener("click", () => {
+      rememberedCustomSelection = undefined;
+      this.selectMap(selectedMapId);
+    });
     this.changeMapButton.addEventListener("click", () => {
       selectedMapId = selectedMap.id;
       this.changeMap(selectedMap, currentMode, this.mapPreviewHost);
@@ -257,7 +266,10 @@ export class PlaySessionMenu {
           this.customMaps = saveCustomMapToLibrary(window.localStorage, parsed);
           this.browseMode(currentMode);
           const importedId = `custom:${parsed.id}`;
-          if (this.customMapRuntimes.has(importedId)) this.selectMap(importedId);
+          if (this.customMapRuntimes.has(importedId)) {
+            rememberedCustomSelection = importedId;
+            this.selectMap(importedId);
+          }
           else this.showNotice(`Imported and saved "${parsed.name}", but it is not compatible with the current mode. It remains available in compatible modes.`);
         } catch (error) {
           this.showNotice(`Custom map import failed: ${error instanceof Error ? error.message : String(error)}`);
