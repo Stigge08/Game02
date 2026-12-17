@@ -27,6 +27,15 @@ Open **Base Destruction** in Deploy or use `?mode=base-destruction` on the exist
 - Each team has one static ammo locker under the front-west corner of its radar HQ roof and one in its ammo depot. The HQ's L-shaped cover shields the locker from the center lane and the east side, leaving the rear open for resupply. Lockers replenish teammates' ammo after the normal resupply delay and require a clear line of sight. When the main bay or ammo depot loses all attached roof bricks, its locker disappears in a cosmetic explosion and stops blocking movement and shots. The medical fixture still heals living teammates and shuts off if its roof or fixture is lost. Restart restores buildings, supplies and explosive barrels.
 - Buildings and cover use the shared damage and support-loss system with a 0.45 m target brick size. Finer breaches remove collision one brick at a time; the base standing percentage still counts attached bricks. Reinforced perimeter walls use slightly larger 0.6 m tiles that take more damage but can still be breached. The arena's movement limits remain separate from these walls.
 
+## Custom runtime maps
+
+- Import a Map Editor JSON file from Deploy while viewing Base Destruction. The map must contain at least one player-usable spawn for each team and at least one Blender-authored structural asset with integrity-bearing components assigned to each team.
+- A Blender asset with a generated `.structure.ts` profile becomes a destructible building automatically when placed and assigned a team. All non-pane components from every Team 1 or Team 2 building contribute to that team's single standing total; panes and attached supplies do not.
+- The same 75% team-wide structural-loss threshold, full-team structure detachment and respawn lock apply regardless of the number or names of authored buildings. The balance board uses server-replicated totals from the selected map rather than the official six-building constants.
+- Ammo and medical supply markers can be placed and team-owned. A supply nested under a structural parent follows that building's lifecycle and becomes unavailable when the parent has no remaining integrity-bearing components.
+- Custom rooms use authored spawn points, bot-only locations, map bounds and structural geometry. Checkpoint-specific objectives are not part of this mode. A running custom map is immutable; editing requires creating another session from an updated JSON file.
+- Only assets with authored structural profiles create structural collision. Other visual-only GLBs do not automatically become solid or destructible.
+
 ## Bot limits
 
 The bots fight and patrol ground approaches. They do not route up to the HQ's upper floor or terrace, climb ladders, deliberately attack bases, repair structures, or dynamically route through breaches.
