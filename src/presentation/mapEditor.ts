@@ -8,7 +8,7 @@ import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from ".
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[] };
+type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
@@ -62,6 +62,7 @@ export class MapEditor {
   private readonly forceGravityInput: HTMLInputElement;
   private readonly selectionOverlay: HTMLElement;
   private readonly selectionBox = new THREE.Box3();
+  private boundsOutline?: THREE.LineLoop;
   private snapEnabled = true;
   private transformMode: "translate" | "rotate" = "translate";
   private selectionHelper?: THREE.Box3Helper;
@@ -137,10 +138,7 @@ export class MapEditor {
           '<section class="map-editor-marker-section map-editor-collapsible" aria-label="Gameplay markers" data-collapsible="gameplay-markers">' +
             '<div class="map-editor-panel-heading map-editor-marker-heading"><strong>GAMEPLAY MARKERS</strong><div class="map-editor-heading-actions"><small>EDITOR DATA</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Gameplay Markers" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body"><div class="map-editor-marker-list">' +
-              '<button type="button" data-marker="player-spawn" class="map-editor-place-marker">＋ Player spawn</button>' +
-              '<button type="button" data-marker="team-1-spawn" class="map-editor-place-marker">＋ Team 1 spawn</button>' +
-              '<button type="button" data-marker="team-2-spawn" class="map-editor-place-marker">＋ Team 2 spawn</button>' +
-              '<button type="button" data-marker="bot-spawn" class="map-editor-place-marker">＋ Bot spawn</button>' +
+              '<button type="button" data-marker="spawn-point" class="map-editor-place-marker">＋ Spawn point</button>' +
               '<button type="button" data-marker="ammo-crate" class="map-editor-place-marker">＋ Ammo crate</button>' +
               '<button type="button" data-marker="medical-crate" class="map-editor-place-marker">＋ Medical crate</button>' +
               '<button type="button" data-marker="objective" class="map-editor-place-marker">＋ Objective point</button>' +
@@ -160,6 +158,7 @@ export class MapEditor {
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
           '<div class="map-editor-selection-rectangle" aria-hidden="true"></div>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · BOX SELECT OR CLICK/DRAG · SHIFT ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
+          '<section class="map-editor-bounds-panel map-editor-collapsible" data-collapsible="playable-bounds"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><div class="map-editor-heading-actions"><span data-bounds-mode>AUTO</span><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Playable Bounds" title="Minimize">−</button></div></div><div class="map-editor-collapsible-body"><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div></section>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -227,6 +226,7 @@ export class MapEditor {
     this.updateCamera();
     this.buildScene();
     this.buildLibrary();
+    this.updatePlayableBounds(true);
     this.refreshStatus();
     this.bind();
     this.resize();
@@ -246,6 +246,10 @@ export class MapEditor {
     const grid = new THREE.GridHelper(500, 250, "#a9b79c", "#66766a");
     grid.position.y = 0.005;
     this.scene.add(grid);
+    this.boundsOutline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#d5ed9c", transparent: true, opacity: 0.95 }));
+    this.boundsOutline.name = "playable-map-bounds";
+    this.boundsOutline.position.y = 0.045;
+    this.scene.add(this.boundsOutline);
     const axes = new THREE.AxesHelper(3);
     axes.position.set(0, 0.02, 0);
     this.scene.add(axes);
@@ -435,7 +439,9 @@ export class MapEditor {
 
   private createMarkerRoot(type: GameplayMarkerType, ghost = false, config = defaultMarkerConfig(type)): THREE.Group {
     const root = new THREE.Group();
-    const color = this.markerColor(type);
+    const color = type === "spawn-point" && config?.kind === "spawn-point"
+      ? config.assignment === "team-1" ? "#5da7d7" : config.assignment === "team-2" ? "#d97870" : config.assignment === "bot" ? "#e58f52" : "#d4dca0"
+      : this.markerColor(type);
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -579,19 +585,16 @@ export class MapEditor {
 
   private markerLabel(type: GameplayMarkerType): string {
     const labels: Record<GameplayMarkerType, string> = {
-      "player-spawn": "Player Spawn", "team-1-spawn": "Team 1 Spawn", "team-2-spawn": "Team 2 Spawn",
-      "bot-spawn": "Bot Spawn", "ammo-crate": "Ammo Crate", "medical-crate": "Medical Crate", objective: "Objective Point",
+      "spawn-point": "Spawn Point", "ammo-crate": "Ammo Crate", "medical-crate": "Medical Crate", objective: "Objective Point",
     };
     return labels[type];
   }
 
   private markerColor(type: GameplayMarkerType): string {
-    if (type === "team-1-spawn") return "#5da7d7";
-    if (type === "team-2-spawn") return "#d97870";
+    if (type === "spawn-point") return "#d4dca0";
     if (type === "ammo-crate") return "#e0b65f";
     if (type === "medical-crate") return "#75c58c";
     if (type === "objective") return "#d3a0ed";
-    if (type === "bot-spawn") return "#e58f52";
     return "#d4dca0";
   }
 
@@ -845,6 +848,14 @@ export class MapEditor {
     heading.className = "map-editor-selected-name";
     heading.textContent = this.getDisplayLabel(selected);
     this.inspector.append(heading);
+    if (selected.data.kind === "asset" && selected.data.assetId) {
+      const assetEntry = ASSET_CATALOG.find((entry) => entry.id === selected.data.assetId);
+      const assetName = document.createElement("p");
+      assetName.className = "map-editor-asset-source-name";
+      assetName.textContent = "ASSET: " + (assetEntry?.name ?? selected.data.assetId);
+      this.inspector.append(assetName);
+      this.renderObjectNameConfig(selected);
+    }
     const fields: Array<{ label: string; key: "position" | "rotation" | "scale"; axis: "x" | "y" | "z" }> = [];
     for (const key of ["position", "rotation", "scale"] as const) {
       for (const axis of ["x", "y", "z"] as const) fields.push({ label: key + " " + axis.toUpperCase(), key, axis });
@@ -884,11 +895,36 @@ export class MapEditor {
       row.append(input);
       this.inspector.append(row);
     }
-    this.renderTeamOwnershipConfig(selected);
+    if (!(selected.data.kind === "marker" && selected.data.markerType === "spawn-point")) this.renderTeamOwnershipConfig(selected);
     if (selected.data.kind === "group") this.renderGroupConfig(selected);
     if (selected.data.kind === "asset" && selected.data.assetId) this.renderAssetVariantConfig(selected);
     if (selected.data.kind === "marker" && selected.data.markerType) this.renderMarkerConfig(selected);
     if (selected.data.kind === "structure-group" && selected.data.structureGroup) this.renderStructureGroupConfig(selected);
+  }
+
+  private renderObjectNameConfig(selected: PlacedObject): void {
+    const row = document.createElement("label");
+    row.className = "map-editor-number-field";
+    row.textContent = "OBJECT NAME";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 48;
+    input.value = selected.data.name ?? selected.label;
+    input.addEventListener("change", () => {
+      const name = input.value.trim();
+      if (!name) {
+        input.value = selected.data.name ?? selected.label;
+        return;
+      }
+      selected.data.name = name;
+      selected.label = name;
+      const heading = this.inspector.querySelector<HTMLElement>(".map-editor-selected-name");
+      if (heading) heading.textContent = name;
+      this.refreshHierarchy();
+      this.recordHistory();
+    }, { signal: this.abort.signal });
+    row.append(input);
+    this.inspector.append(row);
   }
 
   private renderTeamOwnershipConfig(selected: PlacedObject): void {
@@ -1073,10 +1109,36 @@ export class MapEditor {
     const type = selected.data.markerType!;
     const config = selected.data.markerConfig ?? defaultMarkerConfig(type);
     if (!config) return;
-    const heading = document.createElement("strong");
-    heading.className = "map-editor-selected-name";
-    heading.textContent = "GAMEPLAY SETTINGS";
-    this.inspector.append(heading);
+    const section = document.createElement("section");
+    section.className = "map-editor-collapsible map-editor-marker-settings";
+    section.dataset.collapsible = "marker-settings";
+    const heading = document.createElement("div");
+    heading.className = "map-editor-panel-heading";
+    const title = document.createElement("strong");
+    title.textContent = "GAMEPLAY SETTINGS";
+    const actions = document.createElement("div");
+    actions.className = "map-editor-heading-actions";
+    const minimize = document.createElement("button");
+    minimize.type = "button";
+    minimize.textContent = "−";
+    minimize.setAttribute("data-collapse-toggle", "");
+    minimize.setAttribute("aria-expanded", "true");
+    minimize.setAttribute("aria-label", "Minimize Gameplay Settings");
+    minimize.title = "Minimize";
+    actions.append(minimize);
+    heading.append(title, actions);
+    const body = document.createElement("div");
+    body.className = "map-editor-collapsible-body";
+    minimize.addEventListener("click", () => {
+      body.hidden = !body.hidden;
+      section.classList.toggle("is-collapsed", body.hidden);
+      minimize.textContent = body.hidden ? "+" : "−";
+      minimize.setAttribute("aria-expanded", String(!body.hidden));
+      minimize.setAttribute("aria-label", (body.hidden ? "Expand " : "Minimize ") + "Gameplay Settings");
+      minimize.title = body.hidden ? "Expand" : "Minimize";
+    }, { signal: this.abort.signal });
+    section.append(heading, body);
+    this.inspector.append(section);
     const update = (next: MapMarkerConfig) => {
       selected.data.markerConfig = next;
       if (next.kind === "objective") {
@@ -1113,7 +1175,7 @@ export class MapEditor {
       }
       select.value = value;
       select.addEventListener("change", () => onChange(select.value), { signal: this.abort.signal });
-      row.append(select); this.inspector.append(row);
+      row.append(select); body.append(row);
     };
     const addNumber = (label: string, value: number, min: number, max: number, step: number, onChange: (value: number) => void) => {
       const row = document.createElement("label");
@@ -1124,17 +1186,27 @@ export class MapEditor {
         if (Number.isFinite(next) && next >= min && next <= max) onChange(next);
         else input.value = String(value);
       }, { signal: this.abort.signal });
-      row.append(input); this.inspector.append(row);
+      row.append(input); body.append(row);
     };
-    if (config.kind === "bot-spawn") {
-      addSelect("BOT TEAM", String(config.team), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, team: Number(value) as 1 | 2 }));
-      addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item): [string, string] => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
+    if (config.kind === "spawn-point") {
+      addSelect("SPAWN ASSIGNMENT", config.assignment, [["inherit", "Inherit from parent"], ["team-1", "Team 1"], ["team-2", "Team 2"], ["bot", "Bot-only"]], (value) => {
+        const assignment = value as "inherit" | "team-1" | "team-2" | "bot";
+        if (assignment === "bot") update({ kind: "spawn-point", assignment, botTeam: config.assignment === "bot" ? config.botTeam : 1, classId: config.assignment === "bot" ? config.classId : "assault" });
+        else update({ kind: "spawn-point", assignment });
+      });
+      const note = document.createElement("p");
+      note.textContent = config.assignment === "inherit" ? "Inherits Team Ownership from its parent group. Team spawn points can be used by both players and bots on that team." : config.assignment === "bot" ? "Reserved for bots only. Team spawn points can also be used by bots." : "Available to players and bots assigned to this team.";
+      body.append(note);
+      if (config.assignment === "bot") {
+        addSelect("BOT TEAM", String(config.botTeam), [["1", "Team 1"], ["2", "Team 2"]], (value) => update({ ...config, botTeam: Number(value) as 1 | 2 }));
+        addSelect("BOT CLASS", config.classId, SOLDIER_CLASSES.map((item): [string, string] => [item.id, item.name]), (value) => update({ ...config, classId: value as typeof config.classId }));
+      }
     } else if (config.kind === "ammo-crate" || config.kind === "medical-crate") {
       addSelect("SUPPLY VARIANT", config.variant, [["standard", "Standard"], ["upgraded", "Upgraded"]], (value) => update({ ...config, variant: value as "standard" | "upgraded" }));
     } else if (config.kind === "objective") {
       addNumber("CAPTURE RADIUS · M", config.radius, 0.5, 50, 0.5, (value) => update({ ...config, radius: value }));
       addNumber("OCCUPANCY HEIGHT · M", config.occupancyHeight, 0.5, 10, 0.25, (value) => update({ ...config, occupancyHeight: value }));
-      const note = document.createElement("p"); note.textContent = "Capture duration and scoring remain governed by the selected mode rules."; this.inspector.append(note);
+      const note = document.createElement("p"); note.textContent = "Capture duration and scoring remain governed by the selected mode rules."; body.append(note);
     }
   }
 
@@ -1197,9 +1269,84 @@ export class MapEditor {
   }
 
   private refreshStatus(): void {
+    this.updatePlayableBounds();
     this.status.textContent = (this.map.name || "UNTITLED MAP").toUpperCase() + " · " + this.objects.size + " OBJECTS";
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
     this.renderModeCompatibility();
+  }
+
+
+  private updatePlayableBounds(forcePanel = false): void {
+    const bounds = this.map.bounds;
+    if (bounds.mode === "auto") {
+      const world = new THREE.Box3();
+      for (const object of this.objects.values()) {
+        if (object.data.kind === "group") continue;
+        object.root.updateMatrixWorld(true);
+        world.expandByObject(object.root);
+      }
+      if (world.isEmpty()) {
+        bounds.minX = -25; bounds.maxX = 25; bounds.minZ = -25; bounds.maxZ = 25;
+      } else {
+        const padding = bounds.padding;
+        const minWidth = 40;
+        const width = Math.max(world.max.x - world.min.x, minWidth);
+        const depth = Math.max(world.max.z - world.min.z, minWidth);
+        const centerX = (world.min.x + world.max.x) * 0.5;
+        const centerZ = (world.min.z + world.max.z) * 0.5;
+        bounds.minX = centerX - width * 0.5 - padding;
+        bounds.maxX = centerX + width * 0.5 + padding;
+        bounds.minZ = centerZ - depth * 0.5 - padding;
+        bounds.maxZ = centerZ + depth * 0.5 + padding;
+      }
+    }
+    const points = [
+      new THREE.Vector3(bounds.minX, 0, bounds.minZ),
+      new THREE.Vector3(bounds.maxX, 0, bounds.minZ),
+      new THREE.Vector3(bounds.maxX, 0, bounds.maxZ),
+      new THREE.Vector3(bounds.minX, 0, bounds.maxZ),
+    ];
+    this.boundsOutline?.geometry.dispose();
+    this.boundsOutline!.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const mode = this.root.querySelector<HTMLElement>("[data-bounds-mode]");
+    if (mode) mode.textContent = bounds.mode.toUpperCase();
+    if (forcePanel || !this.root.querySelector("[data-bound]:focus")) {
+      for (const key of ["minX", "maxX", "minZ", "maxZ", "padding"] as const) {
+        const input = this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`);
+        if (input) input.value = String(Math.round(bounds[key] * 100) / 100);
+      }
+    }
+  }
+
+  private applyAutoBounds(): void {
+    const padding = Number(this.root.querySelector<HTMLInputElement>('[data-bound="padding"]')?.value);
+    if (!Number.isFinite(padding) || padding < 0 || padding > 500) {
+      this.setStatus("INVALID PADDING · ENTER A VALUE FROM 0 TO 500");
+      this.updatePlayableBounds(true);
+      return;
+    }
+    this.map.bounds.padding = padding;
+    this.map.bounds.mode = "auto";
+    this.updatePlayableBounds(true);
+    this.recordHistory();
+    this.setStatus("PLAYABLE BOUNDS AUTO-FIT");
+  }
+
+  private applyManualBounds(): void {
+    const read = (key: "minX" | "maxX" | "minZ" | "maxZ" | "padding") =>
+      Number(this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`)?.value);
+    const minX = read("minX"), maxX = read("maxX"), minZ = read("minZ"), maxZ = read("maxZ"), padding = read("padding");
+    if (![minX, maxX, minZ, maxZ, padding].every(Number.isFinite) ||
+        minX >= maxX || minZ >= maxZ || padding < 0 || padding > 500 ||
+        maxX - minX > 10000 || maxZ - minZ > 10000) {
+      this.setStatus("INVALID PLAYABLE BOUNDS · CHECK MIN/MAX AND PADDING");
+      this.updatePlayableBounds(true);
+      return;
+    }
+    this.map.bounds = { mode: "manual", minX, maxX, minZ, maxZ, padding };
+    this.updatePlayableBounds(true);
+    this.recordHistory();
+    this.setStatus("PLAYABLE BOUNDS UPDATED");
   }
 
   private renderModeCompatibility(): void {
@@ -1388,6 +1535,7 @@ export class MapEditor {
         this.addPlacedObject(placed, false);
       }
       this.map = parsed;
+      this.updatePlayableBounds(true);
       this.mapName.value = parsed.name;
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
@@ -1398,7 +1546,7 @@ export class MapEditor {
   }
 
   private placeMarkerFromData(data: MapObjectData): void {
-    const type = data.markerType ?? "player-spawn";
+    const type = data.markerType ?? "spawn-point";
     if (!data.name) data.name = this.getNextObjectName(this.markerLabel(type));
     const root = this.createMarkerRoot(type, false, data.markerConfig ?? defaultMarkerConfig(type));
     root.position.set(...data.position);
@@ -1445,12 +1593,15 @@ export class MapEditor {
       this.clearObjects();
       this.saveFileHandle = undefined;
       this.map = createEmptyMap();
+      this.updatePlayableBounds(true);
       this.mapName.value = this.map.name;
       this.refreshStatus();
       this.savedSnapshot = this.getMapSnapshot();
       this.resetHistory();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
+    this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
+    this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => this.applyAutoBounds(), { signal: this.abort.signal });
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-library-preview"]')) button.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement), { signal: this.abort.signal });
     this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!.addEventListener("change", (event) => {
@@ -1891,6 +2042,7 @@ export class MapEditor {
     return {
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
+      bounds: { ...state.bounds },
       objects: state.objects.map((object) => ({
         data: JSON.parse(JSON.stringify(object.data)) as MapObjectData,
         root: object.root.clone(true),
@@ -1915,7 +2067,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds] };
+    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds } };
   }
 
   private updateHistoryButtons(): void {
@@ -1937,6 +2089,7 @@ export class MapEditor {
     const simplify = (state: MapEditorHistoryState) => ({
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
+      bounds: state.bounds,
       objects: state.objects.map(({ data, label }) => ({ data, label })),
     });
     if (this.historyCurrent && JSON.stringify(simplify(this.historyCurrent)) === JSON.stringify(simplify(next))) return;
@@ -1954,6 +2107,7 @@ export class MapEditor {
     this.fallingObjects.clear();
     this.mapName.value = state.mapName;
     this.map.name = state.mapName.trim() || "Untitled Map";
+    this.map.bounds = { ...state.bounds };
     for (const object of this.cloneHistoryState(state).objects) {
       object.root.userData.mapEditorId = object.data.id;
       object.root.position.set(...object.data.position);

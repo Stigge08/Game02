@@ -38,3 +38,8 @@ Run `npm start` and open the default game URL to join the `game` room. It suppor
 - Spawn choices and placement sizes: `shared/trainingRange.ts`.
 - Training panel and client scene: `src/presentation/trainingMenu.ts`, `src/main.ts`.
 - Shared gameplay rules are documented in the relevant [system pages](../INDEX.md).
+
+
+## Map Editor authoring note
+
+The local Map Editor's Training Range content check uses the unified **Spawn Point** marker only. Inherit from parent, Team 1 and Team 2 assignments are player-usable; Bot-only is a dedicated bot location and does not satisfy the Training Range player-spawn requirement. Legacy Player/Team/Bot spawn markers in imported custom-map files migrate to the unified Spawn Point type. This is an authoring compatibility check only: the live Training Range continues to use its server-owned spawn and host-control flow described above; custom maps are not yet loaded into gameplay.
