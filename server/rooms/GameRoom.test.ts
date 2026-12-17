@@ -871,7 +871,9 @@ describe("game room", () => {
       ally.x = 14;
       local.boxes.setAlive(ally.id, true, ally);
       local.boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
-      for (let step = 0; step < 60 && enemy.health === PLAYER_MAX_HEALTH; step++) local["tick"](1000 / 60);
+      expect(sentries.visible({ x: 12, y: 1.2, z: 10.8 }, { x: enemy.x, y: enemy.y + EYE_HEIGHT / 2, z: enemy.z }, placed.id),
+        "enemy must have a clear sentry firing lane after the ally moves").toBe(true);
+      for (let step = 0; step < 180 && enemy.health === PLAYER_MAX_HEALTH; step++) local["tick"](1000 / 60);
       expect(enemy.health).toBeLessThan(PLAYER_MAX_HEALTH);
       await expect.poll(() => room.state.players.get(enemy.id)?.health).toBeLessThan(PLAYER_MAX_HEALTH);
       expect(ally.health).toBe(PLAYER_MAX_HEALTH);
@@ -947,9 +949,11 @@ describe("game room", () => {
       const victimState = local.state.players.get(victim.sessionId)!;
       Object.assign(ownerState, { x: 12, y: 0, z: 12, team: 1 });
       Object.assign(victimState, { x: 14, y: 0, z: 10.8, team: 1 });
+      local.boxes.teleportPlayer(owner.sessionId, { x: 12, y: 0, z: 12 });
+      local.boxes.teleportPlayer(victim.sessionId, { x: 14, y: 0, z: 10.8 });
       const eye = { x: 12, y: EYE_HEIGHT, z: 12 };
       const placed = local["sentries"]!.place(owner.sessionId, "light", eye, { x: 12, y: 0, z: 10.8 }, 0);
-      expect(placed.ok).toBe(true);
+      expect(placed.ok, `sentry placement failed: ${placed.reason}`).toBe(true);
       const origin = { x: 12, y: 0.5, z: 10.8 }, direction = { x: 1, y: 0, z: 0 };
       expect(local["sentries"]!.cast(origin, direction, 10)?.id).toBe(placed.id);
       const target = local.sim.targets[0];
