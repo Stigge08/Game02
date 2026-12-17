@@ -208,8 +208,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
-  private readonly trainingPlayerSpawns = makeSpawnPoints("training-player", "open", SPAWN_POINTS);
-  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns));
+  private readonly trainingPlayerSpawns = makeSpawnPoints("training-player", "inherit", SPAWN_POINTS);
+  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns, { kind: "player" }));
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
@@ -1482,7 +1482,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
-      for (const spawn of eligibleSpawnPoints(spawns[team], team)) {
+      for (const spawn of eligibleSpawnPoints(spawns[team], { kind: "bot", team })) {
         if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn.position);
       }
     }
@@ -1494,7 +1494,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!actor.bot && (actor.team === 1 || actor.team === 2)) humans[actor.team]++;
     }
     const team = !this.host || humans[1] < humans[2] ? 1 : 2;
-    const replaceable = eligibleSpawnPoints(spawns[team], team).map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
+    const replaceable = eligibleSpawnPoints(spawns[team], { kind: "player", team }).map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
     const slot = replaceable.find(({ occupant }) => !occupant) ??
       replaceable.find(({ occupant }) => occupant?.bot && (!occupant.alive || occupant.downed)) ??
       replaceable.find(({ occupant }) => occupant?.bot);
