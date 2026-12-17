@@ -420,6 +420,8 @@ describe("network client", () => {
       const activeRoom = transport(client);
       roomId = activeRoom.roomId;
       playerId = client.localId;
+      const leaveCodes: number[] = [];
+      activeRoom.onLeave((code) => leaveCodes.push(code));
       client.setRuntimeMap(pendingMap);
       await wait(0);
       expect(client.status).toBe("online");
@@ -439,6 +441,10 @@ describe("network client", () => {
           roomStillRegistered: !!serverRoom,
           playerStillPresent: !!serverRoom?.state.players.has(playerId),
           playerStillReservedForReconnect: !!serverRoom?.["dropped"].has(playerId),
+          serverClientIds: serverRoom?.clients.map((entry) => entry.sessionId),
+          hasReservedSeat: serverRoom?.hasReservedSeat(playerId),
+          clientLeaveCodes: leaveCodes,
+          clientConnectionOpen: activeRoom.connection.isOpen,
         });
         await expect.poll(() => {
           const room = matchMaker.getLocalRoomById(roomId!) as GameRoom | undefined;
