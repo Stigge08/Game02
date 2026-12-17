@@ -30,8 +30,11 @@ describe("runtime map scene", () => {
     const built = await buildRuntimeMapScene(runtime, scene);
     const ground = scene.getObjectByName("runtime-map-ground") as THREE.Mesh;
     expect(ground).toBeDefined();
-    expect(ground.geometry.parameters.width).toBe(60);
-    expect(ground.geometry.parameters.height).toBe(40);
+    ground.geometry.computeBoundingBox();
+    const groundSize = new THREE.Vector3();
+    ground.geometry.boundingBox!.getSize(groundSize);
+    expect(groundSize.x).toBeCloseTo(60);
+    expect(groundSize.y).toBeCloseTo(40);
     expect(ground.position.toArray()).toEqual([0, -0.005, 0]);
     const blue = built.roots.get("blue-building")!;
     expect(blue.position.toArray()).toEqual([4, 0, 8]);
