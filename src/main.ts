@@ -65,6 +65,7 @@ import {
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
+import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
@@ -1934,6 +1935,13 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     }
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+    for (const ground of runtimeMapGroundColliders(map.bounds)) {
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
+        { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
+      );
+      if (collider) runtimeMapColliders.push(collider);
+    }
     for (const brick of nextWorld.bricks) {
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
