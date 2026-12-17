@@ -1946,10 +1946,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const id of this.state.sentries.keys()) if (!liveSentries.has(id)) this.state.sentries.delete(id);
     const baseStations = this.mode === "base-destruction" && !this.runtimeMapPhysics
       ? BASE_STATIONS.filter((station) => baseStationStanding(station, (index) => this.bricks.isIntact(index))) : [];
-    const baseMedical = this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) : undefined;
+    const medicalFeedback = new Map([
+      ...(this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) ?? [] : []),
+      ...(this.canFight() ? this.stepRuntimeMedicalStations(delta) ?? [] : []),
+    ]);
     this.medicalKits?.step(delta, this.state.players.values(),
       (position) => this.broadcast(MESSAGES.medicalKitDepleted, position),
-      (playerId, feedback) => this.sendMedicalKitFeedback(playerId, feedback?.origin ? feedback : baseMedical?.get(playerId) ?? feedback));
+      (playerId, feedback) => this.sendMedicalKitFeedback(playerId,
+        feedback?.origin ? feedback : medicalFeedback.get(playerId) ?? feedback));
     const liveMedicalKits = new Set<string>();
     for (const snapshot of this.medicalKits?.snapshots() ?? []) {
       liveMedicalKits.add(snapshot.id);
@@ -1964,8 +1968,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const stations = this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
-      : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS;
+    const runtimeAmmoStations = this.runtimeMapPhysics?.world.supplies
+      .filter((supply) => supply.supplyType === "ammo")
+      .map((supply) => ({
+        id: supply.id, x: supply.transform.position[0],
+        y: supply.transform.position[1], z: supply.transform.position[2],
+      }));
+    const stations = runtimeAmmoStations ?? (this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
+      : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS);
     this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
       if (this.dropped.has(id) || (!this.bots.has(id) && !this.clients.some((client) => client.sessionId === id))) return false;
       const entries = this.ammunitionEntries(id);
@@ -1975,7 +1985,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!player) return false;
       const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
       const baseStation = baseStations.find(({ id }) => id === source);
+      const runtimeStation = this.runtimeMapPhysics?.world.supplies.find(({ id }) => id === source);
       if (baseStation && player.team !== baseStation.team) return false;
+      if (runtimeStation && (runtimeStation.team === 1 || runtimeStation.team === 2) && player.team !== runtimeStation.team) return false;
       const station = stations.find(({ id }) => id === source);
       return station ? this.canSeePack(eye, stationSupplyPoint(station), 0) : this.canSeePack(eye, point);
     }, (id, source) => {
@@ -2164,6 +2176,30 @@ export class GameRoom extends Room<{ state: GameState }> {
       ? carried(this.stickyAmmo.get(id) ?? 0, STICKY_BOMB_CAPACITY) : undefined;
     return { player, inventory, grenades, adhesive,
       weapons: [...inventory.getAll(), grenades, adhesive ?? carried(STICKY_BOMB_CAPACITY, STICKY_BOMB_CAPACITY)] };
+  }
+
+  private stepRuntimeMedicalStations(delta: number): Map<string, MedicalKitFeedback> | undefined {
+    const stations = this.runtimeMapPhysics?.world.supplies.filter((supply) => supply.supplyType === "medical") ?? [];
+    if (!stations.length) return undefined;
+    const feedback = new Map<string, MedicalKitFeedback>();
+    for (const station of stations) {
+      const [x, y, z] = station.transform.position;
+      const origin = stationSupplyPoint({ id: station.id, x, y, z });
+      for (const player of this.state.players.values()) {
+        if ((station.team === 1 || station.team === 2) && player.team !== station.team) continue;
+        if (!player.alive || player.downed || this.dropped.has(player.id) || player.health >= PLAYER_MAX_HEALTH) continue;
+        const distance = Math.hypot(player.x - x, player.y - y, player.z - z);
+        const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
+        if (distance > MEDICAL_KIT.radius || !this.canSeePack(eye, origin, 0)) continue;
+        player.health = Math.min(PLAYER_MAX_HEALTH, player.health + MEDICAL_KIT.healingPerSecond * delta);
+        feedback.set(player.id, {
+          state: player.health >= PLAYER_MAX_HEALTH ? "full" : "healing",
+          capacity: MEDICAL_KIT.capacity[station.variant], remaining: MEDICAL_KIT.capacity[station.variant],
+          distance, origin,
+        });
+      }
+    }
+    return feedback;
   }
 
   private stepBaseMedicalStations(delta: number, stations: typeof BASE_STATIONS): Map<string, MedicalKitFeedback> | undefined {
