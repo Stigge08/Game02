@@ -1004,3 +1004,11 @@
 .map-editor-bounds-panel.is-collapsed {
   padding-bottom: 7px;
 }
+
+.map-editor-asset-source-name {
+  grid-column: 1 / -1;
+  margin: -2px 0 7px;
+  color: #9eaea0;
+  font: 9px monospace;
+  letter-spacing: .04em;
+}
