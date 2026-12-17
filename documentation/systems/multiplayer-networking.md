@@ -27,7 +27,7 @@ Never trust client-declared damage, victim IDs or final physical state. Validate
 
 - `server/app.config.ts` registers the `game`, `practice` and `checkpoint` rooms.
 - `server/rooms/GameRoom.ts` owns shared room orchestration; `PracticeRoom` and `CheckpointRoom` specialize capacity and mode.
-- `shared/playSession.ts` and `shared/checkpoint.ts` define mode identifiers and checkpoint rules/map data.
+- `shared/playSession.ts` and `shared/checkpoint.ts` define mode identifiers and checkpoint rules/map data. `shared/spawnPoints.ts` defines the engine-neutral spawn-point contract and shared eligibility/selection rules; each mode supplies its canonical positions and assignment.
 - `shared/protocol.ts` owns message names, request/response types and validation helpers; `shared/gameState.ts` owns the Colyseus schema.
 - `shared/session.ts` owns private current-session/inventory synchronization and the 30-second reservation; `shared/developmentScenarios.ts` owns repeatable fixture descriptors.
 - `src/net/networkClient.ts` connects, sends client intent and translates state patches/messages into presentation callbacks.
