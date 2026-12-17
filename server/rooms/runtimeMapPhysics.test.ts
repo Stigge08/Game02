@@ -39,6 +39,9 @@ describe("runtime map server physics", () => {
         Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
       const collider = physics.boxes.sandbox.staticColliders[brick.index];
       expect(physics.boxes.brickIndexForCollider(collider.handle)).toBe(brick.index);
+      // Rapier refreshes its scene-query broad phase during a world step; the
+      // colliders have just been created and no gameplay tick has run yet.
+      physics.boxes.sandbox.world.step();
       const hit = physics.boxes.sandbox.world.castRay(
         new RAPIER.Ray({ x: 3, y: brick.position[1], z: brick.position[2] }, { x: -1, y: 0, z: 0 }), 6, true,
       );
