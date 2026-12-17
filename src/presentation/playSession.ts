@@ -4,6 +4,7 @@ import { CHECKPOINT_MAP, CHECKPOINT_RULES, type CheckpointResult } from "../../s
 import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import type { GameState } from "../../shared/gameState";
 import { MapPreview } from "./mapPreview.js";
+import { RuntimeMapPreview } from "./runtimeMapPreview.js";
 import { DeploySelectionState } from "./deploySelection.js";
 import { parseCustomMap } from "./mapEditorData.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
@@ -38,6 +39,35 @@ function getModeId(mode: string | undefined): string {
 function runtimeModeFor(mode: string | undefined): RuntimeMapMode {
   return mode === CHECKPOINT_ROOM ? "checkpoint"
     : mode === BASE_DESTRUCTION_ROOM ? "base-destruction" : "training-range";
+}
+
+export type CustomMapCardFacts = Readonly<{
+  width: number;
+  depth: number;
+  playerSpawnCount: number;
+  botSpawnCount: number;
+}>;
+
+export function getCustomMapCardFacts(map: CustomMapData): CustomMapCardFacts {
+  const spawnMarkers = map.objects.filter((object) =>
+    object.kind === "marker" && object.markerType === "spawn-point" &&
+    object.markerConfig?.kind === "spawn-point");
+  return {
+    width: map.bounds.maxX - map.bounds.minX,
+    depth: map.bounds.maxZ - map.bounds.minZ,
+    playerSpawnCount: spawnMarkers.filter((object) =>
+      object.markerConfig?.kind === "spawn-point" && object.markerConfig.assignment !== "bot").length,
+    botSpawnCount: spawnMarkers.filter((object) =>
+      object.markerConfig?.kind === "spawn-point" && object.markerConfig.assignment === "bot").length,
+  };
+}
+
+function formatMapDimension(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function formatRuntimeMode(mode: RuntimeMapMode): string {
+  return mode.split("-").map((part) => part[0]!.toUpperCase() + part.slice(1)).join(" ");
 }
 
 export class PlaySessionMenu {
@@ -75,7 +105,8 @@ export class PlaySessionMenu {
   private readonly classSelection: HTMLElement;
   private selection = new DeploySelectionState([]);
   private readonly onDeployAvailabilityChange?: () => void;
-  private mapPreview?: MapPreview;
+  private mapPreview?: { dispose(): void };
+  private customMapPreviews: RuntimeMapPreview[] = [];
   readonly browseMode: (mode: string | undefined) => void;
   private baseRound?: GameState["round"];
   private checkpointHost = false;
@@ -154,6 +185,7 @@ export class PlaySessionMenu {
       }));
     };
     const renderCustomMapList = (previewMode: string | undefined) => {
+      this.disposeCustomMapPreviews();
       this.customMapRuntimes.clear();
       this.customMapList.replaceChildren();
       if (this.customMaps.length === 0) {
@@ -167,26 +199,88 @@ export class PlaySessionMenu {
       options.className = "custom-map-options";
       for (const map of this.customMaps) {
         const mapId = `custom:${map.id}`;
+        let runtime: RuntimeMapDefinition | undefined;
         let errorMessage = "";
         try {
-          this.customMapRuntimes.set(mapId, convertCustomMapToRuntime(map, runtimeModeFor(previewMode)));
+          runtime = convertCustomMapToRuntime(map, runtimeModeFor(previewMode));
+          this.customMapRuntimes.set(mapId, runtime);
         } catch (error) {
           errorMessage = error instanceof Error ? error.message : String(error);
         }
+        const facts = getCustomMapCardFacts(map);
+        const card = document.createElement("article");
+        card.className = "map-card custom-map-card";
+        const previewFrame = document.createElement("div");
+        previewFrame.className = "map-preview-frame";
+        const previewHost = document.createElement("div");
+        previewHost.className = "map-preview-canvas";
+        previewHost.setAttribute("role", "img");
+        previewHost.setAttribute("aria-label", runtime
+          ? `${map.name} rotating 3D custom map preview`
+          : `${map.name} preview unavailable in this mode`);
+        if (runtime) {
+          try {
+            this.customMapPreviews.push(new RuntimeMapPreview(previewHost, runtime));
+          } catch (error) {
+            previewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        } else {
+          previewHost.textContent = "NOT AVAILABLE IN THIS MODE";
+        }
+        const caption = document.createElement("span");
+        caption.className = "map-preview-caption";
+        caption.textContent = runtime ? "3D MAP PREVIEW · DRAG TO ORBIT" : "MAP PREVIEW UNAVAILABLE";
+        previewFrame.append(previewHost, caption);
+        const details = document.createElement("div");
+        details.className = "map-card-details";
+        const overline = document.createElement("div");
+        overline.className = "map-card-overline";
+        const category = document.createElement("span");
+        category.textContent = "IMPORTED CUSTOM MAP";
+        const availability = document.createElement("span");
+        availability.className = "map-selected-pill";
+        availability.textContent = runtime ? "AVAILABLE" : "UNAVAILABLE";
+        overline.append(category, availability);
+        const title = document.createElement("h3");
+        title.textContent = map.name;
+        const subtitle = document.createElement("p");
+        subtitle.textContent = runtime
+          ? `Compatible with ${formatRuntimeMode(runtime.mode)} · Stored in this browser.`
+          : `Not compatible with ${formatRuntimeMode(runtimeModeFor(previewMode))}: ${errorMessage}`;
+        const summary = document.createElement("div");
+        summary.className = "map-summary-tags";
+        summary.setAttribute("role", "list");
+        summary.setAttribute("aria-label", "Custom map dimensions and spawn capacity");
+        const labels = [
+          `${formatMapDimension(facts.width)} × ${formatMapDimension(facts.depth)} M`,
+          `${facts.playerSpawnCount} PLAYER SPAWNS`,
+          ...(facts.botSpawnCount > 0 ? [`${facts.botSpawnCount} BOT SPAWNS`] : []),
+        ];
+        for (const label of labels) {
+          const tag = document.createElement("span");
+          tag.className = "map-summary-tag";
+          tag.setAttribute("role", "listitem");
+          tag.textContent = label;
+          summary.append(tag);
+        }
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "custom-map-option";
+        button.className = "map-select-action";
         button.dataset.mapId = mapId;
-        button.disabled = !this.customMapRuntimes.has(mapId);
-        button.textContent = button.disabled
-          ? `${map.name} · NOT AVAILABLE IN THIS MODE`
-          : `${map.name} · SELECT MAP`;
-        if (errorMessage) button.title = errorMessage;
+        button.disabled = !runtime;
+        button.textContent = runtime ? "SELECT MAP" : "NOT AVAILABLE IN THIS MODE";
+        button.setAttribute("aria-controls", "class-selection");
         button.addEventListener("click", () => {
           rememberedCustomSelection = mapId;
           this.selectMap(mapId);
         });
-        options.append(button);
+        details.append(overline, title, subtitle, summary, button);
+        card.setAttribute("aria-label", runtime
+          ? `${map.name}. ${formatMapDimension(facts.width)} by ${formatMapDimension(facts.depth)} metres. ${facts.playerSpawnCount} player spawn points.`
+          : `${map.name}. Not compatible with this mode. ${errorMessage}`);
+        card.append(previewFrame, details);
+        options.append(card);
+        if (!runtime && errorMessage) button.title = errorMessage;
       }
       this.customMapList.append(heading, options);
       this.customMapList.hidden = false;
@@ -244,6 +338,7 @@ export class PlaySessionMenu {
     });
     this.changeMapButton.addEventListener("click", () => {
       selectedMapId = selectedMap.id;
+      renderCustomMapList(currentMode);
       this.changeMap(selectedMap, currentMode, this.mapPreviewHost);
     });
     this.importCustomMapButton.addEventListener("click", () => this.customMapFile.click());
@@ -303,6 +398,11 @@ export class PlaySessionMenu {
     this.restart.onclick = restartRound;
   }
 
+  private disposeCustomMapPreviews(): void {
+    for (const preview of this.customMapPreviews) preview.dispose();
+    this.customMapPreviews = [];
+  }
+
   selectMap(mapId: string, focusClass = true): void {
     if (mapId.startsWith("custom:")) {
       if (!this.showCustomMapDetails(mapId)) return;
@@ -310,6 +410,7 @@ export class PlaySessionMenu {
       this.selectedRuntimeMap = undefined;
     }
     if (!this.selection.selectMap(mapId)) return;
+    this.disposeCustomMapPreviews();
     this.mapSelection.classList.add("has-selection");
     this.customMapList.hidden = true;
     this.mapSelectionTitle.textContent = "Selected map";
@@ -344,7 +445,11 @@ export class PlaySessionMenu {
     this.mapCard.setAttribute("aria-label", `${map.name}. Imported custom ${runtime.mode} map.`);
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
-    this.mapPreviewHost.textContent = "CUSTOM MAP · 3D PREVIEW WILL BE ADDED IN THE NEXT STEP";
+    try {
+      this.mapPreview = new RuntimeMapPreview(this.mapPreviewHost, runtime);
+    } catch (error) {
+      this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
+    }
     return true;
   }
 
@@ -380,7 +485,10 @@ export class PlaySessionMenu {
     this.onDeployAvailabilityChange?.();
   }
 
-  dispose(): void { this.mapPreview?.dispose(); }
+  dispose(): void {
+    this.mapPreview?.dispose();
+    this.disposeCustomMapPreviews();
+  }
 
   rememberMode(mode: string | undefined): void {
     try {
