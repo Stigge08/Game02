@@ -59,8 +59,8 @@ export function runtimeMapRoomKey(map: RuntimeMapDefinition | undefined): string
 }
 
 
-function finiteVector(value: readonly number[]): boolean {
-  return value.length === 3 && value.every(Number.isFinite);
+function finiteVector(value: unknown): value is readonly number[] {
+  return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 }
 
 /** Validates the shared map contract before either runtime constructs world state. */
@@ -71,7 +71,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       map.name.length > RUNTIME_MAP_LIMITS.maxNameLength ||
       !["training-range", "checkpoint", "base-destruction"].includes(map.mode) ||
       !Array.isArray(map.entities) || map.entities.length > RUNTIME_MAP_LIMITS.maxEntities ||
-      !map.bounds || typeof map.bounds !== "object") {
+      !map.bounds || typeof map.bounds !== "object" || Array.isArray(map.bounds)) {
     throw new Error("Runtime map metadata or format version is invalid.");
   }
   const { minX, maxX, minZ, maxZ } = map.bounds;
@@ -81,7 +81,8 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
     throw new Error("Runtime map bounds are invalid.");
   }
   const botSpawnCount = map.entities.filter((entity) =>
-    entity.kind === "spawn-point" && entity.spawn.assignment === "bot-only").length;
+    !!entity && typeof entity === "object" && entity.kind === "spawn-point" &&
+    !!entity.spawn && entity.spawn.assignment === "bot-only").length;
   if (botSpawnCount > RUNTIME_MAP_LIMITS.maxBots) throw new Error("Runtime map exceeds the configured bot spawn limit.");
   const byId = new Map<string, RuntimeMapEntity>();
   for (const entity of map.entities) {
@@ -98,6 +99,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       throw new Error("Runtime map entity has invalid team ownership.");
     }
     if ("transform" in entity) {
+      if (!entity.transform || typeof entity.transform !== "object") throw new Error("Runtime map entity transform is invalid.");
       const { position, rotation, scale } = entity.transform;
       if (!finiteVector(position) || !finiteVector(rotation) || !finiteVector(scale) ||
           [...position, ...rotation].some((part) => Math.abs(part) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude) ||
@@ -117,7 +119,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       throw new Error("Runtime map entity position is invalid.");
     }
     if (entity.kind === "spawn-point" && (!entity.spawn || typeof entity.spawn !== "object" ||
-        typeof entity.spawn.id !== "string" || !entity.spawn.id.trim() || !entity.spawn.position ||
+        typeof entity.spawn.id !== "string" || !entity.spawn.id.trim() || entity.spawn.id.length > RUNTIME_MAP_LIMITS.maxIdLength || !entity.spawn.position || typeof entity.spawn.position !== "object" ||
         !finiteVector([entity.spawn.position.x, entity.spawn.position.y, entity.spawn.position.z]) ||
         !["inherit", "team-1", "team-2", "bot-only"].includes(entity.spawn.assignment) ||
         (entity.spawn.inheritedTeam !== undefined && entity.spawn.inheritedTeam !== 1 && entity.spawn.inheritedTeam !== 2) ||
@@ -127,17 +129,18 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
     }
     if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !AUTHORED_ASSET_IDS.has(entity.assetId) ||
         !["free", "yaw"].includes(entity.rotationConstraint))) throw new Error("Runtime asset ID is invalid.");
-    if (entity.kind === "supply" && !["standard", "upgraded"].includes(entity.variant)) throw new Error("Runtime supply variant is invalid.");
+    if (entity.kind === "supply" && (!["ammo", "medical"].includes(entity.supplyType) || !["standard", "upgraded"].includes(entity.variant))) throw new Error("Runtime supply variant is invalid.");
     if (entity.kind === "structure") {
-      if (typeof entity.profileId !== "string" || !entity.profileId.trim() || !Array.isArray(entity.components) ||
+      if (typeof entity.profileId !== "string" || !entity.profileId.trim() || entity.profileId.length > RUNTIME_MAP_LIMITS.maxIdLength || !Array.isArray(entity.components) ||
           entity.components.length === 0 || entity.components.length > RUNTIME_MAP_LIMITS.maxStructuralComponents) {
         throw new Error("Runtime structures need a profile and a bounded set of structural components.");
       }
       const componentIds = new Set<string>();
       for (const component of entity.components) {
-        if (!component || typeof component !== "object" || typeof component.id !== "string" || !component.id.trim() || componentIds.has(component.id) || !finiteVector(component.position) ||
+        if (!component || typeof component !== "object" || typeof component.id !== "string" || !component.id.trim() || component.id.length > RUNTIME_MAP_LIMITS.maxIdLength || componentIds.has(component.id) ||
+            !["support", "wall", "roof", "pane"].includes(component.kind) || !finiteVector(component.position) ||
             !finiteVector(component.size) || component.size.some((part) => part <= 0) ||
-            !component.materialId.trim() || (component.roll !== undefined && !Number.isFinite(component.roll)) ||
+            (typeof component.materialId !== "string" || !component.materialId.trim()) || (component.roll !== undefined && !Number.isFinite(component.roll)) ||
             (component.yaw !== undefined && !Number.isFinite(component.yaw)) ||
             !Number.isFinite(component.maxIntegrity) || component.maxIntegrity <= 0) {
           throw new Error("Runtime structure contains invalid structural components.");
