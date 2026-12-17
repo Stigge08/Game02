@@ -152,7 +152,35 @@ function brickAxes(brick: Brick): { axes: [number, number, number][]; half: [num
   };
 }
 
+function pitchedNeighbors(a: Brick, b: Brick, overlapZ: number): boolean {
+  const dx = b.position[0] - a.position[0], dy = b.position[1] - a.position[1];
+  const angleA = a.roll ?? 0, angleB = b.roll ?? 0;
+  const radius = (brick: Brick, axis: number) => {
+    const angle = axis - (brick.roll ?? 0);
+    return (Math.abs(Math.cos(angle)) * brick.size[0] + Math.abs(Math.sin(angle)) * brick.size[1]) / 2;
+  };
+  const axes = angleA === angleB ? [angleA, angleA + Math.PI / 2]
+    : [angleA, angleA + Math.PI / 2, angleB, angleB + Math.PI / 2];
+  const overlaps = axes.map((axis) => radius(a, axis) + radius(b, axis) -
+    Math.abs(dx * Math.cos(axis) + dy * Math.sin(axis)));
+  if (overlaps.some((overlap) => overlap < -CONTACT_TOLERANCE)) return false;
+  const xyTouch = overlaps.filter((overlap) => overlap <= CONTACT_TOLERANCE).length;
+  return overlapZ <= CONTACT_TOLERANCE ? xyTouch === 0 : xyTouch <= 1;
+}
+
 function faceConnected(a: Brick, b: Brick): boolean {
+  // Keep the original, tested adjacency path for existing upright/rolled official structures.
+  // The full 3D separating-axis test is only needed when the new Y-axis building rotation is used.
+  if (!a.yaw && !b.yaw) {
+    const ba = brickBounds(a), bb = brickBounds(b);
+    const x = Math.min(ba.maxX, bb.maxX) - bb.minX;
+    const y = Math.min(ba.maxY, bb.maxY) - Math.max(ba.minY, bb.minY);
+    const z = Math.min(ba.maxZ, bb.maxZ) - Math.max(ba.minZ, bb.minZ);
+    if (y < -CONTACT_TOLERANCE || z < -CONTACT_TOLERANCE) return false;
+    if (a.roll || b.roll) return pitchedNeighbors(a, b, z);
+    const faceAxes = Number(x <= CONTACT_TOLERANCE) + Number(y <= CONTACT_TOLERANCE) + Number(z <= CONTACT_TOLERANCE);
+    return faceAxes === 1;
+  }
   const aa = brickAxes(a), bb = brickAxes(b);
   const delta = [b.position[0] - a.position[0], b.position[1] - a.position[1], b.position[2] - a.position[2]];
   const axes = [...aa.axes, ...bb.axes].filter((axis, index, all) =>
