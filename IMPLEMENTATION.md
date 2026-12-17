@@ -820,3 +820,8 @@ Implemented on `feature/global-unified-spawn-system`.
 - Enabled the existing server-authoritative Training Range host actions in imported Training Range rooms. The first human player is host, non-host requests are rejected, and host ownership transfers when the host finally leaves.
 - Imported Training Range physics now provisions the same disabled barrel pool used by the official range, so host-spawned wooden and explosive barrels work without adding those props to Checkpoint or Base Destruction maps.
 - Freeze now pauses bot simulation in imported Training Range rooms as well as the official range. Automated verification and owner browser testing are pending.
+
+### Legacy target fixture prop isolation
+
+- The `legacy-targets` development fixture retains its target roster but explicitly uses an empty physics-box list instead of inheriting the standard Training Range boxes and barrels.
+- Added a focused regression assertion. Automated tests, type-check and build have not yet been run for this increment.
