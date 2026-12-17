@@ -35,6 +35,6 @@ const content = [
   ...imports.map(({ alias, id }) => `  ${JSON.stringify(id)}: { id: ${JSON.stringify(id)}, components: ${alias} },`),
   "});",
   "",
-].join("\\n");
+].join("\n");
 await writeFile(output, content, "utf8");
 console.log(`Generated ${imports.length} authored structural profiles.`);
