@@ -454,19 +454,21 @@ describe("game room", () => {
     try {
       expect(host.state.training.host).toBe(host.sessionId);
       expect(local.boxes.indexOf("training-barrel-explosive-0")).toBeGreaterThanOrEqual(0);
+      host.send(MESSAGES.pose, { ...pose, x: 0, z: 4 });
+      await expect.poll(() => local.state.players.get(host.sessionId)?.z).toBe(4);
 
       const denied = vi.fn();
       guest.onMessage(MESSAGES.sparringNotice, denied);
-      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point: { x: 0, y: 0, z: 8 } });
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point: { x: 0, y: 0, z: -4 } });
       await expect.poll(() => denied.mock.calls.length).toBe(1);
       expect(host.state.training.mirror).toBe(false);
 
-      host.send(MESSAGES.trainingAction, { kind: "spawn", item: "standing-enemy", classId: "recon", point: { x: 0, y: 0, z: -6 } });
+      host.send(MESSAGES.trainingAction, { kind: "spawn", item: "standing-enemy", classId: "recon", point: { x: 0, y: 0, z: -2 } });
       await expect.poll(() => [...local.state.players.values()].filter(actor => actor.bot).length).toBe(1);
       const bot = [...local.state.players.values()].find(actor => actor.bot)!;
       expect(bot).toMatchObject({ team: 2, classId: "recon" });
 
-      host.send(MESSAGES.trainingAction, { kind: "spawn", item: "explosive-barrel", point: { x: 2, y: 0, z: -6 } });
+      host.send(MESSAGES.trainingAction, { kind: "spawn", item: "explosive-barrel", point: { x: 2, y: 0, z: -2 } });
       const barrelIndex = local.boxes.indexOf("training-barrel-explosive-0");
       await expect.poll(() => local.boxes!.snapshot(barrelIndex).active).toBe(true);
       const botStep = vi.spyOn(SparringBrain.prototype, "step");
