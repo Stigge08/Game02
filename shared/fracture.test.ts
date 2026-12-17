@@ -12,7 +12,7 @@ import {
   fractureComponent,
   fractureStructure,
 } from "./fracture.js";
-import { SMALL_REMNANT_MAX_BRICKS } from "./rubble.js";
+import { rotateRubbleVector, SMALL_REMNANT_MAX_BRICKS } from "./rubble.js";
 import { ARENA_STRUCTURE, RANGE_COVER, RANGE_PERIMETER, TEST_STRUCTURE, type StructuralComponent } from "./structures.js";
 
 const wall: StructuralComponent = {
@@ -41,6 +41,15 @@ describe("brick fracture grid", () => {
     expect(connectedGroups(buildingBricks.map(({ index }) => index), adjacency)).toHaveLength(3);
   });
 });
+
+  it("composes local component roll before the building's world yaw", () => {
+    const brick = fractureComponent({ ...wall, roll: Math.PI / 2, yaw: Math.PI / 2 })[0];
+    const orientation = brickColliderBounds(brick).oriented!;
+    const localUp = rotateRubbleVector({ x: 0, y: 1, z: 0 }, orientation);
+    expect(localUp.x).toBeCloseTo(0);
+    expect(localUp.y).toBeCloseTo(0);
+    expect(localUp.z).toBeCloseTo(1);
+  });
 
   it("fractures upright buildings with world-space yaw and oriented brick colliders", () => {
     const rotated = fractureComponent({ ...wall, yaw: Math.PI / 2 });
