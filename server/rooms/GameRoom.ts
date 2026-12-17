@@ -1958,7 +1958,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const id of this.state.sentries.keys()) if (!liveSentries.has(id)) this.state.sentries.delete(id);
     const baseStations = this.mode === "base-destruction" && !this.runtimeMapPhysics
       ? BASE_STATIONS.filter((station) => baseStationStanding(station, (index) => this.bricks.isIntact(index))) : [];
-    const medicalFeedback = new Map([
+    const medicalFeedback = new Map<string, MedicalKitFeedback>([
       ...(this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) ?? [] : []),
       ...(this.canFight() ? this.stepRuntimeMedicalStations(delta) ?? [] : []),
     ]);
