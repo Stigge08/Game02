@@ -1,5 +1,15 @@
 # Implementation Status
 
+## Map Editor unified spawn points and compact panels
+
+- Added a single Spawn Point marker, removing Player Spawn, Team 1 Spawn, Team 2 Spawn and Bot Spawn as separate placement tools.
+- Spawn assignment defaults to Inherit from parent and can be set to Team 1, Team 2 or Bot-only. Inherited assignment resolves the parent hierarchy's Team Ownership. Team spawn points are available to both human players and bots on that team; Bot-only points are an optional dedicated bot location with configurable bot team/class.
+- Training Range authoring readiness now requires any spawn point. Checkpoint and Base Destruction require effective Team 1 and Team 2 spawn points; Bot-only points do not satisfy team spawn requirements.
+- Map format v6 migrates legacy player/team/bot spawn markers while preserving their intent: Player becomes inherited, Team 1/2 remain assigned, and Bot becomes Bot-only with its existing team/class.
+- Added independent minimize controls to the Playable Bounds overlay and Gameplay Settings section. New editor tool/settings panels should always be independently minimizable.
+- Automated tests were added/updated for migration, spawn assignment validation, inherited team compatibility and Bot-only compatibility. They have not yet been executed; type-check, build and browser review remain pending.
+
+
 ## Map Editor automatic playable bounds
 
 - Added map-file format v5 bounds data with automatic/manual mode, min/max X/Z and configurable padding. Existing v1-v4 map files migrate to automatic defaults; invalid bounds are rejected.
