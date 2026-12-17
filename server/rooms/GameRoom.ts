@@ -130,6 +130,7 @@ import {
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
+import { chooseSpawnPoint, makeSpawnPoints, type SpawnPoint } from "../../shared/spawnPoints.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -207,7 +208,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
-  pickSpawn = () => SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+  private readonly trainingPlayerSpawns = makeSpawnPoints("training-player", "open", SPAWN_POINTS);
+  pickSpawn = () => chooseSpawnPoint(this.trainingPlayerSpawns);
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
@@ -1456,14 +1458,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, standing });
   }
 
-  private get objectiveSpawns() {
-    if (this.mode === "base-destruction") return BASE_SPAWNS;
-    if (this.mode === "checkpoint") return CHECKPOINT_SPAWNS;
+  private get objectiveSpawns(): Readonly<Record<Team, readonly SpawnPoint[]>> | undefined {
+    if (this.mode === "base-destruction") return {
+      1: makeSpawnPoints("base-team-1", 1, BASE_SPAWNS[1]),
+      2: makeSpawnPoints("base-team-2", 2, BASE_SPAWNS[2]),
+    };
+    if (this.mode === "checkpoint") return {
+      1: makeSpawnPoints("checkpoint-team-1", 1, CHECKPOINT_SPAWNS[1]),
+      2: makeSpawnPoints("checkpoint-team-2", 2, CHECKPOINT_SPAWNS[2]),
+    };
   }
 
-  private objectiveSlotOccupant(spawn: Vec3): PlayerState | undefined {
+  private objectiveSlotOccupant(spawn: SpawnPoint): PlayerState | undefined {
     for (const [id, point] of this.actorSpawns) {
-      if (point === spawn) return this.state.players.get(id);
+      if (point === spawn.position) return this.state.players.get(id);
     }
   }
 
@@ -1471,16 +1479,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     return !this.state.round.winner && (this.mode !== "base-destruction" || this.baseRemaining(team) > 0);
   }
 
-  private fillObjectiveBotSlots(spawns: Record<Team, readonly Vec3[]>): void {
+  private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
       for (const spawn of spawns[team]) {
-        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn);
+        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn.position);
       }
     }
   }
 
-  private assignObjectiveSlot(player: PlayerState, spawns: Record<Team, readonly Vec3[]>): void {
+  private assignObjectiveSlot(player: PlayerState, spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     const humans = { 1: 0, 2: 0 };
     for (const actor of this.state.players.values()) {
       if (!actor.bot && (actor.team === 1 || actor.team === 2)) humans[actor.team]++;
@@ -1497,8 +1505,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const alive = this.canSpawnInObjectiveSlot(team);
     const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
-    Object.assign(player, slot.spawn, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
-    this.actorSpawns.set(player.id, slot.spawn);
+    Object.assign(player, slot.spawn.position, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
+    this.actorSpawns.set(player.id, slot.spawn.position);
     if (!this.host) this.state.round.host = this.host = player.id;
   }
 
