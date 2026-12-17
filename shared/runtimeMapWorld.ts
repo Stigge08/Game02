@@ -3,6 +3,7 @@ import { brickAdjacency, brickColliderBounds, BrickIntegrity, fractureMapStructu
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "./runtimeMap.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 import type { StructuralComponent } from "./structures.js";
+import { BARREL_HEIGHT, BARREL_RADIUS } from "./barrels.js";
 
 export type RuntimeMapWorld = Readonly<{
   map: RuntimeMapDefinition;
@@ -17,6 +18,7 @@ export type RuntimeMapWorld = Readonly<{
   objectives: readonly Extract<RuntimeMapEntity, { kind: "objective" }>[];
   supplies: readonly Extract<RuntimeMapEntity, { kind: "supply" }>[];
   assets: readonly Extract<RuntimeMapEntity, { kind: "asset" }>[];
+  barrels: readonly Readonly<{ id: string; kind: "wooden" | "explosive"; position: readonly [number, number, number]; radius: number; height: number }>[];
 }>;
 
 function transformStructureComponents(
@@ -87,5 +89,17 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     objectives: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "objective" }> => entity.kind === "objective"),
     supplies: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "supply" }> => entity.kind === "supply"),
     assets: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "asset" }> => entity.kind === "asset"),
+    barrels: map.entities.flatMap((entity) => {
+      if (entity.kind !== "asset" || (entity.assetId !== "barrel-wooden" && entity.assetId !== "barrel-explosive")) return [];
+      const [sx, sy, sz] = entity.transform.scale.map(Math.abs);
+      const height = BARREL_HEIGHT * sy;
+      return [{
+        id: entity.id,
+        kind: entity.assetId === "barrel-explosive" ? "explosive" as const : "wooden" as const,
+        position: [entity.transform.position[0], entity.transform.position[1] + height / 2, entity.transform.position[2]] as const,
+        radius: BARREL_RADIUS * Math.max(sx, sz),
+        height,
+      }];
+    }),
   };
 }
