@@ -45,6 +45,7 @@ import { isSentryVariant, type SentryFeedback, type SentryRequest, type SentrySn
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getLauncher, getPrimaryWeapon, type LauncherId, type PrimaryWeaponId } from "../../shared/weapons.js";
 import type { TrainingAction } from "../../shared/trainingRange.js";
+import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../../shared/runtimeMap.js";
 
 export type BrickUpdate = { index: number; value: number };
 
@@ -228,6 +229,7 @@ export class NetworkClient implements NetworkPort {
   private rehydrate?: () => void;
   private replaying = false;
   private readonly events: NetworkEvents;
+  private runtimeMap?: RuntimeMapDefinition;
   private recoveryDeadline?: ReturnType<typeof setTimeout>;
   private readonly incarnation = globalThis.crypto?.randomUUID?.() ??
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -255,6 +257,14 @@ export class NetworkClient implements NetworkPort {
         };
       },
     });
+  }
+
+  setRuntimeMap(map: RuntimeMapDefinition | undefined): void {
+    if (this.room || this.statusValue === "connecting" || this.statusValue === "synchronizing" || this.statusValue === "online") {
+      throw new Error("Select the runtime map before connecting to a game session.");
+    }
+    this.runtimeMap = map;
+    this.clearSession();
   }
 
   get snapshot(): SessionSnapshot | undefined { return this.snapshotValue; }
@@ -425,7 +435,11 @@ export class NetworkClient implements NetworkPort {
       const client = new Client(this.url);
       const room = stored
         ? await client.reconnect<GameState>(stored.token)
-        : await client.joinOrCreate<GameState>(this.roomName, { scenario: this.options.scenario ?? "standard" });
+        : await client.joinOrCreate<GameState>(this.roomName, {
+          scenario: this.options.scenario ?? "standard",
+          runtimeMap: this.runtimeMap,
+          runtimeMapId: runtimeMapRoomKey(this.runtimeMap),
+        });
       if (generation !== this.generation) { await room.leave(); return; }
       this.room = room;
       this.resumedValue = !!stored;
@@ -452,7 +466,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   private sessionScope(): string {
-    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard"]);
+    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard", runtimeMapRoomKey(this.runtimeMap)]);
   }
 
   private readSession(): { token: string } | undefined {
