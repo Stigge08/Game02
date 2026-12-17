@@ -1516,6 +1516,15 @@ export class GameRoom extends Room<{ state: GameState }> {
     return !this.state.round.winner && (this.mode !== "base-destruction" || this.baseRemaining(team) > 0);
   }
 
+  private fillRuntimeTrainingBots(): void {
+    if (!this.runtimeMapPhysics || this.mode !== "range") return;
+    const spawns = this.runtimeMapPhysics.world.spawnPoints.filter((spawn) => spawn.assignment === "bot-only");
+    for (const spawn of spawns) {
+      if (this.objectiveSlotOccupant(spawn)) continue;
+      this.addBot(spawn.botTeam ?? 2, spawn.position, spawn.botClassId ?? "assault");
+    }
+  }
+
   private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
@@ -2376,7 +2385,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
     const spawns = this.objectiveSpawns;
     if (spawns) this.assignObjectiveSlot(player, spawns);
-    else if (this.mode === "range") Object.assign(player, this.pickSpawn());
+    else if (this.mode === "range") Object.assign(player, this.pickSpawn(), this.runtimeMapDefinition ? { team: 1 } : {});
     else {
       this.host = client.sessionId;
       player.team = 1;
@@ -2386,6 +2395,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (this.trainingCombat) player.team = 1;
     }
     this.addActor(player);
+    if (this.runtimeMapDefinition && this.mode === "range") this.fillRuntimeTrainingBots();
     if (this.standardTraining && !this.trainingStarted) {
       this.trainingStarted = true;
       if (GameRoom.seedTraining) this.seedTrainingRange();
