@@ -5,7 +5,7 @@ import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } 
 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
-  structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Mesh>>;
+  structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Object3D>>;
   setStructuralComponentVisible(entityId: string, componentId: string, visible: boolean): void;
   dispose(): void;
 }>;
@@ -27,16 +27,17 @@ function applyTransform(root: THREE.Object3D, transform: {
 
 function createStructureVisual(entity: Extract<RuntimeMapEntity, { kind: "structure" }>): {
   root: THREE.Group;
-  components: Map<string, THREE.Mesh>;
+  components: Map<string, THREE.Object3D>;
 } {
   const root = new THREE.Group();
   root.name = "runtime-structure-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
   applyTransform(root, entity.transform);
-  const components = new Map<string, THREE.Mesh>();
+  const components = new Map<string, THREE.Object3D>();
   for (const component of entity.components) {
     const geometry = new THREE.BoxGeometry(...component.size);
-    const color = component.kind === "pane" ? componentColors.pane : teamColors[entity.team];
+    const teamColor = entity.team === 1 || entity.team === 2 ? teamColors[entity.team] : 0x92979b;
+    const color = component.kind === "pane" ? componentColors.pane : teamColor;
     const material = new THREE.MeshToonMaterial({
       color: component.kind === "pane" ? color : new THREE.Color(color).lerp(new THREE.Color(componentColors[component.kind]), 0.35),
       transparent: component.kind === "pane",
@@ -98,7 +99,7 @@ export async function buildRuntimeMapScene(
 ): Promise<RuntimeMapScene> {
   validateRuntimeMap(map);
   const roots = new Map<string, THREE.Object3D>();
-  const structuralComponents = new Map<string, ReadonlyMap<string, THREE.Mesh>>();
+  const structuralComponents = new Map<string, ReadonlyMap<string, THREE.Object3D>>();
   const ownedResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }> = [];
   const added: THREE.Object3D[] = [];
 
@@ -111,25 +112,51 @@ export async function buildRuntimeMapScene(
   };
 
   try {
+    // Load authored GLB visuals first so structural profiles can bind to their named Blender meshes.
     for (const entity of map.entities) {
-      if (entity.kind === "group" || entity.kind === "spawn-point") continue;
+      if (entity.kind !== "asset") continue;
+      const asset = ASSET_CATALOG.find((item) => item.id === entity.assetId);
+      if (!asset?.url) throw new Error("Runtime map asset is unavailable: " + entity.assetId);
+      const gltf = await loader.loadAsync(asset.url);
+      const root = gltf.scene.clone(true);
+      root.name = "runtime-asset-" + entity.id;
+      root.userData.runtimeEntityId = entity.id;
+      applyTransform(root, entity.transform);
+      if (entity.rotationConstraint === "yaw") {
+        root.rotation.x = 0;
+        root.rotation.z = 0;
+      }
+      roots.set(entity.id, root);
+      scene.add(root);
+      added.push(root);
+    }
+
+    for (const entity of map.entities) {
+      if (entity.kind === "group" || entity.kind === "spawn-point" || entity.kind === "asset") continue;
       let root: THREE.Object3D;
-      if (entity.kind === "asset") {
-        const asset = ASSET_CATALOG.find((item) => item.id === entity.assetId);
-        if (!asset?.url) throw new Error("Runtime map asset is unavailable: " + entity.assetId);
-        const gltf = await loader.loadAsync(asset.url);
-        root = gltf.scene.clone(true);
-        root.name = "runtime-asset-" + entity.id;
-        root.userData.runtimeEntityId = entity.id;
-        applyTransform(root, entity.transform);
-        if (entity.rotationConstraint === "yaw") {
-          root.rotation.x = 0;
-          root.rotation.z = 0;
+      if (entity.kind === "structure") {
+        const visual = entity.visualEntityId ? roots.get(entity.visualEntityId) : undefined;
+        if (visual) {
+          const components = new Map<string, THREE.Object3D>();
+          const nodes = new Map<string, THREE.Object3D>();
+          visual.traverse((node) => {
+            if (node.name) nodes.set(node.name, node);
+            const componentId = node.userData.structuralComponentId;
+            if (typeof componentId === "string") nodes.set(componentId, node);
+          });
+          for (const component of entity.components) {
+            const node = nodes.get(component.id);
+            if (node) components.set(component.id, node);
+          }
+          if (components.size === entity.components.length) {
+            structuralComponents.set(entity.id, components);
+            roots.set(entity.id, visual);
+            continue;
+          }
         }
-      } else if (entity.kind === "structure") {
-        const visual = createStructureVisual(entity);
-        root = visual.root;
-        structuralComponents.set(entity.id, visual.components);
+        const visualFallback = createStructureVisual(entity);
+        root = visualFallback.root;
+        structuralComponents.set(entity.id, visualFallback.components);
         root.traverse((node) => {
           if (node instanceof THREE.Mesh) ownedResources.push({ geometry: node.geometry, material: node.material });
         });
@@ -148,6 +175,7 @@ export async function buildRuntimeMapScene(
       scene.add(root);
       added.push(root);
     }
+
   } catch (error) {
     cleanup();
     throw error;
