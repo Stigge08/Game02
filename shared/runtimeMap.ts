@@ -73,6 +73,11 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
   }
   const byId = new Map<string, RuntimeMapEntity>();
   for (const entity of map.entities) {
+    if (!entity || typeof entity !== "object" || Array.isArray(entity) ||
+        typeof entity.kind !== "string" ||
+        !["group", "asset", "structure", "spawn-point", "supply", "objective"].includes(entity.kind)) {
+      throw new Error("Runtime map contains an unsupported entity.");
+    }
     if (typeof entity.id !== "string" || !entity.id.trim() || entity.id.length > RUNTIME_MAP_LIMITS.maxIdLength || byId.has(entity.id)) {
       throw new Error("Runtime map entity IDs must be non-empty, bounded and unique.");
     }
@@ -99,11 +104,12 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
     if ("position" in entity && !finiteVector(entity.position)) {
       throw new Error("Runtime map entity position is invalid.");
     }
-    if (entity.kind === "spawn-point" && (!finiteVector([entity.spawn.position.x, entity.spawn.position.y, entity.spawn.position.z]) ||
+    if (entity.kind === "spawn-point" && (!entity.spawn || typeof entity.spawn !== "object" || !entity.spawn.position ||
+        !finiteVector([entity.spawn.position.x, entity.spawn.position.y, entity.spawn.position.z]) ||
         !["inherit", "team-1", "team-2", "bot-only"].includes(entity.spawn.assignment))) {
       throw new Error("Runtime spawn point data is invalid.");
     }
-    if (entity.kind === "asset" && !entity.assetId.trim()) throw new Error("Runtime asset ID is invalid.");
+    if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !entity.assetId.trim())) throw new Error("Runtime asset ID is invalid.");
     if (entity.kind === "supply" && !["standard", "upgraded"].includes(entity.variant)) throw new Error("Runtime supply variant is invalid.");
     if (entity.kind === "structure") {
       if (typeof entity.profileId !== "string" || !entity.profileId.trim() || !Array.isArray(entity.components) ||
@@ -112,7 +118,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       }
       const componentIds = new Set<string>();
       for (const component of entity.components) {
-        if (!component.id.trim() || componentIds.has(component.id) || !finiteVector(component.position) ||
+        if (!component || typeof component !== "object" || typeof component.id !== "string" || !component.id.trim() || componentIds.has(component.id) || !finiteVector(component.position) ||
             !finiteVector(component.size) || component.size.some((part) => part <= 0) ||
             !component.materialId.trim() || (component.roll !== undefined && !Number.isFinite(component.roll)) ||
             (component.yaw !== undefined && !Number.isFinite(component.yaw)) ||
