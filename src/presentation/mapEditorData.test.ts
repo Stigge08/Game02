@@ -6,7 +6,9 @@ const marker = (id: string, markerType: GameplayMarkerType, markerConfig?: MapOb
   id, kind: "marker", markerType, ...(markerConfig ? { markerConfig } : {}), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
 });
 const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" | "bot" = "inherit"): MapObjectData =>
-  marker(id, "spawn-point", { kind: "spawn-point", assignment, botTeam: 1, classId: "assault" });
+  marker(id, "spawn-point", assignment === "bot"
+    ? { kind: "spawn-point", assignment: "bot", botTeam: 1, classId: "assault" }
+    : { kind: "spawn-point", assignment });
 
 describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
@@ -170,7 +172,7 @@ describe("custom map file data", () => {
     ]);
     expect(modes.find((mode) => mode.id === "checkpoint")?.missingRequirements)
       .toContain("Add a Team 1 spawn point (or place one inside a Team 1 group).");
-    expect(modes.find((mode) => mode.id === "training-range")?.compatible).toBe(true);
+    expect(modes.find((mode) => mode.id === "training-range")?.compatible).toBe(false);
   });
 
   it("round-trips placed asset and spawn transforms", () => {
