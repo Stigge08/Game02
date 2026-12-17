@@ -3308,9 +3308,53 @@ button {
   gap: 12px;
 }
 .custom-map-card {
+  position: relative;
+  display: block;
   border-color: #d8f5a744;
+}
+.custom-map-select-surface {
+  display: grid;
+  grid-template-columns: min(36%, 260px) minmax(0, 1fr);
+  min-width: 0;
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+  transition: background 160ms ease;
+}
+.custom-map-select-surface:not([aria-disabled="true"]):hover,
+.custom-map-select-surface:not([aria-disabled="true"]):focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: -2px;
+  background: #1b2b27;
+}
+.custom-map-select-surface:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: -3px;
+}
+.custom-map-select-surface[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.custom-map-remove {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d98b76;
+  background: #241a19;
+  color: #f0ad98;
+  cursor: pointer;
+  font: 800 8px var(--mono);
+  letter-spacing: .1em;
+}
+.custom-map-remove:hover,
+.custom-map-remove:focus-visible {
+  border-color: #ffb39a;
+  background: #3a2420;
+  color: #fff0e8;
+}
+.custom-map-remove:focus-visible {
+  outline: 2px solid #ffb39a;
+  outline-offset: 2px;
 }
 .custom-map-card .map-card-details {
   gap: 10px;
