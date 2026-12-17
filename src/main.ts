@@ -1001,7 +1001,6 @@ sessionMenu = new PlaySessionMenu(getElement, playMode,
     if (sessionMenuReady) updateConnectionControls();
   }, (runtimeMap) => network?.setRuntimeMap(runtimeMap));
 sessionMenuReady = true;
-updateConnectionControls();
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
 let physicsPlayer: PhysicsPlayerPort | undefined;
@@ -1286,6 +1285,7 @@ function updateConnectionControls(): void {
   connectionStatus.classList.toggle("visually-hidden", !guidance && !networkDetail);
   if (connectionStatus.textContent !== announcement) connectionStatus.textContent = announcement;
 }
+updateConnectionControls();
 async function startFreshSession(): Promise<void> {
   hasDeployed = false;
   if (!physicsReady || !network) {
