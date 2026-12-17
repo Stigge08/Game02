@@ -3,6 +3,7 @@ import { createEmptyMap } from "./mapEditorData";
 import {
   CUSTOM_MAP_LIBRARY_KEY,
   loadCustomMapLibrary,
+  removeCustomMapFromLibrary,
   saveCustomMapToLibrary,
 } from "./customMapLibrary";
 
@@ -30,6 +31,27 @@ describe("custom map library", () => {
     saveCustomMapToLibrary(storage, map);
     saveCustomMapToLibrary(storage, { ...map, name: "Updated" });
     expect(loadCustomMapLibrary(storage)).toMatchObject([{ id: map.id, name: "Updated" }]);
+  });
+
+  it("removes only the requested imported map and preserves the rest", () => {
+    const storage = memoryStorage();
+    const first = createEmptyMap("First");
+    const second = createEmptyMap("Second");
+    saveCustomMapToLibrary(storage, first);
+    saveCustomMapToLibrary(storage, second);
+
+    expect(removeCustomMapFromLibrary(storage, first.id)).toMatchObject([
+      { id: second.id, name: "Second" },
+    ]);
+    expect(loadCustomMapLibrary(storage)).toMatchObject([{ id: second.id, name: "Second" }]);
+  });
+
+  it("leaves the library unchanged when the requested map does not exist", () => {
+    const storage = memoryStorage();
+    const map = createEmptyMap("Keep");
+    saveCustomMapToLibrary(storage, map);
+
+    expect(removeCustomMapFromLibrary(storage, "missing")).toMatchObject([{ id: map.id }]);
   });
 
   it("skips invalid entries without losing valid imported maps", () => {
