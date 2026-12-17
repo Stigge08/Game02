@@ -46,10 +46,10 @@ describe("Checkpoint round", () => {
   });
 
   it("uses authored objective position, radius and occupancy height", () => {
-    const objective = { x: 12, z: -7, radius: 8, occupancyHeight: 3 };
+    const objective = { x: 12, y: 2, z: -7, radius: 8, occupancyHeight: 3 };
     const round = new CheckpointRound(objective);
-    const inside = actor(1, { x: objective.x + objective.radius, z: objective.z });
-    const outsideHeight = actor(2, { x: objective.x, z: objective.z, y: objective.occupancyHeight + 0.1 });
+    const inside = actor(1, { x: objective.x + objective.radius, y: objective.y, z: objective.z });
+    const outsideHeight = actor(2, { x: objective.x, z: objective.z, y: objective.y + objective.occupancyHeight + 0.1 });
     expect(round.step(captureSeconds / 2, [inside, outsideHeight])).toMatchObject({
       owner: 0, capturingTeam: 1, captureProgress: 0.5, contested: false,
     });
