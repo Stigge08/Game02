@@ -19,6 +19,8 @@ export const RUNTIME_MAP_LIMITS = Object.freeze({
   maxScaleMagnitude: 1_000,
   minScaleMagnitude: 1e-4,
   maxStructuralComponents: 8_192,
+  maxBots: 16,
+  maxBotsPerTeam: 8,
 });
 
 export type RuntimeMapMode = "training-range" | "checkpoint" | "base-destruction";
