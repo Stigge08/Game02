@@ -871,7 +871,7 @@ describe("game room", () => {
       ally.x = 14;
       local.boxes.setAlive(ally.id, true, ally);
       local.boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
-      expect(sentries.visible({ x: 12, y: 1.2, z: 10.8 }, { x: enemy.x, y: enemy.y + EYE_HEIGHT / 2, z: enemy.z }, placed.id),
+      expect(sentries.visible({ x: 12, y: 1.2, z: 10.8 }, { x: enemy.x, y: enemy.y + EYE_HEIGHT / 2, z: enemy.z + 0.5 }, placed.id),
         "enemy must have a clear sentry firing lane after the ally moves").toBe(true);
       for (let step = 0; step < 180 && enemy.health === PLAYER_MAX_HEALTH; step++) local["tick"](1000 / 60);
       expect(enemy.health).toBeLessThan(PLAYER_MAX_HEALTH);
