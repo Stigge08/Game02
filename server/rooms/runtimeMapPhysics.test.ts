@@ -34,7 +34,9 @@ describe("runtime map server physics", () => {
     try {
       expect(physics.world.bricks.length).toBeGreaterThan(0);
       expect(physics.shotBlockers).toHaveLength(physics.world.brickColliders.length);
-      const brick = physics.world.bricks[0];
+      const brick = physics.world.bricks.reduce((best, candidate) =>
+        Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
+        Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
       const collider = physics.boxes.sandbox.staticColliders[brick.index];
       expect(physics.boxes.brickIndexForCollider(collider.handle)).toBe(brick.index);
       const hit = physics.boxes.sandbox.world.castRay(
@@ -57,9 +59,7 @@ describe("runtime map server physics", () => {
       physics.boxes.setBrickIntact(brick.index, false);
       expect(physics.boxes.isBrickIntact(brick.index)).toBe(false);
       expect(physics.boxes.brickBlastExposed(origin, brick.index, { x: 0, y: 1, z: 0 })).toBe(false);
-      const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray(origin, { x: 0, y: 0, z: -1 }), 6, true,
-        undefined, undefined, undefined, undefined,
-        (candidate) => physics.boxes.sandbox.isColliderEnabled(candidate.handle));
+      const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray(origin, { x: 0, y: 0, z: -1 }), 6, true);
       expect(hit).toBeNull();
     } finally {
       physics.dispose();
