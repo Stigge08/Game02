@@ -5,7 +5,7 @@ import type { CheckpointResult } from "./checkpoint.js";
 import type { LauncherId, PrimaryWeaponId } from "./weapons.js";
 import type { RuntimeMapDefinition } from "./runtimeMap.js";
 
-export const SESSION_VERSION = 2;
+export const SESSION_VERSION = 3;
 export const RECONNECT_SECONDS = 30;
 export const SESSION_MESSAGES = {
   synchronize: "session-synchronize",
