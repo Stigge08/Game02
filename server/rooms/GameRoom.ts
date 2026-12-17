@@ -131,7 +131,7 @@ import {
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
-import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
+import { chooseSpawnPoint, eligibleSpawnPoints, eligibleTrainingRangeSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
 import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
@@ -215,7 +215,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
   private runtimeMapDefinition?: RuntimeMapDefinition;
   private runtimeMapPhysics?: RuntimeMapPhysics;
-  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.runtimeMapPhysics?.world.spawnPoints ?? this.trainingPlayerSpawns, { kind: "player" }));
+  pickSpawn = () => chooseSpawnPoint(eligibleTrainingRangeSpawnPoints(this.runtimeMapPhysics?.world.spawnPoints ?? this.trainingPlayerSpawns));
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
