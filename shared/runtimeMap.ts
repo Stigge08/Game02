@@ -1,6 +1,19 @@
 import type { StructuralComponent } from "./structures.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 
+export const RUNTIME_MAP_FORMAT_VERSION = 1;
+export const RUNTIME_MAP_LIMITS = Object.freeze({
+  maxSerializedBytes: 1_048_576,
+  maxEntities: 4_096,
+  maxIdLength: 128,
+  maxNameLength: 96,
+  maxBoundsExtent: 10_000,
+  maxCoordinateMagnitude: 10_000,
+  maxScaleMagnitude: 1_000,
+  minScaleMagnitude: 1e-4,
+  maxStructuralComponents: 8_192,
+});
+
 export type RuntimeMapMode = "training-range" | "checkpoint" | "base-destruction";
 export type RuntimeMapTransform = Readonly<{
   position: readonly [number, number, number];
@@ -31,24 +44,36 @@ function finiteVector(value: readonly number[]): boolean {
 
 /** Validates the shared map contract before either runtime constructs world state. */
 export function validateRuntimeMap(map: RuntimeMapDefinition): void {
-  if (map.formatVersion !== 1 || !map.id.trim() || !map.name.trim() ||
-      !["training-range", "checkpoint", "base-destruction"].includes(map.mode)) {
+  if (!map || typeof map !== "object" || Array.isArray(map) ||
+      map.formatVersion !== RUNTIME_MAP_FORMAT_VERSION || typeof map.id !== "string" || !map.id.trim() ||
+      map.id.length > RUNTIME_MAP_LIMITS.maxIdLength || typeof map.name !== "string" || !map.name.trim() ||
+      map.name.length > RUNTIME_MAP_LIMITS.maxNameLength ||
+      !["training-range", "checkpoint", "base-destruction"].includes(map.mode) ||
+      !Array.isArray(map.entities) || map.entities.length > RUNTIME_MAP_LIMITS.maxEntities ||
+      !map.bounds || typeof map.bounds !== "object") {
     throw new Error("Runtime map metadata or format version is invalid.");
   }
   const { minX, maxX, minZ, maxZ } = map.bounds;
-  if (![minX, maxX, minZ, maxZ].every(Number.isFinite) || minX >= maxX || minZ >= maxZ) {
+  if (![minX, maxX, minZ, maxZ].every(Number.isFinite) || minX >= maxX || minZ >= maxZ ||
+      maxX - minX > RUNTIME_MAP_LIMITS.maxBoundsExtent || maxZ - minZ > RUNTIME_MAP_LIMITS.maxBoundsExtent ||
+      [minX, maxX, minZ, maxZ].some((value) => Math.abs(value) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude)) {
     throw new Error("Runtime map bounds are invalid.");
   }
   const byId = new Map<string, RuntimeMapEntity>();
   for (const entity of map.entities) {
-    if (!entity.id.trim() || byId.has(entity.id)) throw new Error("Runtime map entity IDs must be non-empty and unique.");
+    if (typeof entity.id !== "string" || !entity.id.trim() || entity.id.length > RUNTIME_MAP_LIMITS.maxIdLength || byId.has(entity.id)) {
+      throw new Error("Runtime map entity IDs must be non-empty, bounded and unique.");
+    }
     byId.set(entity.id, entity);
     if ("team" in entity && entity.team !== undefined && entity.team !== null && entity.team !== 1 && entity.team !== 2) {
       throw new Error("Runtime map entity has invalid team ownership.");
     }
     if ("transform" in entity) {
       const { position, rotation, scale } = entity.transform;
-      if (!finiteVector(position) || !finiteVector(rotation) || !finiteVector(scale) || scale.some((part) => part === 0)) {
+      if (!finiteVector(position) || !finiteVector(rotation) || !finiteVector(scale) ||
+          [...position, ...rotation].some((part) => Math.abs(part) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude) ||
+          scale.some((part) => !Number.isFinite(part) || Math.abs(part) < RUNTIME_MAP_LIMITS.minScaleMagnitude ||
+            Math.abs(part) > RUNTIME_MAP_LIMITS.maxScaleMagnitude)) {
         throw new Error("Runtime map entity transform is invalid.");
       }
       if (entity.kind === "structure" && (Math.abs(rotation[0]) > 1e-6 || Math.abs(rotation[2]) > 1e-6)) {
@@ -69,7 +94,10 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
     if (entity.kind === "asset" && !entity.assetId.trim()) throw new Error("Runtime asset ID is invalid.");
     if (entity.kind === "supply" && !["standard", "upgraded"].includes(entity.variant)) throw new Error("Runtime supply variant is invalid.");
     if (entity.kind === "structure") {
-      if (!entity.profileId.trim() || entity.components.length === 0) throw new Error("Runtime structures need a profile and structural components.");
+      if (typeof entity.profileId !== "string" || !entity.profileId.trim() || !Array.isArray(entity.components) ||
+          entity.components.length === 0 || entity.components.length > RUNTIME_MAP_LIMITS.maxStructuralComponents) {
+        throw new Error("Runtime structures need a profile and a bounded set of structural components.");
+      }
       const componentIds = new Set<string>();
       for (const component of entity.components) {
         if (!component.id.trim() || componentIds.has(component.id) || !finiteVector(component.position) ||
