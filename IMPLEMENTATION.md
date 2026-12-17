@@ -859,3 +859,9 @@ Implemented on `feature/global-unified-spawn-system`.
 - Clear the map-gallery notice whenever the user browses or switches modes, so an old incompatibility warning cannot remain visible with no map selected or in a mode where the map is supported.
 - If a previously selected custom map cannot be carried into the destination mode, show the compatibility notice again for that mode. Import-time and validation errors continue to use the same notice area.
 - Added a regression assertion for notice clearing at the start of mode-gallery rebuilding. Automated tests, type-check, build and owner browser verification have not yet been run.
+
+
+### Mode switching with an incompatible previous custom map
+
+- Removed the warning that was shown when switching away from a selected custom map that is unavailable in the destination mode. The destination gallery now opens with no map selected and no compatibility warning; its map cards communicate availability. The previous notice is still cleared on every gallery rebuild.
+- Strengthened the regression test to assert that rebuilding the mode gallery does not emit a notice. Automated tests, type-check, build and owner browser verification have not yet been run.
