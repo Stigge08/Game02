@@ -57,6 +57,22 @@ describe("runtime map world construction", () => {
     expect(b.integrity.isIntact(index)).toBe(true);
   });
 
+  it("derives scaled wooden and explosive barrel collision bodies from authored asset transforms", () => {
+    const map = createEmptyMap("Barrel collision");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      { id: "wood", kind: "asset", assetId: "barrel-wooden", name: "Wood barrel",
+        position: [2, 0, 3], rotation: [0, Math.PI / 2, 0], scale: [2, 1.5, 1] },
+      { id: "explosive", kind: "asset", assetId: "barrel-explosive", name: "Explosive barrel",
+        position: [-2, 1, -3], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const world = buildRuntimeMapWorld(convertCustomMapToRuntime(map, "training-range"));
+    expect(world.barrels).toEqual([
+      { id: "wood", kind: "wooden", position: [2, 0.75, 3], radius: 0.8, height: 1.5 },
+      { id: "explosive", kind: "explosive", position: [-2, 1.5, -3], radius: 0.4, height: 1 },
+    ]);
+  });
+
   it("rejects malformed runtime map input before creating physics data", () => {
     const map = createEmptyMap("Bad map");
     map.objects.push(spawn("only-spawn", "team-1"));
