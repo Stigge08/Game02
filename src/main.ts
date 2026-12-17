@@ -1996,6 +1996,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   } catch (error) {
     if (generation !== runtimeMapLoadGeneration) return;
     console.error("Could not construct custom runtime map presentation", error);
+    if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
+    runtimeMapDebrisIndexes = [];
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapWorld = undefined;
