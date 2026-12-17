@@ -130,6 +130,9 @@ import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shar
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
+import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
+import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -208,6 +211,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
   private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
+  private runtimeMapDefinition?: RuntimeMapDefinition;
+  private runtimeMapPhysics?: RuntimeMapPhysics;
   pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns, { kind: "player" }));
 
   messages = {
@@ -273,7 +278,9 @@ export class GameRoom extends Room<{ state: GameState }> {
         lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         elapsed,
-        this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
+        this.mode === "base-destruction" ? this.runtimeMapPhysics
+          ? Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT
+          : BASE_MAX_FEET_Y : undefined,
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
@@ -1064,7 +1071,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Applies authoritative brick damage, tells clients where it came from and replicates the result. */
   damageBricks(hits: readonly BrickHit[], impact: Vec3, strength: number): BrickChange[] {
     if (this.mode === "base-destruction" && !this.canFight()) return [];
-    const changes = this.bricks.applyDamages(hits);
+    const changes = this.runtimeMapPhysics?.applyDamage(hits) ?? this.bricks.applyDamages(hits);
     this.publishBrickChanges(changes, impact, strength);
     if (this.mode === "base-destruction") this.updateBaseIntegrity(changes);
     return changes;
@@ -1096,7 +1103,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private refreshShotBlockers(): void {
     const intact = this.bricks.bricks.filter((brick) => this.bricks.isIntact(brick.index)).map((brick) => this.brickColliders[brick.index]);
-    const staticBlockers = this.mode === "base-destruction" ? this.staticBlockers.filter((_, index) => {
+    const staticBlockers = this.mode === "base-destruction" && !this.runtimeMapPhysics ? this.staticBlockers.filter((_, index) => {
       const standing = baseStationStanding(BASE_AMMO_STATIONS[index], (brick) => this.bricks.isIntact(brick));
       this.boxes?.sandbox.setStaticColliderEnabled(index, standing);
       return standing;
@@ -1114,16 +1121,40 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private baseRemaining(team: number): number {
-    return team === 1 ? this.state.round.blueBase : this.state.round.redBase;
+    return this.runtimeMapPhysics?.teamRemaining(team as 1 | 2) ??
+      (team === 1 ? this.state.round.blueBase : this.state.round.redBase);
   }
 
   private restoreBaseIntegrity(): void {
-    this.state.round.blueBase = BASE_BRICK_IDS[1].length;
-    this.state.round.redBase = BASE_BRICK_IDS[2].length;
+    this.state.round.blueBase = this.runtimeMapPhysics?.teamTotal(1) ?? BASE_BRICK_IDS[1].length;
+    this.state.round.redBase = this.runtimeMapPhysics?.teamTotal(2) ?? BASE_BRICK_IDS[2].length;
   }
 
   private updateBaseIntegrity(changes: readonly BrickChange[]): void {
     const round = this.state.round;
+    if (this.runtimeMapPhysics && this.runtimeMapDefinition) {
+      for (const team of TEAMS) {
+        const key = team === 1 ? "blueBase" : "redBase";
+        const total = this.runtimeMapPhysics.teamTotal(team);
+        const remaining = this.runtimeMapPhysics.teamRemaining(team);
+        if (!total || round[key] === 0) continue;
+        round[key] = remaining;
+        if (!baseShouldCollapse(remaining, total)) continue;
+        round[key] = 0;
+        const structures = this.runtimeMapDefinition.entities.filter((entity) =>
+          entity.kind === "structure" && entity.team === team);
+        const center = structures.length
+          ? structures.reduce((sum, entity) => ({
+            x: sum.x + entity.transform.position[0] / structures.length,
+            y: sum.y + entity.transform.position[1] / structures.length,
+            z: sum.z + entity.transform.position[2] / structures.length,
+          }), { x: 0, y: 0, z: 0 })
+          : { x: (this.runtimeMapDefinition.bounds.minX + this.runtimeMapDefinition.bounds.maxX) / 2,
+            y: 0, z: (this.runtimeMapDefinition.bounds.minZ + this.runtimeMapDefinition.bounds.maxZ) / 2 };
+        this.publishBrickChanges(this.runtimeMapPhysics.detachTeam(team), center, BLAST_FRACTURE_STRENGTH);
+      }
+      return;
+    }
     const lost = { 1: 0, 2: 0 };
     for (const change of changes) {
       const team = BASE_TEAM_BY_BRICK[change.index];
@@ -1345,7 +1376,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private get standardTraining(): boolean {
-    return this.mode === "range" && this.scenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
+    return this.mode === "range" && !this.runtimeMapDefinition && this.scenario.id === DEFAULT_DEVELOPMENT_SCENARIO;
   }
 
   private handleTrainingAction(client: Client, input: unknown): void {
@@ -1458,6 +1489,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private get objectiveSpawns(): Readonly<Record<Team, readonly SpawnPoint[]>> | undefined {
+    if (this.runtimeMapPhysics) return {
+      1: eligibleSpawnPoints(this.runtimeMapPhysics.world.spawnPoints, { kind: "player", team: 1 }),
+      2: eligibleSpawnPoints(this.runtimeMapPhysics.world.spawnPoints, { kind: "player", team: 2 }),
+    };
     if (this.mode === "base-destruction") return {
       1: makeSpawnPoints("base-team-1", "team-1", BASE_SPAWNS[1]),
       2: makeSpawnPoints("base-team-2", "team-2", BASE_SPAWNS[2]),
@@ -1963,7 +1998,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.evaluateBaseRound();
   }
 
-  async onCreate(options: { scenario?: unknown } = {}) {
+  async onCreate(options: { scenario?: unknown; runtimeMap?: unknown } = {}) {
     const scenarioId = options.scenario === undefined ? DEFAULT_DEVELOPMENT_SCENARIO : options.scenario;
     const scenario = typeof scenarioId === "string" ? getDevelopmentScenario(scenarioId) : undefined;
     if (!scenario) throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
@@ -1972,8 +2007,30 @@ export class GameRoom extends Room<{ state: GameState }> {
       throw new Error("Development scenarios require range mode and GAME02_DEVELOPMENT_SCENARIOS=1");
     }
     this.scenario = scenario;
-    if (this.roomId) await this.setMetadata({ ...this.metadata, scenario: scenario.id });
-    if (this.mode === "checkpoint" || this.mode === "base-destruction") {
+    const runtimeMode = this.mode === "range" ? "training-range" : this.mode;
+    this.runtimeMapDefinition = parseRuntimeMapOption(options.runtimeMap, runtimeMode);
+    if (this.roomId) await this.setMetadata({
+      ...this.metadata, scenario: scenario.id, runtimeMapId: this.runtimeMapDefinition?.id ?? "official",
+    });
+    if (this.runtimeMapDefinition) {
+      this.sim.targets.length = 0;
+      this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition);
+      this.staticBlockers = [...this.runtimeMapPhysics.staticBlockers];
+      this.brickColliders = [...this.runtimeMapPhysics.world.brickColliders];
+      this.bricks = this.runtimeMapPhysics.world.integrity;
+      this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
+      this.boxes = this.runtimeMapPhysics.boxes;
+      if (this.mode === "base-destruction") this.restoreBaseIntegrity();
+      if (this.mode === "checkpoint") {
+        const objective = this.runtimeMapPhysics.world.objectives[0];
+        if (!objective) throw new Error("Checkpoint runtime map objective is missing.");
+        this.round = new CheckpointRound({
+          x: objective.position[0], z: objective.position[2],
+          radius: objective.radius, occupancyHeight: objective.occupancyHeight,
+        });
+      }
+      this.state.round.number = this.roundNumber;
+    } else if (this.mode === "checkpoint" || this.mode === "base-destruction") {
       const base = this.mode === "base-destruction";
       this.sim.targets.length = 0;
       this.staticBlockers = (base ? BASE_BOXES : CHECKPOINT_BOXES).map(boxBounds);
@@ -2007,7 +2064,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       Object.assign(synced, this.boxes.snapshot(index));
       this.state.boxes.set(synced.id, synced);
     }
-    this.sim.firing = this.mode === "range" && GameRoom.targetsFire && scenario.targetFiring;
+    this.sim.firing = !this.runtimeMapDefinition && this.mode === "range" && GameRoom.targetsFire && scenario.targetFiring;
     for (const target of this.sim.targets) {
       const synced = new TargetNetState();
       synced.id = target.def.id;
@@ -2189,7 +2246,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       active: false, owner: 0, contested: false, blue: 0, red: 0, winner: 0,
       capturingTeam: 0, captureProgress: 0, number: ++this.roundNumber,
     });
-    this.bricks = new BrickIntegrity(this.bricks.bricks, this.bricks.adjacency);
+    if (this.runtimeMapPhysics) this.runtimeMapPhysics.reset();
+    else this.bricks = new BrickIntegrity(this.bricks.bricks, this.bricks.adjacency);
     if (this.mode === "base-destruction") this.restoreBaseIntegrity();
     if (this.boxes) this.rubble.clear(this.boxes);
     this.state.rubble.clear();
@@ -2358,7 +2416,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sentries?.clear();
     this.sentryProjectiles.clear();
     this.firearmProjectiles.clear();
-    this.boxes?.dispose();
+    if (this.runtimeMapPhysics) this.runtimeMapPhysics.dispose();
+    else this.boxes?.dispose();
   }
 
   onLeave(client: Client, _code: CloseCode) {
