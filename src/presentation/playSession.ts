@@ -5,6 +5,7 @@ import { TRAINING_RANGE_MAP } from "../../shared/arena";
 import type { GameState } from "../../shared/gameState";
 import { MapPreview } from "./mapPreview.js";
 import { RuntimeMapPreview } from "./runtimeMapPreview.js";
+import { RuntimeMapPreview } from "./runtimeMapPreview.js";
 import { DeploySelectionState } from "./deploySelection.js";
 import { parseCustomMap } from "./mapEditorData.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
