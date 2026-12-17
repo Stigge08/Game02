@@ -204,8 +204,8 @@ describe("custom map file data", () => {
     expect(modes.find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
     expect(modes.find((mode) => mode.id === "base-destruction")?.missingRequirements)
       .toContain("Assign at least one building to Team 1.");
-    expect(parseCustomMap({ ...createEmptyMap(), objects: [inheritedOne, botOnly] }).objects)
-      .toEqual([inheritedOne, botOnly]);
+    expect(parseCustomMap({ ...createEmptyMap(), objects: [teamOneGroup, inheritedOne, botOnly] }).objects)
+      .toEqual([teamOneGroup, inheritedOne, botOnly]);
   });
 
   it("does not treat a bot-only spawn as a team spawn", () => {
