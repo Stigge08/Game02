@@ -906,3 +906,22 @@
     grid-template-columns: minmax(360px, 46vw) minmax(0, 1fr);
   }
 }
+
+
+/* The selected-object split must consume the entire left sidebar width. The
+   previous auto flex basis could leave the details grid sized to its content. */
+.map-editor-library.has-selection.is-split-view .map-editor-selected-details {
+  display: grid;
+  flex: 1 1 0;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  align-self: stretch;
+  justify-self: stretch;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.map-editor-library.has-selection.is-split-view .map-editor-selected-details > .map-editor-collapsible-body,
+.map-editor-library.has-selection.is-split-view .map-editor-selected-details > [data-collapsible="transform-tools"] {
+  width: 100%;
+  min-width: 0;
+}

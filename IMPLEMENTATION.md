@@ -12,7 +12,10 @@ This page records current implementation and executed verification evidence. His
 - Structural blast integration expectations now derive from `BRICK_BLAST_DAMAGE`, `STRUCTURAL_BLAST_MULTIPLIERS` and `structuralBlastDamage`; changing tuning should not require editing duplicated expected numbers.
 - Tests have not yet been executed for this branch. See the PR verification status before treating the validators as passing.
 
-## Map Editor placement workflow correction
+## Map Editor
+
+- Follow-up browser review identified that selected-object Split View could size its Object Details grid to its content instead of the full left sidebar. The selected-details grid now explicitly stretches to the full sidebar width and divides it into equal Object Details and Transform Tools columns. Browser verification remains pending.
+ placement workflow correction
 
 - Removed a duplicate `placeAsset` method that shadowed the manual-placement implementation and caused the Place Manually action to behave like an automatic drop.
 - Increased Drop in Front placement distance from 12 metres to 20 metres.
