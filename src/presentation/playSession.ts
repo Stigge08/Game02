@@ -357,6 +357,7 @@ export class PlaySessionMenu {
             }
             if (this.selection.selectedMapId === mapId) {
               this.browseMode(currentMode);
+              rememberedCustomSelection = undefined;
             } else {
               renderCustomMapList(currentMode);
             }
