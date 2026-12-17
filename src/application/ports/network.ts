@@ -7,6 +7,7 @@ import type { ArtilleryRequest } from "../../../shared/artillery.js";
 import type { SeparationNeighbor } from "../../../shared/actorSeparation.js";
 import type { TrainingAction } from "../../../shared/trainingRange.js";
 import type { RuntimeMapDefinition } from "../../../shared/runtimeMap.js";
+import type { SessionSnapshot } from "../../../shared/session.js";
 import type {
   ExplosiveMessage,
   ShotMessage,
@@ -57,6 +58,8 @@ export interface NetworkPort {
   readonly localState: LocalPlayerSnapshot;
   readonly remotePlayerCount: number;
   readonly simulated: boolean;
+  /** Latest server snapshot, when the network adapter exposes session details. */
+  readonly snapshot?: SessionSnapshot;
   getScoreboardSnapshot(): ScoreboardSource | undefined;
   setRuntimeMap(map: RuntimeMapDefinition | undefined): void;
   connect(): Promise<void>;
