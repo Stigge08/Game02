@@ -5,7 +5,7 @@ export type OrientedBox = {
 };
 
 /** A fixed, server-owned remnant of a fallen structural island. */
-export type RubbleChunk = OrientedBox & { source: number };
+export type RubbleChunk = Omit<OrientedBox, "qy"> & { source: number; qy: number };
 
 export const MAX_SETTLED_RUBBLE = 96;
 export const RUBBLE_INTEGRITY = 45;
