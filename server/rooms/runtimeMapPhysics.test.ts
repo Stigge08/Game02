@@ -73,7 +73,7 @@ describe("runtime map server physics", () => {
     }
   });
 
-  it("installs solid server collision for authored wooden and explosive barrel assets", async () => {
+  it("simulates authored wooden and explosive barrels as dynamic physics bodies", async () => {
     const physics = await createRuntimeMapPhysics({
       formatVersion: 1,
       id: "runtime-barrel-test",
@@ -95,7 +95,7 @@ describe("runtime map server physics", () => {
       }],
     });
     try {
-      expect(physics.world.barrels).toHaveLength(1);
+      expect(physics.world.barrels).toHaveLength(2);
       expect(physics.staticBlockers).toHaveLength(0);
       expect(physics.shotBlockers).toHaveLength(0);
       const index = physics.boxes.indexOf("runtime-map-barrel:wood-barrel");
