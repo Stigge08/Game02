@@ -1478,7 +1478,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   private addBot(team: Team, spawn: Vec3, classId: SoldierClassId = "assault", standing = false): void {
     const id = `sparring-${++this.botSequence}`;
     const actor = new PlayerState();
-    const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
+    const target = this.runtimeTeamTarget(team);
+    const yaw = target
+      ? Math.atan2(target.x - slot.spawn.position.x, slot.spawn.position.z - target.z)
+      : this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(actor, spawn, { id, team, bot: true, yaw });
     this.addActor(actor);
     const loadout = getDefaultSoldierLoadout(classId);
