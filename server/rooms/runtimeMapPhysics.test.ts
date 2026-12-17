@@ -94,7 +94,7 @@ describe("runtime map server physics", () => {
       expect(physics.shotBlockers).toHaveLength(1);
       physics.boxes.sandbox.world.step();
       const hit = physics.boxes.sandbox.world.castRay(
-        new RAPIER.Ray({ x: -2, y: 0.5, z: 0 }, { x: 1, y: 0, z: 0 }), 4, true,
+        new RAPIER.Ray({ x: -2, y: 0.25, z: 0 }, { x: 1, y: 0, z: 0 }), 4, true,
       );
       expect(hit).not.toBeNull();
       expect(hit!.timeOfImpact).toBeCloseTo(1.6, 1);
