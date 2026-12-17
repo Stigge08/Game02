@@ -56,12 +56,16 @@ import type { GameState } from "../shared/gameState";
 import { DamageIndicator } from "./presentation/damageIndicator";
 import {
   brickColliderBounds,
+  brickQuaternion,
   BrickIntegrity,
   connectedGroups,
   MAX_FRACTURE_PIECES,
   type BrickChange,
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
+import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
+import type { RuntimeMapDefinition } from "../shared/runtimeMap.js";
+import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
 import { BARREL_HEIGHT, EXPLOSIVE_BARREL } from "../shared/barrels";
@@ -1501,6 +1505,13 @@ type WorldMaterialId = keyof typeof WORLD_MATERIALS;
 const worldInspector = new WorldInspector();
 const allColliders: BoxCollider[] = [];
 const shotBlockers: THREE.Object3D[] = [];
+const officialMapObjects: THREE.Object3D[] = [];
+let officialColliderCount = 0;
+let officialShotBlockers: THREE.Object3D[] = [];
+let runtimeMapWorld: RuntimeMapWorld | undefined;
+let runtimeMapScene: RuntimeMapScene | undefined;
+let runtimeMapLoadGeneration = 0;
+const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
 const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", packActorId, () => syncWeaponPresentation());
