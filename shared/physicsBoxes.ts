@@ -23,6 +23,8 @@ export type BoxDef = {
   materialId?: string;
   /** Barrels use an upright cylinder collider; `size` is then the barrel height. */
   barrel?: BarrelKind;
+  /** Optional per-instance cylinder radius for scaled authored barrels. */
+  barrelRadius?: number;
   /** Explosive lifecycle without changing the cuboid collider or its ordinary blast impulse. */
   explosive?: boolean;
   initiallyDisabled?: boolean;
