@@ -1908,6 +1908,7 @@ function clearRuntimeMapBarrelBodies(): void {
     if (mesh) {
       const blockerIndex = shotBlockers.indexOf(mesh);
       if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
+      worldInspector.unregister(mesh);
       scene.remove(mesh);
       mesh.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
