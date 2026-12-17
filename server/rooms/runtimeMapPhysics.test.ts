@@ -64,7 +64,7 @@ describe("runtime map server physics", () => {
         new RAPIER.Ray({ x: 25, y: 2, z: 0 }, { x: 0, y: -1, z: 0 }), 4, true,
       );
       expect(hit).not.toBeNull();
-      expect(hit!.toi).toBeCloseTo(2);
+      expect(hit!.timeOfImpact).toBeCloseTo(2);
       // The ground is physical support, not an extra structural/shot blocker.
       expect(physics.shotBlockers).toHaveLength(physics.world.brickColliders.length);
     } finally {
