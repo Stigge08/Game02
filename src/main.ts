@@ -38,7 +38,7 @@ import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { PLAYER_MOVEMENT_TUNING } from "./game/playerMovementTuning";
 import { separateFromHostiles } from "../shared/actorSeparation";
 import type { FractureDebris } from "./game/fractureDebris";
-import { findPickupTarget } from "./game/pickupTarget";
+import { composeMapShotBlockers, findPickupTarget } from "./game/pickupTarget";
 import { resolveServerBoxActive } from "./game/serverBoxVisibility";
 import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
@@ -1944,7 +1944,9 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
     for (const object of officialMapObjects) object.visible = true;
     baseBuildingArt?.setVisible(true);
-    shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
+    shotBlockers.splice(0, shotBlockers.length, ...composeMapShotBlockers(
+      officialShotBlockers, new Set(), physicsMeshes.slice(0, physicsSandbox?.baseBoxCount ?? 0),
+    ));
     for (const target of targets) {
       target.root.visible = true;
       ragdollSystem?.remove(target.id);
@@ -2017,8 +2019,9 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     for (const root of officialMapObjects) {
       root.traverse((node) => { if (node instanceof THREE.Mesh) officialMeshes.add(node); });
     }
-    const nonMapBlockers = officialShotBlockers.filter((blocker) => !officialMeshes.has(blocker));
-    shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers, ...mapMeshes);
+    shotBlockers.splice(0, shotBlockers.length, ...composeMapShotBlockers(
+      officialShotBlockers, officialMeshes, physicsMeshes.slice(0, physicsSandbox?.baseBoxCount ?? 0), [...mapMeshes],
+    ));
     for (const barrel of nextWorld.barrels) {
       const index = physicsSandbox?.addRuntimeBarrel(
         `runtime-map-barrel:${barrel.id}`,
