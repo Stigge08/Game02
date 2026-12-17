@@ -344,6 +344,7 @@ export class PlaySessionMenu {
       return this.customMapRuntimes.size;
     };
     this.browseMode = (previewMode) => {
+      this.notice.textContent = "";
       const previousSelection = this.selection.selectedMapId;
       const preserveCustom = this.selection.step === "class" && previousSelection?.startsWith("custom:")
         ? previousSelection : undefined;
