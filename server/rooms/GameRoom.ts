@@ -17,7 +17,6 @@ import {
   PLAYER_MAX_HEALTH,
   POSE_SEND_RATE,
   RESPAWN_DELAY_SECONDS,
-  SPAWN_POINTS,
   type BoxHitMessage,
   type DiedMessage,
   type DownedMessage,
@@ -130,6 +129,7 @@ import {
 import { DEFAULT_DEVELOPMENT_SCENARIO, getDevelopmentScenario } from "../../shared/developmentScenarios.js";
 import { RECONNECT_SECONDS, SESSION_MESSAGES, SESSION_VERSION, type InventorySnapshot, type SessionLoadout, type SessionSnapshot } from "../../shared/session.js";
 import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
+import { chooseSpawnPoint, eligibleSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -207,7 +207,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   // Shots closer together than this share of the weapon's interval are dropped.
   private readonly fireRateTolerance = 0.8;
   /** Replaceable so tests can choose the respawn point. */
-  pickSpawn = () => SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+  private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
+  pickSpawn = () => chooseSpawnPoint(eligibleSpawnPoints(this.trainingPlayerSpawns, { kind: "player" }));
 
   messages = {
     [SESSION_MESSAGES.synchronize]: (client: Client) => {
@@ -1456,14 +1457,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.bots.set(id, { brain: this.botBrain(actor, reactionOffset), reactionOffset, standing });
   }
 
-  private get objectiveSpawns() {
-    if (this.mode === "base-destruction") return BASE_SPAWNS;
-    if (this.mode === "checkpoint") return CHECKPOINT_SPAWNS;
+  private get objectiveSpawns(): Readonly<Record<Team, readonly SpawnPoint[]>> | undefined {
+    if (this.mode === "base-destruction") return {
+      1: makeSpawnPoints("base-team-1", 1, BASE_SPAWNS[1]),
+      2: makeSpawnPoints("base-team-2", 2, BASE_SPAWNS[2]),
+    };
+    if (this.mode === "checkpoint") return {
+      1: makeSpawnPoints("checkpoint-team-1", 1, CHECKPOINT_SPAWNS[1]),
+      2: makeSpawnPoints("checkpoint-team-2", 2, CHECKPOINT_SPAWNS[2]),
+    };
   }
 
-  private objectiveSlotOccupant(spawn: Vec3): PlayerState | undefined {
+  private objectiveSlotOccupant(spawn: SpawnPoint): PlayerState | undefined {
     for (const [id, point] of this.actorSpawns) {
-      if (point === spawn) return this.state.players.get(id);
+      if (point === spawn.position) return this.state.players.get(id);
     }
   }
 
@@ -1471,22 +1478,22 @@ export class GameRoom extends Room<{ state: GameState }> {
     return !this.state.round.winner && (this.mode !== "base-destruction" || this.baseRemaining(team) > 0);
   }
 
-  private fillObjectiveBotSlots(spawns: Record<Team, readonly Vec3[]>): void {
+  private fillObjectiveBotSlots(spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     for (const team of TEAMS) {
       if (!this.canSpawnInObjectiveSlot(team)) continue;
-      for (const spawn of spawns[team]) {
-        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn);
+      for (const spawn of eligibleSpawnPoints(spawns[team], { kind: "bot", team })) {
+        if (!this.objectiveSlotOccupant(spawn)) this.addBot(team, spawn.position);
       }
     }
   }
 
-  private assignObjectiveSlot(player: PlayerState, spawns: Record<Team, readonly Vec3[]>): void {
+  private assignObjectiveSlot(player: PlayerState, spawns: Readonly<Record<Team, readonly SpawnPoint[]>>): void {
     const humans = { 1: 0, 2: 0 };
     for (const actor of this.state.players.values()) {
       if (!actor.bot && (actor.team === 1 || actor.team === 2)) humans[actor.team]++;
     }
     const team = !this.host || humans[1] < humans[2] ? 1 : 2;
-    const replaceable = spawns[team].map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
+    const replaceable = eligibleSpawnPoints(spawns[team], { kind: "player", team }).map((spawn) => ({ spawn, occupant: this.objectiveSlotOccupant(spawn) }));
     const slot = replaceable.find(({ occupant }) => !occupant) ??
       replaceable.find(({ occupant }) => occupant?.bot && (!occupant.alive || occupant.downed)) ??
       replaceable.find(({ occupant }) => occupant?.bot);
@@ -1497,8 +1504,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const alive = this.canSpawnInObjectiveSlot(team);
     const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
-    Object.assign(player, slot.spawn, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
-    this.actorSpawns.set(player.id, slot.spawn);
+    Object.assign(player, slot.spawn.position, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
+    this.actorSpawns.set(player.id, slot.spawn.position);
     if (!this.host) this.state.round.host = this.host = player.id;
   }
 
@@ -2235,7 +2242,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     player.toolOptionIds.push(...defaultLoadout.defaultToolOptionIds);
     const spawns = this.objectiveSpawns;
     if (spawns) this.assignObjectiveSlot(player, spawns);
-    else if (this.mode !== "range") {
+    else if (this.mode === "range") Object.assign(player, this.pickSpawn());
+    else {
       this.host = client.sessionId;
       player.team = 1;
     }

@@ -932,6 +932,9 @@ describe("game room", () => {
     const b = await client.joinOrCreate(GAME_ROOM);
     await wait(200);
     expect(b.state.players.size).toBe(2);
+    for (const actor of [a.state.players.get(a.sessionId)!, b.state.players.get(b.sessionId)!]) {
+      expect(SPAWN_POINTS.some((spawn) => spawn.x === actor.x && spawn.z === actor.z)).toBe(true);
+    }
 
     a.send(MESSAGES.pose, { ...pose, x: 1, z: 2, yaw: 0.5, crouching: true, grounded: false, verticalVelocity: 5, aiming: true, equippedWeapon: 1 });
     await wait(200);

@@ -6,6 +6,7 @@ import { validArtilleryAim, type ArtilleryRequest } from "./artillery.js";
 import type { SessionLoadout } from "./session.js";
 import type { SoldierClassId } from "./soldierClasses.js";
 import type { CollapseMotion } from "./structuralSupport.js";
+import { TRAINING_RANGE_SPAWN_POINTS } from "./spawnPoints.js";
 
 export const GAME_ROOM = "game";
 export const MAX_PLAYERS = 8;
@@ -96,14 +97,8 @@ export const CROUCH_EYE_HEIGHT = 1.08;
 // Allowed gap between a reported shot origin and the server's known eye position.
 export const MAX_SHOT_ORIGIN_ERROR = 1.5;
 
-export const SPAWN_POINTS = [
-  { x: 0, y: 0, z: 11 },
-  { x: -12, y: 0, z: 11 },
-  { x: 12, y: 0, z: 11 },
-  { x: -14, y: 0, z: 0 },
-  { x: 14, y: 0, z: 0 },
-  { x: 0, y: 0, z: -14 },
-] as const;
+/** Backwards-compatible position projection; live selection uses TRAINING_RANGE_SPAWN_POINTS. */
+export const SPAWN_POINTS = TRAINING_RANGE_SPAWN_POINTS.map(({ position }) => position);
 
 // Pose updates per second, used for both client sends and server state patches.
 export const POSE_SEND_RATE = 20;
