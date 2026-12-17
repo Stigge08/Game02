@@ -37,7 +37,7 @@ describe("runtime map server physics", () => {
       const brick = physics.world.bricks.reduce((best, candidate) =>
         Math.hypot(...candidate.position.map((value, axis) => value - [0, 1, 0][axis])) <
         Math.hypot(...best.position.map((value, axis) => value - [0, 1, 0][axis])) ? candidate : best);
-      const collider = physics.boxes.sandbox.staticColliders[brick.index];
+      const collider = physics.boxes.sandbox.staticColliders[brick.index + 1];
       expect(physics.boxes.brickIndexForCollider(collider.handle)).toBe(brick.index);
       const hit = physics.boxes.sandbox.world.castRay(
         new RAPIER.Ray({ x: 3, y: brick.position[1], z: brick.position[2] }, { x: -1, y: 0, z: 0 }), 6, true,
