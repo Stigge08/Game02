@@ -33,7 +33,7 @@ function createStructureVisual(entity: Extract<RuntimeMapEntity, { kind: "struct
   root.name = "runtime-structure-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
   applyTransform(root, entity.transform);
-  const components = new Map<string, THREE.Object3D>();
+  const components = new Map<string, THREE.Mesh>();
   for (const component of entity.components) {
     const geometry = new THREE.BoxGeometry(...component.size);
     const teamColor = entity.team === 1 || entity.team === 2 ? VISUALS.teamColors[entity.team] : VISUALS.neutralStructureColor;
