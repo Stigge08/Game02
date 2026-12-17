@@ -101,7 +101,7 @@ export function fractureStructure(components: readonly StructuralComponent[]): B
   return bricks;
 }
 
-function brickQuaternion(brick: Pick<Brick, "roll" | "yaw">) {
+export function brickQuaternion(brick: Pick<Brick, "roll" | "yaw">) {
   const halfRoll = (brick.roll ?? 0) / 2, halfYaw = (brick.yaw ?? 0) / 2;
   return {
     qx: Math.sin(halfYaw) * Math.sin(halfRoll),
