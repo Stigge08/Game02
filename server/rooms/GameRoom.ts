@@ -1480,7 +1480,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const actor = new PlayerState();
     const target = this.runtimeTeamTarget(team);
     const yaw = target
-      ? Math.atan2(target.x - slot.spawn.position.x, slot.spawn.position.z - target.z)
+      ? Math.atan2(target.x - spawn.x, spawn.z - target.z)
       : this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(actor, spawn, { id, team, bot: true, yaw });
     this.addActor(actor);
@@ -1541,7 +1541,10 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.removeActor(slot.occupant.id);
     }
     const alive = this.canSpawnInObjectiveSlot(team);
-    const yaw = this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
+    const target = this.runtimeTeamTarget(team);
+    const yaw = target
+      ? Math.atan2(target.x - slot.spawn.position.x, slot.spawn.position.z - target.z)
+      : this.mode === "base-destruction" ? baseSpawnYaw(team) : team === 1 ? 0 : Math.PI;
     Object.assign(player, slot.spawn.position, { team, alive, health: alive ? PLAYER_MAX_HEALTH : 0, yaw });
     this.actorSpawns.set(player.id, slot.spawn.position);
     if (!this.host) this.state.round.host = this.host = player.id;
