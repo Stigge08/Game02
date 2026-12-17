@@ -39,7 +39,7 @@ export function parseRuntimeMapOption(value: unknown, expectedMode: RuntimeMapMo
       throw new Error("Checkpoint runtime maps require exactly one capture objective.");
     }
     if (map.mode === "base-destruction") {
-      const teams = new Set(map.entities.flatMap((entity) => entity.kind === "structure" ? [entity.team] : []));
+      const teams = new Set(map.entities.flatMap((entity) => entity.kind === "structure" && entity.components.some((component) => component.kind !== "pane") ? [entity.team] : []));
       if (!teams.has(1) || !teams.has(2)) {
         throw new Error("Base Destruction runtime maps need structural buildings assigned to both teams.");
       }
