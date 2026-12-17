@@ -1982,12 +1982,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const runtimeAmmoStations = this.runtimeMapSupplies()
+    const runtimeAmmoStations = this.runtimeMapPhysics ? this.runtimeMapSupplies()
       .filter((supply) => supply.supplyType === "ammo")
       .map((supply) => ({
         id: supply.id, x: supply.transform.position[0],
         y: supply.transform.position[1], z: supply.transform.position[2],
-      }));
+      })) : undefined;
     const stations = runtimeAmmoStations ?? (this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
       : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS);
     this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
