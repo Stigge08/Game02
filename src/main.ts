@@ -1303,12 +1303,16 @@ function cancelConnection(): void {
   // Colyseus response is discarded by NetworkClient.disconnect()/waitForJoin().
   finishDeployArrival();
   gameMenu.openDeployMenu();
-  void network?.disconnect();
+  // Cancellation must remain available even while physics is still initializing.
+  // Do not let a slow/rejected transport leave() block the menu recovery path.
+  void network?.disconnect().catch((error: unknown) => {
+    console.warn("Connection cancellation cleanup failed", error);
+  });
 }
 retryConnection.addEventListener("click", () => {
-  if (!physicsReady || !network) return;
+  if (!network) return;
   if (network.status === "connecting" || network.status === "synchronizing") cancelConnection();
-  else void network.connect();
+  else if (physicsReady) void network.connect();
 });
 getElement<HTMLButtonElement>("#cancel-deploy-arrival").addEventListener("click", cancelConnection);
 newSession.addEventListener("click", () => void requestFreshSession());
