@@ -6,6 +6,8 @@ import type { Team } from "../../shared/playSession.js";
 import { BoxSim } from "./boxSim.js";
 import { runtimeMapGroundColliders } from "../../shared/runtimeMapGround.js";
 import { TRAINING_BARRELS } from "../../shared/trainingRange.js";
+import type { BoxDef } from "../../shared/physicsBoxes.js";
+import { PHYSICS_ASSET_TUNING as ASSET } from "../../shared/physicsAssetTuning.js";
 
 export type RuntimeMapPhysics = Readonly<{
   world: RuntimeMapWorld;
@@ -31,16 +33,22 @@ export async function createRuntimeMapPhysics(
   includeTrainingProps = false,
 ): Promise<RuntimeMapPhysics> {
   const world = buildRuntimeMapWorld(definition);
-  const barrelColliders = world.barrels.map(({ position, radius, height }) => ({
-    minX: position[0] - radius, maxX: position[0] + radius,
-    minY: position[1] - height / 2, maxY: position[1] + height / 2,
-    minZ: position[2] - radius, maxZ: position[2] + radius,
+  const runtimeBarrels: BoxDef[] = world.barrels.map((barrel) => ({
+    id: `runtime-map-barrel:${barrel.id}`,
+    position: { x: barrel.position[0], y: barrel.position[1], z: barrel.position[2] },
+    mass: ASSET.barrels.mass,
+    size: barrel.height,
+    barrel: barrel.kind,
+    barrelRadius: barrel.radius,
+    friction: ASSET.barrels.friction,
+    restitution: ASSET.barrels.restitution,
+    materialId: ASSET.barrels.materialId[barrel.kind],
   }));
-  const shotBlockers = [...staticColliders, ...barrelColliders, ...world.brickColliders];
+  const shotBlockers = [...staticColliders, ...world.brickColliders];
   const groundColliders = runtimeMapGroundColliders(definition.bounds);
-  const physicsArena = [...staticColliders, ...barrelColliders, ...groundColliders];
+  const physicsArena = [...staticColliders, ...groundColliders];
   const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders,
-    includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : []);
+    [...runtimeBarrels, ...(includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : [])]);
   const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
   const teamRemaining = { ...teamTotal };
   const publishChanges = (changes: readonly BrickChange[]) => {
@@ -57,7 +65,7 @@ export async function createRuntimeMapPhysics(
   return {
     world,
     boxes,
-    staticBlockers: [...staticColliders, ...barrelColliders],
+    staticBlockers: [...staticColliders],
     shotBlockers,
     teamRemaining: (team) => teamRemaining[team],
     teamTotal: (team) => teamTotal[team],
