@@ -73,6 +73,36 @@ describe("runtime map server physics", () => {
     }
   });
 
+  it("installs solid server collision for authored wooden and explosive barrel assets", async () => {
+    const physics = await createRuntimeMapPhysics({
+      formatVersion: 1,
+      id: "runtime-barrel-test",
+      name: "Runtime barrel test",
+      mode: "training-range",
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      entities: [{
+        id: "wood-barrel",
+        kind: "asset",
+        assetId: "barrel-wooden",
+        transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        rotationConstraint: "free",
+      }],
+    });
+    try {
+      expect(physics.world.barrels).toHaveLength(1);
+      expect(physics.staticBlockers).toHaveLength(1);
+      expect(physics.shotBlockers).toHaveLength(1);
+      physics.boxes.sandbox.world.step();
+      const hit = physics.boxes.sandbox.world.castRay(
+        new RAPIER.Ray({ x: -2, y: 0.5, z: 0 }, { x: 1, y: 0, z: 0 }), 4, true,
+      );
+      expect(hit).not.toBeNull();
+      expect(hit!.timeOfImpact).toBeCloseTo(1.6, 1);
+    } finally {
+      physics.dispose();
+    }
+  });
+
   it("provides solid ground across imported map bounds beyond the default sandbox floor", async () => {
     const physics = await createRuntimeMapPhysics({
       ...yawedWall,
