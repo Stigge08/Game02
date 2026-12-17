@@ -1524,6 +1524,7 @@ let officialShotBlockers: THREE.Object3D[] = [];
 let runtimeMapWorld: RuntimeMapWorld | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
 let runtimeMapLoadGeneration = 0;
+let runtimeMapMeshes = new Set<THREE.Object3D>();
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
@@ -1807,6 +1808,9 @@ function syncRuntimeMapStructureVisibility(): void {
       runtimeMapScene.setStructuralComponentVisible(entityId, componentId, intact);
     }
   }
+  const nonMapBlockers = shotBlockers.filter((blocker) => !runtimeMapMeshes.has(blocker));
+  shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers,
+    ...[...runtimeMapMeshes].filter((mesh) => mesh.visible));
 }
 
 async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
@@ -1816,6 +1820,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapWorld = undefined;
+    runtimeMapMeshes.clear();
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
     for (const object of officialMapObjects) object.visible = true;
@@ -1841,6 +1846,10 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     for (const object of officialMapObjects) object.visible = false;
     baseBuildingArt?.setVisible(false);
     for (const target of targets) {
+      for (const mesh of ragdollSystem?.meshes(target.id) ?? []) {
+        const index = shotBlockers.indexOf(mesh);
+        if (index >= 0) shotBlockers.splice(index, 1);
+      }
       target.root.visible = false;
       ragdollSystem?.remove(target.id);
     }
@@ -1863,6 +1872,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     for (const root of new Set(nextScene.roots.values())) {
       root.traverse((node) => { if (node instanceof THREE.Mesh) mapMeshes.add(node); });
     }
+    runtimeMapMeshes = mapMeshes;
     const officialMeshes = new Set<THREE.Object3D>();
     for (const root of officialMapObjects) {
       root.traverse((node) => { if (node instanceof THREE.Mesh) officialMeshes.add(node); });
@@ -1876,6 +1886,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapWorld = undefined;
+    runtimeMapMeshes.clear();
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
     for (const object of officialMapObjects) object.visible = true;
