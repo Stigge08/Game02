@@ -712,7 +712,7 @@ describe("game room", () => {
         piece.islandSource !== undefined && piece.parts.length > 1,
       );
       expect(roofIsland).toBeDefined();
-      const roofBrickIndexes = new Set(roof.map(({ index }) => index));
+      const roofDebrisIndexes = new Set(roof.map(({ index }) => registeredBricks[index].index));
       const startVerticalSpeed = roofIsland!.body.linvel().y;
       for (let step = 0; step < 20; step += 1) physicsSandbox.step(1 / 60, undefined, undefined, physicsEvents);
       // The impact may initially launch a detached section upward; gravity must
@@ -728,7 +728,7 @@ describe("game room", () => {
         }, physicsEvents);
       }
       const landedRoofDebris = [...debris.values()].filter((piece) =>
-        piece.parts.some(({ brick }) => roofBrickIndexes.has(brick)),
+        piece.parts.some(({ brick }) => roofDebrisIndexes.has(brick)),
       );
       expect(landedRoofDebris.length).toBeGreaterThan(0);
       expect(landedRoofDebris.every(({ body }) => body.translation().y > -0.5)).toBe(true);
