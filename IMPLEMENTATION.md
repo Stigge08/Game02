@@ -917,3 +917,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Replaced whole-component-only structural visibility with the shared per-brick instanced renderer for imported maps. Profile-derived structural surfaces now respond to the same individual brick integrity updates as official maps; non-structural GLB detail remains visible.
 - Custom-map replicated brick changes now spawn local destroyed-brick chips and detached connected islands, including the authoritative collapse direction. Pane shards continue through the same shared debris pool. These pieces remain client-local presentation and do not affect authoritative collision or damage.
 - Added focused tests for translating runtime-map brick transitions into the shared fracture-debris index space. CI and owner browser verification are pending; verify single-shot brick damage, larger breaches, unsupported-section collapse, glass and multiplayer consistency before marking the custom-map destruction gate complete.
+
+
+### Custom-map authored HQ/outpost visual parity (implementation pending verification)
+
+- Custom structure groups now resolve to the existing authored GLB visual asset as well as their structural profile. Existing custom-map structure-group saves therefore retain the detailed official HQ model rather than falling back to plain boxes.
+- Custom-map authored building details are cloned from the same GLB and attached to their corresponding runtime structural bricks, so detail visibility follows brick damage and repair.
+- The existing `field-outpost` and `radar-hq` asset catalogue entries remain the placement path for outpost and HQ assets; their generated Blender profiles continue to drive server-authoritative structure physics.
+- Automated CI and owner browser verification are pending. Do not treat debris, glass-shard, collapse or three-mode parity as verified until playtested.
