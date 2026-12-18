@@ -1705,6 +1705,9 @@ describe("game room", () => {
       expect(victim.state.bricks.size).toBe(1);
       expect(fractures).toHaveLength(1);
       expect(fractures[0].z).toBeCloseTo(1.2);
+      expect(fractures[0].changes).toEqual(expect.arrayContaining([
+        expect.objectContaining({ index: brick.index, value: brick.maxIntegrity - firearmBrickDamage(WEAPON_RULES[1].damage) }),
+      ]));
       expect(effects).toHaveLength(6);
       expect(effects[3].kind).toBe("helmet-knockoff");
       expect(effects[4]).toMatchObject({ kind: "firearm-launch", slot: 1 });
