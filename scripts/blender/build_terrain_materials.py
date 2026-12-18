@@ -99,8 +99,12 @@ def periodic_cellular(size, cells, rng):
         for ox in (-1, 0, 1):
             cx = (ix + ox) % cells
             cy = (iy + oy) % cells
-            fx = ix + ox + jitter_x[np.zeros((size, 1), dtype=np.int32), cx[0]]
-            fy = iy + oy + jitter_y[cy[:, 0], np.zeros((1, size), dtype=np.int32)]
+            # Sample each feature point using its actual wrapped 2D cell coordinate.
+            # Indexing only row/column zero creates aligned offsets and visible grid artifacts.
+            cell_jitter_x = jitter_x[cy, cx]
+            cell_jitter_y = jitter_y[cy, cx]
+            fx = ix + ox + cell_jitter_x
+            fy = iy + oy + cell_jitter_y
             dx = np.mod(np.abs(px - fx), cells)
             dy = np.mod(np.abs(py - fy), cells)
             dx = np.minimum(dx, cells - dx)
