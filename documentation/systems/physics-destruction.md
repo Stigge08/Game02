@@ -156,3 +156,12 @@ The original browser physics implementation brief is preserved in [archive](../a
 ## Custom-map authored building parity
 
 Custom-map HQ and outpost placements must use the same `radar-hq` and `field-outpost` GLB assets and Blender-generated structural profiles as the official maps. Do not render a separate box-only building substitute. Structural bricks remain authoritative for damage, glass, debris and collapse; the authored GLB supplies the detailed visual model, with non-structural details attached to the brick they belong to so damage hides the matching detail. Keep this path shared across Training Range, Checkpoint and Base Destruction wherever structural assets are supported.
+
+
+## Procedural custom-map destruction test assets
+
+The Map Editor Buildings category includes two non-Blender structural fixtures:
+- **TEST WALL ASSET**: one freestanding wall panel, useful for checking single-brick damage and visible debris without authored GLB visuals.
+- **TEST COLLAPSE ASSET**: two parallel wall supports and a connecting roof, useful for checking whether damage to the supports detaches and physically collapses the roof.
+
+These are structural-profile assets, not Blender models. They use the same runtime-map brick generation, authoritative damage, fracture replication and debris pipeline as other custom-map structures. Use them in Training Range first to isolate shared destruction behavior from Blender-authored asset conversion. Browser verification remains required.
