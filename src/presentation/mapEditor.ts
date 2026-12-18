@@ -23,6 +23,35 @@ const categoryLabels: Record<AssetCategory, string> = {
 };
 const libraryAssets = getMapEditorCatalog();
 const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
+export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["terrain"]>): THREE.BufferGeometry {
+  const positions = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
+  for (let z = 0; z < terrain.resolutionZ; z++) {
+    for (let x = 0; x < terrain.resolutionX; x++) {
+      const index = z * terrain.resolutionX + x;
+      positions[index * 3] = terrain.originX + x / (terrain.resolutionX - 1) * terrain.width;
+      positions[index * 3 + 1] = terrain.heights[index];
+      positions[index * 3 + 2] = terrain.originZ + z / (terrain.resolutionZ - 1) * terrain.depth;
+    }
+  }
+  const indices: number[] = [];
+  for (let z = 0; z < terrain.resolutionZ - 1; z++) {
+    for (let x = 0; x < terrain.resolutionX - 1; x++) {
+      const a = z * terrain.resolutionX + x;
+      const b = a + 1;
+      const c = a + terrain.resolutionX;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export function createProceduralStructurePreview(entry: AssetCatalogEntry): THREE.Group {
   const profile = entry.structureProfileId ? AUTHORED_STRUCTURE_PROFILES[entry.structureProfileId] : undefined;
   if (!profile) throw new Error("Missing procedural structure profile: " + entry.id);
@@ -60,6 +89,8 @@ export class MapEditor {
     new THREE.PlaneGeometry(500, 500),
     new THREE.MeshStandardMaterial({ color: "#35443b", roughness: 1 }),
   );
+  private terrainMesh?: THREE.Mesh;
+  private gridHelper?: THREE.GridHelper;
   private readonly objects = new Map<string, PlacedObject>();
   private readonly fallingObjects = new Map<PlacedObject, { targetY: number; velocity: number }>();
   private readonly loadedAssets = new Map<string, THREE.Object3D>();
@@ -283,9 +314,9 @@ export class MapEditor {
     this.groundMesh.position.y = -0.03;
     this.groundMesh.name = "editor-ground";
     this.scene.add(this.groundMesh);
-    const grid = new THREE.GridHelper(500, 250, "#a9b79c", "#66766a");
-    grid.position.y = 0.005;
-    this.scene.add(grid);
+    this.gridHelper = new THREE.GridHelper(500, 250, "#a9b79c", "#66766a");
+    this.gridHelper.position.y = 0.005;
+    this.scene.add(this.gridHelper);
     this.boundsOutline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#d5ed9c", transparent: true, opacity: 0.95 }));
     this.boundsOutline.name = "playable-map-bounds";
     this.boundsOutline.position.y = 0.045;
@@ -293,6 +324,67 @@ export class MapEditor {
     const axes = new THREE.AxesHelper(3);
     axes.position.set(0, 0.02, 0);
     this.scene.add(axes);
+  }
+
+  private getGroundObject(): THREE.Object3D {
+    return this.terrainMesh ?? this.groundMesh;
+  }
+
+  private intersectGround(target: THREE.Vector3): boolean {
+    if (this.map.terrain) {
+      const hit = this.terrainMesh ? this.raycaster.intersectObject(this.terrainMesh, false)[0] : undefined;
+      if (!hit) return false;
+      target.copy(hit.point);
+      return true;
+    }
+    return this.raycaster.ray.intersectPlane(this.groundPlane, target);
+  }
+
+  private sampleGroundHeight(x: number, z: number): number | undefined {
+    if (!this.map.terrain) return 0;
+    const terrain = this.map.terrain;
+    if (x < terrain.originX || x > terrain.originX + terrain.width ||
+        z < terrain.originZ || z > terrain.originZ + terrain.depth) return undefined;
+    const xPosition = (x - terrain.originX) / terrain.width * (terrain.resolutionX - 1);
+    const zPosition = (z - terrain.originZ) / terrain.depth * (terrain.resolutionZ - 1);
+    const x0 = Math.floor(xPosition), z0 = Math.floor(zPosition);
+    const x1 = Math.min(x0 + 1, terrain.resolutionX - 1), z1 = Math.min(z0 + 1, terrain.resolutionZ - 1);
+    const tx = xPosition - x0, tz = zPosition - z0;
+    const at = (sampleX: number, sampleZ: number) => terrain.heights[sampleZ * terrain.resolutionX + sampleX];
+    const top = THREE.MathUtils.lerp(at(x0, z0), at(x1, z0), tx);
+    const bottom = THREE.MathUtils.lerp(at(x0, z1), at(x1, z1), tx);
+    return THREE.MathUtils.lerp(top, bottom, tz);
+  }
+
+  private updateTerrainVisuals(): void {
+    const terrain = this.map.terrain;
+    this.groundMesh.visible = !terrain;
+    if (this.gridHelper) this.gridHelper.visible = !terrain;
+    if (!terrain) {
+      if (this.terrainMesh) {
+        this.scene.remove(this.terrainMesh);
+        this.terrainMesh.geometry.dispose();
+        (this.terrainMesh.material as THREE.Material).dispose();
+        this.terrainMesh = undefined;
+      }
+      return;
+    }
+    const geometry = createMapTerrainGeometry(terrain);
+    const colors: Record<string, string> = {
+      grass: "#536c4d", dirt: "#806449", rock: "#777b78", sand: "#b7a16d", snow: "#d5dedc",
+    };
+    if (!this.terrainMesh) {
+      this.terrainMesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        color: colors[terrain.materialId], roughness: 1, metalness: 0,
+      }));
+      this.terrainMesh.name = "editor-authored-terrain";
+      this.terrainMesh.receiveShadow = true;
+      this.scene.add(this.terrainMesh);
+    } else {
+      this.terrainMesh.geometry.dispose();
+      this.terrainMesh.geometry = geometry;
+      (this.terrainMesh.material as THREE.MeshStandardMaterial).color.set(colors[terrain.materialId]);
+    }
   }
 
   private buildLibrary(): void {
@@ -563,18 +655,22 @@ export class MapEditor {
     const root = pendingAsset?.root ?? pendingMarker!.root;
     if (pendingMarker?.type === "objective") {
       const point = new THREE.Vector3();
-      if (!this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
+      if (!this.intersectGround(point)) {
         const sidePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-        if (!this.raycaster.ray.intersectPlane(sidePlane, point)) return;
+        if (!this.map.terrain && this.raycaster.ray.intersectPlane(sidePlane, point)) {
+          root.position.set(point.x, 0, point.z);
+        } else return;
+      } else {
+        root.position.copy(point);
       }
-      root.position.set(point.x, 0, point.z);
       return;
     }
     const supports = [...this.objects.values()].map((object) => object.root);
-    const intersections = this.raycaster.intersectObjects([this.groundMesh, ...supports], true);
-    const objectHits = intersections.filter((item) => item.object !== this.groundMesh);
+    const ground = this.getGroundObject();
+    const intersections = this.raycaster.intersectObjects([ground, ...supports], true);
+    const objectHits = intersections.filter((item) => item.object !== ground);
     const hit = this.cameraView === "top"
-      ? objectHits[objectHits.length - 1] ?? intersections.find((item) => item.object === this.groundMesh)
+      ? objectHits[objectHits.length - 1] ?? intersections.find((item) => item.object === ground)
       : intersections[0];
     if (!hit) return;
     root.position.set(hit.point.x, hit.point.y, hit.point.z);
@@ -1633,6 +1729,7 @@ export class MapEditor {
         this.addPlacedObject(placed, false);
       }
       this.map = parsed;
+      this.updateTerrainVisuals();
       this.updatePlayableBounds(true);
       this.mapName.value = parsed.name;
       this.savedSnapshot = this.getMapSnapshot();
@@ -1744,6 +1841,7 @@ export class MapEditor {
       this.clearObjects();
       this.saveFileHandle = undefined;
       this.map = createEmptyMap();
+      this.updateTerrainVisuals();
       this.updatePlayableBounds(true);
       this.mapName.value = this.map.name;
       this.refreshStatus();
@@ -1854,7 +1952,7 @@ export class MapEditor {
     const selected = this.objects.get(hitId); if (!selected) return;
     for (const id of this.selectedIds) { const item = this.objects.get(id); if (item) this.fallingObjects.delete(item); }
     const point = new THREE.Vector3();
-    if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
+    if (this.intersectGround(point)) {
       this.dragObject = selected; this.dragStarted = false; this.dragPointerX = event.clientX; this.dragPointerY = event.clientY; this.dragOffset.copy(selected.root.position).sub(point);
       this.dragSelectionStart = new Map([...this.selectedIds].flatMap((id) => { const item = this.objects.get(id); return item ? [[id, item.root.position.clone()] as [string, THREE.Vector3]] : []; }));
       this.dragPivotStart = this.transformPivot.position.clone();
@@ -1895,7 +1993,7 @@ export class MapEditor {
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     ), this.camera);
     const point = new THREE.Vector3();
-    if (this.raycaster.ray.intersectPlane(this.groundPlane, point)) {
+    if (this.intersectGround(point)) {
       const start = this.dragSelectionStart; if (!start) return;
       const original = start.get(this.dragObject.data.id); if (!original) return;
       const dx = point.x + this.dragOffset.x - original.x, dz = point.z + this.dragOffset.z - original.z;
@@ -1909,14 +2007,18 @@ export class MapEditor {
   }
 
   private startDrop(object: PlacedObject): void {
-    if (object.data.kind === "marker" && object.data.markerType === "objective") { object.root.position.y = 0; this.syncData(object); return; }
+    if (object.data.kind === "marker" && object.data.markerType === "objective") {
+      object.root.position.y = this.sampleGroundHeight(object.root.position.x, object.root.position.z) ?? 0;
+      this.syncData(object);
+      return;
+    }
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
     const origin = new THREE.Vector3(object.root.position.x, object.root.position.y + 0.05, object.root.position.z);
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
-      this.groundMesh,
+      this.getGroundObject(),
       ...[...this.objects.values()].filter((other) => other !== object).map((other) => other.root),
     ];
     const support = this.raycaster.intersectObjects(supports, true)[0];
@@ -1949,14 +2051,18 @@ export class MapEditor {
 
   private settlePlacedObject(object: PlacedObject): void {
     this.fallingObjects.delete(object);
-    if (object.data.kind === "marker" && object.data.markerType === "objective") { object.root.position.y = 0; object.root.updateMatrixWorld(true); return; }
+    if (object.data.kind === "marker" && object.data.markerType === "objective") {
+      object.root.position.y = this.sampleGroundHeight(object.root.position.x, object.root.position.z) ?? 0;
+      object.root.updateMatrixWorld(true);
+      return;
+    }
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
     const origin = new THREE.Vector3(object.root.position.x, object.root.position.y + 0.05, object.root.position.z);
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
-      this.groundMesh,
+      this.getGroundObject(),
       ...[...this.objects.values()].filter((other) => other !== object).map((other) => other.root),
     ];
     const support = this.raycaster.intersectObjects(supports, true)[0];
@@ -2275,6 +2381,7 @@ export class MapEditor {
     this.map.name = state.mapName.trim() || "Untitled Map";
     this.map.bounds = { ...state.bounds };
     this.map.terrain = state.terrain ? structuredClone(state.terrain) : undefined;
+    this.updateTerrainVisuals();
     for (const object of this.cloneHistoryState(state).objects) {
       object.root.userData.mapEditorId = object.data.id;
       object.root.position.set(...object.data.position);
