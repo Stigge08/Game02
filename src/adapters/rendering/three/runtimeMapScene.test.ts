@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
 import { buildRuntimeMapScene, createRuntimeTerrainMesh } from "./runtimeMapScene.js";
-import { createTerrainSplatMaterial, updateTerrainSplatMaterial } from "./terrainMaterial.js";
+import { disposeTerrainSplatMaterial, updateTerrainSplatMaterial } from "./terrainMaterial.js";
 import { RuntimeMapBuildingArt } from "./runtimeMapBuildingArt.js";
 import { buildRuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
 import type { RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
@@ -42,8 +42,10 @@ describe("runtime map scene", () => {
     expect(shader.fragmentShader).toContain("terrainSplatExtra");
     expect(shader.fragmentShader).toContain("terrainMaterialColor4");
     expect(shader.uniforms.terrainSplatMap.value).toBe(splat);
+    const splatBytes = splat.image.data;
     updateTerrainSplatMaterial(terrainMaterial, { ...paintedTerrain, materialWeights: Array.from({ length: 45 }, (_, index) => index % 5 === 2 ? 255 : 0) });
     expect(terrainMaterial.userData.terrainSplatMap).toBe(splat);
+    expect(splat.image.data).toBe(splatBytes);
     expect(Array.from(splat.image.data.slice(4, 8))).toEqual([0, 0, 255, 0]);
     expect(mesh.geometry.getAttribute("normal").getY(4)).toBeGreaterThan(0);
     const scene = new THREE.Scene();
@@ -53,9 +55,8 @@ describe("runtime map scene", () => {
     built.dispose();
     mesh.geometry.dispose();
     (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => {
-      const textures = material.userData.terrainSplatTextures as THREE.Texture[] | undefined;
-      textures?.forEach((texture) => texture.dispose());
-      material.dispose();
+      if (material.userData.terrainSplatTextures) disposeTerrainSplatMaterial(material);
+      else material.dispose();
     });
     expect(scene.children).toHaveLength(0);
   });

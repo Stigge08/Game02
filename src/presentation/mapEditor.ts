@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, MAP_TERRAIN_MATERIALS, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
-import { createTerrainSplatMaterial, updateTerrainSplatMaterial } from "../adapters/rendering/three/terrainMaterial.js";
+import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
+import { createTerrainSplatMaterial, disposeTerrainSplatMaterial, updateTerrainSplatMaterial } from "../adapters/rendering/three/terrainMaterial.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -383,7 +383,7 @@ export class MapEditor {
       if (this.terrainMesh) {
         this.scene.remove(this.terrainMesh);
         this.terrainMesh.geometry.dispose();
-        (this.terrainMesh.material as THREE.Material).dispose();
+        disposeTerrainSplatMaterial(this.terrainMesh.material as THREE.Material);
         this.terrainMesh = undefined;
       }
       return;

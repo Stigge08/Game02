@@ -5,7 +5,7 @@ import { RUNTIME_MAP_VISUALS as VISUALS } from "../../../presentation/runtimeMap
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
 import { brickQuaternion } from "../../../../shared/fracture.js";
 import { type MapTerrainData } from "../../../../shared/mapTerrain.js";
-import { createTerrainSplatMaterial } from "./terrainMaterial.js";
+import { createTerrainSplatMaterial, disposeTerrainSplatMaterial } from "./terrainMaterial.js";
 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
@@ -179,7 +179,10 @@ export async function buildRuntimeMapScene(
     for (const root of added) scene.remove(root);
     for (const resource of ownedResources) {
       resource.geometry.dispose();
-      for (const material of Array.isArray(resource.material) ? resource.material : [resource.material]) material.dispose();
+      for (const material of Array.isArray(resource.material) ? resource.material : [resource.material]) {
+        if (material.userData.terrainSplatTextures) disposeTerrainSplatMaterial(material);
+        else material.dispose();
+      }
     }
   };
 

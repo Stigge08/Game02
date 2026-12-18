@@ -4,10 +4,10 @@ import { MAP_TERRAIN_MATERIALS, type MapTerrainData } from "../../../../shared/m
 const TERRAIN_PALETTE = [0x788b55, 0x806447, 0x777a78, 0xb9a477, 0xd7e0e5] as const;
 type TerrainMaterial = THREE.MeshToonMaterial | THREE.MeshStandardMaterial;
 
-function createSplatBytes(terrain: MapTerrainData): { primary: Uint8Array; extra: Uint8Array } {
+function writeSplatBytes(terrain: MapTerrainData, primary: Uint8Array, extra: Uint8Array): void {
+  primary.fill(0);
+  extra.fill(0);
   const sampleCount = terrain.resolutionX * terrain.resolutionZ;
-  const primary = new Uint8Array(sampleCount * 4);
-  const extra = new Uint8Array(sampleCount * 4);
   const baseChannel = MAP_TERRAIN_MATERIALS.indexOf(terrain.materialId);
   for (let sample = 0; sample < sampleCount; sample += 1) {
     for (let channel = 0; channel < MAP_TERRAIN_MATERIALS.length; channel += 1) {
@@ -18,7 +18,6 @@ function createSplatBytes(terrain: MapTerrainData): { primary: Uint8Array; extra
       else extra[sample * 4] = weight;
     }
   }
-  return { primary, extra };
 }
 
 function createDataTexture(data: Uint8Array, width: number, height: number): THREE.DataTexture {
@@ -36,7 +35,6 @@ function createDataTexture(data: Uint8Array, width: number, height: number): THR
 
 /** Updates a terrain material's compact GPU splat textures without reallocating on each brush stamp. */
 export function updateTerrainSplatMaterial(material: TerrainMaterial, terrain: MapTerrainData): void {
-  const { primary, extra } = createSplatBytes(terrain);
   const width = terrain.resolutionX;
   const height = terrain.resolutionZ;
   let splat = material.userData.terrainSplatMap as THREE.DataTexture | undefined;
@@ -44,18 +42,20 @@ export function updateTerrainSplatMaterial(material: TerrainMaterial, terrain: M
   if (!splat || !splatExtra || splat.image.width !== width || splat.image.height !== height) {
     splat?.dispose();
     splatExtra?.dispose();
+    const primary = new Uint8Array(width * height * 4);
+    const extra = new Uint8Array(width * height * 4);
+    writeSplatBytes(terrain, primary, extra);
     splat = createDataTexture(primary, width, height);
     splatExtra = createDataTexture(extra, width, height);
     material.userData.terrainSplatMap = splat;
     material.userData.terrainSplatExtra = splatExtra;
     material.userData.terrainSplatTextures = [splat, splatExtra];
   } else {
-    (splat.image.data as Uint8Array).set(primary);
-    (splatExtra.image.data as Uint8Array).set(extra);
+    writeSplatBytes(terrain, splat.image.data as Uint8Array, splatExtra.image.data as Uint8Array);
     splat.needsUpdate = true;
     splatExtra.needsUpdate = true;
   }
-  const shader = material.userData.terrainSplatShader as THREE.WebGLProgramParametersWithUniforms | undefined;
+  const shader = material.userData.terrainSplatShader as { uniforms: Record<string, { value: unknown }> } | undefined;
   if (shader) {
     shader.uniforms.terrainSplatMap.value = splat;
     shader.uniforms.terrainSplatExtra.value = splatExtra;
@@ -78,7 +78,7 @@ export function createTerrainSplatMaterial(
       shader.uniforms[`terrainMaterialColor${index}`] = { value: new THREE.Color(hex) };
     });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vTerrainMaterialUv;")
+      .replace("#include <common>", "#include <common>\nattribute vec2 uv;\nvarying vec2 vTerrainMaterialUv;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerrainMaterialUv = uv;");
     const fragmentUniforms = [
       "uniform sampler2D terrainSplatMap;",
@@ -99,7 +99,7 @@ export function createTerrainSplatMaterial(
           terrainMaterialColor3 * terrainWeights.a +
           terrainMaterialColor4 * terrainWeight4;
         diffuseColor.rgb = terrainWeightSum > 0.0001 ? terrainBlendedColor / terrainWeightSum : terrainMaterialColor0;`);
-    material.userData.terrainSplatShader = shader;
+    material.userData.terrainSplatShader = shader as unknown as { uniforms: Record<string, { value: unknown }> };
   };
   material.customProgramCacheKey = () => "game02-terrain-splat-v1-" + style;
   return material;
