@@ -183,6 +183,14 @@ export class FracturePieceRenderer {
     return Object.values(this.meshes).reduce((sum, mesh) => sum + mesh.count, 0);
   }
 
+  dispose(): void {
+    for (const mesh of Object.values(this.meshes)) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+  }
+
   private colorOf(materialId: string): THREE.Color {
     let color = this.colors.get(materialId);
     if (!color) {
