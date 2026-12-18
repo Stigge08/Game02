@@ -15,7 +15,7 @@ const MESH_NAMES: Readonly<Record<MapTerrainDecorationKind, string>> = {
   rock: "terrain-rock",
   bush: "terrain-bush",
 };
-let prototypePromise: Promise<ReadonlyMap<MapTerrainDecorationKind, Prototype>> | undefined;
+let prototypePromise: Promise<ReadonlyMap<MapTerrainDecorationKind, Prototype> | undefined> | undefined;
 
 async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrainDecorationKind, Prototype> | undefined> {
   const asset = ASSET_CATALOG.find((entry) => entry.id === ASSET_ID);
