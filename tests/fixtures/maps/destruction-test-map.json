@@ -4,6 +4,31 @@
   "name": "destruction-test-map",
   "objects": [
     {
+      "id": "spawn-main",
+      "kind": "marker",
+      "name": "Player Spawn",
+      "markerType": "spawn-point",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "inherit"
+      },
+      "position": [
+        0,
+        0,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
       "id": "b44bf63e-cd1b-4dfd-91cb-7ebdae4d3ff6",
       "kind": "asset",
       "assetId": "test-wall",
