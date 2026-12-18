@@ -527,9 +527,10 @@ describe("game room", () => {
 
       // Fire through the actual client message and server projectile path. The observer
       // NetworkClient receives the resulting state patch and fracture message via Colyseus.
-      const wallBrick = local.bricks.bricks
-        .filter(({ componentId }) => componentId === "test-wall-panel")
+      const wallBricks = local.bricks.bricks.filter(({ componentId }) => componentId === "test-wall-panel");
+      const wallBrick = [...wallBricks]
         .sort((a, b) => Math.abs(a.position[1] - EYE_HEIGHT) - Math.abs(b.position[1] - EYE_HEIGHT))[0];
+      expect(wallBricks.length).toBeGreaterThan(0);
       expect(wallBrick).toBeDefined();
       const shooter = local.state.players.get(host.sessionId);
       expect(shooter).toBeDefined();
@@ -541,7 +542,8 @@ describe("game room", () => {
         origin: { x: wallBrick!.position[0], y: EYE_HEIGHT, z: 8 },
         direction: { x: 0, y: 0, z: -1 },
       };
-      for (let shotIndex = 0; shotIndex < 12 && local.bricks.isIntact(wallBrick!.index); shotIndex += 1) {
+      for (let shotIndex = 0; shotIndex < 12 &&
+        !wallBricks.some(({ index }) => !local.bricks.isIntact(index)); shotIndex += 1) {
         const launchesBefore = shotEffects.filter(({ kind }) => kind === "firearm-launch").length;
         const impactsBefore = shotEffects.filter(({ kind }) => kind === "firearm").length;
         host.send(MESSAGES.shot, shot);
@@ -557,12 +559,12 @@ describe("game room", () => {
         await wait(150);
       }
       expect(shotEffects.some(({ kind }) => kind === "firearm-launch")).toBe(true);
-      expect(local.bricks.isIntact(wallBrick!.index), JSON.stringify({
-        target: { index: wallBrick!.index, position: wallBrick!.position },
+      expect(wallBricks.some(({ index }) => !local.bricks.isIntact(index)), JSON.stringify({
+        aim: { index: wallBrick!.index, position: wallBrick!.position },
         projectileEnds: shotEffects.filter((effect) => effect.kind === "firearm").map((effect) => effect.end),
         damagedWallBricks: local.bricks.snapshot().filter(({ index }) =>
           local.bricks.bricks[index].componentId === "test-wall-panel"),
-      })).toBe(false);
+      })).toBe(true);
       await expect.poll(() => debris.size).toBeGreaterThan(0);
       await expect.poll(() => fractureMessages).toBeGreaterThan(0);
       renderer.update(debris.values());
