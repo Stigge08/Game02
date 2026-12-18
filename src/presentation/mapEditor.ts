@@ -398,7 +398,7 @@ export class MapEditor {
   }
 
   private async placeAsset(entry: AssetCatalogEntry, mode: "drop" | "manual" = "drop"): Promise<void> {
-    if (!entry.url) return;
+    if (!entry.url && !entry.structureProfileId) return;
     const assetLabel = getAssetVariantGroup(entry.id)?.name ?? entry.name;
     this.setStatus("LOADING " + assetLabel.toUpperCase() + "…");
     try {
