@@ -12,6 +12,9 @@ export type MapTerrainDecorationInstance = Readonly<{
   z: number;
   yaw: number;
   scale: number;
+  normalX: number;
+  normalY: number;
+  normalZ: number;
 }>;
 export type MapTerrainDecorationExclusion = Readonly<{ x: number; z: number; radius: number }>;
 
@@ -57,16 +60,21 @@ function materialWeightAt(terrain: MapTerrainData, x: number, z: number, materia
   return near * (1 - tz) + far * tz;
 }
 
-function terrainSlope(terrain: MapTerrainData, x: number, z: number): number {
+function terrainNormal(terrain: MapTerrainData, x: number, z: number): Readonly<{ x: number; y: number; z: number }> {
   const dx = Math.max(0.25, terrain.width / (terrain.resolutionX - 1) * 0.5);
   const dz = Math.max(0.25, terrain.depth / (terrain.resolutionZ - 1) * 0.5);
-  const left = sampleMapTerrainHeight(terrain, Math.max(terrain.originX, x - dx), z) ?? 0;
-  const right = sampleMapTerrainHeight(terrain, Math.min(terrain.originX + terrain.width, x + dx), z) ?? left;
-  const near = sampleMapTerrainHeight(terrain, x, Math.max(terrain.originZ, z - dz)) ?? 0;
-  const far = sampleMapTerrainHeight(terrain, x, Math.min(terrain.originZ + terrain.depth, z + dz)) ?? near;
-  const spanX = Math.max(dx, Math.min(terrain.originX + terrain.width, x + dx) - Math.max(terrain.originX, x - dx));
-  const spanZ = Math.max(dz, Math.min(terrain.originZ + terrain.depth, z + dz) - Math.max(terrain.originZ, z - dz));
-  return Math.hypot((right - left) / spanX, (far - near) / spanZ);
+  const leftX = Math.max(terrain.originX, x - dx);
+  const rightX = Math.min(terrain.originX + terrain.width, x + dx);
+  const nearZ = Math.max(terrain.originZ, z - dz);
+  const farZ = Math.min(terrain.originZ + terrain.depth, z + dz);
+  const left = sampleMapTerrainHeight(terrain, leftX, z) ?? 0;
+  const right = sampleMapTerrainHeight(terrain, rightX, z) ?? left;
+  const near = sampleMapTerrainHeight(terrain, x, nearZ) ?? 0;
+  const far = sampleMapTerrainHeight(terrain, x, farZ) ?? near;
+  const nx = -(right - left) / Math.max(0.001, rightX - leftX);
+  const nz = -(far - near) / Math.max(0.001, farZ - nearZ);
+  const length = Math.hypot(nx, 1, nz);
+  return { x: nx / length, y: 1 / length, z: nz / length };
 }
 
 function isExcluded(x: number, z: number, exclusions: readonly MapTerrainDecorationExclusion[], radius: number): boolean {
@@ -87,6 +95,7 @@ export function generateMapTerrainDecorations(
 ): readonly MapTerrainDecorationInstance[] {
   const seed = terrainSeed(terrain);
   const output: MapTerrainDecorationInstance[] = [];
+  const counts: Record<MapTerrainDecorationKind, number> = { grass: 0, rock: 0, bush: 0 };
   const minX = terrain.originX + 1;
   const maxX = terrain.originX + terrain.width - 1;
   const minZ = terrain.originZ + 1;
@@ -106,12 +115,13 @@ export function generateMapTerrainDecorations(
     const random = randomGenerator((seed ^ salt) >>> 0);
     const offsetX = random() * cellSize;
     const offsetZ = random() * cellSize;
-    for (let z = minZ + offsetZ; z <= maxZ && output.filter((item) => item.kind === kind).length < maxCount; z += cellSize) {
-      for (let x = minX + offsetX; x <= maxX && output.filter((item) => item.kind === kind).length < maxCount; x += cellSize) {
+    for (let z = minZ + offsetZ; z <= maxZ && counts[kind] < maxCount; z += cellSize) {
+      for (let x = minX + offsetX; x <= maxX && counts[kind] < maxCount; x += cellSize) {
         const px = Math.min(maxX, Math.max(minX, x + (random() - 0.5) * cellSize * 0.55));
         const pz = Math.min(maxZ, Math.max(minZ, z + (random() - 0.5) * cellSize * 0.55));
         if (random() > probability || isExcluded(px, pz, exclusions, exclusionRadius)) continue;
-        const slope = terrainSlope(terrain, px, pz);
+        const normal = terrainNormal(terrain, px, pz);
+        const slope = Math.sqrt(Math.max(0, 1 / (normal.y * normal.y) - 1));
         if (!eligible(px, pz, slope)) continue;
         const y = sampleMapTerrainHeight(terrain, px, pz);
         if (y === undefined) continue;
@@ -119,7 +129,9 @@ export function generateMapTerrainDecorations(
           kind, x: px, y, z: pz,
           yaw: random() * Math.PI * 2,
           scale: scaleMin + random() * (scaleMax - scaleMin),
+          normalX: normal.x, normalY: normal.y, normalZ: normal.z,
         });
+        counts[kind] += 1;
       }
     }
   };
