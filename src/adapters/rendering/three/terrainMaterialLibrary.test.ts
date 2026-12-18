@@ -25,7 +25,13 @@ describe("terrain material asset manifest", () => {
   it("covers the canonical terrain channels in their shared order", () => {
     expect(manifest.version).toBe(1);
     expect(manifest.materials.map((material) => material.id)).toEqual([...MAP_TERRAIN_MATERIALS]);
-    expect(manifest.materials.every((material) => typeof material.detailProfile === "string" && material.detailProfile.length > 0)).toBe(true);
+    expect(manifest.materials.map((material) => material.detailProfile)).toEqual([
+      "v2-larger-grass-blades-dense-tufts-and-turf-patches",
+      "v2-larger-earth-clods-pebbles-and-compacted-seams",
+      "v2-larger-broken-rock-plates-strata-fractures-and-chipped-mineral-faces",
+      "v2-wind-shaped-sand-ridges-secondary-ripples-and-visible-grains",
+      "v2-wind-sculpted-snow-drifts-compression-ridges-and-ice-crystals",
+    ]);
   });
 
   it("uses manifest tile sizes as the renderer source of truth", () => {

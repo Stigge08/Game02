@@ -1,3 +1,9 @@
+## Terrain material readability pass — 2026-12-18
+
+- Revised the deterministic Blender texture generator to make physical surface features read at normal gameplay distance: grass tufts and blades are larger and denser, dirt clods and rock fragments are larger, and the sand/snow profiles are explicitly versioned as v2 while retaining their procedural ripple and crystal fields.
+- The change affects only generated texture maps and the editable Blender preview scene. It does not add terrain geometry, alter map data, change material IDs/tile sizes, or add runtime shader work.
+- Updated the generated manifest's detail-profile metadata and its contract test. The PNGs and Blender file must be regenerated locally with `npm run terrain:materials` after pulling. Blender generation and in-game visual review have not been run here; the owner should inspect the five swatches and terrain in gameplay before we tune another pass.
+
 
 
 ## Map Editor terrain rendering parity fix — 2026-12-18

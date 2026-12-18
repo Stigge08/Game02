@@ -19,9 +19,12 @@ npm run terrain:materials -- --resolution 2048
 
 The generator writes an editable `.blend` preview scene, a manifest and three PNG maps per
 material: sRGB albedo, linear tangent-space normal and linear roughness. The maps are
-periodic and repeatable. Grass uses turf clumps and blade-like streaks, dirt uses soil clods
-and grit, rock uses weathered strata and fractures, sand uses wind ripples, and snow uses
-compressed drifts and crystalline grain.
+periodic and repeatable. The current v2 profiles deliberately use larger, more readable
+surface features: dense grass tufts with broader blades, larger packed-earth clods and stones,
+rock plates with stronger strata and fractures, visible wind ripples and grains in sand, and
+compressed snow ridges with ice crystals. These are texture details, not added terrain geometry,
+so the runtime draw-call and collision costs do not increase. Regenerate the maps after pulling
+the updated generator to see the revised appearance.
 
 ## Runtime integration contract
 

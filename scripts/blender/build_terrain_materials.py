@@ -172,17 +172,17 @@ def add_physical_surface_details(material_id, rgb, height, roughness, rng):
     size = rgb.shape[0]
     if material_id == "grass":
         # Dense but varied grass tufts: blades fan from shared crowns with mixed lengths.
-        for _ in range(430):
+        for _ in range(620):
             cx = int(rng.integers(0, size))
             cy = int(rng.integers(0, size))
-            count = int(rng.integers(4, 8))
+            count = int(rng.integers(5, 10))
             for _blade in range(count):
                 angle = float(rng.uniform(-math.pi, math.pi))
-                length = float(rng.uniform(size * 0.006, size * 0.021))
+                length = float(rng.uniform(size * 0.009, size * 0.030))
                 bend = float(rng.uniform(-0.45, 0.45))
                 x1 = cx + math.cos(angle) * length + math.cos(angle + bend) * length * 0.25
                 y1 = cy + math.sin(angle) * length + math.sin(angle + bend) * length * 0.25
-                width = float(rng.uniform(0.8, 1.8))
+                width = float(rng.uniform(1.1, 2.6))
                 shade = float(rng.uniform(0.72, 1.32))
                 color = np.clip(np.asarray((0.20, 0.31, 0.105), dtype=np.float32) * shade, 0.0, 1.0)
                 stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width, color)
@@ -192,7 +192,7 @@ def add_physical_surface_details(material_id, rgb, height, roughness, rng):
         for _ in range(count):
             cx = int(rng.integers(0, size))
             cy = int(rng.integers(0, size))
-            scale = float(rng.uniform(1.5, 6.5) if material_id == "dirt" else rng.uniform(2.0, 9.0))
+            scale = float(rng.uniform(2.5, 9.5) if material_id == "dirt" else rng.uniform(4.0, 14.0))
             rx = scale * float(rng.uniform(0.8, 1.8))
             ry = scale * float(rng.uniform(0.45, 1.0))
             if material_id == "dirt":
@@ -238,7 +238,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation += (grain - 0.5) * 0.20
         tint = np.stack((1.0 - crowns * 0.12, 0.88 + blades * 0.18, 0.72 + macro * 0.32), axis=-1)
         rough_detail = blades * 0.10 + (medium - 0.5) * 0.08
-        profile = "visible-grass-blades-tufts-and-turf-patches"
+        profile = "v2-larger-grass-blades-dense-tufts-and-turf-patches"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)
@@ -251,7 +251,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation += grit * 0.25 - seams * 0.16 + (fine - 0.5) * 0.20
         tint = np.stack((1.0 + clods * 0.10, 0.88 + mottling * 0.18, 0.72 + grit * 0.22), axis=-1)
         rough_detail = clods * 0.12 + grit * 0.10
-        profile = "individual-earth-clods-pebbles-and-compacted-seams"
+        profile = "v2-larger-earth-clods-pebbles-and-compacted-seams"
     elif material_id == "rock":
         # Broken stratified plates, branching-looking fracture edges and chipped faces.
         warp = (mottling - 0.5) * 0.10 + (macro - 0.5) * 0.045
@@ -266,7 +266,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation += (fine - 0.5) * 0.24 + chips * 0.18
         tint = np.stack((0.78 + strata * 0.30, 0.82 + mottling * 0.24, 0.78 + macro * 0.28), axis=-1)
         rough_detail = fractures * 0.20 + chips * 0.12
-        profile = "broken-rock-strata-fractures-and-chipped-mineral-faces"
+        profile = "v2-larger-broken-rock-plates-strata-fractures-and-chipped-mineral-faces"
     elif material_id == "sand":
         # Clearly legible wind ripples with smaller secondary ridges and granular flecks.
         warp = (macro - 0.5) * 0.12 + (mottling - 0.5) * 0.045
@@ -281,7 +281,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation += sharp_ridges * 0.22 + secondary * 0.08 + grains * 0.18
         tint = np.stack((1.0 + sharp_ridges * 0.06, 0.92 + macro * 0.12, 0.72 + sharp_ridges * 0.24), axis=-1)
         rough_detail = sharp_ridges * 0.06 + grains * 0.10
-        profile = "wind-shaped-sand-ridges-secondary-ripples-and-grains"
+        profile = "v2-wind-shaped-sand-ridges-secondary-ripples-and-visible-grains"
     else:
         # Broad wind-packed drifts, sharp compressed ridges and scattered ice crystals.
         warp = (mottling - 0.5) * 0.085 + (macro - 0.5) * 0.035
@@ -295,7 +295,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation += compressed * 0.15 + crystals * 0.18 + facets * 0.08
         tint = np.stack((0.92 + crystals * 0.10, 0.96 + compressed * 0.06, 1.0 + facets * 0.05), axis=-1)
         rough_detail = compressed * 0.10 + crystals * 0.12
-        profile = "wind-sculpted-snow-drifts-compression-ridges-and-ice-grain"
+        profile = "v2-wind-sculpted-snow-drifts-compression-ridges-and-ice-crystals"
 
     rgb = np.clip(base[None, None, :] * variation[..., None] * tint, 0.0, 1.0)
     roughness = np.clip(settings["roughness"] + (macro - 0.5) * settings["roughness_range"]
