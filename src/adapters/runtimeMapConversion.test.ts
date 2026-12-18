@@ -89,7 +89,9 @@ describe("editor to runtime map conversion", () => {
         position: [0, 0, 5], rotation: [0, 0, 0], scale: [1, 1, 1] },
     );
     const runtime = convertCustomMapToRuntime(map, "checkpoint");
-    expect(runtime.entities.find((entity) => entity.id === "team-one")).toMatchObject({ kind: "group", team: 1 });
+    expect(runtime.entities.find((entity) => entity.id === "team-one")).toMatchObject({
+      kind: "group", name: "Team One", team: 1,
+    });
     expect(runtime.entities.find((entity) => entity.id === "inherited-spawn")).toMatchObject({
       kind: "spawn-point", spawn: { assignment: "inherit", inheritedTeam: 1 },
     });
