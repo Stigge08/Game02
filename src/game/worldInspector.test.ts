@@ -74,6 +74,28 @@ describe("world inspector", () => {
     visible.dispose();
   });
 
+  it("inspects descendants of a registered object root and returns its diagnostics", () => {
+    const inspector = new WorldInspector();
+    const camera = new PerspectiveCamera();
+    const root = new Group();
+    root.position.z = -3;
+    root.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()));
+    inspector.register(root, {
+      objectId: "custom-building-01",
+      displayName: "North Outpost",
+      materialId: "runtime-structure-components",
+      clonedMaterial: false,
+      diagnostics: () => ["TYPE  structure", "COMPONENTS  42"],
+    });
+    inspector.setHeld(true);
+    const details = inspector.inspect(camera);
+    expect(details?.objectId).toBe("custom-building-01");
+    expect(details?.displayName).toBe("North Outpost");
+    expect(details?.diagnostics?.()).toEqual(["TYPE  structure", "COMPONENTS  42"]);
+    inspector.unregister(root);
+    expect(inspector.inspect(camera)).toBeUndefined();
+  });
+
   it("frees an object's ID when it is unregistered", () => {
     const inspector = new WorldInspector();
     const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
