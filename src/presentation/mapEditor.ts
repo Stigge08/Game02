@@ -515,6 +515,7 @@ export class MapEditor {
       this.terrainBrushFlattenHeight = sampleMapTerrainHeight(this.map.terrain, point.x, point.z) ?? point.y;
       this.terrainBrushLastPoint = point.clone();
       this.applyTerrainBrushStamp(point);
+      this.updateTerrainVisuals();
       return;
     }
     const previous = this.terrainBrushLastPoint;
@@ -535,6 +536,7 @@ export class MapEditor {
       this.applyTerrainBrushStamp(stamp);
     }
     this.terrainBrushLastPoint = point;
+    this.updateTerrainVisuals();
   }
 
   private applyTerrainBrushStamp(point: THREE.Vector3): void {
@@ -547,7 +549,6 @@ export class MapEditor {
       centerX: point.x, centerZ: point.z, radius, strength, mode,
       flattenHeight: this.terrainBrushFlattenHeight,
     });
-    this.updateTerrainVisuals();
   }
 
   private buildLibrary(): void {
