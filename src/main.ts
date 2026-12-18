@@ -67,6 +67,7 @@ import {
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
 import { runtimeMapFractureTransitions } from "./game/runtimeMapFracture.js";
+import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
@@ -1941,24 +1942,34 @@ function syncRuntimeMapStructureVisibility(): void {
 }
 
 function clearRuntimeMapInspection(): void {
-  for (const root of runtimeMapInspectionRoots) worldInspector.unregister(root);
+  for (const root of runtimeMapInspectionRoots) {
+    worldInspector.unregister(root);
+    if (root.userData.runtimeMapInspectionProxy === true) {
+      disposeRuntimeMapStructureInspectionProxy(root as THREE.Group);
+    }
+  }
   runtimeMapInspectionRoots = [];
 }
 
 function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: ReadonlyMap<string, THREE.Object3D>): void {
   const byId = new Map(map.entities.map((entity) => [entity.id, entity] as const));
+  const structuralVisualIds = new Set(map.entities.flatMap((entity) =>
+    entity.kind === "structure" && entity.visualEntityId ? [entity.visualEntityId] : []));
   const label = (candidate: RuntimeMapDefinition["entities"][number]) =>
     "name" in candidate && candidate.name?.trim() ? candidate.name.trim() : candidate.id;
-  const candidates = new Map<THREE.Object3D, { entity: RuntimeMapDefinition["entities"][number]; priority: number }>();
+
   for (const entity of map.entities) {
-    if (entity.kind === "group" || entity.kind === "spawn-point") continue;
+    if (entity.kind === "group" || entity.kind === "spawn-point" ||
+        (entity.kind === "asset" && structuralVisualIds.has(entity.id))) continue;
     const root = roots.get(entity.id);
     if (!root) continue;
-    const priority = entity.kind === "structure" ? 2 : 1;
-    const previous = candidates.get(root);
-    if (!previous || priority > previous.priority) candidates.set(root, { entity, priority });
-  }
-  for (const [root, { entity }] of candidates) {
+    // Structural GLB component nodes are hidden behind BrickRenderer. Register a matching
+    // invisible proxy instead, so inspection follows the visible destructible footprint.
+    const inspectionRoot = entity.kind === "structure"
+      ? createRuntimeMapStructureInspectionProxy(entity)
+      : root;
+    if (entity.kind === "structure") scene.add(inspectionRoot);
+
     const parent = entity.parentId ? byId.get(entity.parentId) : undefined;
     let group = parent?.kind === "group" ? parent : undefined;
     let ancestor = parent;
@@ -1992,12 +2003,13 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
     else diagnostics.push("   Damage: No per-entity damage state is exposed for this visual.");
     diagnostics.push("7. INTERACTION", "   Interaction: Determined by the entity's runtime gameplay type.");
     if (entity.kind === "structure") diagnostics.push("8. STRUCTURE", `   Structural components: ${entity.components.length}`);
-    worldInspector.register(root, {
+    worldInspector.register(inspectionRoot, {
       objectId: entity.id,
       displayName: entity.name?.trim() || (entity.kind === "structure" ? "Structure" :
         entity.kind === "asset" ? entity.assetId : entity.kind === "supply" ? `${entity.supplyType} supply` : "Objective"),
       materialId: entity.kind === "structure" ? "runtime-structure-components" : "runtime-map-visual",
       clonedMaterial: false,
+      allowInvisibleProxy: entity.kind === "structure",
       team: team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral",
       parentId: parent ? label(parent) : undefined,
       groupId: group ? label(group) : undefined,
@@ -2011,7 +2023,7 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
         return [...diagnostics, `   Current intact structural colliders: ${intact} / ${indexes.length}`];
       },
     });
-    runtimeMapInspectionRoots.push(root);
+    runtimeMapInspectionRoots.push(inspectionRoot);
   }
 }
 
@@ -2053,7 +2065,6 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   runtimeMapBrickRenderer?.dispose();
   runtimeMapBrickRenderer = undefined;
   if (!map) {
-    clearRuntimeMapInspection();
     clearRuntimeMapInspection();
     runtimeMapBuildingArt?.dispose();
     runtimeMapBuildingArt = undefined;
@@ -2181,6 +2192,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   } catch (error) {
     if (generation !== runtimeMapLoadGeneration) return;
     console.error("Could not construct custom runtime map presentation", error);
+    clearRuntimeMapInspection();
     clearRuntimeMapBarrelBodies();
     if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
     runtimeMapDebrisIndexes = [];
