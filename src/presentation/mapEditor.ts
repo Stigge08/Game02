@@ -361,7 +361,7 @@ export class MapEditor {
       target.copy(hit.point);
       return true;
     }
-    return this.raycaster.ray.intersectPlane(this.groundPlane, target);
+    return this.raycaster.ray.intersectPlane(this.groundPlane, target) !== null;
   }
 
   private sampleGroundHeight(x: number, z: number): number | undefined {
