@@ -66,7 +66,7 @@ import {
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
-import { applyRuntimeMapFractureUpdate, spawnRuntimeMapFracture } from "./game/runtimeMapFracture.js";
+import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, spawnRuntimeMapFracture } from "./game/runtimeMapFracture.js";
 import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
@@ -138,6 +138,8 @@ import type {
   FractureDebrisPort,
   FractureImpactPort,
 } from "./application/ports/physics";
+
+const RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS = 150;
 
 const TUNING = {
   player: {
@@ -838,7 +840,12 @@ network = serverUrl
             runtimeMapBrickRenderer?.setBrick(change.index, change.value);
             runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
           }
-          spawnRuntimeMapFracture(fractureDebris, applied.transitions, fractureImpact);
+          // If the state patch arrived first, reuse its queued transition but now apply
+          // the authoritative impact impulse from this matching fracture message.
+          const transitions = applied.changes.length
+            ? applied.transitions
+            : runtimeMapFracturePending.resolve(impact.changes, performance.now());
+          if (transitions) spawnRuntimeMapFracture(fractureDebris, transitions, fractureImpact);
           if (applied.changes.length) syncRuntimeMapStructureVisibility();
           return;
         }
@@ -865,10 +872,10 @@ network = serverUrl
             runtimeMapBrickRenderer?.setBrick(change.index, change.value);
             runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
           }
-          // State patches are sufficient to recover destroyed chips and detached islands
-          // if the separate fracture message is delayed, dropped or lacks transition data.
-          // The integrity gate prevents the later message from spawning duplicates.
-          spawnRuntimeMapFracture(fractureDebris, applied.transitions);
+          // Keep state-first transitions briefly so the matching fracture message can
+          // provide its impact impulse. If no message arrives, the animation loop flushes
+          // them as low-impulse cosmetic debris after the short wait window.
+          runtimeMapFracturePending.defer(applied.changes, applied.transitions, performance.now());
           if (applied.changes.length) syncRuntimeMapStructureVisibility();
           return;
         }
@@ -1649,6 +1656,7 @@ let runtimeMapBrickRenderer: BrickRenderer | undefined;
 let runtimeMapBuildingArt: RuntimeMapBuildingArt | undefined;
 let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
+const runtimeMapFracturePending = new RuntimeMapFracturePending();
 let runtimeMapBarrelIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
 let runtimeMapInspectionRoots: THREE.Object3D[] = [];
@@ -4163,6 +4171,9 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  for (const transitions of runtimeMapFracturePending.flushExpired(now, RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS)) {
+    spawnRuntimeMapFracture(fractureDebris, transitions);
+  }
   const victory = sessionMenu.baseVictory;
   if (!victory) victoryCamera.end();
   else if (!victoryCamera.active && network) victoryCamera.begin(victory, network.movementNeighbors());
