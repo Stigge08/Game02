@@ -53,6 +53,16 @@ Mouse sensitivity and difficulty preferences remain browser-persisted. Saved bro
 
 The animation gallery creates an isolated preview world and is excluded from production builds. Its actors and physics do not enter gameplay or multiplayer state.
 
+### World inspector
+
+Hold **I** while aiming at a world object to inspect it. The inspector resolves hits through registered object hierarchies, so authored GLB structures and nested custom-map visuals can be selected as one logical object. It displays the readable authored name, stable runtime ID, material/source information, and available object-specific diagnostics.
+
+Custom-map inspection includes entity type, map source, transform, team ownership, structural profile/component count and maximum configured integrity, supply variant, or objective dimensions. Official structure bricks are labelled **Structure** while retaining the aggregate renderer ID; individual instanced bricks are not independently selectable.
+
+Physics-backed barrels expose their rigid-body/collider type, live mass, active/held/burning state and available fuse information. Explosive-barrel damage rules and maximum health are shown separately from current health: current barrel HP is server-owned and is not currently replicated to clients. Static visual assets explicitly report when no independent dynamic body is registered. Unavailable runtime values are not inferred.
+
+Inspector registrations are removed when custom maps are cleared or replaced. The inspector is diagnostic presentation only; it does not grant authority or mutate gameplay state.
+
 ## Source ownership
 
 - Menu and settings composition: `src/presentation/menu.ts` and `src/main.ts`. Canonical input codes/buttons: `src/application/controlBindings.ts`; controls reference data and rendering: `src/presentation/controlBindings.ts`.
