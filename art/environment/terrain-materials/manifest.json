@@ -1,8 +1,10 @@
 {
-  "version": 1,
-  "generator": "scripts/blender/build_terrain_materials.py",
-  "textureResolution": 1024,
+  "version": 2,
+  "generator": "scripts/download-terrain-materials.mjs",
+  "textureResolution": 2048,
   "uvTiling": "repeat",
+  "source": "Poly Haven",
+  "license": "CC0 1.0",
   "materials": [
     {
       "id": "grass",
@@ -13,7 +15,11 @@
       "roughness": "textures/grass_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v8-continuous-turf-layered-micrograin"
+      "sourceAsset": "leafy_grass",
+      "sourceLabel": "Leafy Grass",
+      "sourceUrl": "https://polyhaven.com/a/leafy_grass",
+      "creator": "Charlotte Baglioni",
+      "license": "CC0 1.0"
     },
     {
       "id": "dirt",
@@ -24,7 +30,11 @@
       "roughness": "textures/dirt_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v3-packed-earth-clods-with-fine-grit"
+      "sourceAsset": "dirt",
+      "sourceLabel": "Dirt",
+      "sourceUrl": "https://polyhaven.com/a/dirt",
+      "creator": "Charlotte Baglioni",
+      "license": "CC0 1.0"
     },
     {
       "id": "rock",
@@ -35,7 +45,11 @@
       "roughness": "textures/rock_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v3-weathered-rock-fractures-with-fine-mineral-chips"
+      "sourceAsset": "rock_ground",
+      "sourceLabel": "Rock Ground",
+      "sourceUrl": "https://polyhaven.com/a/rock_ground",
+      "creator": "Rob Tuytel",
+      "license": "CC0 1.0"
     },
     {
       "id": "sand",
@@ -46,7 +60,11 @@
       "roughness": "textures/sand_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v3-wind-rippled-sand-with-fine-granular-detail"
+      "sourceAsset": "sand_03",
+      "sourceLabel": "Sand 03",
+      "sourceUrl": "https://polyhaven.com/a/sand_03",
+      "creator": "Charlotte Baglioni",
+      "license": "CC0 1.0"
     },
     {
       "id": "snow",
@@ -57,7 +75,11 @@
       "roughness": "textures/snow_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v3-packed-snow-drifts-with-fine-ice-crystals"
+      "sourceAsset": "snow_02",
+      "sourceLabel": "Snow 02",
+      "sourceUrl": "https://polyhaven.com/a/snow_02",
+      "creator": "Rob Tuytel",
+      "license": "CC0 1.0"
     }
   ]
 }
