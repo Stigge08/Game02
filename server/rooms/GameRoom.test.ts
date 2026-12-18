@@ -532,12 +532,14 @@ describe("game room", () => {
       });
       return collider;
     });
-    for (const ground of runtimeMapGroundColliders(runtimeMap.bounds)) {
-      physicsSandbox.addStaticBoxCollider(
+    const generatedGroundColliders = runtimeMapGroundColliders(runtimeMap.bounds).map((ground) => {
+      const collider = physicsSandbox.addStaticBoxCollider(
         { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
         { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
       );
-    }
+      collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      return collider;
+    });
     const fractureClient = new RuntimeMapFractureClient(
       clientWorld, debris, registeredBricks.map(({ index }) => index), {
         onBrickChange: (change) => runtimeBrickColliders[change.index]?.setEnabled(change.value > 0),
@@ -573,6 +575,17 @@ describe("game room", () => {
       expect(network.status).toBe("online");
       // onSession clears stale presentation state; create the ground probe after joining.
       debris.spawnDestroyed([groundProbe.index]);
+      const groundProbePiece = [...debris.values()].find((piece) =>
+        piece.parts.some(({ brick }) => brick === groundProbe.index),
+      );
+      expect(groundProbePiece).toBeDefined();
+      const groundProbeColliderHandles = new Set(
+        Array.from({ length: groundProbePiece!.body.numColliders() }, (_, index) =>
+          groundProbePiece!.body.collider(index).handle,
+        ),
+      );
+      const generatedGroundHandles = new Set(generatedGroundColliders.map((collider) => collider.handle));
+      let groundProbeContact = false;
 
       // Fire through the actual client message and server projectile path. The observer
       // NetworkClient receives the resulting state patch and fracture message via Colyseus.
@@ -627,6 +640,13 @@ describe("game room", () => {
         physicsSandbox.step(1 / 60, undefined, () => {
           debris.afterStep(physicsEvents, physicsSandbox.timestep);
           debris.step(physicsSandbox.timestep);
+          physicsEvents.drainCollisionEvents((first, second, started) => {
+            if (!started) return;
+            if ((groundProbeColliderHandles.has(first) && generatedGroundHandles.has(second)) ||
+              (groundProbeColliderHandles.has(second) && generatedGroundHandles.has(first))) {
+              groundProbeContact = true;
+            }
+          });
         }, physicsEvents);
       }
       expect(debris.size).toBeGreaterThan(0);
@@ -635,8 +655,10 @@ describe("game room", () => {
         piece.parts.some(({ brick }) => brick === groundProbe.index),
       );
       expect(groundProbePieces.length).toBeGreaterThan(0);
-      expect(groundProbePieces.every(({ body }) => body.translation().y > -0.5 && body.translation().y < 1))
+      expect(groundProbePieces.every(({ body }) => body.translation().y > 0 && body.translation().y < 1))
         .toBe(true);
+      expect(groundProbeContact, "ground probe must emit a Rapier contact with generated custom-map ground").toBe(true);
+      expect(Math.abs(groundProbePiece!.body.linvel().y), "ground probe should have settled vertically").toBeLessThan(0.25);
       renderer.update(debris.values());
       expect(renderer.drawnCount).toBeGreaterThan(0);
 
