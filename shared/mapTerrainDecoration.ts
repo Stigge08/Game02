@@ -119,7 +119,7 @@ export function generateMapTerrainDecorations(
     for (let z = minZ + offsetZ; z <= maxZ && counts[kind] < maxCount; z += spacing) {
       for (let x = minX + offsetX; x <= maxX && counts[kind] < maxCount; x += spacing) {
         const px = Math.min(maxX, Math.max(minX, x + (random() - 0.5) * spacing * 0.55));
-        const pz = Math.min(maxZ, Math.max(minZ, z + (random() - 0.5) * cellSize * 0.55));
+        const pz = Math.min(maxZ, Math.max(minZ, z + (random() - 0.5) * spacing * 0.55));
         if (random() > probability || isExcluded(px, pz, exclusions, exclusionRadius)) continue;
         const normal = terrainNormal(terrain, px, pz);
         const slope = Math.sqrt(Math.max(0, 1 / (normal.y * normal.y) - 1));
