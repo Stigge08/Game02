@@ -49,7 +49,7 @@ async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrai
   return prototypePromise;
 }
 
-function instanceMatrix(instance: { x: number; y: number; z: number; yaw: number; scale: number }): THREE.Matrix4 {
+function instanceMatrix(instance: { x: number; y: number; z: number; yaw: number; scale: number; normalX: number; normalY: number; normalZ: number }): THREE.Matrix4 {
   const up = new THREE.Vector3(0, 1, 0);
   const position = new THREE.Vector3(instance.x, instance.y, instance.z);
   const normal = new THREE.Vector3(instance.normalX, instance.normalY, instance.normalZ).normalize();
