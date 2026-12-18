@@ -24,7 +24,7 @@
       "roughness": "textures/dirt_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v2-larger-earth-clods-pebbles-and-compacted-seams"
+      "detailProfile": "v3-packed-earth-clods-with-fine-grit"
     },
     {
       "id": "rock",
@@ -35,7 +35,7 @@
       "roughness": "textures/rock_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v2-larger-broken-rock-plates-strata-fractures-and-chipped-mineral-faces"
+      "detailProfile": "v3-weathered-rock-fractures-with-fine-mineral-chips"
     },
     {
       "id": "sand",
@@ -46,7 +46,7 @@
       "roughness": "textures/sand_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v2-wind-shaped-sand-ridges-secondary-ripples-and-visible-grains"
+      "detailProfile": "v3-wind-rippled-sand-with-fine-granular-detail"
     },
     {
       "id": "snow",
@@ -57,7 +57,7 @@
       "roughness": "textures/snow_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v2-wind-sculpted-snow-drifts-compression-ridges-and-ice-crystals"
+      "detailProfile": "v3-packed-snow-drifts-with-fine-ice-crystals"
     }
   ]
 }

@@ -282,8 +282,14 @@ def build_maps(material_id, settings, size, output_dir):
         variation = 0.70 + macro * 0.28 + mottling * 0.32 + clods * 0.40
         variation += grit * 0.25 - seams * 0.16 + (fine - 0.5) * 0.20
         tint = np.stack((1.0 + clods * 0.10, 0.88 + mottling * 0.18, 0.72 + grit * 0.22), axis=-1)
-        rough_detail = clods * 0.12 + grit * 0.10
-        profile = "v2-larger-earth-clods-pebbles-and-compacted-seams"
+        micro_grit = np.clip((micro * 0.62 + micro_secondary * 0.38 - 0.54) * 2.8, 0.0, 1.0)
+        height += micro_grit * 0.0035
+        variation += micro_grit * 0.075
+        tint = tint * np.stack((1.0 + micro_grit * 0.035,
+                                1.0 + micro_grit * 0.018,
+                                1.0 - micro_grit * 0.025), axis=-1)
+        rough_detail = clods * 0.12 + grit * 0.10 + micro_grit * 0.045
+        profile = "v3-packed-earth-clods-with-fine-grit"
     elif material_id == "rock":
         # Broken stratified plates, branching-looking fracture edges and chipped faces.
         warp = (mottling - 0.5) * 0.10 + (macro - 0.5) * 0.045
@@ -297,8 +303,14 @@ def build_maps(material_id, settings, size, output_dir):
         variation -= fractures * 0.28
         variation += (fine - 0.5) * 0.24 + chips * 0.18
         tint = np.stack((0.78 + strata * 0.30, 0.82 + mottling * 0.24, 0.78 + macro * 0.28), axis=-1)
-        rough_detail = fractures * 0.20 + chips * 0.12
-        profile = "v2-larger-broken-rock-plates-strata-fractures-and-chipped-mineral-faces"
+        micro_chips = np.clip((micro * 0.55 + micro_secondary * 0.45 - 0.58) * 3.2, 0.0, 1.0)
+        height += micro_chips * 0.0045
+        variation += micro_chips * 0.085
+        tint = tint * np.stack((1.0 + micro_chips * 0.025,
+                                1.0 + micro_chips * 0.030,
+                                1.0 + micro_chips * 0.035), axis=-1)
+        rough_detail = fractures * 0.20 + chips * 0.12 + micro_chips * 0.065
+        profile = "v3-weathered-rock-fractures-with-fine-mineral-chips"
     elif material_id == "sand":
         # Clearly legible wind ripples with smaller secondary ridges and granular flecks.
         warp = (macro - 0.5) * 0.12 + (mottling - 0.5) * 0.045
@@ -312,8 +324,14 @@ def build_maps(material_id, settings, size, output_dir):
         variation = 0.76 + macro * 0.20 + mottling * 0.18
         variation += sharp_ridges * 0.22 + secondary * 0.08 + grains * 0.18
         tint = np.stack((1.0 + sharp_ridges * 0.06, 0.92 + macro * 0.12, 0.72 + sharp_ridges * 0.24), axis=-1)
-        rough_detail = sharp_ridges * 0.06 + grains * 0.10
-        profile = "v2-wind-shaped-sand-ridges-secondary-ripples-and-visible-grains"
+        micro_grains = np.clip((micro * 0.58 + micro_secondary * 0.42 - 0.48) * 2.4, 0.0, 1.0)
+        height += micro_grains * 0.0018
+        variation += micro_grains * 0.045
+        tint = tint * np.stack((1.0 + micro_grains * 0.018,
+                                1.0 + micro_grains * 0.010,
+                                1.0 - micro_grains * 0.012), axis=-1)
+        rough_detail = sharp_ridges * 0.06 + grains * 0.10 + micro_grains * 0.035
+        profile = "v3-wind-rippled-sand-with-fine-granular-detail"
     else:
         # Broad wind-packed drifts, sharp compressed ridges and scattered ice crystals.
         warp = (mottling - 0.5) * 0.085 + (macro - 0.5) * 0.035
@@ -326,8 +344,14 @@ def build_maps(material_id, settings, size, output_dir):
         variation = 0.84 + macro * 0.18 + mottling * 0.12
         variation += compressed * 0.15 + crystals * 0.18 + facets * 0.08
         tint = np.stack((0.92 + crystals * 0.10, 0.96 + compressed * 0.06, 1.0 + facets * 0.05), axis=-1)
-        rough_detail = compressed * 0.10 + crystals * 0.12
-        profile = "v2-wind-sculpted-snow-drifts-compression-ridges-and-ice-crystals"
+        micro_crystals = np.clip((micro * 0.52 + micro_secondary * 0.48 - 0.66) * 4.0, 0.0, 1.0)
+        height += micro_crystals * 0.0022
+        variation += micro_crystals * 0.055
+        tint = tint * np.stack((1.0 + micro_crystals * 0.012,
+                                1.0 + micro_crystals * 0.018,
+                                1.0 + micro_crystals * 0.028), axis=-1)
+        rough_detail = compressed * 0.10 + crystals * 0.12 + micro_crystals * 0.055
+        profile = "v3-packed-snow-drifts-with-fine-ice-crystals"
 
     if material_id == "grass":
         rgb = np.clip(grass_albedo * variation[..., None], 0.0, 1.0)

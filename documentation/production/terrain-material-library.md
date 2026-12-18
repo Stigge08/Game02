@@ -25,9 +25,11 @@ small areas of exposed warm thatch/soil, and a separate layered micro-grain deta
 high-frequency, non-directional periodic noise scales add subtle colour, height and roughness
 variation over the accepted base. No circular spots, individual blade strokes or parallel
 directional rhythms are introduced. The other four material profiles remain unchanged.
-The other four material profiles remain unchanged in this grass-only pass. Grass details are baked
-into textures, not added terrain geometry, so runtime draw-call and collision costs do not increase.
-Regenerate the maps after pulling the updated generator to inspect the new grass profile.
+The other four surfaces retain their existing large-scale identities and receive a restrained,
+material-specific micro-detail layer: fine grit in packed earth, small mineral chips in weathered
+rock, granular sparkle and relief in sand, and subtle ice-crystal variation in packed snow. These
+details are baked into the existing albedo, normal and roughness maps; no terrain geometry or
+runtime draw calls are added. Grass remains on its accepted v8 profile.
 
 ## Runtime integration contract
 

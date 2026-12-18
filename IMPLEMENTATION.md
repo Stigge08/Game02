@@ -1232,3 +1232,12 @@ Implemented on `feature/global-unified-spawn-system`.
 - The additive layer contributes subtle non-directional albedo grain plus matching low-amplitude height and roughness variation. It deliberately avoids circular masks, blade strokes and directional sine rhythms.
 - Updated the grass profile identifier, manifest contract test and authoring documentation. Other material profiles, runtime shader, geometry, map data and material tile sizes are unchanged.
 - Blender generation, automated tests, CI and in-game inspection are pending. Review close-up and normal gameplay distance to confirm the new micro-detail is visible without becoming visual noise.
+
+
+## Layered micro-detail for remaining terrain materials — 2026-12-18
+
+- Preserved the accepted grass v8 generator and profile unchanged.
+- Added material-specific high-frequency detail over the existing broad forms: fine grit for packed earth, mineral chips for weathered rock, granular detail for sand, and subtle ice crystals for packed snow.
+- Each layer contributes restrained albedo, height and roughness variation so the normal maps remain derived from the same surface detail. Existing clods, fractures, ripples and drifts remain the dominant forms.
+- Updated the four non-grass profile identifiers, manifest and contract test. No geometry, map data, tile sizes or runtime shader changes.
+- Blender generation, automated tests, CI and in-game inspection are pending.

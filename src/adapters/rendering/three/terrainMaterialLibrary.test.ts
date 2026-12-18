@@ -27,10 +27,10 @@ describe("terrain material asset manifest", () => {
     expect(manifest.materials.map((material) => material.id)).toEqual([...MAP_TERRAIN_MATERIALS]);
     expect(manifest.materials.map((material) => material.detailProfile)).toEqual([
       "v8-continuous-turf-layered-micrograin",
-      "v2-larger-earth-clods-pebbles-and-compacted-seams",
-      "v2-larger-broken-rock-plates-strata-fractures-and-chipped-mineral-faces",
-      "v2-wind-shaped-sand-ridges-secondary-ripples-and-visible-grains",
-      "v2-wind-sculpted-snow-drifts-compression-ridges-and-ice-crystals",
+      "v3-packed-earth-clods-with-fine-grit",
+      "v3-weathered-rock-fractures-with-fine-mineral-chips",
+      "v3-wind-rippled-sand-with-fine-granular-detail",
+      "v3-packed-snow-drifts-with-fine-ice-crystals",
     ]);
   });
 
