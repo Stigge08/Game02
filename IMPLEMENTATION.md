@@ -946,3 +946,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added tests for both callback orders, duplicate suppression and actual Rapier debris bodies/rendered instances using the TEST WALL structural profile.
 
 **Verification:** Focused CI passed on commit `29928a1`: 40 tests across six destruction/runtime-map/Map Editor files, plus five selected `GameRoom` integration tests; type-check and production build passed. Browser verification of visible chips and physical collapse is still pending.
+
+
+## Runtime-map destruction event-chain integration — 2026-12-18
+
+- Extracted `RuntimeMapFractureClient`, the production bridge used by `main.ts` to consume NetworkClient brick-state and fracture callbacks, apply the integrity gate, update runtime-map visuals/colliders, and spawn client-local Rapier debris.
+- Added a server/client integration test using the saved Map Editor test map. A real `NetworkClient` joins the server-backed Training Range room; the test drives the authoritative firearm ray-hit resolver, receives Colyseus state/fracture events, and verifies that the production client bridge creates dynamic Rapier chip bodies and visible instanced pieces.
+- The same test destroys both TEST COLLAPSE supports, receives the detached-roof transition through replication, verifies a compound dynamic island body is rendered, and steps Rapier to confirm the roof island physically falls.
+- The focused CI workflow now includes this test explicitly. Automated results are pending; no browser playtest has been run. This test covers the networked client/server event chain but does not replace owner verification of actual rendered gameplay, glass, multiplayer timing, or other asset types.
