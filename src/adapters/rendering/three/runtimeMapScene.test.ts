@@ -41,7 +41,10 @@ describe("runtime map scene", () => {
     expect(shader.vertexShader).toContain("vTerrainMaterialUv = uv;");
     expect(shader.vertexShader.split("attribute vec2 uv;")).toHaveLength(2);
     expect(shader.fragmentShader).toContain("terrainSplatExtra");
-    expect(shader.fragmentShader).toContain("terrainMaterialColor4");\n    expect(shader.fragmentShader).toContain("terrainNormal4");\n    expect(shader.fragmentShader).toContain("terrainTbn");\n    expect(shader.fragmentShader).toContain("terrainRoughness4");
+    expect(shader.fragmentShader).toContain("terrainMaterialColor4");
+    expect(shader.fragmentShader).toContain("terrainNormal4");
+    expect(shader.fragmentShader).toContain("terrainTbn");
+    expect(shader.fragmentShader).toContain("terrainRoughness4");
     expect(shader.uniforms.terrainSplatMap.value).toBe(splat);
     const splatBytes = splat.image.data;
     updateTerrainSplatMaterial(terrainMaterial, { ...paintedTerrain, materialWeights: Array.from({ length: 45 }, (_, index) => index % 5 === 2 ? 255 : 0) });
