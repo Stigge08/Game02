@@ -2,7 +2,7 @@ import type { BrickChange } from "../../shared/fracture.js";
 import type { RuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { FractureMessage } from "../../shared/protocol.js";
 import type { FractureDebris } from "./fractureDebris.js";
-import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
+import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
 
 export type RuntimeMapFractureClientHooks = Readonly<{
   settledSources?: () => ReadonlySet<number>;
@@ -49,9 +49,18 @@ export class RuntimeMapFractureClient {
       impact.collapses ?? [],
     );
     for (const change of applied.changes) this.hooks.onBrickChange?.(change);
+    const pending = applied.changes.length ? undefined : this.pending.resolve(impact.changes, now);
     const transitions = applied.changes.length
       ? applied.transitions
-      : this.pending.resolve(impact.changes, now);
+      : pending
+        ? runtimeMapFractureTransitions(
+          impact.changes,
+          this.world.integrity.adjacency,
+          this.debrisIndexes,
+          this.hooks.settledSources?.() ?? new Set(),
+          impact.collapses ?? [],
+        )
+        : undefined;
     if (transitions) {
       spawnRuntimeMapFracture(this.debris, transitions, {
         origin: { x: impact.x, y: impact.y, z: impact.z },
