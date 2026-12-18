@@ -402,6 +402,14 @@ export class BrickIntegrity {
           if (group.size > SMALL_REMNANT_MAX_BRICKS) break;
         }
         if (group.size > SMALL_REMNANT_MAX_BRICKS) continue;
+        // A small grounded sill can still be meaningful support for an attached pane.
+        // Do not auto-clear that support merely because a neighbouring jamb was broken.
+        const supportsPane = [...group].some((member) =>
+          this.adjacency[member].some((neighbor) =>
+            this.bricks[neighbor].kind === "pane" && this.values[neighbor] > 0,
+          ),
+        );
+        if (supportsPane) continue;
         for (const member of group) {
           cleared.push({ index: member, value: BRICK_DESTROYED, previous: this.values[member] });
           this.values[member] = BRICK_DESTROYED;
