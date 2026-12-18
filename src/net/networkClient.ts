@@ -587,6 +587,15 @@ export class NetworkClient implements NetworkPort {
     const generation = this.generation;
     let awaitingState = true;
     let awaitingSnapshot = false;
+    let fractureRevision = 0;
+    const pendingBricks = new Map<number, number>();
+    const delayBrickEvent = (work: () => void) => {
+      if (this.room !== room || generation !== this.generation) return;
+      const revision = fractureRevision;
+      this.delayed(() => {
+        if (revision === fractureRevision) work();
+      });
+    };
     room.onStateChange(() => {
       if (this.room !== room || generation !== this.generation || !awaitingState) return;
       awaitingState = false;
@@ -668,6 +677,9 @@ export class NetworkClient implements NetworkPort {
     };
     if (this.events.onFieldTools) room.onStateChange(emitFieldTools);
     room.onMessage(MESSAGES.resetCheckpointWorld, () => {
+      if (this.room !== room || generation !== this.generation) return;
+      fractureRevision++;
+      pendingBricks.clear();
       this.lastSent = undefined;
       this.events.onCheckpointReset?.();
     });
@@ -745,7 +757,6 @@ export class NetworkClient implements NetworkPort {
       callbacks.onChange(target, () => emitTarget(id, target));
     });
     // Collect every changed key during a patch, then emit exactly one batch after it is applied.
-    const pendingBricks = new Map<number, number>();
     callbacks.onChange("bricks", (key, value) => {
       if (this.room !== room || generation !== this.generation) return;
       const index = Number(key);
@@ -759,13 +770,10 @@ export class NetworkClient implements NetworkPort {
       }
       const batch = [...pendingBricks].map(([brick, value]) => ({ index: brick, value }));
       pendingBricks.clear();
-      this.delayed(() => {
-        if (this.room === room && generation === this.generation) this.events.onBricks?.(batch);
-      });
+      delayBrickEvent(() => this.events.onBricks?.(batch));
     });
-    room.onMessage(MESSAGES.fracture, (impact: FractureMessage) => this.delayed(() => {
-      if (this.room === room) this.events.onFracture?.(impact);
-    }));
+    room.onMessage(MESSAGES.fracture, (impact: FractureMessage) =>
+      delayBrickEvent(() => this.events.onFracture?.(impact)));
     const emitRagdoll = (ragdoll: RagdollNetState, id: string) => {
       this.events.onRagdoll?.({
         id,

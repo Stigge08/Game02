@@ -46,6 +46,7 @@ Mode selection and behavior intentionally span a small number of layers:
 - `src/presentation/playSession.ts` parses the URL mode, builds the Deploy-menu links and presents mode-specific UI.
 - `server/rooms/GameRoom.ts` owns room-specific bot, team, round and authoritative gameplay behavior. `PracticeRoom` and `CheckpointRoom` specialize the shared room.
 - `src/main.ts` composes the selected scene, network callbacks and presentation.
+- [Shared map eligibility](../shared/runtimeMapEligibility.ts) evaluates player spawns, objective count and team-owned structural content. The Map Editor supplies facts from authored objects; Deploy conversion and server admission check the same rules against the validated runtime definition. The server independently validates untrusted map data before allocating the world. Official maps keep their existing construction path.
 
 See [modes/README.md](modes/README.md) for the mode registry. Do not create a second, competing mode catalogue or move rules out of their current owner without a concrete refactor.
 
@@ -53,7 +54,8 @@ See [modes/README.md](modes/README.md) for the mode registry. Do not create a se
 
 - Every playable session connects to an existing Colyseus room, whether hosted locally or remotely. No offline gameplay simulation or connection-failure fallback exists.
 - Clients collect input, simulate current human movement, send requests and interpolate presentation. The server validates accepted poses/actions and owns combat, health, explosives, structural state, bots and round outcomes. This is not fully server-simulated human movement.
-- Connection readiness requires synchronized authoritative state and initialized client physics. Reconnection reserves the same player identity for 30 seconds; private snapshots restore current pose, inventory, life state and active/queued loadouts before fresh input.
+- Gameplay readiness requires synchronized authoritative state, initialized client physics and the active session's installed scene and colliders. The client continues receiving authoritative updates during asset loading but keeps Deploy blocked until that world is ready. Cancelling or switching sessions invalidates pending loads. A world-load failure leaves the failed room and returns to Deploy with an error and Retry, not playable fallback geometry.
+- Reconnection reserves the same player identity for 30 seconds; private snapshots restore current pose, inventory, life state and active/queued loadouts before fresh input.
 - `shared/` contains cross-runtime contracts and engine-neutral rules. It must not import DOM, Three.js, Rapier or server-framework types.
 - Three.js and Rapier implementation details remain in client/server adapters and simulation modules.
 - Colyseus rooms coordinate connections, state and messages; focused modules hold reusable validation and simulation behavior.

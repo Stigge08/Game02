@@ -170,6 +170,22 @@ describe("editor to runtime map conversion", () => {
       .toThrow(/Map is not ready for base-destruction/);
   });
 
+  it("does not count an explicitly neutral structure group toward a team's required building", () => {
+    const map = createEmptyMap("Neutral structure group");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "building-one", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(1), teamOwner: 1,
+        position: [3, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "neutral", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(2), teamOwner: null,
+        position: [-3, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    expect(() => convertCustomMapToRuntime(map, "base-destruction"))
+      .toThrow("Assign at least one Blender-authored structural building to Team 2.");
+  });
+
   it("rejects a map whose selected mode requirements are incomplete", () => {
     const map = createEmptyMap();
     map.objects.push(spawn("spawn", "team-1"));

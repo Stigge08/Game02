@@ -22,7 +22,7 @@ Checkpoint is a 2v2 capture round that works solo or with up to four humans. Ope
 
 ## Custom runtime maps
 
-- Import a Map Editor JSON file from Deploy while viewing Checkpoint. A custom map requires at least one player-usable spawn for each team and exactly one capture objective.
+- Import a Map Editor JSON file from Deploy while viewing Checkpoint. A custom map requires exactly one capture objective and at least one player-usable spawn assigned to each team, directly or through an owning group. Unassigned spawns may be extras but cannot meet that minimum.
 - The server constructs the capture point from the authored position, radius and occupancy height. Scoring duration and first-to-60 rules remain the shared Checkpoint rules.
 - Team-owned Blender-authored structural profiles use the same server-side damage/collider system and replicate their component visibility to clients. Authored ammo and medical supplies can be placed; team assignment restricts use where configured.
 - Authored bounds are enforced by the server. Custom rooms are immutable after creation; import an edited JSON file to start a new session.

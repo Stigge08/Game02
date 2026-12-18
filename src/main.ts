@@ -70,7 +70,7 @@ import { RuntimeMapFractureClient } from "./game/runtimeMapFractureClient.js";
 import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
-import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
+import { buildRuntimeMapScene, collectOfficialMapObjects, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { RuntimeMapBuildingArt } from "./adapters/rendering/three/runtimeMapBuildingArt.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
@@ -90,6 +90,7 @@ import {
   type TargetDef,
 } from "../shared/targets";
 import { RemotePlayers } from "./game/remotePlayers";
+import { SessionWorldLoad } from "./game/sessionWorldLoad";
 import { networkLabel } from "./net/networkStatus";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
@@ -317,6 +318,8 @@ let reviveNoticeTitle = "";
 let reviveNoticeDetail = "";
 let initialPreferencesPending = false;
 let hqLadderState: "free" | "mounted" | "releasing" = "free";
+let sessionWorldError: string | undefined;
+const sessionWorldLoad = new SessionWorldLoad(updateConnectionControls, handleSessionWorldFailure);
 network = serverUrl
   ? new NetworkClient(serverUrl, {
       onOnlineCount: (count) => {
@@ -325,6 +328,13 @@ network = serverUrl
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
+          const worldWasLoading = sessionWorldLoad.status === "loading";
+          sessionWorldLoad.invalidate();
+          if (worldWasLoading) {
+            clearRuntimeMap();
+            restoreOfficialMap();
+          }
+          if (status === "connecting") sessionWorldError = undefined;
           hqLadderState = "free";
           scoreboard.hide();
           scoreboardKeyboardHeld = false;
@@ -390,13 +400,7 @@ network = serverUrl
         if (snapshot.result) sessionMenu.showResults(snapshot.result, network?.localId);
         followServerBoxes(1, true);
         fractureDebris?.clear();
-        if (snapshot.runtimeMap) {
-          void applyRuntimeMap(snapshot.runtimeMap, snapshot.bricks).catch((error) =>
-            sessionMenu.showNotice(`Custom map could not be loaded: ${error instanceof Error ? error.message : String(error)}`));
-        } else {
-          void applyRuntimeMap(undefined);
-          applyBrickChanges(bricks.restore(snapshot.bricks), undefined, false);
-        }
+        void sessionWorldLoad.load((isCurrent) => applyRuntimeMap(snapshot.runtimeMap, snapshot.bricks, isCurrent));
         updatePlayerCamera(0);
         updateHud();
       },
@@ -527,7 +531,8 @@ network = serverUrl
         roundTransitions.onRoundReset();
         recentFractureImpacts.length = 0;
         fractureDebris?.clear();
-        applyBrickChanges(bricks.restore([]), undefined, false);
+        if (runtimeMapFractureClient) runtimeMapFractureClient.reset();
+        else applyBrickChanges(bricks.restore([]), undefined, false);
         weaponSystem.reset();
         sessionMenu.showNotice("New round ready. Deploy to start.");
       },
@@ -872,7 +877,7 @@ network = serverUrl
             network?.localId ? network.teamOf(network.localId) : 0);
         }
         if (!state.downed && (state.health > 0 || !state.alive)) {
-          if (downedPresentation.clearDowned() && state.alive) gameMenu.resumeGameplay(pointerLocked);
+          if (downedPresentation.clearDowned() && state.alive && gameplayReady()) gameMenu.resumeGameplay(pointerLocked);
         }
         if (wasDead && state.alive && !state.downed && state.health > 0) {
           lifecycleCamera.end();
@@ -1248,6 +1253,7 @@ getElement<HTMLButtonElement>("#export-legacy-tuning").addEventListener("click",
 });
 const connectionStatus = getElement<HTMLElement>("#connection-status");
 const playButtonStatus = getElement<HTMLElement>("#play-button-status");
+const deployArrivalStatus = getElement<HTMLElement>("#deploy-arrival-status span");
 const retryConnection = getElement<HTMLButtonElement>("#retry-connection");
 const menuCancelConnection = getElement<HTMLButtonElement>("#menu-cancel-connection");
 const newSession = getElement<HTMLButtonElement>("#new-session");
@@ -1258,11 +1264,29 @@ const confirmationDialog = new ConfirmationDialog(
   getElement<HTMLButtonElement>("#confirmation-accept"),
   getElement<HTMLButtonElement>("#confirmation-cancel"),
 );
-function gameplayReady(): boolean { return physicsReady && network?.status === "online"; }
+function gameplayReady(): boolean {
+  return physicsReady && network?.status === "online" && sessionWorldLoad.status === "ready";
+}
+
+function canCancelConnection(): boolean {
+  const status = network?.status;
+  return sessionWorldLoad.status === "loading" || status === "connecting" ||
+    status === "synchronizing" || status === "reconnecting";
+}
 
 function finishDeployArrival(): void {
   deployOnArrival = false;
   document.documentElement.classList.remove("deploy-arrival");
+}
+function handleSessionWorldFailure(error: unknown): void {
+  sessionWorldError = `Map could not be loaded: ${error instanceof Error ? error.message : String(error)}`;
+  console.error("Could not install the session world", error);
+  finishDeployArrival();
+  sessionMenu.resetResults();
+  gameMenu.openDeployMenu();
+  void network?.disconnect().catch((leaveError: unknown) => {
+    console.warn("Could not close the failed map session", leaveError);
+  });
 }
 function updateConnectionControls(): void {
   const status = network?.status ?? "error";
@@ -1282,13 +1306,13 @@ function updateConnectionControls(): void {
   playButtonLabel.textContent = actionLabel;
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
-  const canCancelConnection = status === "connecting" || status === "synchronizing" || status === "reconnecting";
+  const canCancel = canCancelConnection();
   // Keep an escape route visible even if the network client is unavailable or
   // reports an unexpected state while the menu still says it is connecting.
   menuCancelConnection.hidden = false;
-  menuCancelConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETURN TO DEPLOY";
-  retryConnection.hidden = !network || (!canCancelConnection && status !== "error" && status !== "disconnected");
-  retryConnection.textContent = canCancelConnection ? "CANCEL CONNECTION" : "RETRY CONNECTION";
+  menuCancelConnection.textContent = canCancel ? "CANCEL CONNECTION" : "RETURN TO DEPLOY";
+  retryConnection.hidden = !network || (!canCancel && status !== "error" && status !== "disconnected");
+  retryConnection.textContent = canCancel ? "CANCEL CONNECTION" : "RETRY CONNECTION";
   newSession.hidden = !network || status !== "ended";
   const labels = {
     disconnected: "Not connected.",
@@ -1299,16 +1323,22 @@ function updateConnectionControls(): void {
     error: "Connection unavailable",
     ended: "Session ended or expired",
   } as const;
-  const guidance = status === "reconnecting" ? "The world continues and your player remains vulnerable."
+  const guidance = sessionWorldError ? "Retry to join the selected map, or choose another map."
+    : status === "reconnecting" ? "The world continues and your player remains vulnerable."
     : status === "error" ? "Start the local server with npm start, or check your server URL, then Retry."
     : status === "ended" ? "Start a new session to continue." : undefined;
-  const subtitle = pendingSession ? "Switch to selected mode" : status !== "online" ? labels[status]
+  const loadingWorld = sessionWorldLoad.status === "loading";
+  const arrivalLabel = loadingWorld ? "Loading game world…" : "Joining game…";
+  if (deployArrivalStatus.textContent !== arrivalLabel) deployArrivalStatus.textContent = arrivalLabel;
+  const subtitle = pendingSession ? "Switch to selected mode" : sessionWorldError ? "Map load failed"
+    : loadingWorld ? "Loading game world…" : status !== "online" ? labels[status]
     : !physicsReady ? "Loading game world…"
     : sessionMenu.ended ? "Waiting for round restart"
     : labels.online;
   if (playButtonStatus.textContent !== subtitle) playButtonStatus.textContent = subtitle;
-  const announcement = [subtitle, guidance, networkDetail].filter(Boolean).join(" ");
-  connectionStatus.classList.toggle("visually-hidden", !guidance && !networkDetail);
+  const detail = sessionWorldError ?? networkDetail;
+  const announcement = [subtitle, detail, guidance].filter(Boolean).join(" ");
+  connectionStatus.classList.toggle("visually-hidden", !guidance && !detail);
   if (connectionStatus.textContent !== announcement) connectionStatus.textContent = announcement;
 }
 updateConnectionControls();
@@ -1336,8 +1366,7 @@ async function navigateSession(href: string): Promise<void> {
 function cancelConnection(): void {
   // Invalidate an in-flight connection attempt immediately. If there is no
   // pending attempt, this is simply a safe route back to the Deploy menu.
-  const status = network?.status;
-  const shouldDisconnect = status === "connecting" || status === "synchronizing" || status === "reconnecting";
+  const shouldDisconnect = canCancelConnection();
   finishDeployArrival();
   gameMenu.openDeployMenu();
   // Do not let a slow/rejected transport leave() block the menu recovery path.
@@ -1350,7 +1379,7 @@ function cancelConnection(): void {
 menuCancelConnection.addEventListener("click", cancelConnection);
 retryConnection.addEventListener("click", () => {
   if (!network) return;
-  if (network.status === "connecting" || network.status === "synchronizing") cancelConnection();
+  if (canCancelConnection()) cancelConnection();
   else if (physicsReady) void network.connect();
 });
 getElement<HTMLButtonElement>("#cancel-deploy-arrival").addEventListener("click", cancelConnection);
@@ -1611,7 +1640,6 @@ let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
 let runtimeMapBrickRenderer: BrickRenderer | undefined;
 let runtimeMapBuildingArt: RuntimeMapBuildingArt | undefined;
-let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapFractureClient: RuntimeMapFractureClient | undefined;
 let runtimeMapBarrelIndexes: number[] = [];
@@ -1896,7 +1924,7 @@ function buildArena() {
     ring.position.set(CHECKPOINT_POINT.x, 0.02, CHECKPOINT_POINT.z);
     scene.add(ring);
   }
-  officialMapObjects.push(...scene.children.filter((object) => !existingChildren.has(object)));
+  officialMapObjects.push(...collectOfficialMapObjects(scene, existingChildren, pieceRenderer.sceneObjects));
   officialColliderCount = allColliders.length;
   officialShotBlockers = [...shotBlockers];
 }
@@ -2036,9 +2064,7 @@ function clearRuntimeMapBarrelBodies(): void {
   runtimeMapBarrelIndexes = [];
 }
 
-async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
-  brickSnapshot: readonly { index: number; value: number }[] = []): Promise<void> {
-  const generation = ++runtimeMapLoadGeneration;
+function clearRuntimeMap(): void {
   clearRuntimeMapBarrelBodies();
   runtimeMapFractureClient?.clear();
   runtimeMapFractureClient = undefined;
@@ -2048,53 +2074,74 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   runtimeMapBuildingArt = undefined;
   runtimeMapBrickRenderer?.dispose();
   runtimeMapBrickRenderer = undefined;
+  clearRuntimeMapInspection();
+  runtimeMapScene?.dispose();
+  runtimeMapScene = undefined;
+  runtimeMapWorld = undefined;
+  runtimeMapDefinition = undefined;
+  for (let index = shotBlockers.length - 1; index >= 0; index--) {
+    if (runtimeMapMeshes.has(shotBlockers[index])) shotBlockers.splice(index, 1);
+  }
+  runtimeMapMeshes.clear();
+  for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+}
+
+function restoreOfficialMap(): void {
+  for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
+  for (const object of officialMapObjects) object.visible = true;
+  baseBuildingArt?.setVisible(true);
+  shotBlockers.splice(0, shotBlockers.length, ...composeMapShotBlockers(
+    officialShotBlockers, new Set(), physicsMeshes.slice(0, physicsSandbox?.baseBoxCount ?? 0),
+  ));
+  for (const target of targets) {
+    target.root.visible = true;
+    removeRagdoll(target.id);
+  }
+  spawnTargetRigs();
+}
+
+async function applyRuntimeMap(
+  map: RuntimeMapDefinition | undefined,
+  brickSnapshot: readonly { index: number; value: number }[],
+  isCurrent: () => boolean,
+): Promise<void> {
+  clearRuntimeMap();
   if (!map) {
-    clearRuntimeMapInspection();
-    runtimeMapScene?.dispose();
-    runtimeMapScene = undefined;
-    runtimeMapWorld = undefined;
-    runtimeMapDefinition = undefined;
-    runtimeMapMeshes.clear();
-    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
-    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
-    for (const object of officialMapObjects) object.visible = true;
-    baseBuildingArt?.setVisible(true);
-    shotBlockers.splice(0, shotBlockers.length, ...composeMapShotBlockers(
-      officialShotBlockers, new Set(), physicsMeshes.slice(0, physicsSandbox?.baseBoxCount ?? 0),
-    ));
-    for (const target of targets) {
-      target.root.visible = true;
-      removeRagdoll(target.id);
-    }
-    spawnTargetRigs();
+    restoreOfficialMap();
+    applyBrickChanges(bricks.restore(brickSnapshot), undefined, false);
     return;
   }
 
-  const nextWorld = buildRuntimeMapWorld(map);
-  runtimeMapDebrisIndexes = fractureDebris?.registerBricks(nextWorld.bricks).map(({ index }) => index) ?? [];
-  nextWorld.integrity.restore(brickSnapshot);
-  runtimeMapWorld = nextWorld;
-  runtimeMapDefinition = map;
-  runtimeMapFractureClient = new RuntimeMapFractureClient(nextWorld, fractureDebris, runtimeMapDebrisIndexes, {
-    settledSources: () => new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
-    onBrickChange: (change) => {
-      runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
-      runtimeMapBrickRenderer?.setBrick(change.index, change.value);
-      runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
-    },
-    onChangesApplied: () => syncRuntimeMapStructureVisibility(),
-  });
   try {
-    const nextScene = await buildRuntimeMapScene(map, scene);
-    if (generation !== runtimeMapLoadGeneration) {
+    const nextWorld = buildRuntimeMapWorld(map);
+    runtimeMapDebrisIndexes = fractureDebris?.registerBricks(nextWorld.bricks).map(({ index }) => index) ?? [];
+    nextWorld.integrity.restore(brickSnapshot);
+    runtimeMapWorld = nextWorld;
+    runtimeMapDefinition = map;
+    runtimeMapFractureClient = new RuntimeMapFractureClient(nextWorld, fractureDebris, runtimeMapDebrisIndexes, {
+      settledSources: () => new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
+      onBrickChange: (change) => {
+        runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
+        runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+        runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
+      },
+      onChangesApplied: () => syncRuntimeMapStructureVisibility(),
+    });
+    const stagedRoot = new THREE.Group();
+    const nextScene = await buildRuntimeMapScene(map, stagedRoot);
+    if (!isCurrent()) {
       nextScene.dispose();
       return;
     }
-    clearRuntimeMapInspection();
-    runtimeMapScene?.dispose();
-    runtimeMapScene = nextScene;
+    runtimeMapScene = {
+      ...nextScene,
+      dispose: () => {
+        stagedRoot.removeFromParent();
+        nextScene.dispose();
+      },
+    };
+    scene.add(stagedRoot);
     registerRuntimeMapInspection(map, nextScene.roots);
-    runtimeMapWorld = nextWorld;
     runtimeMapBrickRenderer = new BrickRenderer(
       scene,
       nextWorld.bricks,
@@ -2124,7 +2171,6 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       removeRagdoll(target.id);
     }
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
-    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
     for (const brick of nextWorld.bricks) {
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
@@ -2183,31 +2229,9 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     }
     syncRuntimeMapStructureVisibility();
   } catch (error) {
-    if (generation !== runtimeMapLoadGeneration) return;
-    console.error("Could not construct custom runtime map presentation", error);
-    clearRuntimeMapInspection();
-    clearRuntimeMapBarrelBodies();
-    if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
-    runtimeMapFractureClient?.clear();
-    runtimeMapFractureClient = undefined;
-    runtimeMapDebrisIndexes = [];
-    runtimeMapScene?.dispose();
-    runtimeMapScene = undefined;
-    runtimeMapBrickRenderer?.dispose();
-    runtimeMapBrickRenderer = undefined;
-    runtimeMapWorld = undefined;
-    runtimeMapDefinition = undefined;
-    runtimeMapMeshes.clear();
-    for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
-    for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, true);
-    for (const object of officialMapObjects) object.visible = true;
-    baseBuildingArt?.setVisible(true);
-    shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
-    for (const target of targets) {
-      target.root.visible = true;
-      removeRagdoll(target.id);
-    }
-    spawnTargetRigs();
+    if (!isCurrent()) return;
+    clearRuntimeMap();
+    restoreOfficialMap();
     throw error;
   }
 }
@@ -3039,13 +3063,14 @@ function respawnPlayer(position: { x: number; y: number; z: number } = player.sp
   player.grounded = true;
   physicsPlayer?.teleport(player.position);
   physicsPlayer?.setEnabled(true);
-  updatePlayer(0);
+  if (gameplayReady()) updatePlayer(0);
   updatePlayerCamera(0);
   setToast("RESPAWNED");
   updateHud();
 }
 
 function resumeAfterRespawn(): void {
+  if (!gameplayReady()) return;
   gameMenu.resumeGameplay(pointerLocked);
   if (!pointerLocked) setToast("RESPAWNED", 3, "CLICK THE GAME TO CAPTURE THE MOUSE");
 }
@@ -3687,6 +3712,10 @@ browserInput = new BrowserInputAdapter(
     onDeploy: () => void deployFromMenu(),
     onRequestPointerLock: () => { if (!pendingSession) requestPointerLock(); },
     onPointerLockChange: (locked) => {
+      if (locked && !gameplayReady()) {
+        document.exitPointerLock();
+        return;
+      }
       pointerLocked = locked;
       if (!locked && artilleryView.aiming) exitArtillery();
       if (!locked) stopClassEquipment();
@@ -3908,7 +3937,7 @@ browserInput = new BrowserInputAdapter(
   }
   if (sessionMenu.resultsOpen) return;
   if (event.code === CONTROL_CODES.deployMenu) {
-    if (lifecycleCamera.active && game.classList.contains("menu-open") && !pointerLocked) {
+    if (gameplayReady() && lifecycleCamera.active && game.classList.contains("menu-open") && !pointerLocked) {
       gameMenu.resumeGameplay(false);
       return;
     }
@@ -3917,7 +3946,7 @@ browserInput = new BrowserInputAdapter(
     if (pointerLocked) document.exitPointerLock();
     return;
   }
-  const locallyDowned = network?.status === "online" && network.localState.downed;
+  const locallyDowned = gameplayReady() && network?.localState.downed === true;
   if (handleRespawnShortcut(event, locallyDowned && downedPresentation.promptVisible && !game.classList.contains("menu-open"),
     requestEarlyRespawn)) return;
   if (!pointerLocked || !gameplayReady()) return;

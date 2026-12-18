@@ -7,9 +7,11 @@ import { parseCustomMap } from "../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { FractureDebris } from "./fractureDebris.js";
 import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
+import { buildRuntimeMapScene, collectOfficialMapObjects } from "../adapters/rendering/three/runtimeMapScene.js";
 import { ARENA_BRICKS, BrickIntegrity, fractureComponent, MAX_FRACTURE_PIECES, type BrickChange } from "../../shared/fracture.js";
 import { mapStructure, WINDOW_GLASS_MATERIAL_ID } from "../../shared/structures.js";
 import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
+import { RuntimeMapFractureClient } from "./runtimeMapFractureClient.js";
 
 describe("runtime map fracture transitions", () => {
   it("maps destroyed bricks and detached connected islands into the shared debris pool", () => {
@@ -55,6 +57,36 @@ describe("runtime map fracture event ordering", () => {
     const index = bricks[0].index;
     return { bricks, integrity, debrisIndexes, index };
   }
+
+  it("restores presentation from imported-map integrity and discards queued debris on reset", () => {
+    const world = buildRuntimeMapWorld(convertCustomMapToRuntime(parseCustomMap(JSON.parse(mapFixtureJson)), "training-range"));
+    const [destroyed, detached, damaged] = world.bricks;
+    const debris = { spawnDestroyed: vi.fn(), spawnIsland: vi.fn() };
+    const onBrickChange = vi.fn<(change: BrickChange) => void>();
+    const onChangesApplied = vi.fn();
+    const client = new RuntimeMapFractureClient(world, debris, world.bricks.map(({ index }) => index), {
+      onBrickChange, onChangesApplied,
+    });
+    const updates = [
+      { index: destroyed.index, value: 0 },
+      { index: detached.index, value: -1 },
+      { index: damaged.index, value: damaged.maxIntegrity - 1 },
+    ];
+    client.onBricks(updates, 100);
+    expect(world.integrity.snapshot()).toEqual(updates);
+    onBrickChange.mockClear();
+    onChangesApplied.mockClear();
+
+    client.reset();
+    client.flushExpired(1000, 100);
+
+    expect(world.integrity.snapshot()).toEqual([]);
+    expect(onBrickChange.mock.calls.map(([change]) => change)).toEqual(updates.map(({ index, value }) =>
+      ({ index, previous: value, value: world.bricks[index].maxIntegrity })));
+    expect(onChangesApplied).toHaveBeenCalledOnce();
+    expect(debris.spawnDestroyed).not.toHaveBeenCalled();
+    expect(debris.spawnIsland).not.toHaveBeenCalled();
+  });
 
   it("recovers destroyed chips when the state patch arrives before the fracture message", () => {
     const { bricks, integrity, debrisIndexes, index } = fixture();
@@ -171,7 +203,7 @@ describe("runtime map fracture debris integration", () => {
     await RAPIER.init();
   });
 
-  it("turns an authoritative custom-wall hit into Rapier bodies and rendered instances", () => {
+  it("keeps live fracture instances visible across official and imported map switches", async () => {
     // Load the exact JSON exported from the in-game Map Editor. Do not rebuild
     // the authored objects in this test: this exercises the editor file contract.
     const mapJson = JSON.parse(mapFixtureJson);
@@ -210,20 +242,49 @@ describe("runtime map fracture debris integration", () => {
       expect(debris.size).toBe(expectedPieces);
       expect([...debris.values()].every(({ body }) => body.isDynamic() && body.numColliders() === 1)).toBe(true);
 
+      const scene = new THREE.Scene();
+      const existingChildren = new Set(scene.children);
+      const officialGround = new THREE.Group();
+      scene.add(officialGround);
       const renderer = new FracturePieceRenderer(
-        new THREE.Scene(),
+        scene,
         () => 0xc3b295,
         new THREE.MeshBasicMaterial(),
         new THREE.MeshBasicMaterial(),
         ARENA_BRICKS.length + MAX_FRACTURE_PIECES * 4,
         MAX_FRACTURE_PIECES * 4,
       );
-      renderer.update(debris.values());
-      expect(renderer.drawnCount).toBe(expectedPieces);
-      physics.step();
-      expect(debris.size).toBe(4);
-      debris.clear();
-      renderer.dispose();
+      const officialObjects = collectOfficialMapObjects(scene, existingChildren, renderer.sceneObjects);
+      const visiblePieces = () => {
+        let count = 0;
+        const fractureMeshes = new Set<THREE.Object3D>(renderer.sceneObjects);
+        scene.traverseVisible((object) => {
+          if (object instanceof THREE.InstancedMesh && fractureMeshes.has(object)) count += object.count;
+        });
+        return count;
+      };
+      try {
+        renderer.update(debris.values());
+        expect(visiblePieces()).toBe(expectedPieces);
+
+        const imported = await buildRuntimeMapScene(definition, scene);
+        try {
+          for (const object of officialObjects) object.visible = false;
+          expect(officialGround.visible).toBe(false);
+          expect(visiblePieces()).toBe(expectedPieces);
+        } finally {
+          imported.dispose();
+        }
+
+        for (const object of officialObjects) object.visible = true;
+        expect(officialGround.visible).toBe(true);
+        expect(visiblePieces()).toBe(expectedPieces);
+        physics.step();
+        expect(debris.size).toBe(4);
+      } finally {
+        debris.clear();
+        renderer.dispose();
+      }
     } finally {
       physics.free();
     }

@@ -74,6 +74,9 @@ export async function createRuntimeMapPhysics(
       for (const change of changes) boxes.setBrickIntact(change.index, true);
       teamRemaining[1] = teamTotal[1];
       teamRemaining[2] = teamTotal[2];
+      for (const { id, position, size } of runtimeBarrels) {
+        boxes.resetBarrel(boxes.indexOf(id), { ...position, y: position.y - size / 2 });
+      }
       return changes;
     },
     applyDamage: (hits) => publishChanges(world.integrity.applyDamages(hits)),

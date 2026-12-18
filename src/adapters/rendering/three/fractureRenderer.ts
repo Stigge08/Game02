@@ -183,6 +183,10 @@ export class FracturePieceRenderer {
     return Object.values(this.meshes).reduce((sum, mesh) => sum + mesh.count, 0);
   }
 
+  get sceneObjects(): readonly THREE.InstancedMesh[] {
+    return Object.values(this.meshes);
+  }
+
   dispose(): void {
     for (const mesh of Object.values(this.meshes)) {
       mesh.removeFromParent();

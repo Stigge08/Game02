@@ -13,7 +13,14 @@ export type RuntimeMapScene = Readonly<{
   dispose(): void;
 }>;
 
-
+/** Collects official-map visuals without capturing scene-wide objects created alongside them. */
+export function collectOfficialMapObjects(
+  scene: THREE.Scene,
+  existingChildren: ReadonlySet<THREE.Object3D>,
+  sharedObjects: readonly THREE.Object3D[],
+): THREE.Object3D[] {
+  return scene.children.filter((object) => !existingChildren.has(object) && !sharedObjects.includes(object));
+}
 
 function applyTransform(root: THREE.Object3D, transform: {
   position: readonly [number, number, number];
@@ -115,7 +122,7 @@ async function createSupplyVisual(
 /** Builds the client presentation from the validated shared runtime map definition. */
 export async function buildRuntimeMapScene(
   map: RuntimeMapDefinition,
-  scene: THREE.Scene,
+  scene: THREE.Object3D,
   loader: GLTFLoader = new GLTFLoader(),
 ): Promise<RuntimeMapScene> {
   validateRuntimeMap(map);

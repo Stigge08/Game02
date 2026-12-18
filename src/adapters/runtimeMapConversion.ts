@@ -2,25 +2,20 @@ import { ASSET_CATALOG } from "../presentation/assetBrowserCatalog.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import {
   defaultMarkerConfig,
-  evaluateMapModeCompatibility,
   resolveMapObjectTeam,
+  resolveMapSpawnPoint,
   type CustomMapData,
   type MapObjectData,
 } from "../presentation/mapEditorData.js";
 import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode, RuntimeMapTransform } from "../../shared/runtimeMap.js";
 import { validateRuntimeMap } from "../../shared/runtimeMap.js";
+import { validateRuntimeMapEligibility } from "../../shared/runtimeMapEligibility.js";
 
 /**
  * Converts the editor's versioned authoring document into the stable shared runtime contract.
  * Groups remain organizational parents; editor object transforms are stored in world space.
  */
 export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMode): RuntimeMapDefinition {
-  const compatibility = evaluateMapModeCompatibility(map.objects).find((item) => item.id === mode);
-  if (!compatibility?.compatible) {
-    throw new Error("Map is not ready for " + mode + ": " +
-      (compatibility?.missingRequirements.join(" ") ?? "Unsupported game mode."));
-  }
-
   const entities: RuntimeMapEntity[] = [];
   for (const object of map.objects) {
     const converted = convertObject(object, map.objects, mode);
@@ -42,14 +37,6 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
     }
   }
 
-  if (mode === "base-destruction") {
-    const structuralTeams = new Set(entities.flatMap((entity) =>
-      entity.kind === "structure" && (entity.team === 1 || entity.team === 2) && entity.components.some((component) => component.kind !== "pane") ? [entity.team] : []));
-    if (!structuralTeams.has(1) || !structuralTeams.has(2)) {
-      throw new Error("Base Destruction runtime maps need structural component data for at least one building owned by each team.");
-    }
-  }
-
   const definition: RuntimeMapDefinition = {
     formatVersion: 1,
     id: map.id,
@@ -59,6 +46,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
     entities,
   };
   validateRuntimeMap(definition);
+  validateRuntimeMapEligibility(definition);
   return definition;
 }
 
@@ -118,7 +106,7 @@ function convertObject(
     const visualId = object.id + ":visual";
     // Training Range and Checkpoint structures are neutral; only Base Destruction assigns base ownership.
     const team = mode === "base-destruction"
-      ? resolveMapObjectTeam(objects, object.id) ?? group.team
+      ? resolveMapObjectTeam(objects, object.id)
       : null;
     const transform: RuntimeMapTransform = {
       position: [...object.position], rotation: [0, object.rotation[1], 0], scale: [...object.scale],
@@ -149,19 +137,11 @@ function convertObject(
   const config = object.markerConfig ?? defaultMarkerConfig(type);
   if (!config) throw new Error("Map marker is missing configuration: " + object.id);
   if (type === "spawn-point" && config.kind === "spawn-point") {
-    const inheritedTeam = object.parentId ? resolveMapObjectTeam(objects, object.parentId) : null;
     return {
       id: object.id,
       kind: "spawn-point",
       parentId: object.parentId,
-      spawn: {
-        id: object.id,
-        position: { x: object.position[0], y: object.position[1], z: object.position[2] },
-        assignment: config.assignment === "bot" ? "bot-only" : config.assignment,
-        ...(config.assignment === "bot"
-          ? { botTeam: config.botTeam, botClassId: config.classId }
-          : inheritedTeam === 1 || inheritedTeam === 2 ? { inheritedTeam } : {}),
-      },
+      spawn: resolveMapSpawnPoint(object, config, objects),
     };
   }
   if ((type === "ammo-crate" || type === "medical-crate") &&

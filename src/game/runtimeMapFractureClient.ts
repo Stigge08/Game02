@@ -77,6 +77,13 @@ export class RuntimeMapFractureClient {
     }
   }
 
+  reset(): void {
+    this.clear();
+    const changes = this.world.integrity.restore([]);
+    for (const change of changes) this.hooks.onBrickChange?.(change);
+    if (changes.length) this.hooks.onChangesApplied?.();
+  }
+
   clear(): void {
     this.pending.clear();
   }

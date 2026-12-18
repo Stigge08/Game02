@@ -1,5 +1,17 @@
 # Implementation Status
 
+## Custom Maps — integrated playtest candidate
+
+- The independent Deploy-readiness, objective-round reset, shared mode eligibility, and debris-visibility fixes are combined on the PR #100 baseline. Existing map formats and room capacity are unchanged.
+- Verification on the combined worktree: 207 tests passed across 12 affected suites, including official/imported room paths, session transitions, reset, map admission, and fracture rendering. `npm run check` and `npm run build` passed, with Vite bundling warnings. The [go-live checklist](documentation/plans/custom-maps-go-live-checklist.md) distinguishes these results from remaining release checks.
+- The owner confirmed Team 2-only Training Range deployment and restored debris visibility on the individual fixes. The owner also confirmed the combined browser playtest passed: official → imported → official switching, visible wall chips and roof collapse, and restart of an imported objective round with restored cover, supplies and authored barrels and no leftover rubble. This does not close the remaining glass or multiplayer acceptance checks. The current single-objective Checkpoint limit is not a permanent design rule; multi-objective gameplay is outside this candidate.
+
+## Session world readiness before Deploy
+
+- Deploy waits for the active session's scene and colliders in addition to the synchronized server snapshot. Imported assets load off-scene; authoritative brick updates can reach the incoming world while it loads. Cancellation or a room switch invalidates that load before it can activate gameplay.
+- If world installation fails, Deploy shows the load error and leaves the failed room. Retry joins the selected map. Official maps use the same readiness gate and keep their existing world installation path.
+- Local verification: 57 tests passed across seven focused world-load, room-switch, fracture, scene, Deploy and network suites. `npm run build` passed, including client and server type-checking, with Vite bundling warnings. The owner confirmed switching back to an official map on the combined branch. A slow or failed import load and cancellation/Retry still need browser verification on the combined branch.
+
 ## Custom Maps — local library removal and authoring/import acceptance
 
 - Added a confirmed Remove action to each imported Deploy map card. It deletes only the selected map from the browser-local custom-map library; removing the currently selected map returns Deploy to the official map and clears a matching remembered-map reference.
@@ -12,6 +24,12 @@
 - The final Deploy notice correction was confirmed by the owner: switching modes no longer revives an incompatible-map warning when no map is selected. The warning is limited to an actually selected map that is incompatible with the active mode.
 - This acceptance closes Section 3 only. Runtime world, ground, bounds and physics verification continues under Section 4; automated test/check/build status is not changed by this browser acceptance.
 
+
+## Custom Maps — shared mode eligibility
+
+- The editor, Deploy conversion and server admission now apply one set of mode requirements. Training Range accepts any player-usable spawn, including Team 2; Bot-only markers do not qualify. Checkpoint requires exactly one capture objective. Objective modes require one assigned player spawn per team, with inherited assignments supported; unassigned spawns can be extras. Base Destruction still needs an integrity-bearing structural asset for each team; explicitly neutral structures stay neutral.
+- No map format change, room capacity change or official-map migration. The server still validates the runtime payload before world creation.
+- Verification: 57 focused tests and three room integration tests passed, including a Team 2-only imported Training Range and the official Checkpoint and Base Destruction paths. `npm run build` passed with client/server type-checking and Vite bundling warnings. The owner confirmed Team 2-only Training Range deployment in the browser. The current two-objective rejection is covered by automated mode eligibility tests.
 
 ## Runtime map construction foundation — implemented, verification pending
 
@@ -41,6 +59,12 @@
 - Authored wooden and explosive barrels now enter the existing BoxSim path as scaled Rapier cylinders. The server owns their movement, impulses, grabs, firearm damage, explosive fuses and detonation; their snapshots are replicated through the existing box state.
 - Clients create matching kinematic cylinder mirrors and use the standard barrel presentation, replacing the static authored GLB while the runtime session is active. The old fixed AABB barrel blockers have been removed.
 - Added focused tests for dynamic server barrels, client kinematic mirrors, scaled collider dimensions and explosive detonation. Tests, type-check, build and browser playtesting have not yet been run. Keep the Section 4 dynamic-prop/destruction gate unchecked until owner verification.
+
+### Objective round restart on imported maps
+
+- Checkpoint and Base Destruction now restore imported structures on both server and client. Brick colliders, art, and attached supply visibility follow pristine integrity; settled and cosmetic debris clear without generating new debris. Delayed old-round damage is ignored on official and imported maps.
+- Authored wooden and explosive barrels return to their starting positions and state through the existing server barrel reset. Official barrel placement and Training Range pool slots are unchanged.
+- Verification: 131 tests passed across the fracture, runtime-map physics, network client, and game room suites. Coverage includes official and imported Checkpoint restarts with simulated delay, imported structural presentation reset, and moved/detonated authored barrels. `npm run build` passed with client/server type-checking and Vite bundling warnings. The owner confirmed an imported objective-round restart on the combined branch; browser acceptance of the same sequence in both objective modes was not established.
 
 ## Map Editor consolidated bounds, unified spawns and object naming
 
@@ -916,8 +940,9 @@ Implemented on `feature/global-unified-spawn-system`.
 ## Custom-map structural destruction presentation — implemented, verification pending
 
 - Replaced whole-component-only structural visibility with the shared per-brick instanced renderer for imported maps. Profile-derived structural surfaces now respond to the same individual brick integrity updates as official maps; non-structural GLB detail remains visible.
-- **Known issue found during owner testing:** custom-map bricks darken and disappear without visible debris, and structural collapse is not reliably presented. The cause was a race between independently delayed Colyseus state-patch and fracture-message callbacks: if the brick update arrived first, the client had no impact yet and permanently skipped debris creation.
-- Fracture messages now carry the exact authoritative brick transitions with the impact. Custom-map rendering, destroyed-brick chips, glass shards and detached-island physics consume this atomic event, regardless of callback order; the later state patch only mirrors authoritative integrity. This should address missing debris and missing client-side collapse presentation, but it is not browser-verified yet.
+- Earlier fracture fixes addressed an event-ordering race: state patches could disable bricks before the impact arrived. Fracture messages now carry authoritative brick transitions and the impact together; the state-first path queues the cosmetic transition and falls back without an impact if needed.
+- **Visibility fix after owner reproduction:** the official arena's scene-object list also contained the map-independent fracture meshes, hiding them on imported maps even when physics created the debris. The visibility switch now excludes those meshes. No damage, spawn, or physics tuning changed.
+- Verification of the visibility fix: nine fracture/scene tests and the authoritative imported-map wall/roof integration passed. The new scene regression checks visible instances through official → imported → official, not just instance counts. `npm run build` passed with client/server type-checking and Vite bundling warnings. The owner confirmed the missing debris was resolved in the imported-map browser retest. This does not cover glass shards or multiplayer acceptance.
 - Added a server regression assertion that fracture events include the exact brick transition. Full suite, type-check/build and owner browser verification are pending for this fix.
 - Added focused tests for translating runtime-map brick transitions into the shared fracture-debris index space. CI and owner browser verification are pending; verify single-shot brick damage, larger breaches, unsupported-section collapse, glass and multiplayer consistency before marking the custom-map destruction gate complete.
 

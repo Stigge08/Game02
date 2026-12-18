@@ -73,7 +73,7 @@ describe("runtime map server physics", () => {
     }
   });
 
-  it("simulates authored wooden and explosive barrels as dynamic physics bodies", async () => {
+  it("simulates authored barrels and restores moved and detonated barrels on reset", async () => {
     const physics = await createRuntimeMapPhysics({
       formatVersion: 1,
       id: "runtime-barrel-test",
@@ -90,10 +90,10 @@ describe("runtime map server physics", () => {
         id: "explosive-barrel",
         kind: "asset",
         assetId: "barrel-explosive",
-        transform: { position: [3, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        transform: { position: [3, 0.25, 0], rotation: [0, 0, 0], scale: [1, 1.5, 1] },
         rotationConstraint: "free",
       }],
-    });
+    }, [], true);
     try {
       expect(physics.world.barrels).toHaveLength(2);
       expect(physics.staticBlockers).toHaveLength(0);
@@ -101,6 +101,11 @@ describe("runtime map server physics", () => {
       const index = physics.boxes.indexOf("runtime-map-barrel:wood-barrel");
       expect(index).toBeGreaterThanOrEqual(0);
       const body = physics.boxes.sandbox.bodies[index];
+      const start = physics.boxes.snapshot(index);
+      const explosiveIndex = physics.boxes.indexOf("runtime-map-barrel:explosive-barrel");
+      expect(explosiveIndex).toBeGreaterThanOrEqual(0);
+      const explosiveStart = physics.boxes.snapshot(explosiveIndex);
+      expect(physics.boxes.sandbox.bodies[explosiveIndex].isDynamic()).toBe(true);
       expect(body.isDynamic()).toBe(true);
       expect(body.collider(0).shape.type).toBe(RAPIER.ShapeType.Cylinder);
       physics.boxes.sandbox.world.step();
@@ -112,15 +117,25 @@ describe("runtime map server physics", () => {
       physics.boxes.applyShotImpulse(index, { x: 1, y: 0, z: 0 }, 5, "test-player");
       for (let step = 0; step < 12; step += 1) physics.boxes.step(1 / 60, () => {});
       expect(physics.boxes.snapshot(index).x).toBeGreaterThan(0.1);
-      const explosiveIndex = physics.boxes.indexOf("runtime-map-barrel:explosive-barrel");
-      expect(explosiveIndex).toBeGreaterThanOrEqual(0);
-      expect(physics.boxes.sandbox.bodies[explosiveIndex].isDynamic()).toBe(true);
       const explosions: { owner: string }[] = [];
       physics.boxes.damageBox(explosiveIndex, 225, "test-player");
       physics.boxes.step(1 / 60, () => {}, (explosion) => explosions.push(explosion));
       expect(physics.boxes.snapshot(explosiveIndex).active).toBe(false);
       expect(explosions).toHaveLength(1);
       expect(explosions[0].owner).toBe("test-player");
+
+      body.setRotation({ x: 1, y: 0, z: 0, w: 0 }, true);
+      body.setAngvel({ x: 2, y: 0, z: 0 }, true);
+      physics.reset();
+
+      expect(physics.boxes.snapshot(index)).toEqual(start);
+      expect(body.linvel()).toMatchObject({ x: 0, y: 0, z: 0 });
+      expect(body.angvel()).toMatchObject({ x: 0, y: 0, z: 0 });
+      expect(physics.boxes.snapshot(explosiveIndex)).toEqual(explosiveStart);
+      expect(physics.boxes.snapshot(physics.boxes.indexOf("training-barrel-explosive-0")).active).toBe(false);
+      physics.boxes.damageBox(explosiveIndex, 225, "next-round-player");
+      physics.boxes.step(1 / 60, () => {}, (explosion) => explosions.push(explosion));
+      expect(explosions.map(({ owner }) => owner)).toEqual(["test-player", "next-round-player"]);
     } finally {
       physics.dispose();
     }

@@ -72,7 +72,7 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 
 ### Training Range
 - [ ] Human initial deployment and respawn use only eligible authored Spawn Points.
-- [ ] Inherit, Team 1 and Team 2 points are usable; Bot-only points are not selected for human players.
+- [x] Inherit, Team 1 and Team 2 points are usable; Bot-only points are not selected for human players (automated eligibility tests and owner-confirmed Team 2-only deployment).
 - [ ] Empty or invalid eligible spawn sets fail safely rather than silently using an unrelated hardcoded spawn.
 - [ ] Bots and host-controlled props/tools continue to work on imported maps.
 
@@ -80,7 +80,7 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 - [ ] Team 1 and Team 2 authored spawn assignments resolve correctly for humans and bots.
 - [ ] Objective marker position, capture radius and occupancy height are applied by the live mode.
 - [ ] Capture, scoring, round completion, respawn and bot replacement work on imported maps.
-- [ ] Missing or invalid objective/spawn content is rejected before the match starts.
+- [x] Missing or invalid objective/spawn content is rejected before the match starts (automated editor, Deploy and server admission tests).
 
 ### Base Destruction
 - [ ] Team 1 and Team 2 spawn assignments resolve correctly.
@@ -112,12 +112,12 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 
 - [ ] Review the complete feature diff and confirm no unrelated changes.
 - [ ] Run the full `npm test` suite.
-- [ ] Run `npm run check`.
-- [ ] Run `npm run build`.
+- [x] Run `npm run check` (combined test branch).
+- [x] Run `npm run build` (combined test branch).
 - [ ] Complete the browser tests above for every supported mode.
 - [ ] Complete a two-client test for imported-map multiplayer behavior.
 - [ ] Update the owning Map Editor/mode/system documentation and `IMPLEMENTATION.md` with actual verification evidence and known limitations.
-- [ ] Confirm the exact supported map-format version and document import compatibility.
+- [x] Confirm the exact supported map-format version and document import compatibility: the [Map Editor](fullscreen-map-editor.md) writes v6 and migrates v1–v5 in memory. Server runtime definitions use a separate v1 contract.
 - [ ] Confirm release scope and known limitations; do not describe local JSON import as public map sharing or production hosting.
 - [ ] Mark the implementation PR(s) ready for review and merge only after the release gate is satisfied.
 - [ ] Pull the merged branch and perform a final smoke test using a clean checkout.
@@ -126,7 +126,9 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 
 The default-ground increment has passed its focused tests (10 tests), client/server TypeScript checks and production build. Owner browser testing confirmed ground support in all three modes and unchanged official-map ground. The owner has now also accepted the save/export → reload → re-import check, including regeneration of default ground without serializing it as an authored object, and the player movement/jumping/crouching/falling/respawning check across the playable area. The physical ground-edge falling behavior was also accepted; perimeter barriers remain out of scope. The full test suite remains pending.
 
-The Deploy and runtime-loading acceptance checks in Section 3 have now been completed by the owner through browser testing, including the final mode-switch compatibility-warning correction. Section 4 and the remaining authoring, file-contract, mode-specific, multiplayer, performance and release checks are still open. The broader custom-map feature is **not ready for go-live** solely because Sections 1–3 are complete or the ground increment passed. Keep remaining checklist items unchecked until the exact behavior has been tested and evidenced.
+The Deploy and runtime-loading acceptance checks in Section 3 have been completed by the owner through browser testing, including the compatibility-notice correction. On the combined test branch, the owner also confirmed official → imported → official switching, visible wall chips and falling roof sections on the imported test map, and an imported objective-round restart that restored cover, supplies and authored barrels with no leftover rubble. These results do not establish all ground, bounds, glass, or multiplayer behavior.
 
-Owner playtest note (2026-12-17): The dynamic-prop/explosive/projectile/rubble check is currently blocked by broader destruction behavior that is visibly incomplete or malfunctioning: barrels did not react, and windows broke as one piece; destruction was described as weird and partial. This does not establish a custom-map ground-collision defect, so the Section 4 physics item remains unchecked. The destruction-system behavior needs investigation before this acceptance test can be meaningfully completed.
+The combined branch passed 207 tests across 12 affected suites, `npm run check`, and `npm run build`. The full suite, remaining runtime and per-mode browser checks, two-client recovery/replication, performance, and release review are still open. See [IMPLEMENTATION.md](../../IMPLEMENTATION.md#custom-maps--integrated-playtest-candidate) for the combined evidence. The broader feature is **not ready for go-live**.
+
+Earlier owner observation (2026-12-17): barrels did not react and windows broke as a single piece. The later debris and round-reset confirmation does not verify all dynamic props, explosives, projectiles, and settled rubble against imported-map ground or confirm glass shards. Keep the Section 4 physics item open for a focused retest.
 

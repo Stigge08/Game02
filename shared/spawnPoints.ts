@@ -28,14 +28,18 @@ export function makeSpawnPoints(
   }));
 }
 
+export function playerSpawnTeam(point: SpawnPoint): Team | undefined {
+  return point.assignment === "team-1" ? 1
+    : point.assignment === "team-2" ? 2 : point.assignment === "inherit" ? point.inheritedTeam : undefined;
+}
+
 /** Resolves inherited ownership and separates player-usable points from Bot-only locations. */
 export function eligibleSpawnPoints(points: readonly SpawnPoint[], actor: SpawnActor): readonly SpawnPoint[] {
   return points.filter((point) => {
     if (point.assignment === "bot-only") {
       return actor.kind === "bot" && (point.botTeam === undefined || point.botTeam === actor.team);
     }
-    const assignedTeam = point.assignment === "team-1" ? 1
-      : point.assignment === "team-2" ? 2 : point.inheritedTeam;
+    const assignedTeam = playerSpawnTeam(point);
     return assignedTeam === undefined || assignedTeam === actor.team;
   });
 }

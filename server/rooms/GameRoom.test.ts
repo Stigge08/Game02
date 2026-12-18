@@ -443,6 +443,9 @@ describe("game room", () => {
     const editorMap = parseCustomMap(JSON.parse(readFileSync(
       new URL("../../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
     )));
+    const spawn = editorMap.objects.find(({ id }) => id === "spawn-main");
+    if (!spawn) throw new Error("Missing authored spawn in the destruction test map");
+    spawn.markerConfig = { kind: "spawn-point", assignment: "team-2" };
     const convertedMap = convertCustomMapToRuntime(editorMap, "training-range");
     // Extend the editor map beyond the sandbox floor so this integration test
     // exercises the generated runtime-map ground strips as well as the base floor.
@@ -456,6 +459,9 @@ describe("game room", () => {
     const local = matchMaker.getLocalRoomById(host.roomId);
     if (!(local instanceof GameRoom)) throw new Error("Missing imported destruction test room");
     try {
+      await expect.poll(() => host.state.players.get(host.sessionId)).toMatchObject({
+        x: spawn.position[0], z: spawn.position[2],
+      });
       const wallBrick = local.bricks.bricks.find((brick) => brick.componentId === "test-wall-panel");
       expect(wallBrick).toBeDefined();
       const wallChanges = local.damageBricks(

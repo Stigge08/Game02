@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { listen, matchMaker } from "colyseus";
 import { NetworkClient, resolveServerUrl, clearStoredSession, type SessionStorage, type NetworkStatus, type PlayerClassLoadoutSnapshot } from "../src/net/networkClient.js";
 import { Client, type Room } from "@colyseus/sdk";
@@ -11,13 +12,16 @@ import type { RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
 import { GameRoom } from "./rooms/GameRoom.js";
+import { SessionWorldLoad } from "../src/game/sessionWorldLoad.js";
 import { BRICK_DESTROYED, BrickIntegrity } from "../shared/fracture.js";
-import { EYE_HEIGHT, GAME_ROOM } from "../shared/protocol.js";
+import { EYE_HEIGHT, GAME_ROOM, MESSAGES } from "../shared/protocol.js";
 import { CHECKPOINT_ROOM } from "../shared/playSession.js";
 import { WEAPON_CATALOGUE } from "../shared/weapons.js";
 import * as THREE from "three";
 import { PlayerView } from "../src/presentation/playerView.js";
 import type { WeaponEffectMessage } from "../shared/protocol.js";
+import { convertCustomMapToRuntime } from "../src/adapters/runtimeMapConversion.js";
+import { parseCustomMap } from "../src/presentation/mapEditorData.js";
 
 const PORT = 2598;
 const URL = `http://localhost:${PORT}`;
@@ -402,6 +406,62 @@ describe("network client", () => {
     } finally { await peer.disconnect(); await client.disconnect(); }
   });
 
+  it.each(["official", "imported"] as const)("discards delayed damage when restarting an %s Checkpoint round", async (source) => {
+    const pending: (() => void)[] = [];
+    const onBricks = vi.fn(), onFracture = vi.fn(), onCheckpointReset = vi.fn();
+    const client = new NetworkClient(URL, { onBricks, onFracture, onCheckpointReset },
+      new NetSimulator({ latencyMs: 100, jitterMs: 0, loss: 0 }, () => 0, () => 0, (work) => pending.push(work)),
+      CHECKPOINT_ROOM);
+    if (source === "imported") {
+      const editorMap = parseCustomMap(JSON.parse(readFileSync(
+        new globalThis.URL("../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
+      )));
+      for (const team of [1, 2] as const) {
+        editorMap.objects.push({
+          id: `spawn-team-${team}`, kind: "marker", markerType: "spawn-point",
+          markerConfig: { kind: "spawn-point", assignment: `team-${team}` },
+          position: [0, 0, team === 1 ? -12 : 12], rotation: [0, 0, 0], scale: [1, 1, 1],
+        });
+      }
+      editorMap.objects.push({
+        id: "capture-zone", kind: "marker", markerType: "objective",
+        markerConfig: { kind: "objective", radius: 5, occupancyHeight: 2 },
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+      });
+      client.setRuntimeMap(convertCustomMapToRuntime(editorMap, "checkpoint"));
+    }
+    try {
+      await client.connect();
+      expect(client.status).toBe("online");
+      expect(client.snapshot?.runtimeMap !== undefined).toBe(source === "imported");
+      const room = transport(client);
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative Checkpoint room");
+      const { index, maxIntegrity } = local.bricks.bricks[0];
+      const impact = { x: 0, y: 1, z: 0 };
+
+      local.damageBricks([{ index, damage: maxIntegrity }], impact, 3);
+      await expect.poll(() => room.state.bricks.get(String(index))).toBe(BRICK_DESTROYED);
+      expect(pending.length).toBeGreaterThanOrEqual(2);
+      expect(local.boxes.isBrickIntact(index)).toBe(false);
+      local.state.round.winner = 1;
+      room.send(MESSAGES.restartCheckpoint, {});
+      await expect.poll(() => room.state.round.number).toBe(2);
+      expect(onCheckpointReset).toHaveBeenCalledOnce();
+      expect(room.state.bricks.size).toBe(0);
+      expect(local.boxes.isBrickIntact(index)).toBe(true);
+      pending.splice(0).forEach((deliver) => deliver());
+      expect(onBricks).not.toHaveBeenCalled();
+      expect(onFracture).not.toHaveBeenCalled();
+
+      const fresh = local.damageBricks([{ index, damage: 1 }], impact, 3);
+      await expect.poll(() => room.state.bricks.get(String(index))).toBe(maxIntegrity - 1);
+      pending.splice(0).forEach((deliver) => deliver());
+      expect(onBricks).toHaveBeenCalledExactlyOnceWith([{ index, value: maxIntegrity - 1 }]);
+      expect(onFracture).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ changes: fresh }));
+    } finally { await client.disconnect(); }
+  });
+
   it("keeps the active room and its recovery scope while a different map is selected", async () => {
     const storage = memoryStorage();
     const client = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
@@ -426,6 +486,59 @@ describe("network client", () => {
       expect(client.localId).toBe(activePlayerId);
       expect(client.snapshot?.runtimeMap).toBeUndefined();
     } finally {
+      await client.disconnect();
+    }
+  });
+
+  it("keeps an imported room synchronized while its world loads and ignores the load after switching back", async () => {
+    const map: RuntimeMapDefinition = {
+      formatVersion: 1,
+      id: "async-world",
+      name: "Async world",
+      mode: "training-range",
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      entities: [{
+        id: "spawn",
+        kind: "spawn-point",
+        spawn: { id: "spawn", position: { x: 0, y: 0, z: 0 }, assignment: "inherit" },
+      }],
+    };
+    let finishAssets!: () => void;
+    const assets = new Promise<void>((resolve) => { finishAssets = resolve; });
+    const installed: string[] = [];
+    const onFailure = vi.fn();
+    const load = new SessionWorldLoad(vi.fn(), onFailure);
+    let pendingLoad: Promise<void> | undefined;
+    const client = new NetworkClient(URL, {
+      onStatus: (status) => { if (status !== "online") load.invalidate(); },
+      onSession: (snapshot) => {
+        pendingLoad = load.load(async (isCurrent) => {
+          if (snapshot.runtimeMap) await assets;
+          if (isCurrent()) installed.push(snapshot.runtimeMap?.id ?? "official");
+        });
+      },
+    }, undefined, GAME_ROOM, { storage: memoryStorage() });
+    try {
+      await client.connect();
+      expect(load.status).toBe("ready");
+      client.setRuntimeMap(map);
+      await client.connectFresh();
+      const importedLoad = pendingLoad;
+      expect(importedLoad).toBeDefined();
+      expect(client.snapshot?.runtimeMap?.id).toBe(map.id);
+      expect(client.status).toBe("online");
+      expect(load.status).toBe("loading");
+
+      client.setRuntimeMap(undefined);
+      await client.connectFresh();
+      finishAssets();
+      await importedLoad;
+      expect(client.snapshot?.runtimeMap).toBeUndefined();
+      expect(load.status).toBe("ready");
+      expect(installed).toEqual(["official", "official"]);
+      expect(onFailure).not.toHaveBeenCalled();
+    } finally {
+      finishAssets();
       await client.disconnect();
     }
   });

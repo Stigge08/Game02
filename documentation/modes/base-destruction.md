@@ -29,7 +29,7 @@ Open **Base Destruction** in Deploy or use `?mode=base-destruction` on the exist
 
 ## Custom runtime maps
 
-- Import a Map Editor JSON file from Deploy while viewing Base Destruction. The map must contain at least one player-usable spawn for each team and at least one Blender-authored structural asset with integrity-bearing components assigned to each team.
+- Import a Map Editor JSON file from Deploy while viewing Base Destruction. Each team needs at least one player-usable spawn assigned directly or through an owning group and at least one assigned Blender-authored structural asset with integrity-bearing components. Unassigned spawns may be extras but cannot meet that minimum.
 - A Blender asset with a generated `.structure.ts` profile becomes a destructible building automatically when placed and assigned a team. All non-pane components from every Team 1 or Team 2 building contribute to that team's single standing total; panes and attached supplies do not.
 - The same 75% team-wide structural-loss threshold, full-team structure detachment and respawn lock apply regardless of the number or names of authored buildings. The balance board uses server-replicated totals from the selected map rather than the official six-building constants.
 - Ammo and medical supply markers can be placed and team-owned. A supply nested under a structural parent follows that building's lifecycle and becomes unavailable when the parent has no remaining integrity-bearing components.

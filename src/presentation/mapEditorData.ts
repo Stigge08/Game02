@@ -4,6 +4,9 @@ import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
+import type { RuntimeMapMode } from "../../shared/runtimeMap.js";
+import { missingMapModeRequirements } from "../../shared/runtimeMapEligibility.js";
+import type { SpawnPoint } from "../../shared/spawnPoints.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 
 export const MAP_FILE_FORMAT_VERSION = 6;
@@ -55,7 +58,7 @@ export type CustomMapData = {
   bounds: MapBoundsData;
 };
 
-export type MapModeId = "training-range" | "checkpoint" | "base-destruction";
+export type MapModeId = RuntimeMapMode;
 export type MapModeCompatibility = {
   id: MapModeId;
   label: string;
@@ -158,51 +161,52 @@ function parseMarkerConfig(type: GameplayMarkerType, value: unknown, index: numb
   return undefined;
 }
 
-/**
- * Content validation only. A compatible result means the map contains the
- * authoring data required by that mode; it does not mean the server can load
- * custom maps yet.
- */
+export function resolveMapSpawnPoint(
+  object: MapObjectData,
+  config: Extract<MapMarkerConfig, { kind: "spawn-point" }>,
+  objects: readonly MapObjectData[],
+): SpawnPoint {
+  const inheritedTeam = object.parentId ? resolveMapObjectTeam(objects, object.parentId) : null;
+  return {
+    id: object.id,
+    position: { x: object.position[0], y: object.position[1], z: object.position[2] },
+    assignment: config.assignment === "bot" ? "bot-only" : config.assignment,
+    ...(config.assignment === "bot"
+      ? { botTeam: config.botTeam, botClassId: config.classId }
+      : inheritedTeam !== null ? { inheritedTeam } : {}),
+  };
+}
+
 export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]): MapModeCompatibility[] {
-  const spawnPoints = objects.filter((object) => object.kind === "marker" && object.markerType === "spawn-point");
-  const hasTeamSpawn = (team: 1 | 2) => spawnPoints.some((object) => {
-    const config = object.markerConfig ?? defaultMarkerConfig("spawn-point");
-    if (config?.kind !== "spawn-point" || config.assignment === "bot") return false;
-    if (config.assignment === "team-1") return team === 1;
-    if (config.assignment === "team-2") return team === 2;
-    return object.parentId ? resolveMapObjectTeam(objects, object.parentId) === team : false;
-  });
-  const markerCount = (type: GameplayMarkerType) =>
-    objects.filter((object) => object.kind === "marker" && object.markerType === type).length;
-  const requirements = (checks: Array<{ valid: boolean; description: string }>) =>
-    checks.filter((check) => !check.valid).map((check) => check.description);
-
-  const hasPlayerSpawn = spawnPoints.some((object) => {
-    const config = object.markerConfig ?? defaultMarkerConfig("spawn-point");
-    return config?.kind === "spawn-point" && config.assignment !== "bot";
-  });
-  const trainingMissing = requirements([
-    { valid: hasPlayerSpawn, description: "Add at least one player-usable spawn point." },
-  ]);
-  const checkpointMissing = requirements([
-    { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
-    { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
-    { valid: markerCount("objective") > 0, description: "Add an objective point." },
-  ]);
-  const buildingObjects = objects.filter((object) =>
-    (object.kind === "asset" && AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""]?.components.some((component) => component.kind !== "pane")) ||
-    (object.kind === "structure-group" && (object.structureGroup?.components.some((component) => component.kind !== "pane") ?? false)));
-  const baseMissing = requirements([
-    { valid: hasTeamSpawn(1), description: "Add a Team 1 spawn point (or place one inside a Team 1 group)." },
-    { valid: hasTeamSpawn(2), description: "Add a Team 2 spawn point (or place one inside a Team 2 group)." },
-    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 1), description: "Assign at least one Blender-authored structural building to Team 1." },
-    { valid: buildingObjects.some((object) => resolveMapObjectTeam(objects, object.id) === 2), description: "Assign at least one Blender-authored structural building to Team 2." },
-  ]);
-
+  const spawnPoints: SpawnPoint[] = [];
+  const structuralTeams = new Set<1 | 2>();
+  let objectiveCount = 0;
+  for (const object of objects) {
+    if (object.kind === "marker") {
+      const type = object.markerType ?? "spawn-point";
+      const config = object.markerConfig ?? defaultMarkerConfig(type);
+      if (type === "spawn-point" && config?.kind === "spawn-point") {
+        spawnPoints.push(resolveMapSpawnPoint(object, config, objects));
+      }
+      if (type === "objective") objectiveCount++;
+      continue;
+    }
+    const components = object.kind === "structure-group" ? object.structureGroup?.components
+      : object.kind === "asset" ? AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""]?.components : undefined;
+    if (components?.some(({ kind }) => kind !== "pane")) {
+      const team = resolveMapObjectTeam(objects, object.id);
+      if (team !== null) structuralTeams.add(team);
+    }
+  }
+  const content = { spawnPoints, objectiveCount, structuralTeams };
+  const compatibility = (id: MapModeId, label: string): MapModeCompatibility => {
+    const missingRequirements = missingMapModeRequirements(id, content);
+    return { id, label, compatible: missingRequirements.length === 0, missingRequirements };
+  };
   return [
-    { id: "training-range", label: "Training Range", compatible: trainingMissing.length === 0, missingRequirements: trainingMissing },
-    { id: "checkpoint", label: "Checkpoint", compatible: checkpointMissing.length === 0, missingRequirements: checkpointMissing },
-    { id: "base-destruction", label: "Base Destruction", compatible: baseMissing.length === 0, missingRequirements: baseMissing },
+    compatibility("training-range", "Training Range"),
+    compatibility("checkpoint", "Checkpoint"),
+    compatibility("base-destruction", "Base Destruction"),
   ];
 }
 
