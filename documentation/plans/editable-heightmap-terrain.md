@@ -97,7 +97,8 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Shot/interaction/support raycasts, spawns, objectives, supplies, ladders and authored buildings behave consistently on terrain.
 - Official maps remain unchanged; imported custom maps with and without terrain both work.
 - Focused tests cover validation, migration, sampling, conversion, collision construction, map switching and official/custom compatibility.
-- Owner browser and gameplay tests remain required before enabling non-flat terrain generation.
+- [x] Owner confirmed manually sculpted hills and slopes work in gameplay at 60 FPS on the M1 MacBook.
+- [ ] Verify two-client multiplayer collision parity and remaining spawn/object/support edge cases before broad release.
 
 ## Non-goals for the first terrain milestone
 
