@@ -12,7 +12,7 @@ Add a **Generate Map** workflow to the full-screen Map Editor. A generated resul
 - Team ownership is explicit or inherited through groups.
 - Base Destruction eligibility requires team-owned Blender-authored structural buildings on both teams and a team spawn for each side.
 - Checkpoint eligibility requires team spawns for both teams and an objective.
-- Editable heightmap terrain and matching authoritative runtime terrain collision are not implemented.
+- Editable heightmap terrain and matching authoritative runtime terrain collision are not implemented. See the [Editable Heightmap Terrain plan](editable-heightmap-terrain.md); terrain is now a prerequisite for non-flat procedural generation.
 - Current playable mode capacities are smaller than the proposed 64-player generation ceiling. Generation player count is a layout-planning input, not a promise that every mode currently supports that many connected players.
 
 ## User-facing settings
@@ -60,8 +60,9 @@ The generator must:
 1. **Generator core:** deterministic PRNG, settings validation, dimensions, layout primitives and map-object generation. Unit-test determinism, each mode's requirements, density/size effects, spacing and invalid settings.
 2. **Editor workflow:** add a compact Generate Map dialog with the settings above, seed display/input, Generate, Regenerate and Cancel. Keep the existing map untouched until generation and validation succeed. Generated content becomes the active editable map and is recorded as one undoable history operation.
 3. **Map metadata:** persist seed and generation settings in the versioned map document so reopening a generated map retains its provenance and can reproduce the layout. This requires a deliberate map-format migration; do not hide metadata in the map name.
-4. **Terrain phase:** implement editable heightmap data, editor rendering, save/load, runtime conversion and server-authoritative collision before enabling non-flat terrain styles.
-5. **Playtest and parity:** verify generated maps in Training Range, Checkpoint and Base Destruction as applicable, with official-map behavior unchanged. Confirm client and server use the same validated runtime definition.
+4. **Terrain foundation (prerequisite):** complete the data, editor, runtime and server-collision phases in [Editable Heightmap Terrain](editable-heightmap-terrain.md). Keep non-flat terrain settings disabled until the full terrain acceptance gate passes.
+5. **Terrain-aware generation:** generate seeded heightmaps, flatten gameplay pads/routes, and place assets using sampled elevation/slope. Persist generation settings and seed in the map format.
+6. **Playtest and parity:** verify generated maps in Training Range, Checkpoint and Base Destruction as applicable, with official-map behavior unchanged. Confirm client and server use the same validated runtime definition.
 
 ## Acceptance criteria
 
