@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
@@ -7,7 +7,7 @@ import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js"
 import { FractureDebris } from "./fractureDebris.js";
 import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
 import { ARENA_BRICKS, BrickIntegrity, fractureComponent, MAX_FRACTURE_PIECES, type BrickChange } from "../../shared/fracture.js";
-import { applyRuntimeMapFractureUpdate, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
+import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
 
 describe("runtime map fracture transitions", () => {
   it("maps destroyed bricks and detached connected islands into the shared debris pool", () => {
@@ -64,6 +64,41 @@ describe("runtime map fracture event ordering", () => {
     expect(stateFirst.transitions.destroyedDebrisIndexes).toEqual([debrisIndexes[index]]);
     expect(messageSecond.changes).toEqual([]);
     expect(messageSecond.transitions.destroyedDebrisIndexes).toEqual([]);
+  });
+
+  it("waits for the matching impact when the state patch arrives first", () => {
+    const { bricks, integrity, debrisIndexes, index } = fixture();
+    const applied = applyRuntimeMapFractureUpdate(integrity, [{ index, value: 0 }],
+      integrity.adjacency, debrisIndexes, new Set());
+    const pending = new RuntimeMapFracturePending();
+    pending.defer(applied.changes, applied.transitions, 100);
+
+    expect(pending.flushExpired(200, 150)).toEqual([]);
+    const messageChanges: BrickChange[] = [
+      { index, previous: bricks[index].maxIntegrity, value: 0 },
+    ];
+    const resolved = pending.resolve(messageChanges, 220);
+    expect(resolved).toEqual(applied.transitions);
+
+    const spawnDestroyed = vi.fn();
+    const spawnIsland = vi.fn();
+    const impact = { origin: { x: 1, y: 2, z: 3 }, strength: 4 };
+    spawnRuntimeMapFracture({ spawnDestroyed, spawnIsland }, resolved!, impact);
+    expect(spawnDestroyed).toHaveBeenCalledWith([debrisIndexes[index]], impact);
+    expect(spawnIsland).not.toHaveBeenCalled();
+    expect(pending.flushExpired(500, 150)).toEqual([]);
+  });
+
+  it("flushes state-first debris if no matching fracture message arrives", () => {
+    const { integrity, debrisIndexes, index } = fixture();
+    const applied = applyRuntimeMapFractureUpdate(integrity, [{ index, value: 0 }],
+      integrity.adjacency, debrisIndexes, new Set());
+    const pending = new RuntimeMapFracturePending();
+    pending.defer(applied.changes, applied.transitions, 100);
+
+    expect(pending.flushExpired(249, 150)).toEqual([]);
+    expect(pending.flushExpired(250, 150)).toEqual([applied.transitions]);
+    expect(pending.resolve(applied.changes, 300)).toBeUndefined();
   });
 
   it("spawns destroyed chips only once when the fracture message arrives first", () => {
