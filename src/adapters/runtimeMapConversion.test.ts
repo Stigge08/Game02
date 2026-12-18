@@ -10,6 +10,19 @@ const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1
 });
 
 describe("editor to runtime map conversion", () => {
+  it("blocks terrain-bearing editor maps until runtime terrain collision is available", () => {
+    const map = createEmptyMap("Terrain draft");
+    map.objects.push(spawn("player"));
+    map.terrain = {
+      originX: -25, originZ: -25, width: 50, depth: 50,
+      resolutionX: 2, resolutionZ: 2, heights: [0, 0, 0, 0], materialId: "grass",
+    };
+    expect(() => convertCustomMapToRuntime(map, "training-range"))
+      .toThrow("terrain rendering and authoritative collision are not enabled yet");
+    expect(evaluateMapPlayability(map).find((mode) => mode.id === "training-range"))
+      .toMatchObject({ compatible: false, missingRequirements: [expect.stringContaining("terrain rendering and authoritative collision")] });
+  });
+
   it("reports runtime blockers even when the map has the required markers", () => {
     const map = createEmptyMap("Offset draft");
     map.objects.push(spawn("player"));
