@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import * as THREE from "three";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { ARENA_BRICKS, MAX_FRACTURE_PIECES } from "../../shared/fracture.js";
+import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
+import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { FractureDebris } from "./fractureDebris.js";
+import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
 import { BrickIntegrity, fractureComponent, type BrickChange } from "../../shared/fracture.js";
-import { applyRuntimeMapFractureUpdate, runtimeMapFractureTransitions } from "./runtimeMapFracture.js";
+import { applyRuntimeMapFractureUpdate, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
 
 describe("runtime map fracture transitions", () => {
   it("maps destroyed bricks and detached connected islands into the shared debris pool", () => {
@@ -69,5 +76,82 @@ describe("runtime map fracture event ordering", () => {
     expect(messageFirst.transitions.destroyedDebrisIndexes).toEqual([debrisIndexes[index]]);
     expect(stateSecond.changes).toEqual([]);
     expect(stateSecond.transitions.destroyedDebrisIndexes).toEqual([]);
+  });
+});
+
+
+describe("runtime map fracture debris integration", () => {
+  beforeAll(async () => {
+    await RAPIER.init();
+  });
+
+  it("turns an authoritative custom-wall hit into Rapier bodies and rendered instances", () => {
+    const definition: RuntimeMapDefinition = {
+      formatVersion: 1,
+      id: "runtime-fracture-pipeline",
+      name: "Runtime fracture pipeline",
+      mode: "training-range",
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      entities: [{
+        id: "test-wall",
+        kind: "structure",
+        profileId: "test-wall",
+        transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        components: [{
+          id: "test-wall-panel",
+          kind: "wall",
+          position: [0, 0.225, 0],
+          size: [0.9, 0.45, 0.45],
+          materialId: "material-structure-wall",
+          maxIntegrity: 80,
+          anchored: false,
+        }],
+      }],
+    };
+    const serverWorld = buildRuntimeMapWorld(definition);
+    const clientWorld = buildRuntimeMapWorld(definition);
+    const hitBrick = serverWorld.bricks[0];
+    const authoritativeChanges = serverWorld.integrity.applyDamages([
+      { index: hitBrick.index, damage: hitBrick.maxIntegrity },
+    ]);
+    expect(authoritativeChanges.some(({ index, value }) => index === hitBrick.index && value === 0)).toBe(true);
+
+    const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    try {
+      const debris = new FractureDebris(physics, ARENA_BRICKS);
+      const registeredBricks = debris.registerBricks(clientWorld.bricks);
+      const applied = applyRuntimeMapFractureUpdate(
+        clientWorld.integrity,
+        authoritativeChanges.map(({ index, value }) => ({ index, value })),
+        clientWorld.integrity.adjacency,
+        registeredBricks.map(({ index }) => index),
+        new Set(),
+      );
+
+      spawnRuntimeMapFracture(debris, applied.transitions, {
+        origin: { x: 0, y: 0.225, z: -1 },
+        strength: 3,
+      });
+
+      expect(applied.transitions.destroyedDebrisIndexes).toHaveLength(1);
+      expect(debris.size).toBe(4);
+      expect([...debris.values()].every(({ body }) => body.isDynamic() && body.numColliders() === 1)).toBe(true);
+
+      const renderer = new FracturePieceRenderer(
+        new THREE.Scene(),
+        () => 0xc3b295,
+        new THREE.MeshBasicMaterial(),
+        new THREE.MeshBasicMaterial(),
+        ARENA_BRICKS.length + MAX_FRACTURE_PIECES * 4,
+        MAX_FRACTURE_PIECES * 4,
+      );
+      renderer.update(debris.values());
+      expect(renderer.drawnCount).toBe(4);
+      physics.step();
+      expect(debris.size).toBe(4);
+      debris.clear();
+    } finally {
+      physics.free();
+    }
   });
 });
