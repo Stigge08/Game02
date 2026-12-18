@@ -1924,6 +1924,8 @@ function clearRuntimeMapInspection(): void {
 
 function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: ReadonlyMap<string, THREE.Object3D>): void {
   const byId = new Map(map.entities.map((entity) => [entity.id, entity] as const));
+  const label = (candidate: RuntimeMapDefinition["entities"][number]) =>
+    "name" in candidate && candidate.name?.trim() ? candidate.name.trim() : candidate.id;
   const candidates = new Map<THREE.Object3D, { entity: RuntimeMapDefinition["entities"][number]; priority: number }>();
   for (const entity of map.entities) {
     if (entity.kind === "group" || entity.kind === "spawn-point") continue;
@@ -1948,13 +1950,6 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
     const children = map.entities.filter((candidate) => candidate.parentId === entity.id);
     const attached = map.entities.filter((candidate) => candidate.kind === "supply" && candidate.attachmentParentId === entity.id);
     const diagnostics: string[] = [
-      "2. OWNERSHIP",
-      `   Team: ${team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral"}`,
-      "3. RELATIONSHIPS",
-      `   Parent: ${parent ? parent.name?.trim() || parent.id : "None"}`,
-      `   Group: ${group ? group.name?.trim() || group.id : "None"}`,
-      `   Child objects: ${children.length ? children.map((child) => child.name?.trim() || child.id).join(", ") : "None"}`,
-      `   Attached props: ${attached.length ? attached.map((child) => child.name?.trim() || child.id).join(", ") : "None"}`,
       "4. TRANSFORM",
       `   Position: ${root.position.x.toFixed(2)}, ${root.position.y.toFixed(2)}, ${root.position.z.toFixed(2)}`,
       `   Rotation: ${THREE.MathUtils.radToDeg(root.rotation.x).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.y).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.z).toFixed(1)}°`,
@@ -1980,6 +1975,11 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
         entity.kind === "asset" ? entity.assetId : entity.kind === "supply" ? `${entity.supplyType} supply` : "Objective"),
       materialId: entity.kind === "structure" ? "runtime-structure-components" : "runtime-map-visual",
       clonedMaterial: false,
+      team: team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral",
+      parentId: parent ? label(parent) : undefined,
+      groupId: group ? label(group) : undefined,
+      childObjects: children.map(label),
+      attachedProps: attached.map(label),
       diagnostics: () => {
         if (entity.kind !== "structure") return diagnostics;
         const componentIndexes = runtimeMapWorld?.componentBrickIds.get(entity.id);
@@ -2300,6 +2300,9 @@ function registerRagdollInspection(id: string, kind: "player" | "target", team =
       displayName: `${kind === "target" ? "Target" : "Soldier"} ragdoll · ${part.name}`,
       materialId: kind === "target" ? "material-target-red" : "material-soldier-body",
       clonedMaterial: true,
+      team: team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / unavailable",
+      groupId: id,
+      childObjects: connected,
       diagnostics: () => {
         const body = part.body, collider = part.collider;
         const position = body.translation(), velocity = body.linvel();
@@ -2307,10 +2310,6 @@ function registerRagdollInspection(id: string, kind: "player" | "target", team =
         const lifetime = remaining === undefined ? "Unavailable" : Number.isFinite(remaining) ? `${remaining.toFixed(1)} s` : "Persistent";
         const bodyType = body.isDynamic() ? "Dynamic" : body.isKinematic() ? "Kinematic" : "Fixed";
         return [
-          "2. OWNERSHIP", `   Team: ${team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / unavailable"}`,
-          `   Actor ID: ${id}`,
-          "3. RELATIONSHIPS", `   Ragdoll rig: ${id}`,
-          `   Connected body parts: ${connected.length ? connected.join(", ") : "None"}`,
           "4. TRANSFORM", `   Position: ${position.x.toFixed(2)}, ${position.y.toFixed(2)}, ${position.z.toFixed(2)}`,
           "5. PHYSICS", `   Body type: ${bodyType}`, `   Shape: ${definition.shape.kind}`,
           `   Mass: ${body.mass().toFixed(2)} kg`, `   Friction: ${collider.friction().toFixed(2)}`,
@@ -4227,10 +4226,16 @@ function animate(now: number) {
           `   Name: ${details.displayName ?? details.objectId}`,
           `   ID: ${details.objectId}`,
           `   Material: ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`,
+          "2. OWNERSHIP",
+          `   Team: ${details.team ?? "Unassigned / unavailable"}`,
+          "3. RELATIONSHIPS",
+          `   Parent: ${details.parentId ?? "None"}`,
+          `   Group: ${details.groupId ?? "None"}`,
+          `   Child objects: ${details.childObjects?.length ? details.childObjects.join(", ") : "None"}`,
+          `   Attached props: ${details.attachedProps?.length ? details.attachedProps.join(", ") : "None"}`,
           ...(details.diagnostics?.() ?? []),
         ].join("\n")
-        : "NO WORLD OBJECT";}
-  }
+        : "NO WORLD OBJECT";
   updateAnimationGallery(delta);
   updateAssetBrowser(delta);
   if (artilleryView.owner && (playerHealth.dead || (network?.status === "online" && network.localState.downed))) exitArtillery();
@@ -4387,16 +4392,30 @@ function addPhysicsMesh(index: number) {
       materialId: physicsSandbox.boxMaterials[index],
       clonedMaterial: false,
       allowInvisibleProxy: true,
+      team: team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral",
+      parentId: parent?.id,
+      groupId: group?.id,
+      childObjects,
+      attachedProps,
       diagnostics: () => {
         const snapshot = serverBoxes.get(objectId);
         const body = physicsSandbox?.bodies[index];
         const runtimeEntityId = objectId.startsWith("runtime-map-barrel:") ? objectId.slice("runtime-map-barrel:".length) : objectId;
         const authored = runtimeMapDefinition?.entities.find((entity) => entity.id === runtimeEntityId);
-        const team = authored && "team" in authored ? authored.team : undefined;
+        const mapEntities = runtimeMapDefinition?.entities ?? [];
+        const mapById = new Map(mapEntities.map((entity) => [entity.id, entity] as const));
+        const parent = authored?.parentId ? mapById.get(authored.parentId) : undefined;
+        let group = parent?.kind === "group" ? parent : undefined;
+        let team = authored && "team" in authored ? authored.team : undefined;
+        let ancestor = parent;
+        while (ancestor) {
+          if (!group && ancestor.kind === "group") group = ancestor;
+          if (team == null && "team" in ancestor && ancestor.team != null) team = ancestor.team;
+          ancestor = ancestor.parentId ? mapById.get(ancestor.parentId) : undefined;
+        }
+        const childObjects = mapEntities.filter((entity) => entity.parentId === runtimeEntityId).map((entity) => entity.id);
+        const attachedProps = mapEntities.filter((entity) => entity.kind === "supply" && entity.attachmentParentId === runtimeEntityId).map((entity) => entity.id);
         return [
-          "2. OWNERSHIP", `   Team: ${team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral"}`,
-          "3. RELATIONSHIPS", `   Parent / group: ${authored?.parentId ?? "None"}`,
-          `   Attached child props: ${runtimeMapDefinition?.entities.filter((entity) => entity.kind === "supply" && entity.attachmentParentId === runtimeEntityId).map((entity) => entity.name ?? entity.id).join(", ") || "None"}`,
           "4. TRANSFORM", `   Position: ${mesh.position.x.toFixed(2)}, ${mesh.position.y.toFixed(2)}, ${mesh.position.z.toFixed(2)}`,
           `   Rotation: ${mesh.rotation.x.toFixed(2)}, ${mesh.rotation.y.toFixed(2)}, ${mesh.rotation.z.toFixed(2)} rad`,
           "5. PHYSICS", "   Body type: Kinematic client mirror (server-owned dynamic body)", "   Collider: Cylinder",
