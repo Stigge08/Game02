@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
+import { parseCustomMap, evaluateMapModeCompatibility } from "./mapEditorData.js";
+import { DEFAULT_PROCEDURAL_MAP_SETTINGS, generateProceduralMap, type ProceduralMapSettings } from "./proceduralMapGenerator.js";
+
+const assets = getMapEditorCatalog();
+const settings = (overrides: Partial<ProceduralMapSettings> = {}): ProceduralMapSettings => ({
+  ...DEFAULT_PROCEDURAL_MAP_SETTINGS,
+  ...overrides,
+});
+
+describe("generateProceduralMap", () => {
+  it("generates identical versioned map data for the same settings and seed", () => {
+    const first = generateProceduralMap(settings(), "alpha-42", assets);
+    const second = generateProceduralMap(settings(), "alpha-42", assets);
+    expect(first.map).toEqual(second.map);
+    expect(first.summary).toEqual(second.summary);
+    expect(first.seed).toBe("alpha-42");
+    expect(parseCustomMap(JSON.parse(JSON.stringify(first.map)))).toEqual(first.map);
+  });
+
+  it("changes the generated layout when the seed changes", () => {
+    const first = generateProceduralMap(settings(), "seed-one", assets);
+    const second = generateProceduralMap(settings(), "seed-two", assets);
+    expect(second.map.objects).not.toEqual(first.map.objects);
+  });
+
+  it("creates a player-usable spawn and mode-compatible Training Range", () => {
+    const result = generateProceduralMap(settings({ mode: "training-range" }), 1234, assets);
+    expect(result.map.objects.some((object) => object.kind === "marker" &&
+      object.markerType === "spawn-point" && object.markerConfig?.kind === "spawn-point" &&
+      object.markerConfig.assignment === "inherit")).toBe(true);
+    expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "training-range")?.compatible).toBe(true);
+  });
+
+  it("creates opposing spawns and a central objective for Checkpoint", () => {
+    const result = generateProceduralMap(settings({ mode: "checkpoint", teamLayout: "balanced" }), 55, assets);
+    const spawns = result.map.objects.filter((object) => object.kind === "marker" && object.markerType === "spawn-point");
+    const objective = result.map.objects.find((object) => object.kind === "marker" && object.markerType === "objective");
+    expect(spawns).toHaveLength(2);
+    expect(spawns.map((object) => object.markerConfig)).toEqual([
+      { kind: "spawn-point", assignment: "team-1" },
+      { kind: "spawn-point", assignment: "team-2" },
+    ]);
+    expect(objective?.position).toEqual([0, 0, 0]);
+    expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
+  });
+
+  it("creates Blender-authored structural buildings and team spawns for Base Destruction", () => {
+    const result = generateProceduralMap(settings({ mode: "base-destruction" }), "base-1", assets);
+    const teamBuildings = result.map.objects.filter((object) => object.kind === "asset" &&
+      object.teamOwner !== undefined && ["field-outpost", "radar-hq"].includes(object.assetId ?? ""));
+    expect(teamBuildings.some((object) => object.teamOwner === 1)).toBe(true);
+    expect(teamBuildings.some((object) => object.teamOwner === 2)).toBe(true);
+    expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
+  });
+
+  it("scales bounds and object density with size and planned player count", () => {
+    const small = generateProceduralMap(settings({ size: "small", plannedPlayers: 4, buildingDensity: "low", coverDensity: "low" }), 9, assets);
+    const large = generateProceduralMap(settings({ size: "large", plannedPlayers: 32, buildingDensity: "high", coverDensity: "high" }), 9, assets);
+    expect(large.map.bounds.maxX - large.map.bounds.minX).toBeGreaterThan(small.map.bounds.maxX - small.map.bounds.minX);
+    expect(large.map.objects.length).toBeGreaterThan(small.map.objects.length);
+  });
+
+  it("rejects unsupported terrain styles rather than silently generating flat terrain", () => {
+    expect(() => generateProceduralMap(settings({ terrainStyle: "hilly" as never }), "terrain", assets))
+      .toThrow(/Only flat terrain is currently supported/);
+  });
+
+  it("rejects invalid player counts and empty seeds", () => {
+    expect(() => generateProceduralMap(settings({ plannedPlayers: 65 }), "players", assets))
+      .toThrow(/between 2 and 64/);
+    expect(() => generateProceduralMap(settings(), "   ", assets)).toThrow(/seed containing/);
+  });
+});
