@@ -669,6 +669,21 @@ describe("game room", () => {
       const roof = local.bricks.bricks.filter(({ componentId }) => componentId === "test-collapse-roof");
       expect(supports.length).toBeGreaterThan(0);
       expect(roof.length).toBeGreaterThan(0);
+
+      // Exercise the authoritative explosion path against the imported map before
+      // forcing the remaining supports down for the compound-roof assertion.
+      const blastTarget = supports[0];
+      const blastOrigin = {
+        x: blastTarget.position[0] + 2.4,
+        y: blastTarget.position[1],
+        z: blastTarget.position[2],
+      };
+      const integrityBeforeBlast = local.bricks.value(blastTarget.index);
+      const fracturesBeforeBlast = fractureMessages;
+      local["applyExplosion"](blastOrigin, host.sessionId, undefined, 1, "grenade");
+      expect(local.bricks.value(blastTarget.index)).toBeLessThan(integrityBeforeBlast);
+      await expect.poll(() => fractureMessages).toBeGreaterThan(fracturesBeforeBlast);
+
       const fracturesBeforeCollapse = fractureMessages;
       const collapseChanges = local.damageBricks(
         supports.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })),
