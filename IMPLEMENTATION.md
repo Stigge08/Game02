@@ -1281,3 +1281,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Updated the terrain foliage loader to accept named glTF nodes containing multiple descendant meshes, preserving each mesh's geometry and material set as an instanced part. This supports Blender exports where a single named object (notably `terrain-rock`) becomes a Group because it contains multiple material primitives.
 - Added a focused Three.js regression test covering child-mesh collection, accumulated world transforms and multi-material preservation.
 - Automated verification and owner browser map-loading verification are pending; do not mark the runtime issue resolved until the test and build pass and the generated foliage GLB loads in-game.
+
+
+## Terrain rock cluster art revision — 2026-12-19
+
+- Reworked the Blender foliage source to create exactly three distinct boulders in one terrain-rock prototype: one larger rear stone and two smaller foreground stones. The forms use asymmetrical weathering and settled, flattened bases rather than four near-spherical pieces.
+- Replaced five pale-to-dark material slots with one restrained natural base-grey material and subtle point-domain vertex-colour variation. The runtime already enables vertex colours when present, so the cluster keeps its tonal detail through the shared instanced toon-material path without adding draw calls or changing placement.
+- The editable Blender source is the only file changed for the asset; regenerate the `.blend` and `.glb` with `npm run terrain:foliage`. Blender export, visual inspection, automated checks and in-game review have not been run here.

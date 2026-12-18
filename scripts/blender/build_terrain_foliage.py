@@ -86,64 +86,90 @@ def join_icos(name, pieces, mat):
     return joined
 
 
-def make_rocks(materials):
-    """Build rounded, subtly irregular boulders with naturally mottled grey faces."""
-    objects = []
-    for index in range(4):
-        angle = random.random() * math.tau
-        radius = random.uniform(0.0, 0.22)
-        sx = random.uniform(0.15, 0.27)
-        sy = random.uniform(0.14, 0.25)
-        sz = random.uniform(0.12, 0.22)
-        location = (math.cos(angle) * radius, math.sin(angle) * radius, sz * 0.78)
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1, location=location)
+def make_rocks(mat):
+    """Build exactly three grounded, rounded grey boulders as one instancing prototype.
+
+    The stones remain separate mesh islands, with a large rear anchor stone and
+    two smaller foreground stones. A single restrained grey material keeps the
+    cluster reading as natural rock; vertex colours add broad, low-contrast
+    mineral variation without pale crystal-like patches.
+    """
+    rock_specs = [
+        # location, dimensions, rotation, silhouette seed
+        ((0.00, 0.075, 0.00), (0.32, 0.255, 0.225), (0.10, -0.08, 0.24), 17),
+        ((-0.235, -0.145, 0.00), (0.225, 0.195, 0.165), (-0.08, 0.13, -0.38), 31),
+        ((0.245, -0.125, 0.00), (0.205, 0.185, 0.155), (0.12, 0.06, 0.52), 53),
+    ]
+    stones = []
+    for location, dimensions, rotation, seed in rock_specs:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1, location=location)
         obj = bpy.context.object
         obj.name = "terrain-rock-piece"
-        obj.scale = (sx, sy, sz)
-        obj.rotation_euler = (random.uniform(-0.25, 0.25),
-                              random.uniform(-0.25, 0.25),
-                              random.random() * math.tau)
+        obj.scale = dimensions
+        obj.rotation_euler = rotation
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
 
-        # Keep the silhouette rounded; only introduce restrained natural
-        # undulation so the rocks do not look like perfect spheres or crystals.
+        # Broad, asymmetric weathering keeps each boulder rounded but avoids
+        # the perfect-sphere and sharp-crystal silhouettes.
         for vertex in obj.data.vertices:
             co = vertex.co
-            variation = (
-                math.sin(co.x * 17.0 + co.y * 8.0) *
-                math.cos(co.y * 13.0 - co.z * 6.0) * 0.018
-                + math.sin(co.z * 19.0 + co.x * 5.0) * 0.012
+            direction = co.normalized()
+            broad = (
+                math.sin(direction.x * 4.7 + seed) *
+                math.cos(direction.y * 3.8 - seed * 0.13) * 0.045
+                + math.sin(direction.z * 5.2 + direction.x * 2.1 + seed) * 0.028
             )
-            co *= 1.0 + variation
-
-        obj.data.materials.clear()
-        for stone_material in materials:
-            obj.data.materials.append(stone_material)
-
-        for polygon in obj.data.polygons:
-            center = polygon.center
-            mottling = (
-                math.sin(center.x * 31.0 + center.y * 17.0) * 0.22
-                + math.sin(center.y * 43.0 - center.z * 23.0) * 0.16
-                + math.cos(center.z * 29.0 + center.x * 13.0) * 0.12
-                + center.z * 0.10
+            fine = (
+                math.sin(direction.x * 11.0 + direction.y * 7.0 + seed) *
+                math.cos(direction.z * 9.0 - direction.y * 5.0) * 0.012
             )
-            tone = max(0.0, min(0.999, 0.48 + mottling))
-            polygon.material_index = min(len(materials) - 1, int(tone * len(materials)))
-            polygon.use_smooth = True
+            co *= 1.0 + broad + fine
+            # A naturally settled, slightly flattened foot instead of a
+            # pointed bottom or a perfectly spherical contact patch.
+            if co.z < -dimensions[2] * 0.62:
+                floor = -dimensions[2] * 0.62
+                co.z = floor + (co.z - floor) * 0.24
         obj.data.update()
-        objects.append(obj)
+        stones.append(obj)
 
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in objects:
+    for obj in stones:
         obj.select_set(True)
-    bpy.context.view_layer.objects.active = objects[0]
+    bpy.context.view_layer.objects.active = stones[0]
     bpy.ops.object.join()
     joined = bpy.context.object
     joined.name = "terrain-rock"
-    joined.data.name = "Rounded mottled grey boulder cluster"
-    return joined
+    joined.data.name = "Three separate weathered grey boulders"
+    joined.data.materials.clear()
+    joined.data.materials.append(mat)
 
+    # Export one neutral stone material plus a point-domain colour layer.
+    # This survives GLB export and is retained by the runtime toon material.
+    colors = joined.data.color_attributes.get("Color")
+    if colors:
+        joined.data.color_attributes.remove(colors)
+    colors = joined.data.color_attributes.new(
+        name="Color", type="FLOAT_COLOR", domain="POINT"
+    )
+    for vertex, color in zip(joined.data.vertices, colors.data):
+        co = vertex.co
+        variation = (
+            math.sin(co.x * 7.1 + co.y * 3.7) * 0.075
+            + math.cos(co.y * 8.3 - co.z * 4.2) * 0.055
+            + math.sin(co.z * 10.1 + co.x * 2.9) * 0.035
+        )
+        shade = max(0.68, min(1.02, 0.84 + variation))
+        color.color = (
+            shade,
+            min(1.0, shade * 1.015),
+            min(1.0, shade * 1.035),
+            1.0,
+        )
+
+    for polygon in joined.data.polygons:
+        polygon.use_smooth = True
+    joined.data.update()
+    return joined
 
 def make_bush(mat):
     """Build an airy, branching shrub with visible twigs and distinct pointed leaves."""
@@ -254,15 +280,9 @@ def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     clear_scene()
     grass_mat = material("Grass · shaded meadow", (0.12, 0.25, 0.055))
-    rock_materials = [
-        material("Stone · deep charcoal", (0.20, 0.22, 0.24), 0.94),
-        material("Stone · dark slate", (0.29, 0.31, 0.33), 0.92),
-        material("Stone · weathered grey", (0.40, 0.42, 0.44), 0.90),
-        material("Stone · pale mineral grey", (0.52, 0.54, 0.56), 0.88),
-        material("Stone · soft highlights", (0.62, 0.64, 0.66), 0.86),
-    ]
+    rock_mat = material("Stone · natural base grey", (0.47, 0.49, 0.51), 0.96)
     bush_mat = material("Shrub · olive green", (0.12, 0.25, 0.055))
-    objects = [make_grass(grass_mat), make_rocks(rock_materials), make_bush(bush_mat)]
+    objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_mat)]
     for obj in objects:
         place_origin_at_ground(obj)
         obj.select_set(False)
