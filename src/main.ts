@@ -2982,7 +2982,7 @@ function beginLocalDownedPresentation(): void {
 function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
   hqLadderState = "free";
   damageIndicator.clear();
-  ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+  removeRagdoll(LOCAL_RAGDOLL_ID);
   localRigWeapon = undefined;
   player.position.set(position.x, position.y, position.z);
   playerView.capturePosition(player.position);
