@@ -1,5 +1,15 @@
 # Implementation Status
 
+## Map Editor terrain sculpting — 2026-12-18
+
+- Added a Terrain panel for new heightmap creation with footprint width/depth, 65/129/257 grid resolution and grass/dirt/rock/sand/snow surface selection. Existing map footprint and resolution are displayed and locked after creation to avoid implying unsupported regridding.
+- Added sculpt modes: Raise, Lower, Smooth and Flatten. Brush radius and strength are adjustable; flatten captures the initial stroke height. Brush input is raycast against the rendered terrain mesh and stamps are interpolated along pointer movement.
+- Added deterministic shared brush operations with smooth radial falloff, elevation clamping, immutable source data and validation of brush parameters. Shared tests cover all four modes and invalid input.
+- Terrain creation, material changes, reset and each completed sculpt stroke participate in Map Editor undo/redo and dirty-state snapshots. Creating a new map now warns before discarding terrain-only drafts too.
+- Terrain mesh updates are batched per pointer movement rather than rebuilt for every interpolated brush stamp.
+- Terrain runtime rendering/collision is still not implemented; terrain maps remain blocked from deployment. Visual contour/slope feedback and in-game browser verification remain outstanding.
+- CI/type-check/build verification for this increment is pending.
+
 ## Map Editor authored heightmap rendering — 2026-12-18
 
 - Added indexed Three.js terrain-mesh generation from the validated version-7 heightfield. Vertex coordinates use the authored world-space footprint and Z-major samples; triangle winding produces upward-facing terrain normals.
