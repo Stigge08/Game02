@@ -126,15 +126,16 @@ describe("runtime map glass fracture", () => {
     const pane = fractureComponent(mapStructure(
       "custom-window-pane", [0, 2, 0], [1.8, 1.2, 0.08], WINDOW_GLASS_MATERIAL_ID, "pane", 1,
     ));
-    const integrity = new BrickIntegrity(pane);
-    const changes = integrity.applyDamages([{ index: pane[0].index, damage: 1 }]);
+    const authoritativeIntegrity = new BrickIntegrity(pane);
+    const clientIntegrity = new BrickIntegrity(pane);
+    const changes = authoritativeIntegrity.applyDamages([{ index: pane[0].index, damage: 1 }]);
     expect(changes).toEqual([{ index: pane[0].index, previous: 1, value: 0 }]);
 
     const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     const debris = new FractureDebris(physics, ARENA_BRICKS);
     const registered = debris.registerBricks(pane);
     const update = applyRuntimeMapFractureUpdate(
-      integrity,
+      clientIntegrity,
       changes.map(({ index, value }) => ({ index, value })),
       integrity.adjacency,
       registered.map(({ index }) => index),
