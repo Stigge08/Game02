@@ -66,6 +66,7 @@ import {
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
+import { runtimeMapFractureTransitions } from "./game/runtimeMapFracture.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
@@ -423,7 +424,7 @@ network = serverUrl
           }
           removeRagdoll(target.id);
         }
-        runtimeMapWorld?.integrity.restore([]);
+        for (const change of runtimeMapWorld?.integrity.restore([]) ?? []) runtimeMapBrickRenderer?.setBrick(change.index, change.value);
         for (const collider of runtimeMapColliders) collider.setEnabled(true);
         syncRuntimeMapStructureVisibility();
         spawnTargetRigs();
@@ -829,10 +830,18 @@ network = serverUrl
           const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
           const impact = impacts.at(-1);
           if (impact && fractureDebris) {
-            for (const change of changes) {
-              if (change.previous <= 0 || change.value > 0 || runtimeMapWorld.bricks[change.index]?.kind !== "pane") continue;
-              const debrisIndex = runtimeMapDebrisIndexes[change.index];
-              if (debrisIndex !== undefined) fractureDebris.spawnDestroyed([debrisIndex], impact);
+            const transitions = runtimeMapFractureTransitions(
+              changes,
+              runtimeMapWorld.integrity.adjacency,
+              runtimeMapDebrisIndexes,
+              new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
+              impact.collapses ?? [],
+            );
+            if (transitions.destroyedDebrisIndexes.length) {
+              fractureDebris.spawnDestroyed(transitions.destroyedDebrisIndexes, impact);
+            }
+            for (const island of transitions.islands) {
+              fractureDebris.spawnIsland(island.debrisIndexes, impact, island.fall);
             }
           }
           syncRuntimeMapStructureVisibility();
