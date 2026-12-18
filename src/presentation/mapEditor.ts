@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
 import { createTerrainSplatMaterial, disposeTerrainSplatMaterial, updateTerrainSplatMaterial } from "../adapters/rendering/three/terrainMaterial.js";
+import { createTerrainDecorationGroup } from "../adapters/rendering/three/terrainDecoration.js";
+import type { MapTerrainDecorationExclusion } from "../../shared/mapTerrainDecoration.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -96,6 +98,8 @@ export class MapEditor {
     new THREE.MeshStandardMaterial({ color: "#35443b", roughness: 1 }),
   );
   private terrainMesh?: THREE.Mesh;
+  private terrainDecoration?: THREE.Group;
+  private terrainDecorationRevision = 0;
   private gridHelper?: THREE.GridHelper;
   private terrainBrushActive = false;
   private terrainPaintActive = false;
@@ -319,6 +323,7 @@ export class MapEditor {
       if (this.forceGravityInput.checked) this.keepSelectionAboveGround();
       for (const object of selected) this.syncData(object);
       this.updateTransformPivot(); this.updateSelectionHelper(); this.renderInspector(); this.recordHistory();
+      this.updateTerrainDecoration();
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setClearColor("#172321", 1);
@@ -375,6 +380,38 @@ export class MapEditor {
     return this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, x, z) : 0;
   }
 
+  private terrainDecorationExclusions(): MapTerrainDecorationExclusion[] {
+    return [...this.objects.values()].flatMap(({ data }) => {
+      if (data.kind === "group") return [];
+      const radius = data.kind === "structure-group" ? 5.5 : data.kind === "marker" ? 2.2 : 2.4;
+      return [{ x: data.position[0], z: data.position[2], radius }];
+    });
+  }
+
+  private updateTerrainDecoration(): void {
+    const revision = ++this.terrainDecorationRevision;
+    const terrain = this.map.terrain;
+    if (!terrain) {
+      if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
+      this.terrainDecoration = undefined;
+      return;
+    }
+    // Keep the foliage stable while the user is actively sculpting/painting.
+    // It is rebuilt once the editing tool is turned off.
+    if (this.terrainBrushActive || this.terrainPaintActive) return;
+    void createTerrainDecorationGroup(terrain, this.terrainDecorationExclusions(), this.loader).then((group) => {
+      if (this.disposed || revision !== this.terrainDecorationRevision) return;
+      if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
+      this.terrainDecoration = group;
+      if (group) {
+        group.name = "editor-terrain-decoration";
+        this.scene.add(group);
+      }
+    }).catch((error: unknown) => {
+      if (revision === this.terrainDecorationRevision) console.warn("Terrain decoration preview unavailable.", error);
+    });
+  }
+
   private updateTerrainVisuals(): void {
     const terrain = this.map.terrain;
     this.groundMesh.visible = !terrain;
@@ -386,19 +423,21 @@ export class MapEditor {
         disposeTerrainSplatMaterial(this.terrainMesh.material as THREE.Material);
         this.terrainMesh = undefined;
       }
+      this.updateTerrainDecoration();
       return;
     }
     const geometry = createMapTerrainGeometry(terrain);
     if (!this.terrainMesh) {
-      this.terrainMesh = new THREE.Mesh(geometry, createTerrainSplatMaterial(this.map.terrain!, "toon"));
+      this.terrainMesh = new THREE.Mesh(geometry, createTerrainSplatMaterial(terrain, "toon"));
       this.terrainMesh.name = "editor-authored-terrain";
       this.terrainMesh.receiveShadow = true;
       this.scene.add(this.terrainMesh);
     } else {
       this.terrainMesh.geometry.dispose();
       this.terrainMesh.geometry = geometry;
-      updateTerrainSplatMaterial(this.terrainMesh.material as THREE.MeshToonMaterial, this.map.terrain!);
+      updateTerrainSplatMaterial(this.terrainMesh.material as THREE.MeshToonMaterial, terrain);
     }
+    this.updateTerrainDecoration();
   }
 
   private refreshTerrainPanel(): void {
@@ -508,6 +547,7 @@ export class MapEditor {
     }
     this.canvas.style.cursor = (this.terrainBrushActive || this.terrainPaintActive) ? "crosshair" : this.selectionToolActive ? "crosshair" : "grab";
     this.refreshTerrainPanel();
+    this.updateTerrainDecoration();
     if (this.terrainBrushActive) this.setStatus("SCULPT MODE · " + this.getTerrainBrushMode().toUpperCase() + " · CLICK OR DRAG ON TERRAIN");
   }
 
@@ -520,6 +560,7 @@ export class MapEditor {
     }
     this.canvas.style.cursor = (this.terrainPaintActive || this.terrainBrushActive) ? "crosshair" : this.selectionToolActive ? "crosshair" : "grab";
     this.refreshTerrainPanel();
+    this.updateTerrainDecoration();
     if (this.terrainPaintActive) this.setStatus("MATERIAL PAINT · " + this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.value.toUpperCase());
   }
 
@@ -1091,7 +1132,7 @@ export class MapEditor {
     this.selectObject(object.data.id, false, false);
     this.refreshHierarchy();
     this.refreshStatus();
-    if (recordHistory) this.recordHistory();
+    if (recordHistory) { this.recordHistory(); this.updateTerrainDecoration(); }
   }
 
   private selectObject(id?: string, additive = false, updateHistorySelection = true): void {
@@ -1763,7 +1804,7 @@ export class MapEditor {
       this.fallingObjects.delete(object);
       this.objects.delete(id);
     }
-    this.selectObject(undefined, false, false); this.refreshStatus(); this.recordHistory();
+    this.selectObject(undefined, false, false); this.refreshStatus(); this.recordHistory(); this.updateTerrainDecoration();
   }
   private duplicateSelected(): void {
     if (!this.selectedIds.size) return;
@@ -1956,6 +1997,7 @@ export class MapEditor {
     for (const object of this.objects.values()) this.scene.remove(object.root);
     this.objects.clear();
     this.fallingObjects.clear();
+    this.updateTerrainDecoration();
     this.selectObject(undefined);
     this.refreshHierarchy();
     this.refreshStatus();
@@ -2705,6 +2747,9 @@ export class MapEditor {
     clearTimeout(this.compatibilityTimer);
     this.abort.abort();
     this.cancelPendingPlacement();
+    this.terrainDecorationRevision++;
+    if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
+    this.terrainDecoration = undefined;
     this.transformControls.dispose(); this.scene.remove(this.transformPivot);
     this.renderer.dispose();
     this.previewRenderer?.dispose();
