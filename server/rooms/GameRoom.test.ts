@@ -496,7 +496,12 @@ describe("game room", () => {
     const editorMap = parseCustomMap(JSON.parse(readFileSync(
       new URL("../../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
     )));
-    const runtimeMap = convertCustomMapToRuntime(editorMap, "training-range");
+    const convertedMap = convertCustomMapToRuntime(editorMap, "training-range");
+    // Extend beyond the default sandbox floor so the ground probe tests the generated outer strips.
+    const runtimeMap = {
+      ...convertedMap,
+      bounds: { minX: -120, maxX: 120, minZ: -120, maxZ: 120 },
+    };
     const host = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { runtimeMap });
     host.onMessage("*", () => {});
     const local = matchMaker.getLocalRoomById(host.roomId);
