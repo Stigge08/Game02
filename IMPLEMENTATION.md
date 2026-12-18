@@ -1136,3 +1136,12 @@ Implemented on `feature/global-unified-spawn-system`.
 - Owner reports the authored hill and slope playtests work in gameplay and the M1 MacBook maintains 60 FPS. This closes the initial M1 terrain performance/playability check for the tested map and setup.
 - Separate two-client multiplayer parity and broader spawn/object/support edge-case checks remain outstanding; do not generalize the playtest to every map size or maximum terrain resolution.
 - Added the shared GPU splat-map material path: terrain weights are uploaded as compact textures and blended per pixel in the fragment shader. Both Map Editor and runtime use the same material adapter. Current output remains palette colors; imported Blender-authored PBR maps are the next art/material step.
+
+
+## Blender terrain PBR material library — authoring pipeline added
+
+- Added an original Blender generator for five deterministic, seamless terrain material sets: grass, dirt, rock, sand and snow.
+- Each set exports sRGB albedo plus linear tangent-space normal and roughness PNGs. The generator also saves an editable `.blend` preview scene and a versioned manifest with stable IDs, texture paths and world-space tile sizes.
+- The procedural fields use periodic lattice noise with wrapped neighbours for repeatable UV tiling; no third-party texture packs are introduced.
+- Added a manifest contract test that checks channel order against `shared/mapTerrain.ts` and verifies all three map declarations and colour-space metadata.
+- This is the Blender authoring/library step only. The generated binary assets have not yet been produced in this environment, and the runtime/editor renderer still uses the existing palette fallback. No map format or terrain shader changes are included. Run the Blender command in `documentation/production/terrain-material-library.md` to generate the source and PNGs; then proceed with shared texture loading and GPU PBR blending.

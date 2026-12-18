@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "generator": "scripts/blender/build_terrain_materials.py",
+  "textureResolution": 1024,
+  "uvTiling": "repeat",
+  "materials": [
+    {
+      "id": "grass",
+      "label": "Temperate grass",
+      "tileSizeMeters": 8,
+      "baseColor": "textures/grass_albedo.png",
+      "normal": "textures/grass_normal.png",
+      "roughness": "textures/grass_roughness.png",
+      "baseColorSpace": "srgb",
+      "dataMapColorSpace": "linear"
+    },
+    {
+      "id": "dirt",
+      "label": "Packed earth",
+      "tileSizeMeters": 6,
+      "baseColor": "textures/dirt_albedo.png",
+      "normal": "textures/dirt_normal.png",
+      "roughness": "textures/dirt_roughness.png",
+      "baseColorSpace": "srgb",
+      "dataMapColorSpace": "linear"
+    },
+    {
+      "id": "rock",
+      "label": "Weathered stone",
+      "tileSizeMeters": 5,
+      "baseColor": "textures/rock_albedo.png",
+      "normal": "textures/rock_normal.png",
+      "roughness": "textures/rock_roughness.png",
+      "baseColorSpace": "srgb",
+      "dataMapColorSpace": "linear"
+    },
+    {
+      "id": "sand",
+      "label": "Dry sand",
+      "tileSizeMeters": 7,
+      "baseColor": "textures/sand_albedo.png",
+      "normal": "textures/sand_normal.png",
+      "roughness": "textures/sand_roughness.png",
+      "baseColorSpace": "srgb",
+      "dataMapColorSpace": "linear"
+    },
+    {
+      "id": "snow",
+      "label": "Packed alpine snow",
+      "tileSizeMeters": 9,
+      "baseColor": "textures/snow_albedo.png",
+      "normal": "textures/snow_normal.png",
+      "roughness": "textures/snow_roughness.png",
+      "baseColorSpace": "srgb",
+      "dataMapColorSpace": "linear"
+    }
+  ]
+}
