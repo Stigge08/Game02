@@ -114,6 +114,11 @@ export function generateProceduralMap(
     return object;
   };
 
+  const spawn = (position: [number, number, number], team?: 1 | 2): void => {
+    add(makeMarker(objectId(seedHash, nextId++), "spawn-point", position,
+      team === 1 ? "team-1" : team === 2 ? "team-2" : undefined));
+  };
+
   const buildingAssets = assets.filter((asset) => asset.category === "buildings" && Boolean(asset.url || asset.structureProfileId));
   const structuralAssets = buildingAssets.filter((asset) =>
     AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID &&
