@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -341,19 +342,7 @@ export class MapEditor {
   }
 
   private sampleGroundHeight(x: number, z: number): number | undefined {
-    if (!this.map.terrain) return 0;
-    const terrain = this.map.terrain;
-    if (x < terrain.originX || x > terrain.originX + terrain.width ||
-        z < terrain.originZ || z > terrain.originZ + terrain.depth) return undefined;
-    const xPosition = (x - terrain.originX) / terrain.width * (terrain.resolutionX - 1);
-    const zPosition = (z - terrain.originZ) / terrain.depth * (terrain.resolutionZ - 1);
-    const x0 = Math.floor(xPosition), z0 = Math.floor(zPosition);
-    const x1 = Math.min(x0 + 1, terrain.resolutionX - 1), z1 = Math.min(z0 + 1, terrain.resolutionZ - 1);
-    const tx = xPosition - x0, tz = zPosition - z0;
-    const at = (sampleX: number, sampleZ: number) => terrain.heights[sampleZ * terrain.resolutionX + sampleX];
-    const top = THREE.MathUtils.lerp(at(x0, z0), at(x1, z0), tx);
-    const bottom = THREE.MathUtils.lerp(at(x0, z1), at(x1, z1), tx);
-    return THREE.MathUtils.lerp(top, bottom, tz);
+    return this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, x, z) : 0;
   }
 
   private updateTerrainVisuals(): void {
@@ -2039,8 +2028,16 @@ export class MapEditor {
       object.root.updateMatrixWorld(true);
       bounds.expandByObject(object.root);
     }
-    if (bounds.min.y < 0) {
-      const correction = -bounds.min.y;
+    let correction = 0;
+    for (const object of selected) {
+      const groundHeight = this.sampleGroundHeight(object.root.position.x, object.root.position.z);
+      if (groundHeight !== undefined) {
+        object.root.updateMatrixWorld(true);
+        const objectBounds = new THREE.Box3().setFromObject(object.root);
+        correction = Math.max(correction, groundHeight - objectBounds.min.y);
+      }
+    }
+    if (correction > 0) {
       for (const object of selected) {
         object.root.position.y += correction;
         object.root.updateMatrixWorld(true);
