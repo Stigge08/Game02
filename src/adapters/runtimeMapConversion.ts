@@ -127,24 +127,32 @@ function convertObject(
   if (object.kind === "structure-group") {
     const group = object.structureGroup;
     if (!group) throw new Error("Map structure group is missing structural data: " + object.id);
-    return {
+    const visualId = object.id + ":visual";
+    const team = resolveMapObjectTeam(objects, object.id) ?? group.team;
+    const transform: RuntimeMapTransform = {
+      position: [...object.position], rotation: [0, object.rotation[1], 0], scale: [...object.scale],
+    };
+    const visual: RuntimeMapEntity = {
+      id: visualId, kind: "asset", assetId: group.profileId,
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
+      transform, parentId: object.parentId, team, rotationConstraint: "yaw",
+    };
+    const structure: RuntimeMapEntity = {
       id: object.id,
       kind: "structure",
       profileId: group.profileId,
       ...(object.name?.trim() ? { name: object.name.trim() } : {}),
-      transform: {
-        position: [...object.position],
-        rotation: [0, object.rotation[1], 0],
-        scale: [...object.scale],
-      },
+      transform,
       parentId: object.parentId,
-      team: resolveMapObjectTeam(objects, object.id) ?? group.team,
+      team,
+      visualEntityId: visualId,
       components: group.components.map((component) => ({
         ...component,
         position: [...component.position],
         size: [...component.size],
       })),
     };
+    return [visual, structure];
   }
   const type = object.markerType ?? "spawn-point";
   const config = object.markerConfig ?? defaultMarkerConfig(type);
