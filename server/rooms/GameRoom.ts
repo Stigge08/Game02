@@ -1084,7 +1084,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (changes.length === 0) return;
     const collapses = changes.flatMap(({ collapse }) => collapse ? [collapse] : []);
     this.broadcast(MESSAGES.fracture, {
-      x: impact.x, y: impact.y, z: impact.z, strength, ...(collapses.length ? { collapses } : {}),
+      x: impact.x, y: impact.y, z: impact.z, strength, changes: [...changes],
+      ...(collapses.length ? { collapses } : {}),
     } satisfies FractureMessage);
     for (const change of changes) {
       this.state.bricks.set(String(change.index), change.value);
