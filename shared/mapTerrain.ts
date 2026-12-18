@@ -139,3 +139,66 @@ export function mapTerrainHeightsForRapier(terrain: MapTerrainData): Float32Arra
   }
   return ordered;
 }
+
+
+export type MapTerrainBrushMode = "raise" | "lower" | "smooth" | "flatten";
+export type MapTerrainBrushOptions = Readonly<{
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  strength: number;
+  mode: MapTerrainBrushMode;
+  flattenHeight?: number;
+}>;
+
+/**
+ * Applies one deterministic radial brush stamp. Raise/lower strength is metres
+ * per stamp; smooth/flatten strength is a 0..1 blend factor.
+ */
+export function applyMapTerrainBrush(
+  terrain: MapTerrainData,
+  options: MapTerrainBrushOptions,
+): MapTerrainData {
+  const { centerX, centerZ, radius, strength, mode, flattenHeight } = options;
+  if (![centerX, centerZ, radius, strength].every(Number.isFinite) ||
+      radius <= 0 || strength <= 0 ||
+      (mode !== "raise" && mode !== "lower" && mode !== "smooth" && mode !== "flatten") ||
+      (mode === "flatten" && (typeof flattenHeight !== "number" || !Number.isFinite(flattenHeight)))) {
+    throw new Error("Terrain brush settings are invalid.");
+  }
+  const next = [...terrain.heights];
+  const source = terrain.heights;
+  const spacingX = terrain.width / (terrain.resolutionX - 1);
+  const spacingZ = terrain.depth / (terrain.resolutionZ - 1);
+  const minX = Math.max(0, Math.floor((centerX - radius - terrain.originX) / spacingX));
+  const maxX = Math.min(terrain.resolutionX - 1, Math.ceil((centerX + radius - terrain.originX) / spacingX));
+  const minZ = Math.max(0, Math.floor((centerZ - radius - terrain.originZ) / spacingZ));
+  const maxZ = Math.min(terrain.resolutionZ - 1, Math.ceil((centerZ + radius - terrain.originZ) / spacingZ));
+  const blend = Math.min(strength, 1);
+  for (let z = minZ; z <= maxZ; z++) {
+    const worldZ = terrain.originZ + z * spacingZ;
+    for (let x = minX; x <= maxX; x++) {
+      const worldX = terrain.originX + x * spacingX;
+      const distance = Math.hypot(worldX - centerX, worldZ - centerZ);
+      if (distance > radius) continue;
+      const t = 1 - distance / radius;
+      const influence = t * t * (3 - 2 * t);
+      const index = z * terrain.resolutionX + x;
+      const current = source[index];
+      if (mode === "raise") next[index] = Math.min(MAP_TERRAIN_LIMITS.maxElevationMagnitude, current + strength * influence);
+      else if (mode === "lower") next[index] = Math.max(-MAP_TERRAIN_LIMITS.maxElevationMagnitude, current - strength * influence);
+      else if (mode === "flatten") next[index] = current + ((flattenHeight as number) - current) * blend * influence;
+      else {
+        let total = 0, count = 0;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, nz = z + dz;
+          if (nx < 0 || nx >= terrain.resolutionX || nz < 0 || nz >= terrain.resolutionZ) continue;
+          total += source[nz * terrain.resolutionX + nx];
+          count++;
+        }
+        next[index] = current + (total / count - current) * blend * influence;
+      }
+    }
+  }
+  return { ...terrain, heights: next };
+}
