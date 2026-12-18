@@ -7,6 +7,8 @@ export type InspectionDetails = {
   clonedMaterial: boolean;
   /** Read-only runtime diagnostics, evaluated when the player inspects the object. */
   diagnostics?: () => readonly string[];
+  /** Allows an intentionally invisible registered proxy surface to remain inspectable. */
+  allowInvisibleProxy?: boolean;
 };
 
 export class WorldInspector {
@@ -64,6 +66,13 @@ export class WorldInspector {
       ...this.raycaster.intersectObjects(this.objects, true),
       ...this.raycaster.intersectObjects([...visualOwners.keys()], true),
     ].sort((a, b) => a.distance - b.distance);
+    const registeredDetailsFor = (object: Object3D): InspectionDetails | undefined => {
+      for (let node: Object3D | null = object; node; node = node.parent) {
+        const details = this.details.get(visualOwners.get(node) ?? node);
+        if (details) return details;
+      }
+      return undefined;
+    };
     const hit = hits.find(({ object, face }) => {
       for (let node: Object3D | null = object; node; node = node.parent) {
         if (!node.visible) return false;
@@ -72,7 +81,7 @@ export class WorldInspector {
       const material = Array.isArray(object.material)
         ? object.material[face?.materialIndex ?? 0]
         : object.material;
-      return material?.visible === true;
+      return material?.visible === true || registeredDetailsFor(object)?.allowInvisibleProxy === true;
     });
     for (let node = hit?.object; node; node = node.parent ?? undefined) {
       const details = this.details.get(visualOwners.get(node) ?? node);
