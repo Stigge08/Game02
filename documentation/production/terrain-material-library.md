@@ -20,9 +20,11 @@ npm run terrain:materials -- --resolution 2048
 The generator writes an editable `.blend` preview scene, a manifest and three PNG maps per
 material: sRGB albedo, linear tangent-space normal and linear roughness. The maps are
 periodic and repeatable. Grass is being authored as a distinct temperate field surface:
-separated turf crowns, exposed dark thatch/soil between clumps, subtle dry flecks, and individually
-stamped blades with varied length, width and colour. Its height field follows the same clump and
-blade structure so the normal map describes the albedo features rather than unrelated noise.
+separated turf crowns with broad irregular density patches, exposed warm thatch/soil between
+clumps, subtle dry flecks, and individually stamped blades with varied length, width, colour and
+curvature. The broad density fields reduce the evenly spaced cellular appearance, while the
+warmer exposed ground avoids near-black gaps. Its height field follows the same clump and blade
+structure so the normal map describes the albedo features rather than unrelated noise.
 The other four material profiles remain unchanged in this grass-only pass. Grass details are baked
 into textures, not added terrain geometry, so runtime draw-call and collision costs do not increase.
 Regenerate the maps after pulling the updated generator to inspect the new grass profile.

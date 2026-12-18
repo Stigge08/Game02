@@ -1192,3 +1192,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Rebuilt tangent normals from each material's multi-scale height field using world-scaled UV gradients, so high-frequency detail contributes visible surface relief.
 - Added each profile name to the generated manifest. Existing generated PNGs and the editable Blender file must be regenerated locally before quality review; no runtime texture integration is included in this step.
 - Automated checks and Blender generation have not been run in this environment. Owner visual review is required before proceeding to runtime integration.
+
+
+## Temperate field-grass visual refinement — 2026-12-18
+
+- Refined only the grass generator after the first in-game review: broad periodic density fields now create irregular dense and sparse turf patches instead of exposing a uniformly spaced cellular pattern.
+- Warmed and lifted the exposed soil/thatch albedo so gaps read as natural ground rather than near-black holes. Individual blade fans are less numerous, slightly longer, more colour-muted, and use a curved centreline for a less flat, stamped-leaf silhouette.
+- Updated the grass profile identifier and manifest contract test. The other four terrain materials, runtime shader, texture resolution, map data and geometry remain unchanged.
+- Blender regeneration, automated tests, CI and a second in-game visual review have not been run for this refinement. Inspect the regenerated material at both close and normal gameplay distances before further tuning.

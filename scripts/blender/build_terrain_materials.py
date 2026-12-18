@@ -142,7 +142,7 @@ def stamp_oval(rgb, height, roughness, cx, cy, rx, ry, angle, color, relief, rou
     roughness[yy, xx] = np.clip(roughness[yy, xx] + mask * rough_delta, 0.0, 1.0)
 
 
-def stamp_blade(rgb, height, roughness, x0, y0, x1, y1, width, color):
+def stamp_blade(rgb, height, roughness, x0, y0, x1, y1, width, color, curve=0.0):
     """Stamp one tapered grass blade as a short curved-looking raised ribbon."""
     radius = int(math.ceil(math.hypot(x1 - x0, y1 - y0) * 0.5 + width * 2.5)) + 3
     cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
@@ -152,7 +152,13 @@ def stamp_blade(rgb, height, roughness, x0, y0, x1, y1, width, color):
     vx, vy = x1 - x0, y1 - y0
     length_sq = max(vx * vx + vy * vy, 1.0)
     t = np.clip(((px - x0) * vx + (py - y0) * vy) / length_sq, 0.0, 1.0)
-    closest_x, closest_y = x0 + t * vx, y0 + t * vy
+    # Bend the blade around its own axis while keeping both endpoints anchored.
+    # This adds a real curved silhouette without tessellating extra geometry.
+    line_length = math.sqrt(length_sq)
+    normal_x, normal_y = -vy / line_length, vx / line_length
+    curve_offset = curve * np.sin(np.pi * t)
+    closest_x = x0 + t * vx + normal_x * curve_offset
+    closest_y = y0 + t * vy + normal_y * curve_offset
     distance = np.sqrt((px - closest_x) ** 2 + (py - closest_y) ** 2)
     taper = width * (0.18 + 0.82 * np.sin(np.pi * t) ** 0.65)
     mask = np.clip((taper - distance + 0.8), 0.0, 1.0)
@@ -176,32 +182,34 @@ def add_physical_surface_details(material_id, rgb, height, roughness, rng, grass
             crown_y, crown_x = np.nonzero(grass_coverage > 0.45)
         else:
             crown_y = crown_x = None
-        # Dense but varied grass tufts: blades fan from shared crowns with mixed lengths.
-        for _ in range(620):
+        # Distinct, less repetitive fans: fewer crowns carry more of the visible blade detail.
+        for _ in range(420):
             if crown_x is not None and crown_x.size:
                 candidate = int(rng.integers(0, crown_x.size))
                 cx, cy = int(crown_x[candidate]), int(crown_y[candidate])
             else:
                 cx = int(rng.integers(0, size))
                 cy = int(rng.integers(0, size))
-            count = int(rng.integers(5, 10))
+            count = int(rng.integers(4, 9))
             for _blade in range(count):
                 angle = float(rng.uniform(-math.pi, math.pi))
-                length = float(rng.uniform(size * 0.012, size * 0.034))
-                bend = float(rng.uniform(-0.55, 0.55))
-                x1 = cx + math.cos(angle) * length + math.cos(angle + bend) * length * 0.28
-                y1 = cy + math.sin(angle) * length + math.sin(angle + bend) * length * 0.28
-                width = float(rng.uniform(1.5, 3.2))
+                length = float(rng.uniform(size * 0.015, size * 0.039))
+                direction_change = float(rng.uniform(-0.48, 0.48))
+                x1 = cx + math.cos(angle + direction_change) * length
+                y1 = cy + math.sin(angle + direction_change) * length
+                curve = float(rng.uniform(-0.18, 0.18) * length)
+                width = float(rng.uniform(1.4, 2.8))
                 palette = (
-                    (0.105, 0.205, 0.050),
-                    (0.145, 0.285, 0.065),
-                    (0.185, 0.335, 0.085),
-                    (0.225, 0.315, 0.075),
-                    (0.245, 0.255, 0.075),
+                    (0.105, 0.185, 0.052),
+                    (0.135, 0.235, 0.065),
+                    (0.165, 0.275, 0.078),
+                    (0.195, 0.265, 0.074),
+                    (0.215, 0.225, 0.072),
                 )
                 color = np.asarray(palette[int(rng.integers(0, len(palette)))], dtype=np.float32)
                 shade = float(rng.uniform(0.88, 1.14))
-                stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width, np.clip(color * shade, 0.0, 1.0))
+                stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width,
+                            np.clip(color * shade, 0.0, 1.0), curve=curve)
     elif material_id in ("dirt", "rock"):
         # Individually shaded stones with varied size, orientation and mineral colour.
         count = 520 if material_id == "dirt" else 760
@@ -247,7 +255,15 @@ def build_maps(material_id, settings, size, output_dir):
         tuft_nearest, _ = periodic_cellular(size, 38, rng)
         tuft_radius = np.clip((0.46 - tuft_nearest) / 0.31, 0.0, 1.0)
         tuft_coverage = tuft_radius * tuft_radius * (3.0 - 2.0 * tuft_radius)
-        tuft_coverage *= np.clip(0.72 + macro * 0.34 + (mottling - 0.5) * 0.22, 0.48, 1.0)
+
+        # Broad density fields break up the evenly spaced cellular crowns into
+        # irregular patches. Sparse zones retain low turf and thatch rather than
+        # becoming uniformly black gaps.
+        patch_field = macro * 0.68 + mottling * 0.32
+        patch_density = np.clip((patch_field - 0.34) / 0.42, 0.0, 1.0)
+        patch_density = patch_density * patch_density * (3.0 - 2.0 * patch_density)
+        tuft_coverage *= 0.30 + patch_density * 0.70
+        tuft_coverage *= np.clip(0.88 + medium * 0.16, 0.76, 1.0)
 
         # Fine directional leaf rhythm is deliberately subtle; individual blades
         # are also stamped below so the albedo does not depend on noise alone.
@@ -265,15 +281,15 @@ def build_maps(material_id, settings, size, output_dir):
         dry_fleck = np.clip((grain - 0.70) * 3.2, 0.0, 1.0) * exposed_thatch
 
         soil_tone = np.stack((
-            0.105 + mottling * 0.030,
-            0.090 + macro * 0.025,
-            0.047 + fine * 0.018,
+            0.142 + mottling * 0.026,
+            0.112 + macro * 0.022,
+            0.066 + fine * 0.016,
         ), axis=-1)
         turf_variation = 0.78 + macro * 0.28 + medium * 0.16 + blade_rhythm * 0.12
         turf_tone = np.stack((
-            0.135 * turf_variation,
-            0.245 * turf_variation,
-            0.062 * turf_variation,
+            0.128 * turf_variation,
+            0.208 * turf_variation,
+            0.067 * turf_variation,
         ), axis=-1)
         dry_tone = np.asarray((0.205, 0.165, 0.075), dtype=np.float32)
         grass_albedo = (
@@ -292,7 +308,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation = 0.84 + macro * 0.22 + mottling * 0.14
         tint = np.ones((size, size, 3), dtype=np.float32)
         rough_detail = tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
-        profile = "v3-field-grass-separated-turf-crowns-exposed-thatch-and-blade-clusters"
+        profile = "v4-irregular-turf-patches-curved-blades-and-warmer-thatch"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)

@@ -13,7 +13,7 @@
       "roughness": "textures/grass_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v3-field-grass-separated-turf-crowns-exposed-thatch-and-blade-clusters"
+      "detailProfile": "v4-irregular-turf-patches-curved-blades-and-warmer-thatch"
     },
     {
       "id": "dirt",
