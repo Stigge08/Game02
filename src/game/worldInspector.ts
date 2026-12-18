@@ -2,20 +2,23 @@ import { Mesh, Raycaster, Vector2, type Camera, type Object3D } from "three";
 
 export type InspectionDetails = {
   objectId: string;
+  displayName?: string;
   materialId: string;
   clonedMaterial: boolean;
+  /** Read-only runtime diagnostics, evaluated when the player inspects the object. */
+  diagnostics?: () => readonly string[];
 };
 
 export class WorldInspector {
   private readonly raycaster = new Raycaster();
   private readonly center = new Vector2();
-  private readonly objects: Mesh[] = [];
+  private readonly objects: Object3D[] = [];
   private readonly details = new Map<Object3D, InspectionDetails>();
   private readonly visualRoots = new Map<Mesh, Object3D>();
   private readonly ids = new Set<string>();
   private held = false;
 
-  register(mesh: Mesh, details: InspectionDetails): void {
+  register(mesh: Object3D, details: InspectionDetails): void {
     if (this.ids.has(details.objectId)) {
       throw new Error(`Duplicate world object ID: ${details.objectId}`);
     }
@@ -25,7 +28,7 @@ export class WorldInspector {
     this.details.set(mesh, details);
   }
 
-  unregister(mesh: Mesh): void {
+  unregister(mesh: Object3D): void {
     const details = this.details.get(mesh);
     if (!details) return;
     this.ids.delete(details.objectId);
@@ -34,7 +37,7 @@ export class WorldInspector {
     this.objects.splice(this.objects.indexOf(mesh), 1);
   }
 
-  setVisualRoot(mesh: Mesh, root: Object3D): void {
+  setVisualRoot(mesh: Object3D, root: Object3D): void {
     if (!this.details.has(mesh)) throw new Error("World object is not registered");
     this.visualRoots.set(mesh, root);
   }
@@ -58,7 +61,7 @@ export class WorldInspector {
       visualOwners.set(root, mesh);
     }
     const hits = [
-      ...this.raycaster.intersectObjects(this.objects, false),
+      ...this.raycaster.intersectObjects(this.objects, true),
       ...this.raycaster.intersectObjects([...visualOwners.keys()], true),
     ].sort((a, b) => a.distance - b.distance);
     const hit = hits.find(({ object, face }) => {
