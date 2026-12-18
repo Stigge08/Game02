@@ -72,7 +72,6 @@ import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeM
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { RuntimeMapBuildingArt } from "./adapters/rendering/three/runtimeMapBuildingArt.js";
-import { BrickRenderer } from "./adapters/rendering/three/fractureRenderer.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
 import { BARREL_HEIGHT, BARREL_RADIUS, EXPLOSIVE_BARREL } from "../shared/barrels";
@@ -2084,12 +2083,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   runtimeMapBrickRenderer = undefined;
   if (!map) {
     clearRuntimeMapInspection();
-    runtimeMapBuildingArt?.dispose();
-    runtimeMapBuildingArt = undefined;
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
-    runtimeMapBrickRenderer?.dispose();
-    runtimeMapBrickRenderer = undefined;
     runtimeMapWorld = undefined;
     runtimeMapDefinition = undefined;
     runtimeMapMeshes.clear();
@@ -2128,8 +2123,12 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       scene,
       nextWorld.bricks,
       (materialId) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295,
-      brickRenderer?.mesh.material ?? toonMaterial(0xffffff),
-      brickRenderer?.paneMesh?.material ?? toonMaterial(0xffffff, { transparent: true, opacity: 0.42, depthWrite: false }),
+      brickRenderer
+        ? (Array.isArray(brickRenderer.mesh.material) ? brickRenderer.mesh.material[0] : brickRenderer.mesh.material)
+        : toonMaterial(0xffffff),
+      brickRenderer?.paneMesh
+        ? (Array.isArray(brickRenderer.paneMesh.material) ? brickRenderer.paneMesh.material[0] : brickRenderer.paneMesh.material)
+        : toonMaterial(0xffffff, { transparent: true, opacity: 0.42, depthWrite: false }),
     );
     runtimeMapBuildingArt = new RuntimeMapBuildingArt(
       scene, map, nextWorld, nextScene, toonMaterial, (index) => nextWorld.integrity.isIntact(index),
