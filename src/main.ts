@@ -524,12 +524,14 @@ network = serverUrl
       onRemoteJoin: (id, pose, actor) => {
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team, actor?.bot);
+        registerRagdollInspection(id, "player", actor?.team ?? 0);
       },
       onRemotePose: (id, pose) => {
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.pushPose(id, pose, performance.now() / 1000);
       },
       onRemoteLeave: (id) => {
+        unregisterRagdollInspection(id);
         remoteLoadouts.delete(id);
         playerHelmets.delete(id);
         spotMarkers.remove(id);
@@ -863,13 +865,17 @@ network = serverUrl
           beginLifecycleCamera();
         }
         if (state.downed) beginLocalDownedPresentation();
-        else if (!state.alive) ragdollSystem?.kill(LOCAL_RAGDOLL_ID);
+        else if (!state.alive) {
+          ragdollSystem?.kill(LOCAL_RAGDOLL_ID);
+          registerRagdollInspection(LOCAL_RAGDOLL_ID, "player",
+            network?.localId ? network.teamOf(network.localId) : 0);
+        }
         if (!state.downed && (state.health > 0 || !state.alive)) {
           if (downedPresentation.clearDowned() && state.alive) gameMenu.resumeGameplay(pointerLocked);
         }
         if (wasDead && state.alive && !state.downed && state.health > 0) {
           lifecycleCamera.end();
-          if (playerView.mode === "first-person") ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+          if (playerView.mode === "first-person") removeRagdoll(LOCAL_RAGDOLL_ID);
           physicsPlayer?.setEnabled(true);
           downedPresentation.hideStatus();
         }
@@ -2072,7 +2078,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
         if (index >= 0) shotBlockers.splice(index, 1);
       }
       target.root.visible = false;
-      ragdollSystem?.remove(target.id);
+      removeRagdoll(target.id);
     }
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
     for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
@@ -2969,6 +2975,8 @@ function beginLocalDownedPresentation(): void {
   ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, {
     velocity: localPlayerVelocity(), yaw: player.yaw, grounded: player.grounded, downed: true,
   }, 0);
+  registerRagdollInspection(LOCAL_RAGDOLL_ID, "player",
+    network?.localId ? network.teamOf(network.localId) : 0);
 }
 
 function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
@@ -3350,6 +3358,8 @@ function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
     ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot);
     localRigWeapon = slot;
+    registerRagdollInspection(LOCAL_RAGDOLL_ID, "player",
+      network?.localId ? network.teamOf(network.localId) : 0);
   } else if (localRigWeapon !== slot) {
     ragdollSystem.setHeldWeapon(LOCAL_RAGDOLL_ID, slot);
     localRigWeapon = slot;
