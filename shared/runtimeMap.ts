@@ -31,7 +31,7 @@ export type RuntimeMapTransform = Readonly<{
 }>;
 
 export type RuntimeMapEntity =
-  | Readonly<{ id: string; kind: "group"; parentId?: string; team?: 1 | 2 | null }>
+  | Readonly<{ id: string; kind: "group"; name?: string; parentId?: string; team?: 1 | 2 | null }>
   | Readonly<{ id: string; kind: "asset"; assetId: string; name?: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; rotationConstraint: "free" | "yaw" }>
   | Readonly<{ id: string; kind: "structure"; profileId: string; name?: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; visualEntityId?: string; components: readonly StructuralComponent[] }>
   | Readonly<{ id: string; kind: "spawn-point"; spawn: SpawnPoint; parentId?: string }>
