@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   applyMapTerrainBrush,
+  applyMapTerrainMaterialBrush,
   createFlatMapTerrain,
+  getMapTerrainMaterialWeights,
   MAP_TERRAIN_LIMITS,
   mapTerrainHeightsForRapier,
   sampleMapTerrainHeight,
@@ -60,6 +62,7 @@ describe("shared map terrain", () => {
     expect(() => validateMapTerrain({ ...valid, materialId: "lava" })).toThrow(/material/);
     expect(() => validateMapTerrain({ ...valid, width: 0 })).toThrow(/footprint/);
     expect(() => validateMapTerrain({ ...valid, heights: [501, ...valid.heights.slice(1)] })).toThrow(/height samples/);
+    expect(() => validateMapTerrain({ ...valid, materialWeights: [255] })).toThrow(/material weights/);
   });
 });
 
@@ -107,6 +110,45 @@ describe("shared map terrain sculpting brushes", () => {
     })).toThrow(/brush settings/);
     expect(() => applyMapTerrainBrush(makeTerrain(), {
       centerX: 0, centerZ: 0, radius: 1, strength: 1, mode: "flatten",
+    })).toThrow(/brush settings/);
+  });
+});
+
+
+describe("shared map terrain material painting", () => {
+  const flat = () => createFlatMapTerrain(
+    { originX: 0, originZ: 0, width: 4, depth: 4 },
+    { resolutionX: 5, resolutionZ: 5, materialId: "grass" },
+  );
+
+  it("paints a radial material blend, preserves normalized weights and leaves source data unchanged", () => {
+    const source = flat();
+    const painted = applyMapTerrainMaterialBrush(source, {
+      centerX: 2, centerZ: 2, radius: 2, strength: 0.5, materialId: "dirt",
+    });
+    const center = getMapTerrainMaterialWeights(painted, 12);
+    expect(center[0]).toBe(127);
+    expect(center[1]).toBe(128);
+    expect(center.reduce((sum, weight) => sum + weight, 0)).toBe(255);
+    expect(getMapTerrainMaterialWeights(painted, 0)).toEqual([255, 0, 0, 0, 0]);
+    expect(source.materialWeights).toBeUndefined();
+  });
+
+  it("round-trips painted weights through terrain validation", () => {
+    const painted = applyMapTerrainMaterialBrush(flat(), {
+      centerX: 2, centerZ: 2, radius: 2, strength: 0.7, materialId: "rock",
+    });
+    const parsed = validateMapTerrain(JSON.parse(JSON.stringify(painted)));
+    expect(parsed.materialWeights).toEqual(painted.materialWeights);
+  });
+
+  it("rejects malformed or non-normalized material weights", () => {
+    const source = flat();
+    expect(() => validateMapTerrain({ ...source, materialWeights: Array(125).fill(0) })).toThrow(/material weights/);
+    const invalid = Array(125).fill(0); invalid[0] = 254;
+    expect(() => validateMapTerrain({ ...source, materialWeights: invalid })).toThrow(/material weights/);
+    expect(() => applyMapTerrainMaterialBrush(source, {
+      centerX: 0, centerZ: 0, radius: 2, strength: 1.1, materialId: "dirt",
     })).toThrow(/brush settings/);
   });
 });

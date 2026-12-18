@@ -24,6 +24,8 @@ export type MapTerrainData = Readonly<{
   resolutionZ: number;
   heights: readonly number[];
   materialId: MapTerrainMaterialId;
+  /** Optional per-sample 8-bit blend weights in MAP_TERRAIN_MATERIALS order. Each sample sums to 255. */
+  materialWeights?: readonly number[];
 }>;
 
 export type MapTerrainFootprint = Readonly<{
@@ -61,7 +63,7 @@ export function validateMapTerrain(value: unknown): MapTerrainData {
     throw new Error("Map terrain must be an object.");
   }
   const candidate = value as Record<string, unknown>;
-  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights, materialId } = candidate;
+  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights, materialId, materialWeights } = candidate;
   if (![originX, originZ, width, depth].every((part) => typeof part === "number" && Number.isFinite(part)) ||
       (originX as number) < -MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
       (originZ as number) < -MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
@@ -90,6 +92,14 @@ export function validateMapTerrain(value: unknown): MapTerrainData {
   if (!MAP_TERRAIN_MATERIALS.includes(materialId as MapTerrainMaterialId)) {
     throw new Error("Map terrain material is unsupported.");
   }
+  if (materialWeights !== undefined && (!Array.isArray(materialWeights) ||
+      materialWeights.length !== (resolutionX as number) * (resolutionZ as number) * MAP_TERRAIN_MATERIALS.length ||
+      materialWeights.some((weight) => !Number.isInteger(weight) || weight < 0 || weight > 255) ||
+      Array.from({ length: (resolutionX as number) * (resolutionZ as number) }, (_, index) =>
+        MAP_TERRAIN_MATERIALS.reduce((sum, _material, channel) => sum + (materialWeights[index * MAP_TERRAIN_MATERIALS.length + channel] as number), 0)
+      ).some((sum) => sum !== 255))) {
+    throw new Error("Map terrain material weights are invalid.");
+  }
   return {
     originX: originX as number,
     originZ: originZ as number,
@@ -99,6 +109,7 @@ export function validateMapTerrain(value: unknown): MapTerrainData {
     resolutionZ: resolutionZ as number,
     heights: [...heights] as number[],
     materialId: materialId as MapTerrainMaterialId,
+    ...(materialWeights !== undefined ? { materialWeights: [...materialWeights] as number[] } : {}),
   };
 }
 
@@ -201,4 +212,75 @@ export function applyMapTerrainBrush(
     }
   }
   return { ...terrain, heights: next };
+}
+
+
+/** Returns normalized 0..255 material weights for one vertex, using the base material when unpainted. */
+export function getMapTerrainMaterialWeights(terrain: MapTerrainData, sampleIndex: number): readonly number[] {
+  if (!Number.isInteger(sampleIndex) || sampleIndex < 0 || sampleIndex >= terrain.resolutionX * terrain.resolutionZ) {
+    throw new RangeError("Terrain material sample index is out of range.");
+  }
+  if (terrain.materialWeights) {
+    const start = sampleIndex * MAP_TERRAIN_MATERIALS.length;
+    return terrain.materialWeights.slice(start, start + MAP_TERRAIN_MATERIALS.length);
+  }
+  return MAP_TERRAIN_MATERIALS.map((material) => material === terrain.materialId ? 255 : 0);
+}
+
+/** Paints a material into per-vertex blend weights. Strength is a 0..1 blend amount. */
+export function applyMapTerrainMaterialBrush(
+  terrain: MapTerrainData,
+  options: Readonly<{ centerX: number; centerZ: number; radius: number; strength: number; materialId: MapTerrainMaterialId }>,
+): MapTerrainData {
+  const { centerX, centerZ, radius, strength, materialId } = options;
+  if (![centerX, centerZ, radius, strength].every(Number.isFinite) || radius <= 0 ||
+      strength <= 0 || strength > 1 || !MAP_TERRAIN_MATERIALS.includes(materialId)) {
+    throw new Error("Terrain material brush settings are invalid.");
+  }
+  const channel = MAP_TERRAIN_MATERIALS.indexOf(materialId);
+  const channelCount = MAP_TERRAIN_MATERIALS.length;
+  const weights = terrain.materialWeights ? [...terrain.materialWeights] : Array.from(
+    { length: terrain.resolutionX * terrain.resolutionZ * channelCount },
+    (_, index) => index % channelCount === MAP_TERRAIN_MATERIALS.indexOf(terrain.materialId) ? 255 : 0,
+  );
+  const spacingX = terrain.width / (terrain.resolutionX - 1);
+  const spacingZ = terrain.depth / (terrain.resolutionZ - 1);
+  const minX = Math.max(0, Math.floor((centerX - radius - terrain.originX) / spacingX));
+  const maxX = Math.min(terrain.resolutionX - 1, Math.ceil((centerX + radius - terrain.originX) / spacingX));
+  const minZ = Math.max(0, Math.floor((centerZ - radius - terrain.originZ) / spacingZ));
+  const maxZ = Math.min(terrain.resolutionZ - 1, Math.ceil((centerZ + radius - terrain.originZ) / spacingZ));
+  for (let z = minZ; z <= maxZ; z += 1) {
+    const worldZ = terrain.originZ + z * spacingZ;
+    for (let x = minX; x <= maxX; x += 1) {
+      const worldX = terrain.originX + x * spacingX;
+      const distance = Math.hypot(worldX - centerX, worldZ - centerZ);
+      if (distance > radius) continue;
+      const t = 1 - distance / radius;
+      const influence = t * t * (3 - 2 * t) * strength;
+      if (influence <= 0) continue;
+      const offset = (z * terrain.resolutionX + x) * channelCount;
+      const previous = weights.slice(offset, offset + channelCount);
+      const oldTarget = previous[channel];
+      const nextTarget = Math.min(255, Math.round(oldTarget + (255 - oldTarget) * influence));
+      const remainingBefore = 255 - oldTarget;
+      const remainingAfter = 255 - nextTarget;
+      let distributed = 0;
+      for (let other = 0; other < channelCount; other += 1) {
+        if (other === channel) continue;
+        const value = remainingBefore > 0 ? Math.floor(previous[other] * remainingAfter / remainingBefore) : 0;
+        weights[offset + other] = value;
+        distributed += value;
+      }
+      weights[offset + channel] = nextTarget;
+      const remainder = 255 - nextTarget - distributed;
+      if (remainder > 0) {
+        let best = channel === 0 ? 1 : 0;
+        for (let other = 0; other < channelCount; other += 1) {
+          if (other !== channel && previous[other] > previous[best]) best = other;
+        }
+        weights[offset + best] += remainder;
+      }
+    }
+  }
+  return { ...terrain, materialWeights: weights };
 }

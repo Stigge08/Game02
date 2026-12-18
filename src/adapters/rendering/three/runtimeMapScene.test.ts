@@ -22,11 +22,14 @@ describe("runtime map scene", () => {
         heights: [0, 0, 0, 0, 2, 0, 0, 0, 0], materialId: "grass" as const },
       entities: [],
     };
-    const mesh = createRuntimeTerrainMesh(runtime.terrain);
+    const paintedTerrain = { ...runtime.terrain, materialWeights: Array.from({ length: 45 }, (_, index) => index % 5 === 1 ? 255 : 0) };
+    const mesh = createRuntimeTerrainMesh(paintedTerrain);
     expect(mesh.name).toBe("runtime-map-terrain");
     expect(mesh.geometry.getAttribute("position").count).toBe(9);
     expect(mesh.geometry.index?.count).toBe(24);
     expect(mesh.geometry.getAttribute("position").getY(4)).toBe(2);
+    expect(mesh.geometry.getAttribute("color").count).toBe(9);
+    expect(mesh.material).toMatchObject({ vertexColors: true });
     expect(mesh.geometry.getAttribute("normal").getY(4)).toBeGreaterThan(0);
     const scene = new THREE.Scene();
     const built = await buildRuntimeMapScene(runtime, scene, {} as GLTFLoader);

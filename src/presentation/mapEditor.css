@@ -1069,3 +1069,5 @@
 .map-editor-terrain-info{margin-top:9px;overflow-wrap:anywhere}
 .map-editor-terrain-panel [data-terrain-status]{color:#d5ed9c;font:8px monospace}
 @media(max-width:900px){.map-editor-terrain-panel{min-width:0}}
+
+.map-editor-terrain-brush>[data-action="toggle-terrain-paint"].is-active{background:#d5ed9c;color:#17221a;border-color:#d5ed9c}

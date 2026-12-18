@@ -4,7 +4,7 @@ import { ASSET_CATALOG } from "../../../presentation/assetBrowserCatalog.js";
 import { RUNTIME_MAP_VISUALS as VISUALS } from "../../../presentation/runtimeMapVisuals.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
 import { brickQuaternion } from "../../../../shared/fracture.js";
-import type { MapTerrainData } from "../../../../shared/mapTerrain.js";
+import { getMapTerrainMaterialWeights, type MapTerrainData } from "../../../../shared/mapTerrain.js";
 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
@@ -126,8 +126,10 @@ const TERRAIN_MATERIAL_COLORS: Readonly<Record<MapTerrainData["materialId"], num
 
 /** Creates a bounded indexed terrain mesh using the shared Z-major height sample layout. */
 export function createRuntimeTerrainMesh(terrain: MapTerrainData): THREE.Mesh {
-  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights, materialId } = terrain;
+  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights } = terrain;
   const positions = new Float32Array(resolutionX * resolutionZ * 3);
+  const colors = new Float32Array(resolutionX * resolutionZ * 3);
+  const palette = Object.values(TERRAIN_MATERIAL_COLORS).map((hex) => new THREE.Color(hex));
   const uvs = new Float32Array(resolutionX * resolutionZ * 2);
   for (let z = 0; z < resolutionZ; z += 1) {
     for (let x = 0; x < resolutionX; x += 1) {
@@ -135,6 +137,13 @@ export function createRuntimeTerrainMesh(terrain: MapTerrainData): THREE.Mesh {
       positions[sample * 3] = originX + width * x / (resolutionX - 1);
       positions[sample * 3 + 1] = heights[sample];
       positions[sample * 3 + 2] = originZ + depth * z / (resolutionZ - 1);
+      const weights = getMapTerrainMaterialWeights(terrain, sample);
+      for (let channel = 0; channel < palette.length; channel += 1) {
+        const weight = weights[channel] / 255;
+        colors[sample * 3] += palette[channel].r * weight;
+        colors[sample * 3 + 1] += palette[channel].g * weight;
+        colors[sample * 3 + 2] += palette[channel].b * weight;
+      }
       uvs[sample * 2] = x / (resolutionX - 1);
       uvs[sample * 2 + 1] = z / (resolutionZ - 1);
     }
@@ -148,11 +157,12 @@ export function createRuntimeTerrainMesh(terrain: MapTerrainData): THREE.Mesh {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
-  const material = new THREE.MeshToonMaterial({ color: TERRAIN_MATERIAL_COLORS[materialId], side: THREE.DoubleSide });
+  const material = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "runtime-map-terrain";
   mesh.receiveShadow = true;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { applyMapTerrainBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
+import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, getMapTerrainMaterialWeights, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -26,12 +26,21 @@ const libraryAssets = getMapEditorCatalog();
 const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
 export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["terrain"]>): THREE.BufferGeometry {
   const positions = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
+  const colors = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
+  const palette = [0x788b55, 0x806447, 0x777a78, 0xb9a477, 0xd7e0e5].map((hex) => new THREE.Color(hex));
   for (let z = 0; z < terrain.resolutionZ; z++) {
     for (let x = 0; x < terrain.resolutionX; x++) {
       const index = z * terrain.resolutionX + x;
       positions[index * 3] = terrain.originX + x / (terrain.resolutionX - 1) * terrain.width;
       positions[index * 3 + 1] = terrain.heights[index];
       positions[index * 3 + 2] = terrain.originZ + z / (terrain.resolutionZ - 1) * terrain.depth;
+      const weights = getMapTerrainMaterialWeights(terrain, index);
+      for (let channel = 0; channel < palette.length; channel += 1) {
+        const weight = weights[channel] / 255;
+        colors[index * 3] += palette[channel].r * weight;
+        colors[index * 3 + 1] += palette[channel].g * weight;
+        colors[index * 3 + 2] += palette[channel].b * weight;
+      }
     }
   }
   const indices: number[] = [];
@@ -46,6 +55,7 @@ export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["ter
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
@@ -93,6 +103,7 @@ export class MapEditor {
   private terrainMesh?: THREE.Mesh;
   private gridHelper?: THREE.GridHelper;
   private terrainBrushActive = false;
+  private terrainPaintActive = false;
   private terrainBrushPointerId?: number;
   private terrainBrushLastPoint?: THREE.Vector3;
   private terrainBrushFlattenHeight = 0;
@@ -241,7 +252,8 @@ export class MapEditor {
                   '<label>BRUSH RADIUS · <output data-terrain-radius-value>12</output> M<input data-terrain-radius type="range" min="1" max="60" step="1" value="12"></label>' +
                   '<label>STRENGTH · <output data-terrain-strength-value>1.5</output><input data-terrain-strength type="range" min="0.1" max="5" step="0.1" value="1.5"></label>' +
                   '<button type="button" data-action="toggle-terrain-sculpt" disabled>SCULPT: OFF</button>' +
-                  '<p>Click or drag on the terrain to sculpt. One stroke is one undo step.</p>' +
+                  '<button type="button" data-action="toggle-terrain-paint" disabled>PAINT MATERIAL: OFF</button>' +
+                  '<p>Choose a material, then sculpt height or paint the surface. Each stroke is one undo step.</p>' +
                 '</div>' +
                 '<p class="map-editor-terrain-info" data-terrain-info>Generate a heightmap to begin sculpting.</p>' +
               '</div>' +
@@ -382,12 +394,9 @@ export class MapEditor {
       return;
     }
     const geometry = createMapTerrainGeometry(terrain);
-    const colors: Record<string, string> = {
-      grass: "#536c4d", dirt: "#806449", rock: "#777b78", sand: "#b7a16d", snow: "#d5dedc",
-    };
     if (!this.terrainMesh) {
       this.terrainMesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-        color: colors[terrain.materialId], roughness: 1, metalness: 0,
+        color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0,
       }));
       this.terrainMesh.name = "editor-authored-terrain";
       this.terrainMesh.receiveShadow = true;
@@ -395,14 +404,15 @@ export class MapEditor {
     } else {
       this.terrainMesh.geometry.dispose();
       this.terrainMesh.geometry = geometry;
-      (this.terrainMesh.material as THREE.MeshStandardMaterial).color.set(colors[terrain.materialId]);
+      (this.terrainMesh.material as THREE.MeshStandardMaterial).color.set(0xffffff);
     }
   }
 
   private refreshTerrainPanel(): void {
     const terrain = this.map.terrain;
-    if (!terrain && this.terrainBrushActive) {
+    if (!terrain && (this.terrainBrushActive || this.terrainPaintActive)) {
       this.terrainBrushActive = false;
+      this.terrainPaintActive = false;
       this.terrainBrushPointerId = undefined;
       this.terrainBrushLastPoint = undefined;
       this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab";
@@ -412,7 +422,8 @@ export class MapEditor {
     const create = this.root.querySelector<HTMLButtonElement>('[data-action="create-terrain"]');
     const reset = this.root.querySelector<HTMLButtonElement>('[data-action="reset-terrain"]');
     const sculpt = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-sculpt"]');
-    if (!status || !info || !create || !reset || !sculpt) return;
+    const paint = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-paint"]');
+    if (!status || !info || !create || !reset || !sculpt || !paint) return;
     status.textContent = terrain ? "HEIGHTMAP ACTIVE" : "NO HEIGHTMAP";
     info.textContent = terrain
       ? `ORIGIN ${terrain.originX.toFixed(1)}, ${terrain.originZ.toFixed(1)} · ${terrain.width} × ${terrain.depth} M · ${terrain.resolutionX} × ${terrain.resolutionZ} SAMPLES`
@@ -420,8 +431,9 @@ export class MapEditor {
     create.disabled = !!terrain;
     reset.disabled = !terrain;
     sculpt.disabled = !terrain;
+    paint.disabled = !terrain;
     const material = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]");
-    if (material && terrain) material.value = terrain.materialId;
+    if (material && terrain && !this.terrainPaintActive) material.value = terrain.materialId;
     const width = this.root.querySelector<HTMLInputElement>("[data-terrain-width]");
     const depth = this.root.querySelector<HTMLInputElement>("[data-terrain-depth]");
     const resolution = this.root.querySelector<HTMLSelectElement>("[data-terrain-resolution]");
@@ -436,6 +448,8 @@ export class MapEditor {
     }
     sculpt.textContent = this.terrainBrushActive ? "SCULPT: ON · CLICK TO PAINT" : "SCULPT: OFF";
     sculpt.classList.toggle("is-active", this.terrainBrushActive);
+    paint.textContent = this.terrainPaintActive ? "PAINT MATERIAL: ON" : "PAINT MATERIAL: OFF";
+    paint.classList.toggle("is-active", this.terrainPaintActive);
   }
 
   private createTerrainFromPanel(): void {
@@ -478,7 +492,7 @@ export class MapEditor {
   }
 
   private changeTerrainMaterial(materialId: MapTerrainMaterialId): void {
-    if (!this.map.terrain || this.map.terrain.materialId === materialId) return;
+    if (this.terrainPaintActive || !this.map.terrain || this.map.terrain.materialId === materialId) return;
     this.map.terrain = { ...this.map.terrain, materialId };
     this.updateTerrainVisuals();
     this.refreshTerrainPanel();
@@ -488,13 +502,26 @@ export class MapEditor {
 
   private setTerrainBrushActive(active: boolean): void {
     this.terrainBrushActive = active && !!this.map.terrain;
+    this.terrainPaintActive = false;
     if (!this.terrainBrushActive) {
       this.terrainBrushPointerId = undefined;
       this.terrainBrushLastPoint = undefined;
     }
-    this.canvas.style.cursor = this.terrainBrushActive ? "crosshair" : this.selectionToolActive ? "crosshair" : "grab";
+    this.canvas.style.cursor = (this.terrainBrushActive || this.terrainPaintActive) ? "crosshair" : this.selectionToolActive ? "crosshair" : "grab";
     this.refreshTerrainPanel();
     if (this.terrainBrushActive) this.setStatus("SCULPT MODE · " + this.getTerrainBrushMode().toUpperCase() + " · CLICK OR DRAG ON TERRAIN");
+  }
+
+  private setTerrainPaintActive(active: boolean): void {
+    this.terrainPaintActive = active && !!this.map.terrain;
+    if (this.terrainPaintActive) this.terrainBrushActive = false;
+    if (!this.terrainPaintActive) {
+      this.terrainBrushPointerId = undefined;
+      this.terrainBrushLastPoint = undefined;
+    }
+    this.canvas.style.cursor = (this.terrainPaintActive || this.terrainBrushActive) ? "crosshair" : this.selectionToolActive ? "crosshair" : "grab";
+    this.refreshTerrainPanel();
+    if (this.terrainPaintActive) this.setStatus("MATERIAL PAINT · " + this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.value.toUpperCase());
   }
 
   private getTerrainBrushMode(): MapTerrainBrushMode {
@@ -512,7 +539,7 @@ export class MapEditor {
     if (!hit) return;
     const point = hit.point.clone();
     if (startStroke) {
-      this.terrainBrushFlattenHeight = sampleMapTerrainHeight(this.map.terrain, point.x, point.z) ?? point.y;
+      if (this.terrainBrushActive) this.terrainBrushFlattenHeight = sampleMapTerrainHeight(this.map.terrain, point.x, point.z) ?? point.y;
       this.terrainBrushLastPoint = point.clone();
       this.applyTerrainBrushStamp(point);
       this.updateTerrainVisuals();
@@ -543,13 +570,19 @@ export class MapEditor {
   private applyTerrainBrushStamp(point: THREE.Vector3): void {
     const terrain = this.map.terrain;
     if (!terrain) return;
-    const mode = this.getTerrainBrushMode();
     const radius = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-radius]")!.value);
     const strength = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-strength]")!.value);
-    this.map.terrain = applyMapTerrainBrush(terrain, {
-      centerX: point.x, centerZ: point.z, radius, strength, mode,
-      flattenHeight: this.terrainBrushFlattenHeight,
-    });
+    if (this.terrainPaintActive) {
+      const materialId = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.value as MapTerrainMaterialId;
+      this.map.terrain = applyMapTerrainMaterialBrush(terrain, {
+        centerX: point.x, centerZ: point.z, radius, strength: Math.min(1, strength / 5), materialId,
+      });
+    } else {
+      this.map.terrain = applyMapTerrainBrush(terrain, {
+        centerX: point.x, centerZ: point.z, radius, strength, mode: this.getTerrainBrushMode(),
+        flattenHeight: this.terrainBrushFlattenHeight,
+      });
+    }
   }
 
   private buildLibrary(): void {
@@ -2025,6 +2058,7 @@ export class MapEditor {
     this.root.querySelector('[data-action="create-terrain"]')!.addEventListener("click", () => this.createTerrainFromPanel(), { signal: this.abort.signal });
     this.root.querySelector('[data-action="reset-terrain"]')!.addEventListener("click", () => this.resetTerrainHeights(), { signal: this.abort.signal });
     this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-sculpt"]')!.addEventListener("click", () => this.setTerrainBrushActive(!this.terrainBrushActive), { signal: this.abort.signal });
+    this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-paint"]')!.addEventListener("click", () => this.setTerrainPaintActive(!this.terrainPaintActive), { signal: this.abort.signal });
     this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.addEventListener("change", (event) => this.changeTerrainMaterial((event.currentTarget as HTMLSelectElement).value as MapTerrainMaterialId), { signal: this.abort.signal });
     for (const [inputSelector, outputSelector] of [["[data-terrain-radius]", "[data-terrain-radius-value]"], ["[data-terrain-strength]", "[data-terrain-strength-value]"]] as const) {
       this.root.querySelector<HTMLInputElement>(inputSelector)!.addEventListener("input", (event) => {
@@ -2082,7 +2116,7 @@ export class MapEditor {
         this.terrainBrushPointerId = undefined;
         this.terrainBrushLastPoint = undefined;
         this.recordHistory();
-        this.setStatus("TERRAIN SCULPTED · UNDO AVAILABLE");
+        this.setStatus(this.terrainPaintActive ? "TERRAIN MATERIAL PAINTED · UNDO AVAILABLE" : "TERRAIN SCULPTED · UNDO AVAILABLE");
         return;
       }
       if (this.boxSelectionStart) this.finishBoxSelection(event); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
@@ -2091,7 +2125,7 @@ export class MapEditor {
         this.terrainBrushPointerId = undefined;
         this.terrainBrushLastPoint = undefined;
         this.recordHistory();
-        this.setStatus("TERRAIN SCULPTED · UNDO AVAILABLE");
+        this.setStatus(this.terrainPaintActive ? "TERRAIN MATERIAL PAINTED · UNDO AVAILABLE" : "TERRAIN SCULPTED · UNDO AVAILABLE");
         return;
       }
       this.cancelBoxSelection(); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
@@ -2132,8 +2166,8 @@ export class MapEditor {
       return;
     }
     if (event.button !== 0) return;
-    if (this.terrainBrushActive) {
-      if (!this.map.terrain) { this.setTerrainBrushActive(false); return; }
+    if (this.terrainBrushActive || this.terrainPaintActive) {
+      if (!this.map.terrain) { this.setTerrainBrushActive(false); this.setTerrainPaintActive(false); return; }
       this.terrainBrushPointerId = event.pointerId;
       this.updateTerrainBrushFromScreen(event.clientX, event.clientY, true);
       return;
