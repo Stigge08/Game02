@@ -1,12 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { ARENA_BRICKS, MAX_FRACTURE_PIECES } from "../../shared/fracture.js";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
 import { FractureDebris } from "./fractureDebris.js";
 import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
-import { BrickIntegrity, fractureComponent, type BrickChange } from "../../shared/fracture.js";
+import { ARENA_BRICKS, BrickIntegrity, fractureComponent, MAX_FRACTURE_PIECES, type BrickChange } from "../../shared/fracture.js";
 import { applyRuntimeMapFractureUpdate, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
 
 describe("runtime map fracture transitions", () => {
