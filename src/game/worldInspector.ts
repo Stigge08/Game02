@@ -21,7 +21,7 @@ export class WorldInspector {
   private readonly center = new Vector2();
   private readonly objects: Object3D[] = [];
   private readonly details = new Map<Object3D, InspectionDetails>();
-  private readonly visualRoots = new Map<Mesh, Object3D>();
+  private readonly visualRoots = new Map<Object3D, Object3D>();
   private readonly ids = new Set<string>();
   private held = false;
 
@@ -62,7 +62,7 @@ export class WorldInspector {
     camera.updateWorldMatrix(true, false);
     for (const object of this.objects) object.updateWorldMatrix(true, false);
     this.raycaster.setFromCamera(this.center, camera);
-    const visualOwners = new Map<Object3D, Mesh>();
+    const visualOwners = new Map<Object3D, Object3D>();
     for (const [mesh, root] of this.visualRoots) {
       root.updateWorldMatrix(true, true);
       visualOwners.set(root, mesh);
