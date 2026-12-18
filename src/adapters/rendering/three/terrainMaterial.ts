@@ -82,8 +82,8 @@ export function createTerrainSplatMaterial(
       shader.uniforms[`terrainAlbedoTileSize${index}`] = { value: TERRAIN_ALBEDO_TILE_SIZE_METERS[MAP_TERRAIN_MATERIALS[index]!] };
     });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vTerrainMaterialUv;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerrainMaterialUv = uv;");
+      .replace("#include <common>", "#include <common>\nvarying vec2 vTerrainMaterialUv;\nvarying vec3 vTerrainWorldPosition;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerrainMaterialUv = uv;\nvTerrainWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;");
     const fragmentUniforms = [
       "uniform sampler2D terrainSplatMap;",
       "uniform sampler2D terrainSplatExtra;",
