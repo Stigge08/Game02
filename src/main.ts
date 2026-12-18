@@ -819,8 +819,41 @@ network = serverUrl
           )
           : showBarrelHealth(hit.health),
       onFracture: (impact) => {
+        const fractureImpact = {
+          origin: { x: impact.x, y: impact.y, z: impact.z },
+          strength: impact.strength,
+        };
+        if (runtimeMapWorld && impact.changes?.length && fractureDebris) {
+          // The state patch and message callbacks are independently delayed. Carrying exact
+          // authoritative transitions with this message makes debris/collapse deterministic
+          // regardless of which callback arrives first.
+          const changes = impact.changes;
+          runtimeMapWorld.integrity.assign(changes.map(({ index, value }) => ({ index, value })));
+          for (const change of changes) {
+            runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
+            runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+            runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
+          }
+          const transitions = runtimeMapFractureTransitions(
+            changes,
+            runtimeMapWorld.integrity.adjacency,
+            runtimeMapDebrisIndexes,
+            new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
+            impact.collapses ?? [],
+          );
+          if (transitions.destroyedDebrisIndexes.length) {
+            fractureDebris.spawnDestroyed(transitions.destroyedDebrisIndexes, fractureImpact);
+          }
+          for (const island of transitions.islands) {
+            fractureDebris.spawnIsland(island.debrisIndexes, fractureImpact, island.fall);
+          }
+          syncRuntimeMapStructureVisibility();
+          return;
+        }
+        // Official maps retain the state-patch correlation path. Runtime maps use the
+        // exact changes in FractureMessage so callback timing cannot suppress debris.
         recentFractureImpacts.push({
-          origin: { x: impact.x, y: impact.y, z: impact.z }, strength: impact.strength, at: performance.now(), collapses: impact.collapses,
+          ...fractureImpact, at: performance.now(), collapses: impact.collapses,
         });
         if (recentFractureImpacts.length > 8) recentFractureImpacts.shift();
       },
@@ -834,24 +867,8 @@ network = serverUrl
             runtimeMapBrickRenderer?.setBrick(change.index, change.value);
             runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
           }
-          const now = performance.now();
-          const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
-          const impact = impacts.at(-1);
-          if (impact && fractureDebris) {
-            const transitions = runtimeMapFractureTransitions(
-              changes,
-              runtimeMapWorld.integrity.adjacency,
-              runtimeMapDebrisIndexes,
-              new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
-              impact.collapses ?? [],
-            );
-            if (transitions.destroyedDebrisIndexes.length) {
-              fractureDebris.spawnDestroyed(transitions.destroyedDebrisIndexes, impact);
-            }
-            for (const island of transitions.islands) {
-              fractureDebris.spawnIsland(island.debrisIndexes, impact, island.fall);
-            }
-          }
+          // Debris and collapse are spawned by the matching FractureMessage, which
+          // carries the exact transitions. This state patch only mirrors integrity/rendering.
           syncRuntimeMapStructureVisibility();
           return;
         }
