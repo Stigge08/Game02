@@ -84,8 +84,36 @@ def periodic_value_noise(size, cells_x, rng, cells_y=None):
     return lower * (1.0 - ty)[:, None] + upper * ty[:, None]
 
 
+def periodic_cellular(size, cells, rng):
+    """Return seamless nearest/second-nearest feature distances for natural clumps and chips."""
+    jitter_x = rng.uniform(0.18, 0.82, (cells, cells)).astype(np.float32)
+    jitter_y = rng.uniform(0.18, 0.82, (cells, cells)).astype(np.float32)
+    px = np.arange(size, dtype=np.float32)[None, :] * (cells / size)
+    py = np.arange(size, dtype=np.float32)[:, None] * (cells / size)
+    ix = np.floor(px).astype(np.int32)
+    iy = np.floor(py).astype(np.int32)
+    nearest = np.full((size, size), np.inf, dtype=np.float32)
+    second = np.full((size, size), np.inf, dtype=np.float32)
+
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            cx = (ix + ox) % cells
+            cy = (iy + oy) % cells
+            fx = ix + ox + jitter_x[np.zeros((size, 1), dtype=np.int32), cx[0]]
+            fy = iy + oy + jitter_y[cy[:, 0], np.zeros((1, size), dtype=np.int32)]
+            dx = np.abs(px - fx)
+            dy = np.abs(py - fy)
+            dx = np.minimum(dx, cells - dx)
+            dy = np.minimum(dy, cells - dy)
+            distance = np.sqrt(dx * dx + dy * dy)
+            second = np.minimum(second, np.maximum(nearest, distance))
+            nearest = np.minimum(nearest, distance)
+
+    return nearest, second
+
+
 def build_maps(material_id, settings, size, output_dir):
-    """Build material-specific, multi-scale albedo, height-derived normal and roughness maps."""
+    """Build distinctive, seamless terrain maps with readable material-scale features."""
     seed = sum((index + 1) * ord(char) for index, char in enumerate(material_id))
     rng = np.random.default_rng(seed)
     noise = lambda x, y=None: periodic_value_noise(size, x, rng, y)
@@ -96,95 +124,92 @@ def build_maps(material_id, settings, size, output_dir):
     grain = noise(320)
     elongated = noise(210, 38)
     elongated_fine = noise(360, 72)
+    nearest, second = periodic_cellular(size, 22, rng)
+    cell_edge = np.clip((second - nearest) * 2.8, 0.0, 1.0)
+    cell_core = np.clip((0.52 - nearest) * 2.4, 0.0, 1.0)
     yy = np.arange(size, dtype=np.float32)[:, None] / size
-    xx = np.arange(size, dtype=np.float32)[None, :] / size
     base = np.asarray(settings["base"], dtype=np.float32)
 
     if material_id == "grass":
-        # Uneven turf patches, narrow blades and small clumps.
-        blades = elongated * 0.65 + elongated_fine * 0.35
-        clumps = np.clip((medium - 0.48) * 2.4, -0.8, 0.8)
-        height = ((macro - 0.5) * 0.075 + (mottling - 0.5) * 0.045
-                  + (medium - 0.5) * 0.022 + (blades - 0.5) * 0.018
-                  + (grain - 0.5) * 0.004)
-        variation = 1.0 + (macro - 0.5) * 0.42 + (mottling - 0.5) * 0.34
-        variation += (blades - 0.5) * 0.24 + clumps * 0.10 + (grain - 0.5) * 0.10
-        tint = np.stack((1.0 + (mottling - 0.5) * 0.12,
-                         1.0 + (blades - 0.5) * 0.10,
-                         1.0 + (macro - 0.5) * 0.18), axis=-1)
-        rough_detail = (medium - 0.5) * 0.10 + (grain - 0.5) * 0.05
-        profile = "turf-patches-and-blades"
+        # Curved blade ribbons, clustered turf crowns and broad irregular patches.
+        warp = (mottling - 0.5) * 0.075 + (macro - 0.5) * 0.035
+        blade_phase = yy * 92.0 + warp * 5.0 + (elongated - 0.5) * 0.20
+        blades = np.power(np.clip((np.sin(2.0 * math.pi * blade_phase) + 1.0) * 0.5, 0.0, 1.0), 12.0)
+        blade_broad = np.power(np.clip((np.sin(2.0 * math.pi * (yy * 43.0 + warp * 2.0)) + 1.0) * 0.5, 0.0, 1.0), 5.0)
+        crowns = cell_core * np.clip((medium - 0.42) * 2.4 + 0.35, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.060 + (mottling - 0.5) * 0.035
+                  + blades * 0.018 + blade_broad * 0.010 + crowns * 0.020
+                  + (grain - 0.5) * 0.006)
+        variation = 0.78 + macro * 0.32 + mottling * 0.25 + blades * 0.34 + crowns * 0.22
+        variation += (grain - 0.5) * 0.20
+        tint = np.stack((1.0 - crowns * 0.12, 0.88 + blades * 0.18, 0.72 + macro * 0.32), axis=-1)
+        rough_detail = blades * 0.10 + (medium - 0.5) * 0.08
+        profile = "visible-grass-blades-tufts-and-turf-patches"
     elif material_id == "dirt":
-        # Soil clods and embedded grit, with scattered darker compacted patches.
-        pebbles = np.clip((medium - 0.59) * 3.2, 0.0, 1.0)
-        height = ((macro - 0.5) * 0.035 + (mottling - 0.5) * 0.055
-                  + (medium - 0.5) * 0.035 + pebbles * 0.018
-                  + (fine - 0.5) * 0.012 + (grain - 0.5) * 0.003)
-        variation = 1.0 + (macro - 0.5) * 0.30 + (mottling - 0.5) * 0.46
-        variation += (medium - 0.5) * 0.30 + (pebbles - 0.2) * 0.24
-        variation += (fine - 0.5) * 0.16 + (grain - 0.5) * 0.12
-        tint = np.stack((1.0 + (mottling - 0.5) * 0.10,
-                         1.0 + (medium - 0.5) * 0.08,
-                         1.0 - pebbles * 0.16), axis=-1)
-        rough_detail = (medium - 0.5) * 0.14 + (fine - 0.5) * 0.08
-        profile = "earth-clods-and-grit"
+        # Raised irregular clods with darker seams and individually readable embedded grit.
+        clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)
+        seams = 1.0 - cell_edge
+        grit = np.clip((grain - 0.66) * 3.0, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.045 + (mottling - 0.5) * 0.035
+                  + clods * 0.035 - seams * 0.012 + grit * 0.012
+                  + (fine - 0.5) * 0.010)
+        variation = 0.70 + macro * 0.28 + mottling * 0.32 + clods * 0.40
+        variation += grit * 0.25 - seams * 0.16 + (fine - 0.5) * 0.20
+        tint = np.stack((1.0 + clods * 0.10, 0.88 + mottling * 0.18, 0.72 + grit * 0.22), axis=-1)
+        rough_detail = clods * 0.12 + grit * 0.10
+        profile = "individual-earth-clods-pebbles-and-compacted-seams"
     elif material_id == "rock":
-        # Weathered strata, warped fracture lines and chipped mineral grain.
-        warp = (mottling - 0.5) * 0.055 + (macro - 0.5) * 0.025
-        strata = np.sin(2.0 * math.pi * (yy * 24.0 + warp * 5.0)).astype(np.float32)
-        fracture_noise = noise(57, 91)
-        fractures = np.clip((0.20 - np.abs(fracture_noise - 0.5)) * 5.0, 0.0, 1.0)
-        height = ((macro - 0.5) * 0.075 + (mottling - 0.5) * 0.035
-                  + strata * 0.018 + fractures * 0.012
-                  + (medium - 0.5) * 0.014 + (grain - 0.5) * 0.004)
-        variation = 1.0 + (macro - 0.5) * 0.34 + (mottling - 0.5) * 0.32
-        variation += strata * 0.18 - fractures * 0.20
-        variation += (medium - 0.5) * 0.22 + (fine - 0.5) * 0.12
-        tint = np.stack((1.0 + strata * 0.05,
-                         1.0 + (mottling - 0.5) * 0.06,
-                         1.0 - strata * 0.06), axis=-1)
-        rough_detail = (fractures - 0.3) * 0.18 + (grain - 0.5) * 0.08
-        profile = "weathered-strata-and-fractures"
+        # Broken stratified plates, branching-looking fracture edges and chipped faces.
+        warp = (mottling - 0.5) * 0.10 + (macro - 0.5) * 0.045
+        strata_wave = np.sin(2.0 * math.pi * (yy * 17.0 + warp * 3.0))
+        strata = np.power(np.clip((strata_wave + 1.0) * 0.5, 0.0, 1.0), 7.0)
+        fractures = np.clip((0.105 - np.abs(cell_edge - 0.42)) * 11.0, 0.0, 1.0)
+        chips = np.clip((grain - 0.72) * 3.2, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.055 + strata * 0.035
+                  - fractures * 0.025 + (medium - 0.5) * 0.022 + chips * 0.012)
+        variation = 0.72 + macro * 0.26 + mottling * 0.24 + strata * 0.34
+        variation -= fractures * 0.28
+        variation += (fine - 0.5) * 0.24 + chips * 0.18
+        tint = np.stack((0.78 + strata * 0.30, 0.82 + mottling * 0.24, 0.78 + macro * 0.28), axis=-1)
+        rough_detail = fractures * 0.20 + chips * 0.12
+        profile = "broken-rock-strata-fractures-and-chipped-mineral-faces"
     elif material_id == "sand":
-        # Wind-rippled dunes with fine granular surface.
-        warp = (macro - 0.5) * 0.11 + (mottling - 0.5) * 0.035
-        ripples = np.sin(2.0 * math.pi * (yy * 39.0 + warp * 3.0)).astype(np.float32)
-        ripple_fine = np.sin(2.0 * math.pi * (yy * 115.0 + warp * 7.0)).astype(np.float32)
-        height = ((macro - 0.5) * 0.045 + (mottling - 0.5) * 0.018
-                  + ripples * 0.009 + ripple_fine * 0.0025
-                  + (grain - 0.5) * 0.002)
-        variation = 1.0 + (macro - 0.5) * 0.24 + (mottling - 0.5) * 0.18
-        variation += ripples * 0.15 + ripple_fine * 0.07 + (grain - 0.5) * 0.12
-        tint = np.stack((1.0 + ripples * 0.025,
-                         1.0 + (macro - 0.5) * 0.05,
-                         1.0 - ripples * 0.10), axis=-1)
-        rough_detail = (ripples * 0.035 + (grain - 0.5) * 0.06)
-        profile = "wind-ripples-and-sand-grain"
+        # Clearly legible wind ripples with smaller secondary ridges and granular flecks.
+        warp = (macro - 0.5) * 0.12 + (mottling - 0.5) * 0.045
+        phase = yy * 31.0 + warp * 3.0
+        ridges = np.sin(2.0 * math.pi * phase)
+        sharp_ridges = np.power(np.clip((ridges + 1.0) * 0.5, 0.0, 1.0), 5.0)
+        secondary = np.sin(2.0 * math.pi * (yy * 83.0 + warp * 7.0))
+        grains = np.clip((grain - 0.58) * 2.8, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.030 + ridges * 0.020
+                  + secondary * 0.005 + grains * 0.006)
+        variation = 0.76 + macro * 0.20 + mottling * 0.18
+        variation += sharp_ridges * 0.22 + secondary * 0.08 + grains * 0.18
+        tint = np.stack((1.0 + sharp_ridges * 0.06, 0.92 + macro * 0.12, 0.72 + sharp_ridges * 0.24), axis=-1)
+        rough_detail = sharp_ridges * 0.06 + grains * 0.10
+        profile = "wind-shaped-sand-ridges-secondary-ripples-and-grains"
     else:
-        # Soft wind-packed drifts, compressed streaks and sparse crystalline grain.
-        drifts = elongated * 0.7 + elongated_fine * 0.3
-        crystals = np.clip((grain - 0.78) * 4.5, 0.0, 1.0)
-        height = ((macro - 0.5) * 0.050 + (mottling - 0.5) * 0.018
-                  + (drifts - 0.5) * 0.018 + crystals * 0.004
-                  + (fine - 0.5) * 0.004)
-        variation = 1.0 + (macro - 0.5) * 0.20 + (mottling - 0.5) * 0.14
-        variation += (drifts - 0.5) * 0.13 + crystals * 0.12 + (grain - 0.5) * 0.08
-        tint = np.stack((1.0 + crystals * 0.025,
-                         1.0 + (drifts - 0.5) * 0.025,
-                         1.0 + (macro - 0.5) * 0.045), axis=-1)
-        rough_detail = (drifts - 0.5) * 0.08 + crystals * 0.08
-        profile = "wind-packed-snow-and-crystal-grain"
+        # Broad wind-packed drifts, sharp compressed ridges and scattered ice crystals.
+        warp = (mottling - 0.5) * 0.085 + (macro - 0.5) * 0.035
+        drift = np.sin(2.0 * math.pi * (yy * 19.0 + warp * 3.0))
+        compressed = np.power(np.clip((drift + 1.0) * 0.5, 0.0, 1.0), 8.0)
+        crystals = np.clip((grain - 0.76) * 4.2, 0.0, 1.0)
+        facets = np.clip((cell_edge - 0.25) * 2.0, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.035 + drift * 0.016
+                  + compressed * 0.012 + crystals * 0.006 - facets * 0.004)
+        variation = 0.84 + macro * 0.18 + mottling * 0.12
+        variation += compressed * 0.15 + crystals * 0.18 + facets * 0.08
+        tint = np.stack((0.92 + crystals * 0.10, 0.96 + compressed * 0.06, 1.0 + facets * 0.05), axis=-1)
+        rough_detail = compressed * 0.10 + crystals * 0.12
+        profile = "wind-sculpted-snow-drifts-compression-ridges-and-ice-grain"
 
     rgb = np.clip(base[None, None, :] * variation[..., None] * tint, 0.0, 1.0)
-    roughness = np.clip(
-        settings["roughness"] + (macro - 0.5) * settings["roughness_range"]
-        + rough_detail, 0.12, 1.0,
-    )
+    roughness = np.clip(settings["roughness"] + (macro - 0.5) * settings["roughness_range"]
+                        + rough_detail, 0.12, 1.0)
 
-    # Convert the periodic height field to tangent-space slopes in world-scaled UV units.
-    # Wrapped central differences preserve seamless normal-map boundaries.
-    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1))
-    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0))
+    # Wrapped central differences preserve seamless tangent-space normal boundaries.
+    dx = np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)
+    dy = np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)
     slope_scale = size * settings["height_scale_m"] / (2.0 * settings["tile_size_m"])
     nx = -dx * slope_scale
     ny = -dy * slope_scale
@@ -197,7 +222,6 @@ def build_maps(material_id, settings, size, output_dir):
         "normal": np.concatenate((normal, np.ones((size, size, 1), dtype=np.float32)), axis=-1),
         "roughness": np.stack((roughness, roughness, roughness, np.ones_like(roughness)), axis=-1),
     }, profile
-
 
 def save_image(name, pixels, size, path, color_space):
     image = bpy.data.images.new(name, width=size, height=size, alpha=False, float_buffer=False)
@@ -261,13 +285,25 @@ def make_material(material_id, settings, images):
 
 
 def add_preview_card(material, material_id, index):
-    x = (index % 3) * 2.2 - 2.2
-    y = 1.2 - (index // 3) * 2.2
-    bpy.ops.mesh.primitive_plane_add(size=1.8, location=(x, y, 0))
+    """Show both a flat tiling swatch and a lit curved close-up for normal detail."""
+    x = (index % 3) * 3.0 - 3.0
+    y = 1.8 - (index // 3) * 3.0
+
+    bpy.ops.mesh.primitive_plane_add(size=1.45, location=(x - 0.72, y, 0))
     card = bpy.context.object
-    card.name = f"Preview / {material_id}"
+    card.name = f"Preview Tile / {material_id}"
     card.data.materials.append(material)
     card["terrain_material_id"] = material_id
+
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        segments=96, ring_count=48, radius=0.72, location=(x + 0.82, y, 0.12)
+    )
+    sphere = bpy.context.object
+    sphere.name = f"Preview Relief / {material_id}"
+    sphere.data.materials.append(material)
+    for polygon in sphere.data.polygons:
+        polygon.use_smooth = True
+    sphere["terrain_material_id"] = material_id
     return card
 
 
