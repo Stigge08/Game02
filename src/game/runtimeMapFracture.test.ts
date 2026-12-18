@@ -8,6 +8,7 @@ import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { FractureDebris } from "./fractureDebris.js";
 import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
 import { ARENA_BRICKS, BrickIntegrity, fractureComponent, MAX_FRACTURE_PIECES, type BrickChange } from "../../shared/fracture.js";
+import { mapStructure, WINDOW_GLASS_MATERIAL_ID } from "../../shared/structures.js";
 import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, runtimeMapFractureTransitions, spawnRuntimeMapFracture } from "./runtimeMapFracture.js";
 
 describe("runtime map fracture transitions", () => {
@@ -115,6 +116,54 @@ describe("runtime map fracture event ordering", () => {
   });
 });
 
+
+describe("runtime map glass fracture", () => {
+  beforeAll(async () => {
+    await RAPIER.init();
+  });
+
+  it("turns a destroyed custom-map pane into eight rendered glass shards", () => {
+    const pane = fractureComponent(mapStructure(
+      "custom-window-pane", [0, 2, 0], [1.8, 1.2, 0.08], WINDOW_GLASS_MATERIAL_ID, "pane", 1,
+    ));
+    const integrity = new BrickIntegrity(pane);
+    const changes = integrity.applyDamages([{ index: pane[0].index, damage: 1 }]);
+    expect(changes).toEqual([{ index: pane[0].index, previous: 1, value: 0 }]);
+
+    const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const debris = new FractureDebris(physics, ARENA_BRICKS);
+    const registered = debris.registerBricks(pane);
+    const update = applyRuntimeMapFractureUpdate(
+      integrity,
+      changes.map(({ index, value }) => ({ index, value })),
+      integrity.adjacency,
+      registered.map(({ index }) => index),
+      new Set(),
+    );
+    const renderer = new FracturePieceRenderer(
+      new THREE.Scene(),
+      () => 0xddeeff,
+      new THREE.MeshBasicMaterial(),
+      new THREE.MeshBasicMaterial(),
+      ARENA_BRICKS.length + MAX_FRACTURE_PIECES * 4,
+      MAX_FRACTURE_PIECES * 4,
+    );
+
+    try {
+      expect(update.transitions.destroyedDebrisIndexes).toEqual([registered[0].index]);
+      spawnRuntimeMapFracture(debris, update.transitions);
+      const shards = [...debris.values()];
+      expect(shards).toHaveLength(8);
+      expect(shards.every((piece) => piece.parts.length === 1 && piece.parts[0].shape.kind === "shard")).toBe(true);
+      renderer.update(debris.values());
+      expect(renderer.drawnCount).toBe(8);
+    } finally {
+      debris.clear();
+      renderer.dispose();
+      physics.free();
+    }
+  });
+});
 
 describe("runtime map fracture debris integration", () => {
   beforeAll(async () => {
