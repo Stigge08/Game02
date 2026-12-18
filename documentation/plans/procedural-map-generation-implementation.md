@@ -6,7 +6,7 @@ Add a **Generate Map** workflow to the full-screen Map Editor. A generated resul
 
 ## Current baseline
 
-- Map Editor data format is version 6.
+- Map Editor data format is version 7, with optional authored terrain.
 - Map bounds are supported and can be saved as automatic or manual bounds.
 - Existing gameplay markers are unified spawn points, ammo crates, medical crates and objectives.
 - Team ownership is explicit or inherited through groups.
@@ -29,7 +29,7 @@ The seed is generated automatically and can be replaced by a user-entered seed. 
 
 ## Generation contract
 
-Implement a pure, deterministic generator that accepts validated settings, a seed and the available Map Editor asset catalogue. It returns a valid version-6 custom map plus generation metadata for the editor UI. Do not use Math.random, wall-clock time or crypto-generated object IDs inside the generation algorithm.
+Implement a pure, deterministic generator that accepts validated settings, a seed and the available Map Editor asset catalogue. It returns a valid version-7 custom map plus generation metadata for the editor UI. Do not use Math.random, wall-clock time or crypto-generated object IDs inside the generation algorithm.
 
 The generator must:
 
