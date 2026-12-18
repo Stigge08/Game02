@@ -525,19 +525,25 @@ describe("game room", () => {
       await network.connect();
       expect(network.status).toBe("online");
 
-      // Exercise the server's real firearm ray-hit resolver; NetworkClient receives
-      // the resulting state patch and fracture message through the normal Colyseus path.
+      // Fire through the actual client message and server projectile path. The observer
+      // NetworkClient receives the resulting state patch and fracture message via Colyseus.
       const wallBrick = local.bricks.bricks.find(({ componentId }) => componentId === "test-wall-panel");
       expect(wallBrick).toBeDefined();
-      for (let shot = 0; shot < 12 && local.bricks.isIntact(wallBrick!.index); shot += 1) {
-        local["resolveFirearmRay"](
-          { x: wallBrick!.position[0], y: wallBrick!.position[1], z: 8 },
-          { x: 0, y: 0, z: -1 },
-          30,
-          { damage: 100, boxImpulse: 0 },
-          host.sessionId,
-        );
+      const shooter = local.state.players.get(host.sessionId);
+      expect(shooter).toBeDefined();
+      Object.assign(shooter!, { x: wallBrick!.position[0], y: 0, z: 8, yaw: 0 });
+      const shotEffects: WeaponEffectMessage[] = [];
+      host.onMessage(MESSAGES.weaponEffect, (effect: WeaponEffectMessage) => shotEffects.push(effect));
+      const shot = {
+        weapon: 0,
+        origin: { x: wallBrick!.position[0], y: EYE_HEIGHT, z: 8 },
+        direction: { x: 0, y: 0, z: -1 },
+      };
+      for (let shotIndex = 0; shotIndex < 12 && local.bricks.isIntact(wallBrick!.index); shotIndex += 1) {
+        host.send(MESSAGES.shot, shot);
+        await wait(200);
       }
+      expect(shotEffects.some(({ kind }) => kind === "firearm-launch")).toBe(true);
       expect(local.bricks.isIntact(wallBrick!.index)).toBe(false);
       await expect.poll(() => debris.size).toBeGreaterThan(0);
       await expect.poll(() => fractureMessages).toBeGreaterThan(0);
