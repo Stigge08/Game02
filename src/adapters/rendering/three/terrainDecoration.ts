@@ -81,8 +81,11 @@ export async function createTerrainDecorationGroup(
     if (!prototype) continue;
     const mesh = new THREE.InstancedMesh(prototype.geometry, prototype.material, instances.length);
     mesh.name = "terrain-decoration-" + kind;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
+    // Rocks and shrubs cast/receive the scene's existing shadows so they
+    // visually sit into the ground and occlude one another. Grass stays
+    // shadowless to keep thousands of thin blades inexpensive.
+    mesh.castShadow = kind !== "grass";
+    mesh.receiveShadow = kind !== "grass";
     mesh.frustumCulled = true;
     mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
     instances.forEach((instance, index) => mesh.setMatrixAt(index, instanceMatrix(instance)));
