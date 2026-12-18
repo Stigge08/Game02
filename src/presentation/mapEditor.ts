@@ -12,7 +12,7 @@ import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from ".
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"] };
+type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
@@ -1525,6 +1525,7 @@ export class MapEditor {
     return {
       ...this.map,
       name: this.mapName.value.trim() || "Untitled Map",
+      terrain: this.map.terrain,
       objects: [...this.objects.values()].map(({ data, root }) => ({
         ...data,
         position: vectorTuple(root.position),
@@ -2206,6 +2207,7 @@ export class MapEditor {
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
       bounds: { ...state.bounds },
+      ...(state.terrain ? { terrain: structuredClone(state.terrain) } : {}),
       objects: state.objects.map((object) => ({
         data: JSON.parse(JSON.stringify(object.data)) as MapObjectData,
         root: object.root.clone(true),
@@ -2230,7 +2232,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds } };
+    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}) };
   }
 
   private updateHistoryButtons(): void {
@@ -2253,6 +2255,7 @@ export class MapEditor {
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
       bounds: state.bounds,
+      terrain: state.terrain,
       objects: state.objects.map(({ data, label }) => ({ data, label })),
     });
     if (this.historyCurrent && JSON.stringify(simplify(this.historyCurrent)) === JSON.stringify(simplify(next))) return;
@@ -2271,6 +2274,7 @@ export class MapEditor {
     this.mapName.value = state.mapName;
     this.map.name = state.mapName.trim() || "Untitled Map";
     this.map.bounds = { ...state.bounds };
+    this.map.terrain = state.terrain ? structuredClone(state.terrain) : undefined;
     for (const object of this.cloneHistoryState(state).objects) {
       object.root.userData.mapEditorId = object.data.id;
       object.root.position.set(...object.data.position);
@@ -2309,6 +2313,7 @@ export class MapEditor {
       formatVersion: this.map.formatVersion,
       id: this.map.id,
       name: this.mapName?.value.trim() || this.map.name,
+      ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}),
       objects: [...this.objects.values()].map(({ data, root }) => ({
         ...data,
         position: vectorTuple(root.position),
