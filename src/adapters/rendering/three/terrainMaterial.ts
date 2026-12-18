@@ -4,7 +4,7 @@ import { MAP_TERRAIN_MATERIALS, type MapTerrainData } from "../../../../shared/m
 const TERRAIN_PALETTE = [0x788b55, 0x806447, 0x777a78, 0xb9a477, 0xd7e0e5] as const;
 type TerrainMaterial = THREE.MeshToonMaterial | THREE.MeshStandardMaterial;
 
-function writeSplatBytes(terrain: MapTerrainData, primary: Uint8Array, extra: Uint8Array): void {
+function writeSplatBytes(terrain: MapTerrainData, primary: Uint8Array<ArrayBuffer>, extra: Uint8Array<ArrayBuffer>): void {
   primary.fill(0);
   extra.fill(0);
   const sampleCount = terrain.resolutionX * terrain.resolutionZ;
@@ -20,7 +20,7 @@ function writeSplatBytes(terrain: MapTerrainData, primary: Uint8Array, extra: Ui
   }
 }
 
-function createDataTexture(data: Uint8Array, width: number, height: number): THREE.DataTexture {
+function createDataTexture(data: Uint8Array<ArrayBuffer>, width: number, height: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -42,8 +42,8 @@ export function updateTerrainSplatMaterial(material: TerrainMaterial, terrain: M
   if (!splat || !splatExtra || splat.image.width !== width || splat.image.height !== height) {
     splat?.dispose();
     splatExtra?.dispose();
-    const primary = new Uint8Array(width * height * 4);
-    const extra = new Uint8Array(width * height * 4);
+    const primary = new Uint8Array(new ArrayBuffer(width * height * 4));
+    const extra = new Uint8Array(new ArrayBuffer(width * height * 4));
     writeSplatBytes(terrain, primary, extra);
     splat = createDataTexture(primary, width, height);
     splatExtra = createDataTexture(extra, width, height);
