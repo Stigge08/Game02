@@ -5,6 +5,8 @@ import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
 import { buildRuntimeMapScene } from "./runtimeMapScene.js";
 import { RuntimeMapBuildingArt } from "./runtimeMapBuildingArt.js";
 import { buildRuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
+import type { RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
+import type { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const spawn = (id: string, assignment: "team-1" | "team-2"): MapObjectData => ({
   id, kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment },
@@ -29,7 +31,7 @@ describe("runtime map scene", () => {
       bounds: { minX: -30, maxX: 30, minZ: -20, maxZ: 20 },
     };
     const scene = new THREE.Scene();
-    const structureEntities = runtime.entities.filter((entity): entity is Extract<typeof runtime.entities[number], { kind: "structure" }> => entity.kind === "structure");
+    const structureEntities = runtime.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "structure" }> => entity.kind === "structure");
     const authored = new THREE.Group();
     for (const component of structureEntities[0].components) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(...component.size), new THREE.MeshStandardMaterial());
@@ -41,7 +43,7 @@ describe("runtime map scene", () => {
       }
       authored.add(mesh);
     }
-    const loader = { loadAsync: async () => ({ scene: authored }) } as unknown as import("three/addons/loaders/GLTFLoader.js").GLTFLoader;
+    const loader = { loadAsync: async () => ({ scene: authored }) } as unknown as GLTFLoader;
     const built = await buildRuntimeMapScene(runtime, scene, loader);
     const ground = scene.getObjectByName("runtime-map-ground") as THREE.Mesh;
     expect(ground).toBeDefined();
