@@ -13,16 +13,19 @@ describe("editor to runtime map conversion", () => {
     map.objects.push(
       spawn("spawn-one", "team-1"),
       spawn("spawn-two", "team-2"),
-      { id: "objective", kind: "marker", markerType: "objective",
+      { id: "objective", kind: "marker", name: "Central Capture Zone", markerType: "objective",
         markerConfig: { kind: "objective", radius: 8, occupancyHeight: 3 },
         position: [4, 0, 6], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      { id: "ammo", kind: "marker", markerType: "ammo-crate",
+      { id: "ammo", kind: "marker", name: "North Ammo Cache", markerType: "ammo-crate",
         markerConfig: { kind: "ammo-crate", variant: "upgraded" },
         position: [2, 0, 1], rotation: [0, 0, 0], scale: [1, 1, 1] },
     );
     const runtime = convertCustomMapToRuntime(map, "checkpoint");
     expect(runtime.entities.map((entity) => entity.kind)).toEqual(["spawn-point", "spawn-point", "objective", "supply"]);
-    expect(runtime.entities[3]).toMatchObject({ kind: "supply", supplyType: "ammo", variant: "upgraded" });
+    expect(runtime.entities[2]).toMatchObject({ kind: "objective", name: "Central Capture Zone" });
+    expect(runtime.entities[3]).toMatchObject({
+      kind: "supply", name: "North Ammo Cache", supplyType: "ammo", variant: "upgraded",
+    });
   });
 
   it("converts team-owned structural groups and preserves upright yaw", () => {
@@ -30,7 +33,7 @@ describe("editor to runtime map conversion", () => {
     map.objects.push(
       spawn("spawn-one", "team-1"),
       spawn("spawn-two", "team-2"),
-      { id: "building-one", kind: "structure-group", assetId: "radar-hq",
+      { id: "building-one", kind: "structure-group", name: "Blue HQ", assetId: "radar-hq",
         structureGroup: { ...createStructureGroupData(1), attachments: [
           { id: "ammo-locker", kind: "ammo", position: [-2, 0, -1], rotation: [0, 0, 0], scale: [1, 1, 1] },
         ] }, teamOwner: 1,
@@ -42,7 +45,9 @@ describe("editor to runtime map conversion", () => {
     const runtime = convertCustomMapToRuntime(map, "base-destruction");
     const structures = runtime.entities.filter((entity) => entity.kind === "structure");
     expect(structures).toHaveLength(2);
-    expect(structures[0]).toMatchObject({ team: 1, transform: { rotation: [0, Math.PI / 2, 0] } });
+    expect(structures[0]).toMatchObject({
+      team: 1, name: "Blue HQ", transform: { rotation: [0, Math.PI / 2, 0] },
+    });
     expect(structures[0].kind === "structure" && structures[0].components.length).toBeGreaterThan(0);
     expect(runtime.entities.find((entity) => entity.id === "building-one:ammo-locker")).toMatchObject({
       kind: "supply", supplyType: "ammo", attachmentParentId: "building-one",
@@ -54,7 +59,7 @@ describe("editor to runtime map conversion", () => {
     map.objects.push(
       spawn("spawn-one", "team-1"),
       spawn("spawn-two", "team-2"),
-      { id: "outpost-one", kind: "asset", assetId: "field-outpost", teamOwner: 1,
+      { id: "outpost-one", kind: "asset", name: "Watchtower", assetId: "field-outpost", teamOwner: 1,
         position: [12, 0, 0], rotation: [0, Math.PI / 2, 0], scale: [1, 1, 1] },
       { id: "hq-two", kind: "asset", assetId: "radar-hq", teamOwner: 2,
         position: [-12, 0, 0], rotation: [0, Math.PI, 0], scale: [1, 1, 1] },
@@ -62,9 +67,9 @@ describe("editor to runtime map conversion", () => {
     const runtime = convertCustomMapToRuntime(map, "base-destruction");
     const outpostVisual = runtime.entities.find((entity) => entity.id === "outpost-one");
     const outpostStructure = runtime.entities.find((entity) => entity.id === "outpost-one:structure");
-    expect(outpostVisual).toMatchObject({ kind: "asset", assetId: "field-outpost" });
+    expect(outpostVisual).toMatchObject({ kind: "asset", name: "Watchtower", assetId: "field-outpost" });
     expect(outpostStructure).toMatchObject({
-      kind: "structure", profileId: "field-outpost", team: 1, visualEntityId: "outpost-one",
+      kind: "structure", name: "Watchtower", profileId: "field-outpost", team: 1, visualEntityId: "outpost-one",
       transform: { rotation: [0, Math.PI / 2, 0] },
     });
     expect(outpostStructure?.kind === "structure" ? outpostStructure.components.length : 0).toBeGreaterThan(0);
