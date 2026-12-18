@@ -1,5 +1,13 @@
 # Implementation Status
 
+## Runtime terrain rendering and server collision — 2026-12-18
+
+- Runtime map definitions now carry optional validated terrain. Playable bounds must be fully covered by the terrain footprint, preventing maps from silently extending beyond the collision surface.
+- Runtime Three.js scenes render the shared Z-major samples as an indexed terrain mesh with computed normals and a material-ID base tint. The legacy flat plane is omitted for terrain maps; maps without terrain retain it.
+- Server runtime physics installs the same samples as a Rapier static heightfield and omits runtime flat ground colliders for terrain maps. The sandbox legacy floor remains masked within the heightfield footprint.
+- Editor-to-runtime conversion and client runtime physics/map-switch integration are deliberately still pending. Deployment remains blocked. Textures, splat painting and M1 performance validation remain future work.
+- Focused tests added for mesh geometry/visibility and server heightfield raycasts. CI verification is pending.
+
 ## Map Editor terrain sculpting — 2026-12-18
 
 - Added a Terrain panel for new heightmap creation with footprint width/depth, 65/129/257 grid resolution and grass/dirt/rock/sand/snow surface selection. Existing map footprint and resolution are displayed and locked after creation to avoid implying unsupported regridding.
@@ -7,7 +15,7 @@
 - Added deterministic shared brush operations with smooth radial falloff, elevation clamping, immutable source data and validation of brush parameters. Shared tests cover all four modes and invalid input.
 - Terrain creation, material changes, reset and each completed sculpt stroke participate in Map Editor undo/redo and dirty-state snapshots. Creating a new map now warns before discarding terrain-only drafts too.
 - Terrain mesh updates are batched per pointer movement rather than rebuilt for every interpolated brush stamp.
-- Terrain runtime rendering/collision is still not implemented; terrain maps remain blocked from deployment. Visual contour/slope feedback and in-game browser verification remain outstanding.
+- Runtime terrain rendering and server-authoritative collision now consume the same validated heightfield when a runtime definition includes terrain. Editor-to-runtime conversion and client physics/map switching remain pending, so terrain maps are still blocked from Deploy.
 - CI/type-check/build verification for this increment is pending.
 
 ## Map Editor authored heightmap rendering — 2026-12-18

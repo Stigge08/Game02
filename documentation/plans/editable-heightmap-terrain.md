@@ -11,7 +11,7 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 - Map Editor files use format version 7. The optional `terrain` field stores a validated engine-neutral heightfield; versions 1–6 migrate without terrain and retain the existing flat ground. Terrain round-trips through parsing, export/save snapshots and editor undo/redo state.
 - The Map Editor renders authored heightfields as indexed Three.js meshes using the shared Z-major sample layout. For terrain maps it hides the legacy flat plane and editor grid; legacy maps still use the original 500 × 500 flat plane.
 - Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. There is still no terrain sculpting or material-painting UI.
-- Runtime custom maps carry bounds and entities only.
+- Runtime custom maps carry validated optional terrain alongside bounds and entities.
 - The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime-map conversion and server/client session wiring remain pending.
 - Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
 - The Map Editor stores terrain in history, dirty-state snapshots, new/open/save and undo/redo.
@@ -45,7 +45,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Add terrain to the editor document, runtime map definition and server validation with strict sample-count/size limits.
 - Preserve terrain through JSON save/load, runtime conversion, room identity and map switching.
 - Keep terrain optional so existing custom maps and every official map retain the old floor path.
-- Reject any terrain-bearing map from deployment until both client and server terrain collision are active. Never silently render terrain while the server treats it as flat.
+- Terrain-bearing maps remain blocked from deployment until client-side physics and map-switching are wired to the same runtime heightfield. Never silently render terrain while client movement treats it as flat.
 
 ### 2. Editor terrain authoring
 
@@ -59,7 +59,9 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 ### 3. Shared client/server runtime and collision
 
-- [x] Add an optional Rapier heightfield to the shared physics sandbox and mask the legacy floor only within its footprint; preserve the original floor for maps without terrain.\n- Convert the same validated terrain data into client rendering and server collision.
+- [x] Add an optional Rapier heightfield to the shared physics sandbox and mask the legacy floor only within its footprint; preserve the original floor for maps without terrain.
+- [x] Add server runtime heightfield collision and client runtime terrain rendering using the shared samples.
+- [ ] Carry terrain through editor-to-runtime conversion and enable client physics/map switching only after the remaining integration checks.\n- Convert the same validated terrain data into client rendering and server collision.
 - Use Rapier's static heightfield collider for regular terrain grids; verify constructor ordering, scale, orientation, origin offset and edge behavior against the installed package declarations and official documentation before implementation.
 - Remove or mask the old flat floor only over the terrain footprint, without duplicate coplanar collision. Keep legacy floor behavior outside/for maps without terrain.
 - Ensure movement, raycasts, shots, physics props, pickups, ladders and support checks use the terrain surface.

@@ -3,6 +3,7 @@ import { getSoldierClassDefinition } from "./soldierClasses.js";
 import { AUTHORED_ASSET_IDS } from "./authoredAssetIds.js";
 import { FIELD_LADDER_ASSET_ID, FIELD_LADDER_COMPONENTS, MAX_FIELD_LADDERS } from "./mapLadders.js";
 import type { SpawnPoint } from "./spawnPoints.js";
+import { validateMapTerrain, type MapTerrainData } from "./mapTerrain.js";
 
 export const RUNTIME_MAP_FORMAT_VERSION = 1;
 export const RUNTIME_MAP_DEFAULTS = Object.freeze({
@@ -45,6 +46,7 @@ export type RuntimeMapDefinition = Readonly<{
   name: string;
   mode: RuntimeMapMode;
   bounds: Readonly<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
+  terrain?: MapTerrainData;
   entities: readonly RuntimeMapEntity[];
 }>;
 
@@ -84,6 +86,12 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       maxX - minX > RUNTIME_MAP_LIMITS.maxBoundsExtent || maxZ - minZ > RUNTIME_MAP_LIMITS.maxBoundsExtent ||
       [minX, maxX, minZ, maxZ].some((value) => Math.abs(value) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude)) {
     throw new Error(`Runtime map bounds are invalid. Use Playable Bounds to keep the X/Z edges within +/-${RUNTIME_MAP_LIMITS.maxCoordinateMagnitude} m, with a positive width and depth no larger than ${RUNTIME_MAP_LIMITS.maxBoundsExtent} m.`);
+  }
+  if (map.terrain !== undefined) {
+    const terrain = validateMapTerrain(map.terrain);
+    if (terrain.originX > minX || terrain.originX + terrain.width < maxX || terrain.originZ > minZ || terrain.originZ + terrain.depth < maxZ) {
+      throw new Error("Runtime terrain must cover the complete playable map bounds.");
+    }
   }
   const botSpawnCount = map.entities.filter((entity) =>
     !!entity && typeof entity === "object" && entity.kind === "spawn-point" &&

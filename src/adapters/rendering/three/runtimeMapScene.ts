@@ -4,6 +4,7 @@ import { ASSET_CATALOG } from "../../../presentation/assetBrowserCatalog.js";
 import { RUNTIME_MAP_VISUALS as VISUALS } from "../../../presentation/runtimeMapVisuals.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
 import { brickQuaternion } from "../../../../shared/fracture.js";
+import type { MapTerrainData } from "../../../../shared/mapTerrain.js";
 
 export type RuntimeMapScene = Readonly<{
   roots: ReadonlyMap<string, THREE.Object3D>;
@@ -119,6 +120,47 @@ async function createSupplyVisual(
   return root;
 }
 
+const TERRAIN_MATERIAL_COLORS: Readonly<Record<MapTerrainData["materialId"], number>> = {
+  grass: 0x788b55, dirt: 0x806447, rock: 0x777a78, sand: 0xb9a477, snow: 0xd7e0e5,
+};
+
+/** Creates a bounded indexed terrain mesh using the shared Z-major height sample layout. */
+export function createRuntimeTerrainMesh(terrain: MapTerrainData): THREE.Mesh {
+  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights, materialId } = terrain;
+  const positions = new Float32Array(resolutionX * resolutionZ * 3);
+  const uvs = new Float32Array(resolutionX * resolutionZ * 2);
+  for (let z = 0; z < resolutionZ; z += 1) {
+    for (let x = 0; x < resolutionX; x += 1) {
+      const sample = z * resolutionX + x;
+      positions[sample * 3] = originX + width * x / (resolutionX - 1);
+      positions[sample * 3 + 1] = heights[sample];
+      positions[sample * 3 + 2] = originZ + depth * z / (resolutionZ - 1);
+      uvs[sample * 2] = x / (resolutionX - 1);
+      uvs[sample * 2 + 1] = z / (resolutionZ - 1);
+    }
+  }
+  const indices: number[] = [];
+  for (let z = 0; z < resolutionZ - 1; z += 1) {
+    for (let x = 0; x < resolutionX - 1; x += 1) {
+      const a = z * resolutionX + x, b = a + 1, c = a + resolutionX, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  const material = new THREE.MeshToonMaterial({ color: TERRAIN_MATERIAL_COLORS[materialId], side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "runtime-map-terrain";
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.userData.runtimeTerrain = true;
+  return mesh;
+}
+
 /** Builds the client presentation from the validated shared runtime map definition. */
 export async function buildRuntimeMapScene(
   map: RuntimeMapDefinition,
@@ -140,23 +182,23 @@ export async function buildRuntimeMapScene(
   };
 
   try {
-    const groundGeometry = new THREE.PlaneGeometry(
-      map.bounds.maxX - map.bounds.minX,
-      map.bounds.maxZ - map.bounds.minZ,
-    );
-    const groundMaterial = new THREE.MeshToonMaterial({ color: 0x78816f, side: THREE.DoubleSide });
-    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-    ground.name = "runtime-map-ground";
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(
-      (map.bounds.minX + map.bounds.maxX) / 2,
-      -0.005,
-      (map.bounds.minZ + map.bounds.maxZ) / 2,
-    );
-    ground.receiveShadow = true;
-    scene.add(ground);
-    added.push(ground);
-    ownedResources.push({ geometry: groundGeometry, material: groundMaterial });
+    if (map.terrain) {
+      const terrain = createRuntimeTerrainMesh(map.terrain);
+      scene.add(terrain);
+      added.push(terrain);
+      ownedResources.push({ geometry: terrain.geometry, material: terrain.material });
+    } else {
+      const groundGeometry = new THREE.PlaneGeometry(map.bounds.maxX - map.bounds.minX, map.bounds.maxZ - map.bounds.minZ);
+      const groundMaterial = new THREE.MeshToonMaterial({ color: 0x78816f, side: THREE.DoubleSide });
+      const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+      ground.name = "runtime-map-ground";
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set((map.bounds.minX + map.bounds.maxX) / 2, -0.005, (map.bounds.minZ + map.bounds.maxZ) / 2);
+      ground.receiveShadow = true;
+      scene.add(ground);
+      added.push(ground);
+      ownedResources.push({ geometry: groundGeometry, material: groundMaterial });
+    }
 
     // Load authored GLB visuals first so structural profiles can bind to their named Blender meshes.
     for (const entity of map.entities) {

@@ -3,7 +3,7 @@ import { PhysicsGrab } from "../../src/game/physicsGrab.js";
 import { SENTRY_PROJECTILE_GROUP, TARGET_GROUP } from "../../src/game/physicsGroups.js";
 import { stickyBounceVelocity } from "../../src/game/stickyBounce.js";
 import { blastImpulsePoint } from "../../src/game/blastImpulse.js";
-import { createPhysicsSandbox, type PhysicsSandbox } from "../../src/game/physicsSandbox.js";
+import { createPhysicsSandbox, type PhysicsSandbox, type PhysicsSandboxOptions } from "../../src/game/physicsSandbox.js";
 import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } from "../../shared/arena.js";
 import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type BlastSource, type ExplosiveKind } from "../../shared/explosives.js";
 import { attachBomb, followBombAttachment, releaseBombAttachment, type BombAttachment } from "../../src/game/bombAttachment.js";
@@ -122,8 +122,8 @@ export class BoxSim {
   }
 
   static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
-    arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES): Promise<BoxSim> {
-    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes), blockers, arena.length, bricks, boxes);
+    arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES, physicsOptions: PhysicsSandboxOptions = {}): Promise<BoxSim> {
+    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes, physicsOptions), blockers, arena.length, bricks, boxes);
   }
 
   moveSoldier(id: string, delta: Vec3): Vec3 | undefined {

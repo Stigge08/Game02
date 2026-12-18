@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
-import { buildRuntimeMapScene } from "./runtimeMapScene.js";
+import { buildRuntimeMapScene, createRuntimeTerrainMesh } from "./runtimeMapScene.js";
 import { RuntimeMapBuildingArt } from "./runtimeMapBuildingArt.js";
 import { buildRuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
 import type { RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
@@ -14,6 +14,29 @@ const spawn = (id: string, assignment: "team-1" | "team-2"): MapObjectData => ({
 });
 
 describe("runtime map scene", () => {
+  it("renders runtime height samples as an indexed terrain surface instead of a flat plane", async () => {
+    const runtime = {
+      formatVersion: 1 as const, id: "runtime-terrain", name: "Runtime terrain", mode: "training-range" as const,
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      terrain: { originX: -10, originZ: -10, width: 20, depth: 20, resolutionX: 3, resolutionZ: 3,
+        heights: [0, 0, 0, 0, 2, 0, 0, 0, 0], materialId: "grass" as const },
+      entities: [],
+    };
+    const mesh = createRuntimeTerrainMesh(runtime.terrain);
+    expect(mesh.name).toBe("runtime-map-terrain");
+    expect(mesh.geometry.getAttribute("position").count).toBe(9);
+    expect(mesh.geometry.index?.count).toBe(24);
+    expect(mesh.geometry.getAttribute("position").getY(4)).toBe(2);
+    expect(mesh.geometry.getAttribute("normal").getY(4)).toBeGreaterThan(0);
+    const scene = new THREE.Scene();
+    const built = await buildRuntimeMapScene(runtime, scene, {} as GLTFLoader);
+    expect(scene.getObjectByName("runtime-map-terrain")).toBeDefined();
+    expect(scene.getObjectByName("runtime-map-ground")).toBeUndefined();
+    built.dispose();
+    mesh.geometry.dispose();
+    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material.dispose());
+    expect(scene.children).toHaveLength(0);
+  });
   it("builds team structures with their authored yaw and component visibility", async () => {
     const map = createEmptyMap("Scene test");
     map.objects.push(
