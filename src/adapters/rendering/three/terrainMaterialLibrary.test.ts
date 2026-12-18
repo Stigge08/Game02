@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import manifestSource from "../../../../art/environment/terrain-materials/manifest.json?raw";
 import { describe, expect, it } from "vitest";
 import { MAP_TERRAIN_MATERIALS } from "../../../../shared/mapTerrain.js";
 
@@ -18,9 +18,7 @@ type TerrainMaterialManifest = {
   }>;
 };
 
-const manifest = JSON.parse(
-  readFileSync(new URL("../../../../art/environment/terrain-materials/manifest.json", import.meta.url), "utf8"),
-) as TerrainMaterialManifest;
+const manifest = JSON.parse(manifestSource) as TerrainMaterialManifest;
 
 describe("terrain material asset manifest", () => {
   it("covers the canonical terrain channels in their shared order", () => {

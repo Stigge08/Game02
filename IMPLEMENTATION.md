@@ -1,5 +1,8 @@
 ## Shared terrain albedo texture integration — 2026-12-18
 
+- The manifest contract test now imports `manifest.json` through Vite's `?raw` asset handling instead of `node:fs`. This keeps the browser/client TypeScript configuration unchanged and avoids pulling Node ambient types into the client compilation. The owner-reported full test suite passed (130 files, 1,020 tests), while `npm run check` exposed this test-only typing issue; type-check and production build must be rerun after the fix.
+
+
 - Added a Vite-backed browser asset loader for the five generated albedo PNGs. Each texture is loaded lazily, cached once per browser session, configured for sRGB sampling and repeat tiling, and shared across terrain material instances.
 - Updated the shared editor/runtime terrain shader to blend the real albedo maps per pixel using the existing splat weights. Sampling uses world-space XZ coordinates and the manifest's per-material tile size, so terrain texture scale is stable across terrain resolutions and map dimensions.
 - Preserved the palette colours as a fallback while assets load or if a texture is unavailable. Existing map files and painted material weights are unchanged.
