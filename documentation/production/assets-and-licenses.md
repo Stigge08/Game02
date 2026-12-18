@@ -135,3 +135,22 @@ For the in-repository armor fit pass, append `-- art/equipment recon support` to
 ### Official and custom map compatibility
 
 Assets are shared game content, not content reserved for the official maps. When creating or replacing an asset, ensure it can be placed, saved/exported and loaded through the custom-map workflow as well as included in official authored maps, wherever the asset type is supported. Include the required metadata and companion definitions (such as structural profiles, team ownership, collision, interaction points, groups or attached props) so custom-map instances retain the same gameplay behavior. If an asset type is deliberately unavailable to custom maps, document that limitation and obtain approval rather than silently making it official-only.
+
+
+## Bundled third-party art assets
+
+### Terrain PBR textures — Poly Haven
+
+The five production terrain material channels use the following Poly Haven texture assets. Each individual asset page identifies its licence as **CC0 1.0**. CC0 permits copying, modification, commercial use and redistribution without attribution; the project nevertheless records source and creator for provenance.
+
+| Game channel | Asset | Creator | Asset page | Runtime files |
+|---|---|---|---|---|
+| Grass | Leafy Grass | Charlotte Baglioni | https://polyhaven.com/a/leafy_grass | `art/environment/terrain-materials/textures/grass_*.png` |
+| Dirt | Dirt | Charlotte Baglioni | https://polyhaven.com/a/dirt | `art/environment/terrain-materials/textures/dirt_*.png` |
+| Rock | Rock Ground | Rob Tuytel | https://polyhaven.com/a/rock_ground | `art/environment/terrain-materials/textures/rock_*.png` |
+| Sand | Sand 03 | Charlotte Baglioni | https://polyhaven.com/a/sand_03 | `art/environment/terrain-materials/textures/sand_*.png` |
+| Snow | Snow 02 | Rob Tuytel | https://polyhaven.com/a/snow_02 | `art/environment/terrain-materials/textures/snow_*.png` |
+
+The repository downloader selects 2K PNG diffuse, OpenGL normal and roughness maps and validates their dimensions. The source assets are downloaded from Poly Haven's official delivery host by `npm run terrain:materials:download`. The game loads only the bundled files; no runtime network dependency or paid service is introduced.
+
+**Fallback source:** ambientCG is the approved alternative provider. Its asset library is also published under CC0. If a Poly Haven asset is unavailable or unsuitable, choose a comparable tileable ambientCG ground material, verify its individual asset page and CC0 licence, then update the downloader and manifest provenance together. Do not silently substitute an asset with a different licence. Official licence references: https://polyhaven.com/license and https://docs.ambientcg.com/license/.
