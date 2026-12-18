@@ -57,6 +57,7 @@ jobs:
               src/adapters/rendering/three/runtimeMapScene.test.ts \
               src/presentation/mapEditor.test.ts \
               src/presentation/proceduralMapGenerator.test.ts
+              shared/mapTerrain.test.ts
             npm test -- --maxWorkers=2 server/rooms/GameRoom.test.ts \
               -t "blocks online shots through the intact test structure and chips the brick it hits|synchronizes brick damage in both buildings for observers and late joiners|clears the last footing of a hard collapse and syncs a larger gentle remnant to a late joiner|applies one authoritative brick blast regardless of the number of nearby players|damages and detaches structures from the saved Map Editor destruction test map|replicates saved editor-map shot damage into rendered chips and a falling roof island"
           fi
