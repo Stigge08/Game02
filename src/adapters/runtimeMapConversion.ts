@@ -47,6 +47,9 @@ export function evaluateMapPlayability(map: CustomMapData): MapModeCompatibility
  * Groups remain organizational parents; editor object transforms are stored in world space.
  */
 export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMode): RuntimeMapDefinition {
+  if (map.terrain) {
+    throw new Error("This map contains authored terrain, but terrain rendering and authoritative collision are not enabled yet.");
+  }
   const entities: RuntimeMapEntity[] = [];
   for (const object of map.objects) {
     const converted = convertObject(object, map.objects, mode);
