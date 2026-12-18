@@ -1,3 +1,11 @@
+
+
+## Shared terrain PBR texture integration — 2026-12-18
+
+- Extended the shared editor/runtime terrain material loader to read albedo, tangent-space normal and roughness texture paths and world-space tile sizes from the Blender-generated manifest. Texture promises are cached by asset path; albedo is sRGB while normal and roughness are linear data.
+- The shared shader now blends tangent-space normal maps per pixel using terrain splat weights and transforms the result through a derivative-built tangent frame aligned to the actual terrain surface. The standard editor material also blends roughness; the runtime toon material uses normal detail for lighting and intentionally has no PBR roughness response.
+- Missing individual maps fall back independently: albedo retains palette colours, while missing normal/roughness maps leave the base shader response intact. Saved map data and terrain geometry are unchanged.
+- Added manifest tile-size source-of-truth coverage and shader-injection regression assertions. Automated checks and browser shader compilation/performance verification remain pending; do not claim the 60 FPS target is verified until profiled on the owner's M1 MacBook.
 ## Shared terrain albedo texture integration — 2026-12-18
 
 - The manifest contract test now imports `manifest.json` through Vite's `?raw` asset handling instead of `node:fs`. This keeps the browser/client TypeScript configuration unchanged and avoids pulling Node ambient types into the client compilation. The owner-reported full test suite passed (130 files, 1,020 tests), while `npm run check` exposed this test-only typing issue; type-check and production build must be rerun after the fix.

@@ -1,6 +1,7 @@
 import manifestSource from "../../../../art/environment/terrain-materials/manifest.json?raw";
 import { describe, expect, it } from "vitest";
 import { MAP_TERRAIN_MATERIALS } from "../../../../shared/mapTerrain.js";
+import { TERRAIN_ALBEDO_TILE_SIZE_METERS } from "./terrainMaterialLibrary.js";
 
 type TerrainMaterialManifest = {
   version: number;
@@ -25,6 +26,12 @@ describe("terrain material asset manifest", () => {
     expect(manifest.version).toBe(1);
     expect(manifest.materials.map((material) => material.id)).toEqual([...MAP_TERRAIN_MATERIALS]);
     expect(manifest.materials.every((material) => typeof material.detailProfile === "string" && material.detailProfile.length > 0)).toBe(true);
+  });
+
+  it("uses manifest tile sizes as the renderer source of truth", () => {
+    for (const material of manifest.materials) {
+      expect(TERRAIN_ALBEDO_TILE_SIZE_METERS[material.id as keyof typeof TERRAIN_ALBEDO_TILE_SIZE_METERS]).toBe(material.tileSizeMeters);
+    }
   });
 
   it("declares complete, repeatable PBR texture sets with correct colour spaces", () => {
