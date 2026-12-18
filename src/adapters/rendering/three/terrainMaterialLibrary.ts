@@ -78,7 +78,7 @@ export function loadTerrainMaterialTextures(): Promise<readonly TerrainMaterialT
   }));
 }
 
-/** World-space tile sizes come directly from the Blender-generated manifest. */
+/** World-space tile sizes come directly from the versioned terrain material manifest. */
 export const TERRAIN_ALBEDO_TILE_SIZE_METERS: Readonly<Record<MapTerrainData["materialId"], number>> =
   Object.fromEntries(MAP_TERRAIN_MATERIALS.map((id) => [id, manifestById.get(id)!.tileSizeMeters])) as
     Readonly<Record<MapTerrainData["materialId"], number>>;
