@@ -410,7 +410,7 @@ network = serverUrl
         supplyTransfers.clear();
         explosionEffects.clear();
         lifecycleCamera.end();
-        ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+        removeRagdoll(LOCAL_RAGDOLL_ID);
         for (const id of serverRagdolls) removeRagdoll(id);
         serverRagdolls.clear();
         for (const target of targets) {
@@ -1006,7 +1006,7 @@ network = serverUrl
         unregisterRagdollInspection(ragdollId);
         if (targets.some((target) => target.id === id)) return;
         if (remotePlayers?.has(id)) remotePlayers.removeRagdoll(id);
-        else ragdollSystem?.remove(ragdollId);
+        else removeRagdoll(ragdollId);
       },
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
@@ -2042,7 +2042,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     ));
     for (const target of targets) {
       target.root.visible = true;
-      ragdollSystem?.remove(target.id);
+      removeRagdoll(target.id);
     }
     spawnTargetRigs();
     return;
@@ -3342,7 +3342,7 @@ function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   }
   if (playerHealth.dead) return;
   if (playerView.mode === "first-person" && !artilleryView.aiming && !victoryShot) {
-    ragdollSystem.remove(LOCAL_RAGDOLL_ID);
+    removeRagdoll(LOCAL_RAGDOLL_ID);
     localRigWeapon = undefined;
     return;
   }
@@ -3364,7 +3364,7 @@ function updateTrainingMirror(delta: number): void {
   if (!trainingRange || !ragdollSystem) return;
   if (!trainingState?.mirror) {
     if (mirrorMarker) mirrorMarker.visible = false;
-    ragdollSystem.remove(PRACTICE_TARGET_ID);
+    removeRagdoll(PRACTICE_TARGET_ID);
     mirrorWeapon = undefined;
     return;
   }
@@ -4386,6 +4386,23 @@ function addPhysicsMesh(index: number) {
     mesh.position.set(position.x, position.y, position.z);
     scene.add(mesh);
     const objectId = physicsSandbox.boxIds[index];
+    const runtimeEntityId = objectId.startsWith("runtime-map-barrel:") ? objectId.slice("runtime-map-barrel:".length) : objectId;
+    const authored = runtimeMapDefinition?.entities.find((entity) => entity.id === runtimeEntityId);
+    const mapEntities = runtimeMapDefinition?.entities ?? [];
+    const mapById = new Map(mapEntities.map((entity) => [entity.id, entity] as const));
+    const parent = authored?.parentId ? mapById.get(authored.parentId) : undefined;
+    let group = parent?.kind === "group" ? parent : undefined;
+    let team = authored && "team" in authored ? authored.team : undefined;
+    let ancestor = parent;
+    const visited = new Set<string>();
+    while (ancestor && !visited.has(ancestor.id)) {
+      visited.add(ancestor.id);
+      if (!group && ancestor.kind === "group") group = ancestor;
+      if (team == null && "team" in ancestor && ancestor.team != null) team = ancestor.team;
+      ancestor = ancestor.parentId ? mapById.get(ancestor.parentId) : undefined;
+    }
+    const childObjects = mapEntities.filter((entity) => entity.parentId === runtimeEntityId).map((entity) => entity.id);
+    const attachedProps = mapEntities.filter((entity) => entity.kind === "supply" && entity.attachmentParentId === runtimeEntityId).map((entity) => entity.id);
     worldInspector.register(mesh, {
       objectId,
       displayName: barrel === "explosive" ? "Explosive Barrel" : "Wooden Barrel",
@@ -4400,21 +4417,6 @@ function addPhysicsMesh(index: number) {
       diagnostics: () => {
         const snapshot = serverBoxes.get(objectId);
         const body = physicsSandbox?.bodies[index];
-        const runtimeEntityId = objectId.startsWith("runtime-map-barrel:") ? objectId.slice("runtime-map-barrel:".length) : objectId;
-        const authored = runtimeMapDefinition?.entities.find((entity) => entity.id === runtimeEntityId);
-        const mapEntities = runtimeMapDefinition?.entities ?? [];
-        const mapById = new Map(mapEntities.map((entity) => [entity.id, entity] as const));
-        const parent = authored?.parentId ? mapById.get(authored.parentId) : undefined;
-        let group = parent?.kind === "group" ? parent : undefined;
-        let team = authored && "team" in authored ? authored.team : undefined;
-        let ancestor = parent;
-        while (ancestor) {
-          if (!group && ancestor.kind === "group") group = ancestor;
-          if (team == null && "team" in ancestor && ancestor.team != null) team = ancestor.team;
-          ancestor = ancestor.parentId ? mapById.get(ancestor.parentId) : undefined;
-        }
-        const childObjects = mapEntities.filter((entity) => entity.parentId === runtimeEntityId).map((entity) => entity.id);
-        const attachedProps = mapEntities.filter((entity) => entity.kind === "supply" && entity.attachmentParentId === runtimeEntityId).map((entity) => entity.id);
         return [
           "4. TRANSFORM", `   Position: ${mesh.position.x.toFixed(2)}, ${mesh.position.y.toFixed(2)}, ${mesh.position.z.toFixed(2)}`,
           `   Rotation: ${mesh.rotation.x.toFixed(2)}, ${mesh.rotation.y.toFixed(2)}, ${mesh.rotation.z.toFixed(2)} rad`,
