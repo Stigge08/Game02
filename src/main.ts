@@ -1953,7 +1953,13 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
         entity.kind === "asset" ? entity.assetId : entity.kind === "supply" ? `${entity.supplyType} supply` : "Objective"),
       materialId: entity.kind === "structure" ? "runtime-structure-components" : "runtime-map-visual",
       clonedMaterial: false,
-      diagnostics: () => diagnostics,
+      diagnostics: () => {
+        if (entity.kind !== "structure") return diagnostics;
+        const componentIndexes = runtimeMapWorld?.componentBrickIds.get(entity.id);
+        const indexes = componentIndexes ? [...componentIndexes.values()].flat() : [];
+        const intact = indexes.filter((index) => runtimeMapWorld?.integrity.isIntact(index)).length;
+        return [...diagnostics, `INTACT STRUCTURAL COLLIDERS  ${intact} / ${indexes.length}`];
+      },
     });
     runtimeMapInspectionRoots.push(root);
   }
@@ -4303,6 +4309,9 @@ function addPhysicsMesh(index: number) {
           "PHYSICS  Dynamic rigid body",
           "COLLIDER  Cylinder",
           `MASS  ${body?.mass().toFixed(2) ?? "unavailable"} kg`,
+          `FRICTION  ${body?.collider(0).friction().toFixed(2) ?? "unavailable"}`,
+          `RESTITUTION  ${body?.collider(0).restitution().toFixed(2) ?? "unavailable"}`,
+          `LINEAR SPEED  ${body ? Math.hypot(body.linvel().x, body.linvel().y, body.linvel().z).toFixed(2) + " m/s" : "unavailable"}`,
           `ACTIVE  ${snapshot?.active === false ? "No" : "Yes"}`,
           `HELD BY  ${snapshot?.holder || "Nobody"}`,
         ];
