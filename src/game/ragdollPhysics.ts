@@ -163,6 +163,14 @@ export class RagdollPhysics {
     return this.rigs.get(id)?.parts;
   }
 
+  remaining(id: string): number | undefined {
+    return this.rigs.get(id)?.remaining;
+  }
+
+  isPersistent(id: string): boolean {
+    return this.rigs.get(id)?.persistent ?? false;
+  }
+
   ownerOf(colliderHandle: number): string | undefined {
     return this.colliderOwners.get(colliderHandle);
   }
