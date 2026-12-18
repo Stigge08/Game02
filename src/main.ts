@@ -4287,6 +4287,7 @@ function animate(now: number) {
     victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect, [...shotBlockers, ...cameraSurfaces]);
   }
   renderer.render(scene, victoryShot ? victoryCamera.camera : camera);
+  }
 }
 let physicsReadoutTimer = 0;
 
