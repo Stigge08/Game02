@@ -673,8 +673,10 @@ describe("game room", () => {
       // Exercise the authoritative explosion path against the imported map before
       // forcing the remaining supports down for the compound-roof assertion.
       const blastTarget = supports[0];
+      // Put the blast inside the target brick so exposure is deterministic and
+      // the assertion isolates custom-map blast damage from intervening cover.
       const blastOrigin = {
-        x: blastTarget.position[0] + 2.4,
+        x: blastTarget.position[0],
         y: blastTarget.position[1],
         z: blastTarget.position[2],
       };
