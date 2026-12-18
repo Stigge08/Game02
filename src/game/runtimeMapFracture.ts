@@ -78,3 +78,70 @@ export function spawnRuntimeMapFracture(
     debris.spawnIsland(island.debrisIndexes, impact, island.fall);
   }
 }
+
+
+/**
+ * Holds state-first transitions briefly so their matching fracture message can supply
+ * the impact impulse. If no message arrives, expired transitions still spawn as chips.
+ */
+export class RuntimeMapFracturePending {
+  private readonly pending = new Map<string, { transitions: RuntimeMapFractureTransitions; queuedAt: number }>();
+  private readonly completed = new Map<string, number>();
+
+  defer(changes: readonly BrickChange[], transitions: RuntimeMapFractureTransitions, now: number): void {
+    if (!hasRuntimeMapFracture(transitions)) return;
+    this.prune(now);
+    const key = fractureChangeKey(changes);
+    if (!key || this.completed.has(key)) return;
+    this.pending.set(key, { transitions, queuedAt: now });
+  }
+
+  resolve(changes: readonly BrickChange[], now: number): RuntimeMapFractureTransitions | undefined {
+    this.prune(now);
+    const key = fractureChangeKey(changes);
+    if (!key) return undefined;
+    const entry = this.pending.get(key);
+    if (!entry) return undefined;
+    this.pending.delete(key);
+    this.completed.set(key, now);
+    return entry.transitions;
+  }
+
+  flushExpired(now: number, waitMs: number): RuntimeMapFractureTransitions[] {
+    this.prune(now);
+    const expired: RuntimeMapFractureTransitions[] = [];
+    for (const [key, entry] of this.pending) {
+      if (now - entry.queuedAt < waitMs) continue;
+      this.pending.delete(key);
+      this.completed.set(key, now);
+      expired.push(entry.transitions);
+    }
+    return expired;
+  }
+
+  clear(): void {
+    this.pending.clear();
+    this.completed.clear();
+  }
+
+  private prune(now: number): void {
+    for (const [key, at] of this.completed) if (now - at > 5_000) this.completed.delete(key);
+    while (this.completed.size > 128) {
+      const oldest = this.completed.keys().next().value;
+      if (oldest === undefined) break;
+      this.completed.delete(oldest);
+    }
+  }
+}
+
+function fractureChangeKey(changes: readonly BrickChange[]): string {
+  if (!changes.length) return "";
+  return changes
+    .map(({ index, previous, value }) => `${index}:${previous}:${value}`)
+    .sort()
+    .join("|");
+}
+
+function hasRuntimeMapFracture(transitions: RuntimeMapFractureTransitions): boolean {
+  return transitions.destroyedDebrisIndexes.length > 0 || transitions.islands.length > 0;
+}
