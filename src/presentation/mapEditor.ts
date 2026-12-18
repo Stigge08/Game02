@@ -426,9 +426,13 @@ export class MapEditor {
     const depth = this.root.querySelector<HTMLInputElement>("[data-terrain-depth]");
     const resolution = this.root.querySelector<HTMLSelectElement>("[data-terrain-resolution]");
     if (terrain) {
-      if (width) width.value = String(terrain.width);
-      if (depth) depth.value = String(terrain.depth);
-      if (resolution) resolution.value = String(terrain.resolutionX);
+      if (width) { width.value = String(terrain.width); width.disabled = true; }
+      if (depth) { depth.value = String(terrain.depth); depth.disabled = true; }
+      if (resolution) { resolution.value = String(terrain.resolutionX); resolution.disabled = true; }
+    } else {
+      if (width) width.disabled = false;
+      if (depth) depth.disabled = false;
+      if (resolution) resolution.disabled = false;
     }
     sculpt.textContent = this.terrainBrushActive ? "SCULPT: ON · CLICK TO PAINT" : "SCULPT: OFF";
     sculpt.classList.toggle("is-active", this.terrainBrushActive);
@@ -671,6 +675,7 @@ export class MapEditor {
   }
 
   private async placeAsset(entry: AssetCatalogEntry, mode: "drop" | "manual" = "drop"): Promise<void> {
+    this.setTerrainBrushActive(false);
     if (!entry.url && !entry.structureProfileId) return;
     const assetLabel = getAssetVariantGroup(entry.id)?.name ?? entry.name;
     this.setStatus("LOADING " + assetLabel.toUpperCase() + "…");
@@ -776,6 +781,7 @@ export class MapEditor {
   }
 
   private beginMarkerPlacement(type: GameplayMarkerType): void {
+    this.setTerrainBrushActive(false);
     this.cancelPendingPlacement();
     const root = this.createMarkerRoot(type, true, defaultMarkerConfig(type));
     const label = this.markerLabel(type);
@@ -1998,7 +2004,7 @@ export class MapEditor {
     this.root.querySelector('[data-action="undo"]')!.addEventListener("click", () => this.undo());
     this.root.querySelector('[data-action="redo"]')!.addEventListener("click", () => this.redo());
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
-      if (this.objects.size && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
+      if ((this.objects.size || this.map.terrain) && !window.confirm("Start a new map and discard the current unsaved layout?")) return;
       this.clearObjects();
       this.saveFileHandle = undefined;
       this.map = createEmptyMap();
