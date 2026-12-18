@@ -3,6 +3,7 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { FractureDebris } from "./fractureDebris.js";
 import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
 import { ARENA_BRICKS, BrickIntegrity, fractureComponent, MAX_FRACTURE_PIECES, type BrickChange } from "../../shared/fracture.js";
@@ -96,20 +97,12 @@ describe("runtime map fracture debris integration", () => {
         kind: "structure",
         profileId: "test-wall",
         transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-        components: [{
-          id: "test-wall-panel",
-          kind: "wall",
-          position: [0, 0.225, 0],
-          size: [0.9, 0.45, 0.45],
-          materialId: "material-structure-wall",
-          maxIntegrity: 80,
-          anchored: false,
-        }],
+        components: AUTHORED_STRUCTURE_PROFILES["test-wall"].components,
       }],
     };
     const serverWorld = buildRuntimeMapWorld(definition);
     const clientWorld = buildRuntimeMapWorld(definition);
-    const hitBrick = serverWorld.bricks[0];
+    const hitBrick = [...serverWorld.bricks].sort((a, b) => b.position[1] - a.position[1])[0];
     const authoritativeChanges = serverWorld.integrity.applyDamages([
       { index: hitBrick.index, damage: hitBrick.maxIntegrity },
     ]);
