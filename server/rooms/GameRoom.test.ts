@@ -42,6 +42,7 @@ import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { ClassLoadoutConfirmedMessage, HqLadderIntent, HqLadderPose } from "../../shared/protocol.js";
 import { BASE_HQ_LADDERS } from "../../shared/baseHqLadders.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 
 let PORT = 0;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -426,6 +427,53 @@ describe("game room", () => {
       local["evaluateBaseRound"]();
       await expect.poll(() => host.state.round.winner).toBe(BASE_DRAW);
     } finally { await host.leave(); }
+  });
+
+  it("publishes imported-map structural damage with its matching fracture impact", async () => {
+    const runtimeMap = {
+      formatVersion: 1 as const,
+      id: "runtime-fracture-server-test",
+      name: "Runtime fracture server test",
+      mode: "training-range" as const,
+      bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+      entities: [
+        { id: "spawn-one", kind: "spawn-point" as const, spawn: {
+          id: "spawn-one", position: { x: 0, y: 0, z: 8 }, assignment: "inherit" as const,
+        } },
+        {
+          id: "test-wall",
+          kind: "structure" as const,
+          profileId: "test-wall",
+          transform: { position: [0, 0, 0] as [number, number, number],
+            rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] },
+          components: AUTHORED_STRUCTURE_PROFILES["test-wall"].components,
+        },
+      ],
+    };
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { runtimeMap });
+    const fractures: FractureMessage[] = [];
+    host.onMessage(MESSAGES.fracture, (message: FractureMessage) => fractures.push(message));
+    const local = matchMaker.getLocalRoomById(host.roomId);
+    if (!(local instanceof GameRoom)) throw new Error("Missing imported structural room");
+    try {
+      const hitBrick = [...local.bricks.bricks].sort((a, b) => b.position[1] - a.position[1])[0];
+      const changes = local.damageBricks(
+        [{ index: hitBrick.index, damage: hitBrick.maxIntegrity }],
+        { x: 0, y: hitBrick.position[1], z: -1 },
+        3,
+      );
+      expect(changes.some(({ index, value }) => index === hitBrick.index && value === 0)).toBe(true);
+      await expect.poll(() => host.state.bricks.get(String(hitBrick.index))).toBe(0);
+      await expect.poll(() => fractures.length).toBe(1);
+      expect(fractures[0]).toMatchObject({
+        x: 0, y: hitBrick.position[1], z: -1, strength: 3,
+      });
+      expect(fractures[0].changes?.some(({ index, value, previous }) =>
+        index === hitBrick.index && value === 0 && previous === hitBrick.maxIntegrity,
+      )).toBe(true);
+    } finally {
+      await host.leave();
+    }
   });
 
   it("enables host controls and transfers the host in imported Training Range maps", async () => {
