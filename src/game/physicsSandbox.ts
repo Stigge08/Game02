@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { Aabb } from "../../shared/arena.js";
-import { mapTerrainHeightsForRapier, type MapTerrainData } from "../../shared/mapTerrain.js";
+import { mapTerrainHeightsForRapier, validateMapTerrain, type MapTerrainData } from "../../shared/mapTerrain.js";
 import type { PhysicsSandboxPort } from "../application/ports/physics.js";
 import {
   BOXES,
@@ -80,8 +80,8 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.baseBoxCount = boxes.length;
     world.timestep = PHYSICS_TIMESTEP;
     if (options.terrain) {
-      this.groundColliders.push(...createGroundOutsideTerrain(world, options.terrain));
-      const terrain = options.terrain;
+      const terrain = validateMapTerrain(options.terrain);
+      this.groundColliders.push(...createGroundOutsideTerrain(world, terrain));
       this.terrainCollider = world.createCollider(
         RAPIER.ColliderDesc.heightfield(
           terrain.resolutionZ,
