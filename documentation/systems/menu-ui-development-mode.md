@@ -55,13 +55,28 @@ The animation gallery creates an isolated preview world and is excluded from pro
 
 ### World inspector
 
-Hold **I** while aiming at a world object to inspect it. The inspector resolves hits through registered object hierarchies, so authored GLB structures and nested custom-map visuals can be selected as one logical object. It displays the readable authored name, stable runtime ID, material/source information, and available object-specific diagnostics.
+Hold **I** while aiming at a world object to inspect it. The report uses a consistent ordered layout:
 
-Custom-map inspection includes entity type, map source, transform, team ownership, structural profile/component count and maximum configured integrity, supply variant, or objective dimensions. Official structure bricks are labelled **Structure** while retaining the aggregate renderer ID; individual instanced bricks are not independently selectable.
+1. **Identity** — readable name, stable ID and material.
+2. **Ownership** — team, including inherited team ownership from a parent group.
+3. **Relationships** — parent, group, child objects and attached props.
+4. **Transform** — position, rotation and scale.
+5. **Physics** — available body, collider and runtime motion information.
+6. **Damage** — health/integrity rules and live state where available.
+7. **Interaction** — supported pickup, movement and gameplay interactions.
+8. **Structure** — profile, component count and current intact structural colliders where applicable.
+9. **Ragdoll** — actor kind, body part, connected rig parts, lifetime and physics state.
 
-Physics-backed barrels expose their rigid-body/collider type, live mass, active/held/burning state and available fuse information. Explosive-barrel damage rules and maximum health are shown separately from current health: current barrel HP is server-owned and is not currently replicated to clients. Static visual assets explicitly report when no independent dynamic body is registered. Unavailable runtime values are not inferred.
+Custom-map group names are retained in the runtime map contract. Custom structures, assets, supplies and objectives are registered as logical objects; shared structure/asset visuals resolve to one selectable structure. Parent/group ownership and attached supplies are shown where authored.
 
-Inspector registrations are removed when custom maps are cleared or replaced. The inspector is diagnostic presentation only; it does not grant authority or mutate gameplay state.
+Official structure bricks are labelled **Structure** while retaining the aggregate renderer ID; the report explains that individual instanced bricks are not separately selectable. Base Destruction reports the renderer's mixed Team 1 / Team 2 ownership.
+
+Barrels use a registered invisible fallback surface for inspection because their authored GLB meshes intentionally disable raycasting. The inspector allows that proxy surface without changing pickup or shooting behavior. Barrel diagnostics show the client kinematic mirror and server-owned dynamic body distinction, collider, mass, friction, restitution, motion, holder, explosive tuning and burn fuse. Current explosive-barrel HP is server-owned and is not replicated to clients, so it remains explicitly unavailable.
+
+Live soldier rigs, downed rigs, death ragdolls and target rigs are inspectable by body part. Each part reports its connected joints, physics shape/body state, mass, friction, restitution, velocity and ragdoll lifetime. Ragdolls are cosmetic physics and do not have an independent health/damage simulation.
+
+Inspector registrations are cleaned up when actors or maps are removed. The inspector is diagnostic presentation only; it does not grant authority or mutate gameplay state.
+
 
 ## Source ownership
 
