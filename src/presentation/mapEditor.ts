@@ -2164,7 +2164,7 @@ export class MapEditor {
         this.setStatus(this.terrainPaintActive ? "TERRAIN MATERIAL PAINTED · UNDO AVAILABLE" : "TERRAIN SCULPTED · UNDO AVAILABLE");
         return;
       }
-      if (this.boxSelectionStart) this.finishBoxSelection(event); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
+      if (this.boxSelectionStart) this.finishBoxSelection(event); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); this.updateTerrainDecoration(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
     this.canvas.addEventListener("pointercancel", (event) => {
       if (this.terrainBrushPointerId === event.pointerId) {
         this.terrainBrushPointerId = undefined;
