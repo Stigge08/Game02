@@ -23,7 +23,41 @@ The long-term direction is that new maps should be created through this editor w
 
 **Definition of success:** a map made in the editor can be saved, reopened, imported, selected, played, destroyed, reset and played online without special-case bugs or loss of fidelity.
 
-## 2. Non-negotiable architecture principle: official/custom parity
+## 2. First assignment: independently review the entire custom-map architecture
+
+**Before attempting to fix the debris issue or adding more features, perform a thorough technical review of the complete custom-maps implementation.** Do not assume the existing architecture is correct simply because substantial work has already been done or tests are green.
+
+Review the end-to-end implementation, not just the destruction subsystem:
+- Editor data model, authoring tools, asset catalogue and property editing.
+- Map schema, validation, versioning, migration, save/export and import.
+- Conversion from editor/map-file data into runtime world definitions.
+- Deploy selection, preview, loading, switching, reset and session lifecycle.
+- Client rendering and scene construction.
+- Server-authoritative world state, physics, collision and bounds.
+- Structural definitions, damage, fracture, debris, glass and collapse.
+- Teams, spawns, objectives, props, supplies, interactions and AI.
+- Multiplayer replication, reconnect and host/client consistency.
+- Tests, CI workflows, documentation and the release checklist.
+
+Trace the important data contracts across the whole pipeline. Identify duplicated definitions, special cases, parallel official/custom implementations, hidden ordering dependencies, lifecycle leaks, weak validation boundaries, test-only approximations and places where editor data can be lost or interpreted differently by client and server.
+
+### Required review deliverable
+
+Produce a written architecture assessment before making major refactors. It should include:
+
+1. **Current architecture map:** the main modules and data flow from editor authoring through serialization, import, runtime conversion, server/client world creation and gameplay.
+2. **What is sound:** parts that are well-factored, reusable, adequately tested and worth keeping.
+3. **Risks and weaknesses:** concrete findings with file paths, relevant functions/contracts and the practical consequences.
+4. **Alternative design:** if a different approach would be simpler, safer or more maintainable, describe it. Consider whether the editor schema should be the canonical source of truth, how shared gameplay definitions should be represented, and how to avoid separate official/custom gameplay paths.
+5. **Migration proposal:** explain how to move from the current implementation to the proposed design incrementally, preserving existing maps and avoiding a disruptive rewrite.
+6. **Test strategy:** specify unit, integration, server/client parity, lifecycle, performance and browser acceptance tests needed to validate the design.
+7. **Recommendation and trade-offs:** state whether the current architecture should be retained and improved, selectively refactored, or substantially redesigned. Explain why, including costs, risks and expected benefits.
+
+Be candid and independent. Do not rubber-stamp the current implementation, but do not recommend a rewrite merely because another architecture looks cleaner. Compare proposals against the actual Game02 requirements, current code, multiplayer model, existing assets and future map-authoring workflow.
+
+**Do not begin a broad rewrite immediately.** First present the findings and a phased recommendation. Small diagnostic or test changes are acceptable where necessary to establish facts, but keep them isolated and explain them. The repository owner should be able to review the assessment before a major architectural direction is chosen.
+
+## 3. Non-negotiable architecture principle: official/custom parity
 
 Official maps and custom maps are two sources of world content. They should use the same gameplay systems wherever the feature is supported.
 
@@ -46,7 +80,7 @@ Relevant policy is already recorded in:
 - [Development Guidelines](https://github.com/Stigge08/Game02/blob/docs/custom-maps-go-live-checklist/documentation/DEVELOPMENT_GUIDELINES.md)
 - [Asset and License Guidelines](https://github.com/Stigge08/Game02/blob/docs/custom-maps-go-live-checklist/documentation/production/assets-and-licenses.md)
 
-## 3. Where the implementation stands
+## 4. Where the implementation stands
 
 PR #100 is the agreed baseline for custom-map work. Continue the work on its branch unless the repository owner explicitly changes that instruction. Do not commit directly to `main`.
 
@@ -156,7 +190,7 @@ The test harness was strengthened because earlier tests checked body creation an
 
 **Important limitation:** this is automated integration coverage, not a real browser playtest. It does not prove that the rendered debris is visible and convincing in the running game, nor that all map modes and all building assets behave correctly.
 
-## 4. Latest known CI status
+## 5. Latest known CI status
 
 At the latest recorded checkpoint (2026-12-18):
 - Focused destruction/runtime-map tests passed.
@@ -175,7 +209,7 @@ Latest recorded successful PR workflow:
 
 Before making further changes, check the actual current PR head and current CI status. These details are a handover snapshot and may have moved.
 
-## 5. Immediate next task: diagnose the browser/runtime discrepancy
+## 6. Immediate technical task after the architecture review: diagnose the browser/runtime discrepancy
 
 Do not start by adding more features or making speculative changes to destruction parameters.
 
@@ -217,7 +251,7 @@ For each, record whether debris is visible, moves physically, collides, settles 
 
 If the owner cannot run a browser test at that point, continue with instrumentation and code-level diagnosis, but clearly label any conclusion that is not browser-verified.
 
-## 6. Release-quality acceptance criteria
+## 7. Release-quality acceptance criteria
 
 Do not call the editor or custom-map runtime stable until all of the following are satisfied.
 
@@ -258,7 +292,7 @@ Do not call the editor or custom-map runtime stable until all of the following a
 - Browser playtests pass across all supported modes.
 - Any remaining limitations are documented and explicitly accepted by the owner.
 
-## 7. Working rules for the next AI
+## 8. Working rules for the next AI
 
 1. Read `README.md`, `AGENTS.md`, `documentation/INDEX.md`, `documentation/DEVELOPMENT_GUIDELINES.md`, and the task-specific documentation before implementation. Follow the repository's current instructions if they have changed since this handover.
 2. Inspect PR #100's current head and diff before changing anything. Do not assume the commit snapshot above is still current.
@@ -270,8 +304,9 @@ Do not call the editor or custom-map runtime stable until all of the following a
 8. Keep the go-live checklist accurate. A passing test fixture does not automatically complete a browser/mode/multiplayer acceptance item.
 9. Preserve official/custom map parity as a requirement for every new asset and gameplay implementation.
 10. Treat the Map Editor as the future standard map-authoring workflow. Avoid one-off hard-coded map content that cannot be represented, saved and played through the editor unless explicitly approved.
+11. Complete and present the independent architecture assessment in Section 2 before proposing a major refactor or continuing with a large implementation change.
 
-## 8. Key links
+## 9. Key links
 
 - [PR #100 — Custom Maps baseline](https://github.com/Stigge08/Game02/pull/100)
 - [PR #104 — Imported map Deploy preview (stacked work)](https://github.com/Stigge08/Game02/pull/104)
@@ -283,4 +318,4 @@ Do not call the editor or custom-map runtime stable until all of the following a
 
 ---
 
-**Handover priority:** make the editor-to-playable-map pipeline dependable enough that the team can build future maps with it as the normal workflow. The immediate blocker is not adding more editor features; it is proving and correcting the remaining runtime destruction/physics mismatch, then completing the wider stability, mode, multiplayer and performance gates.
+**Handover priority:** first independently assess whether the current custom-map architecture is the right foundation or whether a better incremental design is warranted. Then make the editor-to-playable-map pipeline dependable enough that the team can use it as the normal workflow for all future maps. The immediate gameplay blocker remains the runtime destruction/physics mismatch, followed by the wider stability, mode, multiplayer and performance gates.
