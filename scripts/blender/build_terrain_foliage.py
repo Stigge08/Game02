@@ -126,7 +126,7 @@ def place_origin_at_ground(obj):
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     clear_scene()
-    grass_mat = material("Grass · deep meadow", (0.16, 0.31, 0.075))
+    grass_mat = material("Grass · shaded meadow", (0.12, 0.25, 0.055))
     rock_mat = material("Stone · weathered grey", (0.34, 0.36, 0.34))
     bush_mat = material("Shrub · olive green", (0.12, 0.25, 0.055))
     objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_mat)]
