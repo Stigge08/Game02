@@ -1,3 +1,9 @@
+## Map Editor terrain shader UV declaration fix — 2026-12-18
+
+- Fixed terrain shader compilation by removing the duplicate `attribute vec2 uv;` declaration from the custom vertex-shader injection. Three.js already declares the geometry UV attribute for this material configuration; the terrain shader now only adds its own varying and copies the existing UV into it.
+- Strengthened the runtime terrain rendering test to include the pre-existing UV attribute declaration and assert that shader injection leaves exactly one declaration. This protects both the shared editor/runtime material adapter and the terrain visibility path.
+- Automated verification is pending for this commit. Owner browser verification is still required: create a new map, create flat terrain, confirm it renders, sculpt a hill/slope, then save and reopen the map.
+
 # Implementation Status
 
 ## Runtime terrain rendering and server collision — 2026-12-18

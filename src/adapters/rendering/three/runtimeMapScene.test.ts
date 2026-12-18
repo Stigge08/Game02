@@ -36,9 +36,10 @@ describe("runtime map scene", () => {
     expect(splat.image.width).toBe(3);
     expect(splat.image.height).toBe(3);
     expect(Array.from(splat.image.data.slice(4, 8))).toEqual([0, 255, 0, 0]);
-    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "#include <common>\nvoid main() {\n#include <begin_vertex>\n}", fragmentShader: "#include <common>\nvoid main() {\n#include <color_fragment>\n}" };
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "attribute vec2 uv;\n#include <common>\nvoid main() {\n#include <begin_vertex>\n}", fragmentShader: "#include <common>\nvoid main() {\n#include <color_fragment>\n}" };
     terrainMaterial.onBeforeCompile(shader as never, {} as never);
     expect(shader.vertexShader).toContain("vTerrainMaterialUv = uv;");
+    expect(shader.vertexShader.match(/attribute\\s+vec2\\s+uv\\s*;/g)).toHaveLength(1);
     expect(shader.fragmentShader).toContain("terrainSplatExtra");
     expect(shader.fragmentShader).toContain("terrainMaterialColor4");
     expect(shader.uniforms.terrainSplatMap.value).toBe(splat);

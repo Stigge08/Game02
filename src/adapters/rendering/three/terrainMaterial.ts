@@ -78,7 +78,7 @@ export function createTerrainSplatMaterial(
       shader.uniforms[`terrainMaterialColor${index}`] = { value: new THREE.Color(hex) };
     });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec2 uv;\nvarying vec2 vTerrainMaterialUv;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vTerrainMaterialUv;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerrainMaterialUv = uv;");
     const fragmentUniforms = [
       "uniform sampler2D terrainSplatMap;",
