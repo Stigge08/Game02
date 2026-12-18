@@ -927,3 +927,8 @@ Implemented on `feature/global-unified-spawn-system`.
 - Custom-map authored building details are cloned from the same GLB and attached to their corresponding runtime structural bricks, so detail visibility follows brick damage and repair.
 - The existing `field-outpost` and `radar-hq` asset catalogue entries remain the placement path for outpost and HQ assets; their generated Blender profiles continue to drive server-authoritative structure physics.
 - Automated CI and owner browser verification are pending. Do not treat debris, glass-shard, collapse or three-mode parity as verified until playtested.
+
+
+## Custom-map procedural destruction fixtures
+
+Added two Map Editor Buildings entries for isolating destruction from Blender content: **TEST WALL ASSET** (single structural wall panel) and **TEST COLLAPSE ASSET** (two wall supports with a bridging roof). Both convert directly to structural runtime entities and deliberately have no GLB visual. Automated conversion coverage checks their runtime profiles and generated fracture bricks; browser verification of chips, roof detachment and physical collapse is still pending.
