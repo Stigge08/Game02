@@ -54,7 +54,7 @@ function instanceMatrix(instance: { x: number; y: number; z: number; yaw: number
   const position = new THREE.Vector3(instance.x, instance.y, instance.z);
   const normal = new THREE.Vector3(instance.normalX, instance.normalY, instance.normalZ).normalize();
   const alignment = new THREE.Quaternion().setFromUnitVectors(up, normal);
-  const yaw = new THREE.Quaternion().setFromAxisAngle(normal, instance.yaw);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(up, instance.yaw);
   const orientation = alignment.multiply(yaw);
   return new THREE.Matrix4().compose(position, orientation, new THREE.Vector3(instance.scale, instance.scale, instance.scale));
 }
