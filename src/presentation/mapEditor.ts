@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
+import { applyMapTerrainBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -92,6 +92,10 @@ export class MapEditor {
   );
   private terrainMesh?: THREE.Mesh;
   private gridHelper?: THREE.GridHelper;
+  private terrainBrushActive = false;
+  private terrainBrushPointerId?: number;
+  private terrainBrushLastPoint?: THREE.Vector3;
+  private terrainBrushFlattenHeight = 0;
   private readonly objects = new Map<string, PlacedObject>();
   private readonly fallingObjects = new Map<PlacedObject, { targetY: number; velocity: number }>();
   private readonly loadedAssets = new Map<string, THREE.Object3D>();
@@ -222,8 +226,26 @@ export class MapEditor {
               '<div class="map-editor-panel-heading"><strong>HIERARCHY</strong><div class="map-editor-heading-actions"><small data-object-count>0 OBJECTS</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Hierarchy" title="Minimize">−</button></div></div>' +
               '<div class="map-editor-collapsible-body"><div class="map-editor-hierarchy"></div></div>' +
             '</section>' +
-            '<div class="map-editor-inspector-divider"></div>' +
-            '<div class="map-editor-inspector-divider"></div>' +
+            '<section class="map-editor-collapsible map-editor-terrain-panel" data-collapsible="terrain-tools">' +
+              '<div class="map-editor-panel-heading"><strong>TERRAIN</strong><div class="map-editor-heading-actions"><small data-terrain-status>NO HEIGHTMAP</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Terrain Tools" title="Minimize">−</button></div></div>' +
+              '<div class="map-editor-collapsible-body">' +
+                '<div class="map-editor-terrain-fields">' +
+                  '<label>WIDTH (M)<input data-terrain-width type="number" min="10" max="10000" step="10" value="500"></label>' +
+                  '<label>DEPTH (M)<input data-terrain-depth type="number" min="10" max="10000" step="10" value="500"></label>' +
+                  '<label>GRID<select data-terrain-resolution><option value="65">65 × 65</option><option value="129" selected>129 × 129</option><option value="257">257 × 257</option></select></label>' +
+                  '<label>MATERIAL<select data-terrain-material><option value="grass">Grass</option><option value="dirt">Dirt</option><option value="rock">Rock</option><option value="sand">Sand</option><option value="snow">Snow</option></select></label>' +
+                '</div>' +
+                '<div class="map-editor-terrain-actions"><button type="button" data-action="create-terrain">CREATE FLAT TERRAIN</button><button type="button" data-action="reset-terrain" disabled>RESET HEIGHTS</button></div>' +
+                '<div class="map-editor-terrain-brush">' +
+                  '<label>SCULPT MODE<select data-terrain-brush-mode><option value="raise">Raise</option><option value="lower">Lower</option><option value="smooth">Smooth</option><option value="flatten">Flatten</option></select></label>' +
+                  '<label>BRUSH RADIUS · <output data-terrain-radius-value>12</output> M<input data-terrain-radius type="range" min="1" max="60" step="1" value="12"></label>' +
+                  '<label>STRENGTH · <output data-terrain-strength-value>1.5</output><input data-terrain-strength type="range" min="0.1" max="5" step="0.1" value="1.5"></label>' +
+                  '<button type="button" data-action="toggle-terrain-sculpt" disabled>SCULPT: OFF</button>' +
+                  '<p>Click or drag on the terrain to sculpt. One stroke is one undo step.</p>' +
+                '</div>' +
+                '<p class="map-editor-terrain-info" data-terrain-info>Generate a heightmap to begin sculpting.</p>' +
+              '</div>' +
+            '</section>' +
           '</div>' +
         '</aside>' +
       '</div>' +
@@ -266,6 +288,7 @@ export class MapEditor {
     this.mapName = this.root.querySelector("[data-map-name]")!;
     this.snapInput = this.root.querySelector("[data-snap]")!;
     this.forceGravityInput = this.root.querySelector("[data-force-gravity]")!;
+    this.refreshTerrainPanel();
     this.selectionOverlay = this.root.querySelector(".map-editor-selection-rectangle")!;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement);
@@ -1718,7 +1741,9 @@ export class MapEditor {
         this.addPlacedObject(placed, false);
       }
       this.map = parsed;
+      this.setTerrainBrushActive(false);
       this.updateTerrainVisuals();
+      this.refreshTerrainPanel();
       this.updatePlayableBounds(true);
       this.mapName.value = parsed.name;
       this.savedSnapshot = this.getMapSnapshot();
@@ -1830,7 +1855,9 @@ export class MapEditor {
       this.clearObjects();
       this.saveFileHandle = undefined;
       this.map = createEmptyMap();
+      this.setTerrainBrushActive(false);
       this.updateTerrainVisuals();
+      this.refreshTerrainPanel();
       this.updatePlayableBounds(true);
       this.mapName.value = this.map.name;
       this.refreshStatus();
@@ -1840,6 +1867,16 @@ export class MapEditor {
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
     this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
     this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => this.applyAutoBounds(), { signal: this.abort.signal });
+    this.root.querySelector('[data-action="create-terrain"]')!.addEventListener("click", () => this.createTerrainFromPanel(), { signal: this.abort.signal });
+    this.root.querySelector('[data-action="reset-terrain"]')!.addEventListener("click", () => this.resetTerrainHeights(), { signal: this.abort.signal });
+    this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-sculpt"]')!.addEventListener("click", () => this.setTerrainBrushActive(!this.terrainBrushActive), { signal: this.abort.signal });
+    this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.addEventListener("change", (event) => this.changeTerrainMaterial((event.currentTarget as HTMLSelectElement).value as MapTerrainMaterialId), { signal: this.abort.signal });
+    for (const [inputSelector, outputSelector] of [["[data-terrain-radius]", "[data-terrain-radius-value]"], ["[data-terrain-strength]", "[data-terrain-strength-value]"]] as const) {
+      this.root.querySelector<HTMLInputElement>(inputSelector)!.addEventListener("input", (event) => {
+        const input = event.currentTarget as HTMLInputElement;
+        this.root.querySelector<HTMLOutputElement>(outputSelector)!.value = input.value;
+      }, { signal: this.abort.signal });
+    }
     this.root.querySelector('[data-action="duplicate"]')!.addEventListener("click", () => this.duplicateSelected());
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-library-preview"]')) button.addEventListener("click", (event) => this.toggleLibraryPreview(event.currentTarget as HTMLButtonElement), { signal: this.abort.signal });
     this.root.querySelector<HTMLSelectElement>("[data-preview-variant]")!.addEventListener("change", (event) => {
@@ -2384,6 +2421,7 @@ export class MapEditor {
     this.map.bounds = { ...state.bounds };
     this.map.terrain = state.terrain ? structuredClone(state.terrain) : undefined;
     this.updateTerrainVisuals();
+    this.refreshTerrainPanel();
     for (const object of this.cloneHistoryState(state).objects) {
       object.root.userData.mapEditorId = object.data.id;
       object.root.position.set(...object.data.position);
