@@ -1251,3 +1251,12 @@ Implemented on `feature/global-unified-spawn-system`.
 - Recorded per-asset creator, source URL and CC0 licence; ambientCG is documented as the CC0 fallback provider.
 - The binary texture files are generated locally by `npm run terrain:materials:download`; they are not included in this source-only change. Run the downloader, inspect the resulting files and commit the 15 PNGs with the generated asset set.
 - Automated tests, build, Blender generation and in-game visual/performance verification have not been run in this environment. Verify texture appearance, visible tiling, map blending, missing-file fallback and M1 frame time after downloading.
+
+
+## Deterministic 3D terrain surface decoration — 2026-12-18
+
+- Added a pure, seeded terrain decoration layout derived from height samples and material blend weights. It places grass clumps on grass, rock clusters on rock/packed earth, and bushes on grass/earth; it rejects unsuitable slopes and respects clearance around authored map entities and markers.
+- Integrated the same layout into Map Editor terrain previews and custom-map runtime terrain. Three batched instanced mesh layers avoid per-instance draw calls; decorations are visual-only and add no Rapier colliders, server state, or saved map entities.
+- Added Blender-first source generation for the original grass, rock and bush prototypes and a `npm run terrain:foliage` command. The source scene and GLB are generated locally and are not yet committed in this change.
+- Added deterministic placement, material eligibility, slope rejection and exclusion tests; kept legacy official maps without heightfields on their existing ground path.
+- Verification pending: run `npm run terrain:foliage`, inspect/commit the generated `.blend` and GLB, restart Vite, then run focused tests, `npm run check` and `npm run build`. In-game density, visual quality and M1 frame-time profiling remain owner playtests.
