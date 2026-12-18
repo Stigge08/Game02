@@ -60,7 +60,7 @@ export class WorldInspector {
   inspect(camera: Camera): InspectionDetails | undefined {
     if (!this.held) return undefined;
     camera.updateWorldMatrix(true, false);
-    for (const object of this.objects) object.updateWorldMatrix(true, false);
+    for (const object of this.objects) object.updateWorldMatrix(true, true);
     this.raycaster.setFromCamera(this.center, camera);
     const visualOwners = new Map<Object3D, Object3D>();
     for (const [mesh, root] of this.visualRoots) {
