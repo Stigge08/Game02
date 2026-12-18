@@ -253,7 +253,7 @@ def build_maps(material_id, settings, size, output_dir):
         # broad, irregular coverage. Distances are in cellular feature-space;
         # at an 8 m tile this produces clumps roughly 10-20 cm across.
         tuft_nearest, _ = periodic_cellular(size, 38, rng)
-        tuft_radius = np.clip((0.46 - tuft_nearest) / 0.31, 0.0, 1.0)
+        tuft_radius = np.clip((0.58 - tuft_nearest) / 0.34, 0.0, 1.0)
         tuft_coverage = tuft_radius * tuft_radius * (3.0 - 2.0 * tuft_radius)
 
         # Broad density fields break up the evenly spaced cellular crowns into
@@ -262,8 +262,8 @@ def build_maps(material_id, settings, size, output_dir):
         patch_field = macro * 0.68 + mottling * 0.32
         patch_density = np.clip((patch_field - 0.34) / 0.42, 0.0, 1.0)
         patch_density = patch_density * patch_density * (3.0 - 2.0 * patch_density)
-        tuft_coverage *= 0.30 + patch_density * 0.70
-        tuft_coverage *= np.clip(0.88 + medium * 0.16, 0.76, 1.0)
+        tuft_coverage *= 0.66 + patch_density * 0.34
+        tuft_coverage *= np.clip(0.94 + medium * 0.10, 0.86, 1.0)
 
         # Fine directional leaf rhythm is deliberately subtle; individual blades
         # are also stamped below so the albedo does not depend on noise alone.
@@ -281,9 +281,9 @@ def build_maps(material_id, settings, size, output_dir):
         dry_fleck = np.clip((grain - 0.70) * 3.2, 0.0, 1.0) * exposed_thatch
 
         soil_tone = np.stack((
-            0.142 + mottling * 0.026,
-            0.112 + macro * 0.022,
-            0.066 + fine * 0.016,
+            0.205 + mottling * 0.024,
+            0.158 + macro * 0.020,
+            0.092 + fine * 0.014,
         ), axis=-1)
         turf_variation = 0.78 + macro * 0.28 + medium * 0.16 + blade_rhythm * 0.12
         turf_tone = np.stack((
@@ -308,7 +308,7 @@ def build_maps(material_id, settings, size, output_dir):
         variation = 0.84 + macro * 0.22 + mottling * 0.14
         tint = np.ones((size, size, 3), dtype=np.float32)
         rough_detail = tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
-        profile = "v4-irregular-turf-patches-curved-blades-and-warmer-thatch"
+        profile = "v5-dense-grass-reduced-exposed-soil"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)

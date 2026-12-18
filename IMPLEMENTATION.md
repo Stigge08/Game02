@@ -1200,3 +1200,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Warmed and lifted the exposed soil/thatch albedo so gaps read as natural ground rather than near-black holes. Individual blade fans are less numerous, slightly longer, more colour-muted, and use a curved centreline for a less flat, stamped-leaf silhouette.
 - Updated the grass profile identifier and manifest contract test. The other four terrain materials, runtime shader, texture resolution, map data and geometry remain unchanged.
 - Blender regeneration, automated tests, CI and a second in-game visual review have not been run for this refinement. Inspect the regenerated material at both close and normal gameplay distances before further tuning.
+
+
+## Dense grass coverage correction — 2026-12-18
+
+- Reduced the exposed-ground proportion in the grass material by increasing turf crown radius and raising the minimum coverage retained in sparse macro patches.
+- Lifted the exposed thatch/soil albedo to a warmer mid-brown so remaining gaps do not read as black holes in the in-game view.
+- Updated the grass profile identifier and manifest contract test only. Other terrain materials, runtime shader, geometry and map data are unchanged.
+- Blender regeneration, automated tests, CI and owner visual review remain pending.
