@@ -29,7 +29,8 @@ For another device on the same network, run `npm run start:lan` instead and open
 | `npm run check` | Type-check client and server |
 | `npm run build` | Type-check and create production build |
 | `npm run preview` | Preview the production build |
-| `npm run terrain:materials` | Generate the Blender terrain material library and texture maps |
+| `npm run terrain:materials` | Regenerate the legacy experimental procedural terrain textures |
+| `npm run terrain:materials:download` | Download the bundled CC0 Poly Haven terrain PBR textures |
 | `npm run terrain:foliage` | Generate editable Blender terrain foliage prototypes and their runtime GLB |
 
 ## Play modes
