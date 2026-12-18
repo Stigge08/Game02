@@ -46,8 +46,11 @@ describe("editor to runtime map conversion", () => {
     const structures = runtime.entities.filter((entity) => entity.kind === "structure");
     expect(structures).toHaveLength(2);
     expect(structures[0]).toMatchObject({
-      team: 1, name: "Blue HQ", transform: { rotation: [0, Math.PI / 2, 0] },
+      team: 1, name: "Blue HQ", visualEntityId: "building-one:visual",
+      transform: { rotation: [0, Math.PI / 2, 0] },
     });
+    expect(runtime.entities.find((entity) => entity.id === "building-one:visual"))
+      .toMatchObject({ kind: "asset", assetId: "radar-hq", team: 1, rotationConstraint: "yaw" });
     expect(structures[0].kind === "structure" && structures[0].components.length).toBeGreaterThan(0);
     expect(runtime.entities.find((entity) => entity.id === "building-one:ammo-locker")).toMatchObject({
       kind: "supply", supplyType: "ammo", attachmentParentId: "building-one",
