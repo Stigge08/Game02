@@ -1859,6 +1859,7 @@ function buildArena() {
     displayName: "Structure",
     materialId: "material-structure-wall",
     clonedMaterial: false,
+    team: baseDestruction ? "Mixed ownership · Team 1 and Team 2 bases" : "Neutral / map-owned",
     diagnostics: () => [
       "SOURCE  Official map structure renderer",
       "RENDERING  Aggregated instanced brick mesh",
