@@ -211,6 +211,8 @@ def build_maps(material_id, settings, size, output_dir):
     medium = noise(31)
     fine = noise(150)
     grain = noise(320)
+    micro = noise(520)
+    micro_secondary = noise(760)
     elongated = noise(210, 38)
     elongated_fine = noise(360, 72)
     nearest, second = periodic_cellular(size, 22, rng)
@@ -233,6 +235,10 @@ def build_maps(material_id, settings, size, output_dir):
         # grain without visible parallel streaks or individual drawn blades.
         blade_rhythm = np.clip((fine - 0.48) * 1.8, 0.0, 1.0)
         broad_leaf = np.clip((medium * 0.65 + mottling * 0.35 - 0.52) * 1.6, 0.0, 1.0)
+        # Add a separate micro-detail layer above the accepted continuous turf:
+        # two non-directional periodic scales create fine organic grain without
+        # introducing round spots, parallel strokes or obvious repeating lines.
+        micro_grain = (micro - 0.5) * 0.060 + (micro_secondary - 0.5) * 0.034
         exposed_thatch = 1.0 - tuft_coverage
         dry_fleck = np.clip((grain - 0.70) * 3.2, 0.0, 1.0) * exposed_thatch
 
@@ -241,7 +247,8 @@ def build_maps(material_id, settings, size, output_dir):
             0.158 + macro * 0.020,
             0.092 + fine * 0.014,
         ), axis=-1)
-        turf_variation = 0.78 + macro * 0.28 + medium * 0.16 + blade_rhythm * 0.12
+        turf_variation = (0.78 + macro * 0.28 + medium * 0.16 + blade_rhythm * 0.12
+                          + micro_grain)
         turf_tone = np.stack((
             0.128 * turf_variation,
             0.208 * turf_variation,
@@ -257,11 +264,13 @@ def build_maps(material_id, settings, size, output_dir):
         # colour and height variation rather than visible blade strokes.
         height = ((macro - 0.5) * 0.040 + (mottling - 0.5) * 0.018
                   + tuft_coverage * 0.030 + blade_rhythm * 0.010
-                  + broad_leaf * 0.008 + (grain - 0.5) * 0.004)
+                  + broad_leaf * 0.008 + (grain - 0.5) * 0.004
+                  + (micro - 0.5) * 0.0035 + (micro_secondary - 0.5) * 0.0018)
         variation = 0.84 + macro * 0.22 + mottling * 0.14
         tint = np.ones((size, size, 3), dtype=np.float32)
-        rough_detail = tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
-        profile = "v7-continuous-turf-soft-nondirectional-grain"
+        rough_detail = (tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
+                        + np.clip(micro_grain + 0.05, 0.0, 0.10))
+        profile = "v8-continuous-turf-layered-micrograin"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)

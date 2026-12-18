@@ -1224,3 +1224,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Replaced those details with non-directional fine-scale noise in albedo, height and roughness, preserving continuous turf and broad colour variation without drawn line motifs.
 - Other material profiles, runtime shader, geometry and map data remain unchanged. Updated grass profile identifier, manifest test and material documentation.
 - Blender regeneration, automated tests, CI and in-game verification are pending.
+
+
+## Grass layered micro-detail pass — 2026-12-18
+
+- Preserved the accepted v7 continuous grass base and added two independent high-frequency periodic noise layers over it.
+- The additive layer contributes subtle non-directional albedo grain plus matching low-amplitude height and roughness variation. It deliberately avoids circular masks, blade strokes and directional sine rhythms.
+- Updated the grass profile identifier, manifest contract test and authoring documentation. Other material profiles, runtime shader, geometry, map data and material tile sizes are unchanged.
+- Blender generation, automated tests, CI and in-game inspection are pending. Review close-up and normal gameplay distance to confirm the new micro-detail is visible without becoming visual noise.

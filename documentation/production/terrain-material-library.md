@@ -21,10 +21,10 @@ The generator writes an editable `.blend` preview scene, a manifest and three PN
 material: sRGB albedo, linear tangent-space normal and linear roughness. The maps are
 periodic and repeatable. Grass is being authored as a distinct temperate field surface:
 continuous turf with broad noise-shaped density variation rather than cellular crown spots,
-small areas of exposed warm thatch/soil, and soft non-directional fine-scale colour and height
-variation. Individual blade strokes and parallel directional rhythms are deliberately omitted
-because they read as drawn lines at gameplay distance. Its height field follows the same clump and blade
-structure so the normal map describes the albedo features rather than unrelated noise.
+small areas of exposed warm thatch/soil, and a separate layered micro-grain detail pass. Two
+high-frequency, non-directional periodic noise scales add subtle colour, height and roughness
+variation over the accepted base. No circular spots, individual blade strokes or parallel
+directional rhythms are introduced. The other four material profiles remain unchanged.
 The other four material profiles remain unchanged in this grass-only pass. Grass details are baked
 into textures, not added terrain geometry, so runtime draw-call and collision costs do not increase.
 Regenerate the maps after pulling the updated generator to inspect the new grass profile.
