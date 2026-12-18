@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
 import { buildRuntimeMapScene } from "./runtimeMapScene.js";
+import { RuntimeMapBuildingArt } from "./runtimeMapBuildingArt.js";
+import { buildRuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
 
 const spawn = (id: string, assignment: "team-1" | "team-2"): MapObjectData => ({
   id, kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment },
@@ -27,7 +29,20 @@ describe("runtime map scene", () => {
       bounds: { minX: -30, maxX: 30, minZ: -20, maxZ: 20 },
     };
     const scene = new THREE.Scene();
-    const built = await buildRuntimeMapScene(runtime, scene);
+    const structureEntities = runtime.entities.filter((entity): entity is Extract<typeof runtime.entities[number], { kind: "structure" }> => entity.kind === "structure");
+    const authored = new THREE.Group();
+    for (const component of structureEntities[0].components) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...component.size), new THREE.MeshStandardMaterial());
+      mesh.name = component.id;
+      if (component === structureEntities[0].components[0]) {
+        const detail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshStandardMaterial());
+        detail.name = "authored-detail";
+        mesh.add(detail);
+      }
+      authored.add(mesh);
+    }
+    const loader = { loadAsync: async () => ({ scene: authored }) } as unknown as import("three/addons/loaders/GLTFLoader.js").GLTFLoader;
+    const built = await buildRuntimeMapScene(runtime, scene, loader);
     const ground = scene.getObjectByName("runtime-map-ground") as THREE.Mesh;
     expect(ground).toBeDefined();
     ground.geometry.computeBoundingBox();
@@ -39,8 +54,21 @@ describe("runtime map scene", () => {
     const blue = built.roots.get("blue-building")!;
     expect(blue.position.toArray()).toEqual([4, 0, 8]);
     expect(blue.rotation.y).toBeCloseTo(Math.PI / 3);
+    expect(built.roots.has("blue-building:visual")).toBe(true);
     const components = built.structuralComponents.get("blue-building")!;
     expect(components.size).toBeGreaterThan(0);
+    const world = buildRuntimeMapWorld(runtime);
+    const art = new RuntimeMapBuildingArt(scene, runtime, world, built,
+      (color) => new THREE.MeshToonMaterial({ color }), () => true);
+    expect(art.detailCount).toBeGreaterThan(0);
+    const firstBrick = [...world.componentBrickIds.get("blue-building")!.values()][0]![0];
+    const detail = scene.children.find((node) => node.name.startsWith("runtime-map-detail:"))!;
+    expect(detail.visible).toBe(true);
+    art.setBrick(firstBrick, false);
+    expect(detail.visible).toBe(false);
+    art.setBrick(firstBrick, true);
+    expect(detail.visible).toBe(true);
+    art.dispose();
     const firstId = [...components.keys()][0];
     built.setStructuralComponentVisible("blue-building", firstId, false);
     expect(components.get(firstId)!.visible).toBe(false);
