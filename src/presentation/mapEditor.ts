@@ -2004,7 +2004,12 @@ export class MapEditor {
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
-    const origin = new THREE.Vector3(object.root.position.x, object.root.position.y + 0.05, object.root.position.z);
+    const groundHeight = this.sampleGroundHeight(object.root.position.x, object.root.position.z);
+    const origin = new THREE.Vector3(
+      object.root.position.x,
+      Math.max(object.root.position.y, groundHeight ?? object.root.position.y) + 0.05,
+      object.root.position.z,
+    );
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
       this.getGroundObject(),
@@ -2051,7 +2056,12 @@ export class MapEditor {
     object.root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(object.root);
     const bottomOffset = object.root.position.y - bounds.min.y;
-    const origin = new THREE.Vector3(object.root.position.x, object.root.position.y + 0.05, object.root.position.z);
+    const groundHeight = this.sampleGroundHeight(object.root.position.x, object.root.position.z);
+    const origin = new THREE.Vector3(
+      object.root.position.x,
+      Math.max(object.root.position.y, groundHeight ?? object.root.position.y) + 0.05,
+      object.root.position.z,
+    );
     this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
     const supports = [
       this.getGroundObject(),
