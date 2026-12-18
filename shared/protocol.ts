@@ -6,6 +6,7 @@ import { validArtilleryAim, type ArtilleryRequest } from "./artillery.js";
 import type { SessionLoadout } from "./session.js";
 import type { SoldierClassId } from "./soldierClasses.js";
 import type { CollapseMotion } from "./structuralSupport.js";
+import type { BrickChange } from "./fracture.js";
 import { TRAINING_RANGE_SPAWN_POINTS } from "./spawnPoints.js";
 
 export const GAME_ROOM = "game";
@@ -319,7 +320,12 @@ export type ExplosionMessage = { x: number; y: number; z: number; impulseMultipl
  * Broadcast when bricks take authoritative damage, so clients can throw their local fracture
  * pieces away from the impact. `strength` is a launch speed in m/s.
  */
-export type FractureMessage = { x: number; y: number; z: number; strength: number; collapses?: CollapseMotion[] };
+export type FractureMessage = {
+  x: number; y: number; z: number; strength: number;
+  /** Exact authoritative transitions travel with the impact so visual fracture cannot race the state patch. */
+  changes?: BrickChange[];
+  collapses?: CollapseMotion[];
+};
 /**
  * Sent only to the shooter or thrower when a box was hit; impulse in N·s. `health` is the remaining
  * health of an explosive barrel and absent for other boxes.
