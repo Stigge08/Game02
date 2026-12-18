@@ -8,7 +8,7 @@
 - Added a Generate Map dialog to the Map Editor with mode, planned player count (2–64), map size, building/cover density, team layout and a seed. Generated maps are loaded as normal editable maps. The editor warns before replacing an unsaved layout.
 - Terrain generation is deliberately limited to flat terrain. Heightmap data and authoritative terrain collision are not implemented.
 - Generation seed/settings are currently retained only in the open editor session; durable generation metadata and regeneration after reopening require a map-format migration and remain outstanding.
-- The generator and its initial tests have been added, but no test, type-check, build, CI run or browser playtest has yet been verified for this branch. Layout spacing/overlap quality and gameplay balance also remain to be tested and improved.
+- The first CI type-check caught a missing spawn-marker helper; it was restored. On commit `5b50b230`, the focused destruction suite and `npm run build` (both type checks plus production bundling) completed successfully. The new generator test file is now included in the focused CI test list; that workflow update still needs its own CI result. Layout spacing/overlap quality and gameplay balance remain to be tested and improved. Browser playtesting has not been performed.
 
 
 
