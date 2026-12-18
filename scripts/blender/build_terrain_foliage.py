@@ -31,37 +31,38 @@ def material(name, color, roughness=0.9):
 
 
 def make_grass(mat):
+    """Build a low, airy tuft of distinct narrow blades (never a rounded cap)."""
     vertices, faces = [], []
-    blade_count = 17
-    for blade in range(blade_count):
+    blade_count = 32
+    for _ in range(blade_count):
         angle = random.random() * math.tau
-        radius = random.uniform(0.015, 0.19)
-        height = random.uniform(0.28, 0.66)
-        lean = random.uniform(0.07, 0.25)
-        width = random.uniform(0.018, 0.036)
+        radius = random.uniform(0.025, 0.30)
+        height = random.uniform(0.20, 0.43)
+        lean = random.uniform(0.08, 0.22)
+        width = random.uniform(0.008, 0.017)
         base_x, base_y = math.cos(angle) * radius, math.sin(angle) * radius
         side_x, side_y = -math.sin(angle), math.cos(angle)
         start = len(vertices)
+        # A tapered, slightly curved blade with its own silhouette.
         for segment in range(5):
             t = segment / 4.0
-            bend = math.sin(t * math.pi * 0.55) * lean
+            bend = lean * (t ** 1.65)
             center_x = base_x + math.cos(angle) * bend
             center_y = base_y + math.sin(angle) * bend
-            half_width = width * (1.0 - t) ** 0.85
+            half_width = width * (1.0 - t) ** 1.25
             z = height * t
             vertices.append((center_x - side_x * half_width, center_y - side_y * half_width, z))
             vertices.append((center_x + side_x * half_width, center_y + side_y * half_width, z))
         for segment in range(4):
             a = start + segment * 2
             faces.append((a, a + 1, a + 3, a + 2))
-    mesh = bpy.data.meshes.new("Grass clump mesh")
+    mesh = bpy.data.meshes.new("Individual narrow grass blades")
     mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(mat)
     mesh.update()
     obj = bpy.data.objects.new("terrain-grass", mesh)
     bpy.context.collection.objects.link(obj)
     return obj
-
 
 def join_icos(name, pieces, mat):
     objects = []
