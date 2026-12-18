@@ -23,7 +23,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
 
   const entities: RuntimeMapEntity[] = [];
   for (const object of map.objects) {
-    const converted = convertObject(object, map.objects);
+    const converted = convertObject(object, map.objects, mode);
     if (Array.isArray(converted)) entities.push(...converted);
     else if (converted) entities.push(converted);
     if (object.kind === "structure-group" && object.structureGroup) {
@@ -77,6 +77,7 @@ function resolveStructuralParentId(objects: readonly MapObjectData[], parentId?:
 function convertObject(
   object: MapObjectData,
   objects: readonly MapObjectData[],
+  mode: RuntimeMapMode,
 ): RuntimeMapEntity | RuntimeMapEntity[] | undefined {
   if (object.kind === "group") {
     return {
@@ -89,7 +90,10 @@ function convertObject(
     const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
     if (!entry?.url) throw new Error("Map references an unavailable authored GLB asset: " + object.assetId);
     const upright = entry.category === "buildings";
-    const team = resolveMapObjectTeam(objects, object.id);
+    const profile = AUTHORED_STRUCTURE_PROFILES[object.assetId!];
+    const resolvedTeam = resolveMapObjectTeam(objects, object.id);
+    // Structure teams drive Base Destruction's team-wide collapse rule only.
+    const team = profile && mode !== "base-destruction" ? null : resolvedTeam;
     const transform: RuntimeMapTransform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
     const assetEntity: RuntimeMapEntity = {
       id: object.id,
@@ -101,7 +105,6 @@ function convertObject(
       team,
       rotationConstraint: upright ? "yaw" : "free",
     };
-    const profile = AUTHORED_STRUCTURE_PROFILES[object.assetId!];
     if (!profile) return assetEntity;
     const structureEntity: RuntimeMapEntity = {
       id: object.id + ":structure",
@@ -128,7 +131,10 @@ function convertObject(
     const group = object.structureGroup;
     if (!group) throw new Error("Map structure group is missing structural data: " + object.id);
     const visualId = object.id + ":visual";
-    const team = resolveMapObjectTeam(objects, object.id) ?? group.team;
+    // Training Range and Checkpoint structures are neutral; only Base Destruction assigns base ownership.
+    const team = mode === "base-destruction"
+      ? resolveMapObjectTeam(objects, object.id) ?? group.team
+      : null;
     const transform: RuntimeMapTransform = {
       position: [...object.position], rotation: [0, object.rotation[1], 0], scale: [...object.scale],
     };
