@@ -1266,3 +1266,11 @@ Implemented on `feature/global-unified-spawn-system`.
 
 - Replaced the rounded cluster-of-spheres bush prototype with an airy, low-poly branching shrub: seven outward-fanning woody stems, forked secondary twigs and individually pointed leaflets with visible gaps. This removes the mushroom-cap silhouette while retaining the existing `terrain-bush` mesh contract and deterministic Blender generation.
 - The generated `.blend` and GLB must be regenerated with `npm run terrain:foliage`; no Blender execution or in-game visual verification was performed in this environment.
+
+
+## Terrain rock silhouette and stone palette refinement — 2026-12-18
+
+- Replaced the sharp, low-subdivision crystal-like rock pieces with overlapping subdivision-3 ico-sphere boulders. Each keeps a rounded silhouette with only restrained surface undulation and smooth shading.
+- Added five authored neutral stone materials, from deep charcoal and slate through weathered grey to pale mineral highlights. Polygon patches receive deterministic spatial mottling so the cluster has visible tonal variation without reading as white crystals.
+- Preserved the `terrain-rock` mesh name, foliage GLB contract, deterministic generation seed, instanced runtime path, placement, shadows and map data.
+- Blender regeneration and visual inspection remain pending. Run `npm run terrain:foliage`, restart Vite, then review the rocks at close and normal gameplay distances; no Blender execution or automated tests were run for this art-only source change.
