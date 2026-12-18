@@ -28,3 +28,6 @@ This file is the required entry point for every AI-assisted change.
 ## Required report
 
 Summarize changed files, behavior, tests actually run, user playtests still needed, unresolved decisions and risks.
+
+- **Official/custom map parity is a default requirement.** Every new gameplay implementation, world system, interaction, effect and reusable asset must work on both official maps and imported custom maps wherever that feature is supported. Do not build official-map-only behavior or custom-map-only substitutes by default. Reuse the same gameplay rules and runtime systems; provide map-specific adapters or authored metadata only where the content genuinely differs. If a feature cannot support both map sources, document the reason and get explicit approval before treating it as complete.
+- When adding or changing map-facing functionality, test or add focused coverage for both an official-map path and a custom-map path. Include map switching/session lifecycle where relevant, and keep server authority identical across both. Do not declare the work done based on one map source alone.
