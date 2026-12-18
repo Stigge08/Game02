@@ -6,7 +6,7 @@ import { WEAPON_CATALOGUE, LAUNCHER_CATALOGUE } from "../../shared/weapons.js";
 
 export type AssetCategory = "weapons" | "protection" | "equipment" | "props" | "buildings" | "effects" | "characters" | "other";
 export type AssetVariantOption = { id: string; label: string };
-export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string; variants?: readonly AssetVariantOption[] };
+export type AssetCatalogEntry = { id: string; name: string; category: AssetCategory; source: string; url?: string; description: string; variants?: readonly AssetVariantOption[]; structureProfileId?: string };
 
 const glbUrls = import.meta.glob("../../art/**/*.glb", { eager: true, import: "default", query: "?url" }) as Record<string, string>;
 const weaponIds = new Set<string>([...WEAPON_CATALOGUE, ...LAUNCHER_CATALOGUE].map((weapon) => weapon.id));
@@ -62,6 +62,16 @@ export const ASSET_CATALOG: readonly AssetCatalogEntry[] = [
   { id: "runtime-launcher-burst", name: "Launcher Burst", category: "effects", source: "src/adapters/rendering/three/explosionEffects.ts", description: "Layered launcher visual preset from the live presentation effect system." },
   { id: "runtime-barrel-burst", name: "Barrel Follow-up Explosion", category: "effects", source: "src/adapters/rendering/three/explosionEffects.ts", description: "Large two-stage barrel burst and smoke follow-up from the gameplay effect renderer." },
   { id: "runtime-fire", name: "Fire & Embers", category: "effects", source: "src/adapters/rendering/three/fireEffect.ts", description: "Procedural flame, heat shimmer and ember preview from the live fire visual." },
+  {
+    id: "test-wall", name: "TEST WALL ASSET", category: "buildings", source: "shared/authoredStructures.ts",
+    description: "Procedural destructible wall panel for isolating the shared brick damage and debris pipeline from Blender assets.",
+    structureProfileId: "test-wall",
+  },
+  {
+    id: "test-collapse-structure", name: "TEST COLLAPSE ASSET", category: "buildings", source: "shared/authoredStructures.ts",
+    description: "Procedural two-wall structure with a connecting roof. Damage both supporting walls to test unsupported roof detachment and physical collapse without Blender assets.",
+    structureProfileId: "test-collapse-structure",
+  },
   ...authoredEntries,
 ];
 
@@ -116,7 +126,7 @@ export function getAssetVariantGroup(assetId: string, assets: readonly AssetCata
 
 /** The Map Editor shows one catalogue entry for each standard/upgraded asset family. */
 export function getMapEditorCatalog(assets: readonly AssetCatalogEntry[] = ASSET_CATALOG): AssetCatalogEntry[] {
-  return assets.filter((asset) => Boolean(asset.url)).flatMap((asset) => {
+  return assets.filter((asset) => Boolean(asset.url || asset.structureProfileId)).flatMap((asset) => {
     const group = getAssetVariantGroup(asset.id, assets);
     if (!group) return [asset];
     if (asset.id !== group.standardId) return [];
