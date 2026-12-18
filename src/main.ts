@@ -2075,6 +2075,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   nextWorld.integrity.restore(brickSnapshot);
   runtimeMapWorld = nextWorld;
   runtimeMapDefinition = map;
+  runtimeMapFractureClient = new RuntimeMapFractureClient(nextWorld, fractureDebris, runtimeMapDebrisIndexes, {
+    settledSources: () => new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
+    onBrickChange: (change) => {
+      runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
+      runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+      runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
+    },
+    onChangesApplied: () => syncRuntimeMapStructureVisibility(),
+  });
   try {
     const nextScene = await buildRuntimeMapScene(map, scene);
     if (generation !== runtimeMapLoadGeneration) {
@@ -2157,15 +2166,6 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     shotBlockers.splice(0, shotBlockers.length, ...composeMapShotBlockers(
       officialShotBlockers, officialMeshes, physicsMeshes.slice(0, physicsSandbox?.baseBoxCount ?? 0), [...mapMeshes],
     ));
-    runtimeMapFractureClient = new RuntimeMapFractureClient(nextWorld, fractureDebris, runtimeMapDebrisIndexes, {
-      settledSources: () => new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
-      onBrickChange: (change) => {
-        runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
-        runtimeMapBrickRenderer?.setBrick(change.index, change.value);
-        runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
-      },
-      onChangesApplied: () => syncRuntimeMapStructureVisibility(),
-    });
     for (const barrel of nextWorld.barrels) {
       const index = physicsSandbox?.addRuntimeBarrel(
         `runtime-map-barrel:${barrel.id}`,
