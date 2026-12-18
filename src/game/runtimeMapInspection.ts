@@ -26,6 +26,7 @@ export function createRuntimeMapStructureInspectionProxy(structure: RuntimeStruc
     mesh.quaternion.set(rotation.qx, rotation.qy, rotation.qz, rotation.qw);
     root.add(mesh);
   }
+  root.updateMatrixWorld(true);
   return root;
 }
 
