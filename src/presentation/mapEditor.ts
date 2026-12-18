@@ -20,7 +20,7 @@ const categoryLabels: Record<AssetCategory, string> = {
 };
 const libraryAssets = getMapEditorCatalog();
 const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
-function createProceduralStructurePreview(entry: AssetCatalogEntry): THREE.Group {
+export function createProceduralStructurePreview(entry: AssetCatalogEntry): THREE.Group {
   const profile = entry.structureProfileId ? AUTHORED_STRUCTURE_PROFILES[entry.structureProfileId] : undefined;
   if (!profile) throw new Error("Missing procedural structure profile: " + entry.id);
   const root = new THREE.Group();
@@ -1547,13 +1547,22 @@ export class MapEditor {
           continue;
         }
         const entry = ASSET_CATALOG.find((asset) => asset.id === data.assetId);
-        if (!entry?.url) throw new Error("Asset is unavailable in this build: " + data.assetId);
-        let source = this.loadedAssets.get(entry.id);
-        if (!source) {
-          source = (await this.loader.loadAsync(entry.url)).scene;
-          this.loadedAssets.set(entry.id, source);
+        if (!entry || (!entry.url && !entry.structureProfileId)) {
+          throw new Error("Asset is unavailable in this build: " + data.assetId);
         }
-        const root = source.clone(true);
+        let root: THREE.Object3D;
+        if (!entry.url && entry.structureProfileId) {
+          // Procedural structural test fixtures have no GLB, but must survive the
+          // same save → reopen workflow as ordinary Map Editor assets.
+          root = createProceduralStructurePreview(entry);
+        } else {
+          let source = this.loadedAssets.get(entry.id);
+          if (!source) {
+            source = (await this.loader.loadAsync(entry.url!)).scene;
+            this.loadedAssets.set(entry.id, source);
+          }
+          root = source.clone(true);
+        }
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
         root.scale.set(...data.scale);
