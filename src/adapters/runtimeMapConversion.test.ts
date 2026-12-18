@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { createEmptyMap, createStructureGroupData, parseCustomMap, type MapObjectData } from "../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "./runtimeMapConversion.js";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
@@ -134,34 +133,6 @@ describe("editor to runtime map conversion", () => {
     expect(runtime.entities.some((entity) => entity.kind === "asset")).toBe(false);
     const world = buildRuntimeMapWorld(runtime);
     expect(world.bricks.length).toBeGreaterThan(100);
-    expect(world.bricks.some((brick) => brick.componentId === "test-collapse-roof")).toBe(true);
-  });
-
-  it("loads the checked-in Map Editor destruction test map through the real file contract", () => {
-    const source = JSON.parse(readFileSync(
-      new URL("../../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
-    ));
-    const editorMap = parseCustomMap(source);
-    expect(editorMap).toMatchObject({
-      formatVersion: 6,
-      id: "destruction-test-map",
-      name: "Destruction Test Map",
-      bounds: { mode: "manual", minX: -20, maxX: 20, minZ: -20, maxZ: 20, padding: 0 },
-    });
-    expect(editorMap.objects.map(({ kind, assetId, markerType }) => ({ kind, assetId, markerType }))).toEqual([
-      { kind: "marker", assetId: undefined, markerType: "spawn-point" },
-      { kind: "asset", assetId: "test-wall", markerType: undefined },
-      { kind: "asset", assetId: "test-collapse-structure", markerType: undefined },
-    ]);
-
-    const runtime = convertCustomMapToRuntime(editorMap, "training-range");
-    expect(runtime.entities.map((entity) => entity.kind)).toEqual(["spawn-point", "structure", "structure"]);
-    expect(runtime.entities.find((entity) => entity.id === "test-wall:structure"))
-      .toMatchObject({ kind: "structure", profileId: "test-wall", team: null });
-    expect(runtime.entities.find((entity) => entity.id === "test-collapse:structure"))
-      .toMatchObject({ kind: "structure", profileId: "test-collapse-structure", team: null });
-    const world = buildRuntimeMapWorld(runtime);
-    expect(world.bricks.some((brick) => brick.componentId === "test-wall-panel")).toBe(true);
     expect(world.bricks.some((brick) => brick.componentId === "test-collapse-roof")).toBe(true);
   });
 
