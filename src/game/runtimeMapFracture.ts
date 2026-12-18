@@ -1,0 +1,43 @@
+import { connectedGroups, type BrickChange } from "../../shared/fracture.js";
+import type { CollapseMotion } from "../../shared/structuralSupport.js";
+
+export type RuntimeMapFractureIsland = Readonly<{
+  source: number;
+  debrisIndexes: readonly number[];
+  fall?: Readonly<{ x: number; z: number }>;
+}>;
+
+export type RuntimeMapFractureTransitions = Readonly<{
+  destroyedDebrisIndexes: readonly number[];
+  islands: readonly RuntimeMapFractureIsland[];
+}>;
+
+/** Translate authoritative runtime-map brick transitions into client debris-pool indexes. */
+export function runtimeMapFractureTransitions(
+  changes: readonly BrickChange[],
+  adjacency: readonly number[][],
+  debrisIndexes: readonly number[],
+  settledSources: ReadonlySet<number>,
+  collapses: readonly CollapseMotion[] = [],
+): RuntimeMapFractureTransitions {
+  const debrisIndex = (index: number) => debrisIndexes[index];
+  const destroyedDebrisIndexes = changes
+    .filter(({ previous, value }) => previous > 0 && value === 0)
+    .map(({ index }) => debrisIndex(index))
+    .filter((index): index is number => index !== undefined);
+  const detached = changes.filter(({ previous, value }) => previous > 0 && value < 0).map(({ index }) => index);
+  const fallByBrick = new Map(collapses.map((fall) => [fall.brick, fall]));
+  const islands = connectedGroups(detached, adjacency)
+    .filter((group) => !settledSources.has(group[0]))
+    .map((group) => {
+      const witness = group.find((index) => fallByBrick.has(index));
+      const fall = witness === undefined ? undefined : fallByBrick.get(witness);
+      return {
+        source: group[0],
+        debrisIndexes: group.map(debrisIndex).filter((index): index is number => index !== undefined),
+        ...(fall ? { fall: { x: fall.x, z: fall.z } } : {}),
+      };
+    })
+    .filter(({ debrisIndexes: indexes }) => indexes.length > 0);
+  return { destroyedDebrisIndexes, islands };
+}
