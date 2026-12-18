@@ -9,6 +9,11 @@ export type InspectionDetails = {
   diagnostics?: () => readonly string[];
   /** Allows an intentionally invisible registered proxy surface to remain inspectable. */
   allowInvisibleProxy?: boolean;
+  team?: string;
+  parentId?: string;
+  groupId?: string;
+  childObjects?: readonly string[];
+  attachedProps?: readonly string[];
 };
 
 export class WorldInspector {
