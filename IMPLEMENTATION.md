@@ -894,3 +894,13 @@ Implemented on `feature/global-unified-spawn-system`.
 - Official brick structures display a readable Structure label and report aggregate renderer limitations and current intact-brick count.
 - Barrel inspection now exposes live rigid-body mass, cylinder collider, active/held/burning/fuse state and explosive tuning. Current explosive-barrel HP remains explicitly unavailable because it is not replicated to clients.
 - Added focused tests for hierarchical inspection and authored-name conversion. CI and browser verification are pending for this commit.
+
+
+## Ordered world inspector, ownership and ragdoll coverage — 2026-12-18
+
+- Standardized the inspection report into numbered identity, ownership, relationships, transform, physics, damage, interaction, structure and ragdoll sections.
+- Preserved authored group names in runtime-map entities and exposed inherited team, parent/group membership, child entities and attached supplies.
+- Fixed barrel selection: the authored barrel GLB deliberately disables child raycasts and hides the fallback surface, so inspection now explicitly accepts the registered invisible fallback proxy. Pickup and shooting paths are unchanged.
+- Registered live local/remote soldier rigs, downed rigs, death ragdolls and targets for per-body-part inspection, including connected joints, physics state and lifetime. Added cleanup on respawn, removal, expiry and map/session changes.
+- Clarified that client barrel bodies are kinematic mirrors of server-owned dynamic bodies, and that explosive-barrel current HP is unavailable because it is not replicated.
+- Added tests for invisible proxy inspection, ragdoll identity/lifetime metadata and custom group-name conversion. CI and owner browser verification are pending for the latest commit.
