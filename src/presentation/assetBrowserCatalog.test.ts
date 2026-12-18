@@ -15,6 +15,16 @@ describe("unified asset browser catalog", () => {
       expect(mapAssets.find((asset) => asset.id === id)?.url).toBeTruthy();
     }
   });
+  it("exposes procedural destruction fixtures as placeable Map Editor building assets", () => {
+    const mapAssets = getMapEditorCatalog();
+    expect(mapAssets.find((asset) => asset.id === "test-wall")).toMatchObject({
+      name: "TEST WALL ASSET", category: "buildings", structureProfileId: "test-wall",
+    });
+    expect(mapAssets.find((asset) => asset.id === "test-collapse-structure")).toMatchObject({
+      name: "TEST COLLAPSE ASSET", category: "buildings", structureProfileId: "test-collapse-structure",
+    });
+    expect(mapAssets.find((asset) => asset.id === "test-wall")?.url).toBeUndefined();
+  });
   it("groups standard/upgraded equipment models into one Map Editor asset with selectable variants", () => {
     const mapAssets = getMapEditorCatalog();
     for (const baseId of ["ammo-crate-standard", "medical-pack-standard"]) {
