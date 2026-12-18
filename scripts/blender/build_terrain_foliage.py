@@ -37,8 +37,8 @@ def make_grass(mat):
     for _ in range(blade_count):
         angle = random.random() * math.tau
         radius = random.uniform(0.025, 0.30)
-        height = random.uniform(0.20, 0.43)
-        lean = random.uniform(0.08, 0.22)
+        height = random.uniform(0.29, 0.58)
+        lean = random.uniform(0.09, 0.24)
         width = random.uniform(0.008, 0.017)
         base_x, base_y = math.cos(angle) * radius, math.sin(angle) * radius
         side_x, side_y = -math.sin(angle), math.cos(angle)
