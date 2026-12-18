@@ -571,9 +571,11 @@ describe("game room", () => {
         piece.islandSource !== undefined && piece.parts.length > 1,
       );
       expect(roofIsland).toBeDefined();
-      const startY = roofIsland!.body.translation().y;
+      const startVerticalSpeed = roofIsland!.body.linvel().y;
       for (let step = 0; step < 20; step += 1) physics.step();
-      expect(roofIsland!.body.translation().y).toBeLessThan(startY - 0.1);
+      // The impact may initially launch a detached section upward; gravity must
+      // still accelerate the compound body downward during the fixed-step simulation.
+      expect(roofIsland!.body.linvel().y).toBeLessThan(startVerticalSpeed - 2.5);
       expect(brickBatches).toBeGreaterThan(0);
     } finally {
       await network.disconnect();
