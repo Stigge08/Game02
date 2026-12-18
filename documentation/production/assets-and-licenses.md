@@ -129,3 +129,7 @@ For the in-repository armor fit pass, append `-- art/equipment recon support` to
 3. Record the exact repository path and whether the file is loaded at runtime, editor-only or unused.
 4. Identify the code path that loads or generates the asset and any fallback behavior.
 5. Check file size, loading/performance, visual consistency and redistribution rights before replacing blockout content.
+
+### Official and custom map compatibility
+
+Assets are shared game content, not content reserved for the official maps. When creating or replacing an asset, ensure it can be placed, saved/exported and loaded through the custom-map workflow as well as included in official authored maps, wherever the asset type is supported. Include the required metadata and companion definitions (such as structural profiles, team ownership, collision, interaction points, groups or attached props) so custom-map instances retain the same gameplay behavior. If an asset type is deliberately unavailable to custom maps, document that limitation and obtain approval rather than silently making it official-only.
