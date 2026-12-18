@@ -5,6 +5,7 @@ import {
   MAX_VERTICAL_SPEED,
   type PoseMessage,
 } from "../../shared/protocol.js";
+import { clampPlayablePosition, type PlayableBounds } from "../../shared/mapMovementBounds.js";
 
 // Longest time gap that counts towards allowed movement, so a client that
 // stalls cannot bank a large teleport.
@@ -23,11 +24,10 @@ export function validatePose(
   reported: PoseMessage,
   elapsedSeconds: number,
   maxY: number = ARENA_LIMITS.maxY,
-  bounds: Readonly<{ minX: number; maxX: number; minZ: number; maxZ: number }> = ARENA_LIMITS,
+  bounds?: PlayableBounds,
 ): PoseMessage {
-  let x = clamp(reported.x, bounds.minX, bounds.maxX);
+  let { x, z } = clampPlayablePosition(reported, bounds);
   let y = clamp(reported.y, ARENA_LIMITS.minY, maxY);
-  let z = clamp(reported.z, bounds.minZ, bounds.maxZ);
 
   if (previous) {
     const seconds = clamp(elapsedSeconds, 0, MAX_ELAPSED_SECONDS);

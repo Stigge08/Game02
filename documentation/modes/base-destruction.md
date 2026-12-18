@@ -34,6 +34,7 @@ Open **Base Destruction** in Deploy or use `?mode=base-destruction` on the exist
 - The same 75% team-wide structural-loss threshold, full-team structure detachment and respawn lock apply regardless of the number or names of authored buildings. The balance board uses server-replicated totals from the selected map rather than the official six-building constants.
 - Ammo and medical supply markers can be placed and team-owned. A supply nested under a structural parent follows that building's lifecycle and becomes unavailable when the parent has no remaining integrity-bearing components.
 - Custom rooms use authored spawn points, bot-only locations, map bounds and structural geometry. Checkpoint-specific objectives are not part of this mode. A running custom map is immutable; editing requires creating another session from an updated JSON file.
+- Local horizontal movement and server pose validation use the active session's playable bounds, not the map highlighted in Deploy. Imported maps use their authored X/Z limits; the official map keeps its existing arena limits. Playable bounds are separate from physical ground and walls.
 - Only assets with authored structural profiles create structural collision. Other visual-only GLBs do not automatically become solid or destructible.
 
 ## Bot limits

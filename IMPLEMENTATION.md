@@ -1,5 +1,10 @@
 # Implementation Status
 
+## Shared world — Base Destruction movement bounds
+
+- Base Destruction uses the installed session's X/Z bounds for local movement: authored bounds on imports and the existing arena limits on official maps. Client movement and server pose validation share the X/Z clamp. The server still owns accepted poses; speed and vertical limits, physical ground and other modes are unchanged.
+- Verification: 159 tests passed across six focused suites on rerun after an initial bot aim-warning timeout. Coverage includes movement inside and at the edge of an offset map, official bounds fallback, and session switching. `npm run check` and `npm run build` passed with Vite bundling warnings. The owner confirmed the offset Base Destruction browser retest passed on the bounds worktree. This does not close the broader ground, physics, and bounds checklist.
+
 ## Custom Maps — integrated playtest candidate
 
 - The independent Deploy-readiness, objective-round reset, shared mode eligibility, and debris-visibility fixes are combined on the PR #100 baseline. Existing map formats and room capacity are unchanged.

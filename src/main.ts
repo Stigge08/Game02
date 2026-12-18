@@ -49,7 +49,7 @@ import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWN
 import { BASE_AMMO_STATIONS, BASE_AUTHORED_COLORS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, baseStationStanding, getBaseBrickAdjacency } from "../shared/baseDestruction";
 import { BASE_HQ_LADDERS, nearHqLadder } from "../shared/baseHqLadders";
 import type { BaseBuildingArt } from "./adapters/rendering/three/baseBuildingArt";
-import { ARENA_LIMITS } from "../shared/protocol";
+import { limitHorizontalMovement } from "../shared/mapMovementBounds";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../shared/playSession";
 import { getPlayMode, PlaySessionMenu } from "./presentation/playSession";
 import { TrainingMenu } from "./presentation/trainingMenu";
@@ -3137,11 +3137,12 @@ function updatePlayer(delta: number) {
   const horizontal = !artilleryView.aiming && network && id
     ? separateFromHostiles({ id, team: network.teamOf(id), x, y, z }, desired, delta, network.movementNeighbors())
     : desired;
+  const bounded = baseDestruction ? limitHorizontalMovement(player.position, horizontal, runtimeMapDefinition?.bounds) : horizontal;
   const movement = physicsPlayer.move(
     {
-      x: baseDestruction ? THREE.MathUtils.clamp(x + horizontal.x, ARENA_LIMITS.minX, ARENA_LIMITS.maxX) - x : horizontal.x,
+      x: bounded.x,
       y: player.verticalVelocity * delta,
-      z: baseDestruction ? THREE.MathUtils.clamp(z + horizontal.z, ARENA_LIMITS.minZ, ARENA_LIMITS.maxZ) - z : horizontal.z,
+      z: bounded.z,
     },
     playerHeight,
   );

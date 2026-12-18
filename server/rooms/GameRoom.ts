@@ -283,7 +283,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         this.runtimeMapDefinition
           ? Math.max(ARENA_LIMITS.maxY, Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
           : this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
-        this.runtimeMapDefinition ? this.runtimeMapDefinition.bounds : ARENA_LIMITS,
+        this.runtimeMapDefinition?.bounds,
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
