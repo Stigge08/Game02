@@ -1599,6 +1599,7 @@ let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapBarrelIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
+let runtimeMapInspectionRoots: THREE.Object3D[] = [];
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
@@ -1841,8 +1842,15 @@ function buildArena() {
   }
   worldInspector.register(brickRenderer.mesh, {
     objectId: "structure-bricks",
+    displayName: "Structure",
     materialId: "material-structure-wall",
     clonedMaterial: false,
+    diagnostics: () => [
+      "SOURCE  Official map structure renderer",
+      "RENDERING  Aggregated instanced brick mesh",
+      "INSPECTION  Individual bricks are not separate selectable objects.",
+      `INTACT BRICKS  ${bricks.snapshot().filter((brick) => brick.value > 0).length} / ${ARENA_BRICKS.length}`,
+    ],
   });
   pieceRenderer = new FracturePieceRenderer(
     scene,
@@ -1901,6 +1909,56 @@ function syncRuntimeMapStructureVisibility(): void {
     ...[...runtimeMapMeshes].filter(isObjectEffectivelyVisible));
 }
 
+function clearRuntimeMapInspection(): void {
+  for (const root of runtimeMapInspectionRoots) worldInspector.unregister(root);
+  runtimeMapInspectionRoots = [];
+}
+
+function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: ReadonlyMap<string, THREE.Object3D>): void {
+  const candidates = new Map<THREE.Object3D, { entity: RuntimeMapDefinition["entities"][number]; priority: number }>();
+  for (const entity of map.entities) {
+    if (entity.kind === "group" || entity.kind === "spawn-point") continue;
+    const root = roots.get(entity.id);
+    if (!root) continue;
+    // A structural entity shares its visual root with its asset entity; expose the richer structure.
+    const priority = entity.kind === "structure" ? 2 : 1;
+    const previous = candidates.get(root);
+    if (!previous || priority > previous.priority) candidates.set(root, { entity, priority });
+  }
+  for (const [root, { entity }] of candidates) {
+    const diagnostics: string[] = [
+      `SOURCE  Imported map: ${map.name}`,
+      `TYPE  ${entity.kind}`,
+      `POSITION  ${root.position.x.toFixed(2)}, ${root.position.y.toFixed(2)}, ${root.position.z.toFixed(2)}`,
+      `ROTATION  ${THREE.MathUtils.radToDeg(root.rotation.x).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.y).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.z).toFixed(1)}°`,
+      `SCALE  ${root.scale.x.toFixed(2)}, ${root.scale.y.toFixed(2)}, ${root.scale.z.toFixed(2)}`,
+    ];
+    if ("team" in entity) diagnostics.push(`TEAM  ${entity.team === 1 ? "Team 1" : entity.team === 2 ? "Team 2" : "Unassigned"}`);
+    if (entity.kind === "asset") diagnostics.push(`ASSET  ${entity.assetId}`, "PHYSICS  No runtime body is registered for this visual asset.");
+    if (entity.kind === "structure") {
+      const componentCount = entity.components.length;
+      const maxIntegrity = entity.components.reduce((sum, component) => sum + component.maxIntegrity, 0);
+      diagnostics.push(`PROFILE  ${entity.profileId}`, `COMPONENTS  ${componentCount}`,
+        `MAX STRUCTURAL INTEGRITY  ${maxIntegrity.toFixed(0)}`,
+        "PHYSICS  Structural collision is represented by server-owned static component colliders.");
+    }
+    if (entity.kind === "supply") diagnostics.push(`SUPPLY  ${entity.supplyType} / ${entity.variant}`,
+      "PHYSICS  No independent dynamic body is registered for this supply visual.");
+    if (entity.kind === "objective") diagnostics.push(`CAPTURE RADIUS  ${entity.radius.toFixed(2)} m`,
+      `OCCUPANCY HEIGHT  ${entity.occupancyHeight.toFixed(2)} m`,
+      "PHYSICS  Gameplay capture volume; visual marker only.");
+    worldInspector.register(root, {
+      objectId: entity.id,
+      displayName: entity.name?.trim() || (entity.kind === "structure" ? "Structure" :
+        entity.kind === "asset" ? entity.assetId : entity.kind === "supply" ? `${entity.supplyType} supply` : "Objective"),
+      materialId: entity.kind === "structure" ? "runtime-structure-components" : "runtime-map-visual",
+      clonedMaterial: false,
+      diagnostics: () => diagnostics,
+    });
+    runtimeMapInspectionRoots.push(root);
+  }
+}
+
 function clearRuntimeMapBarrelBodies(): void {
   if (!physicsSandbox) return;
   for (const index of [...runtimeMapBarrelIndexes].sort((a, b) => b - a)) {
@@ -1935,6 +1993,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
   runtimeMapDebrisIndexes = [];
   if (!map) {
+    clearRuntimeMapInspection();
+    clearRuntimeMapInspection();
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapWorld = undefined;
@@ -1966,8 +2026,10 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       nextScene.dispose();
       return;
     }
+    clearRuntimeMapInspection();
     runtimeMapScene?.dispose();
     runtimeMapScene = nextScene;
+    registerRuntimeMapInspection(map, nextScene.roots);
     runtimeMapWorld = nextWorld;
     for (const object of officialMapObjects) object.visible = false;
     baseBuildingArt?.setVisible(false);
@@ -4070,7 +4132,12 @@ function animate(now: number) {
       const details = worldInspector.inspect(camera);
       inspectionReadout.hidden = false;
       inspectionReadout.textContent = details
-        ? `OBJECT  ${details.objectId}\nMATERIAL  ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`
+        ? [
+          `OBJECT  ${details.displayName ?? details.objectId}`,
+          `ID  ${details.objectId}`,
+          `MATERIAL  ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`,
+          ...(details.diagnostics?.() ?? []),
+        ].join("\\n")
         : "NO WORLD OBJECT";
     }
   }
