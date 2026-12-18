@@ -3880,7 +3880,7 @@ browserInput = new BrowserInputAdapter(
     browserInput.keys.delete(CONTROL_CODES.crouchLeft);
     browserInput.keys.delete(CONTROL_CODES.crouchRight);
     worldInspector.setHeld(true);
-    exportCurrentInspection();
+    if (!event.repeat) exportCurrentInspection();
     return;
   }
   if (playerHealth.dead && !locallyDowned) return;
