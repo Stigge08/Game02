@@ -11,7 +11,7 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 - Map Editor files use format version 7. The optional `terrain` field stores a validated engine-neutral heightfield; versions 1–6 migrate without terrain and retain the existing flat ground. Terrain round-trips through parsing, export/save snapshots and editor undo/redo state.
 - The Map Editor renders authored heightfields as indexed Three.js meshes using the shared Z-major sample layout. For terrain maps it hides the legacy flat plane and editor grid; legacy maps still use the original 500 × 500 flat plane.
 - Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. Height sculpting and per-sample material painting are implemented; layered PBR texture blending remains future work.
-- Runtime custom maps carry validated optional terrain alongside bounds and entities.
+- Runtime custom maps carry validated optional terrain alongside bounds and entities. A shared Three.js terrain material adapter now packs authored weights into GPU splat textures and blends the five terrain palette channels per pixel in the terrain shader; the same adapter is used by editor and runtime.
 - The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime conversion, server/client physics and terrain rendering are integrated; M1 performance and in-game multiplayer verification remain outstanding.
 - Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
 - The Map Editor stores terrain in history, dirty-state snapshots, new/open/save and undo/redo.
@@ -56,7 +56,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Use deterministic, bounded brush operations. Include terrain in undo/redo, dirty-state checks, map reset, save/open and generated-map replacement.
 - [x] Keep object placement/support rays aware of the terrain surface; markers and assets settle on the actual terrain surface rather than Y=0.
 - [x] Add per-sample normalized material blend weights and a radial material paint brush with undo/redo and save/export persistence.
-- [ ] Import Blender-authored seamless PBR texture sets and blend them with a GPU splat map; preserve the material-weight data contract.
+- [x] Pack terrain material weights into a GPU splat map and blend material channels in the shared editor/runtime terrain shader.\n- [ ] Replace the temporary palette-color shader inputs with Blender-authored seamless PBR texture sets (albedo, normal and roughness), retaining the same splat-map contract.
 - [ ] Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
 
 ### 3. Shared client/server runtime and collision

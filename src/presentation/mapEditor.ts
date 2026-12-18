@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, MAP_TERRAIN_MATERIALS, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
+import { createTerrainSplatMaterial, updateTerrainSplatMaterial } from "../adapters/rendering/three/terrainMaterial.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -26,22 +27,15 @@ const libraryAssets = getMapEditorCatalog();
 const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
 export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["terrain"]>): THREE.BufferGeometry {
   const positions = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
-  const colors = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
-  const palette = [0x788b55, 0x806447, 0x777a78, 0xb9a477, 0xd7e0e5].map((hex) => new THREE.Color(hex));
-  const baseMaterialIndex = MAP_TERRAIN_MATERIALS.indexOf(terrain.materialId);
-  const materialWeights = terrain.materialWeights;
+  const uvs = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 2);
   for (let z = 0; z < terrain.resolutionZ; z++) {
     for (let x = 0; x < terrain.resolutionX; x++) {
       const index = z * terrain.resolutionX + x;
       positions[index * 3] = terrain.originX + x / (terrain.resolutionX - 1) * terrain.width;
       positions[index * 3 + 1] = terrain.heights[index];
       positions[index * 3 + 2] = terrain.originZ + z / (terrain.resolutionZ - 1) * terrain.depth;
-      for (let channel = 0; channel < palette.length; channel += 1) {
-        const weight = materialWeights ? materialWeights[index * palette.length + channel] / 255 : (channel === baseMaterialIndex ? 1 : 0);
-        colors[index * 3] += palette[channel].r * weight;
-        colors[index * 3 + 1] += palette[channel].g * weight;
-        colors[index * 3 + 2] += palette[channel].b * weight;
-      }
+      uvs[index * 2] = x / (terrain.resolutionX - 1);
+      uvs[index * 2 + 1] = z / (terrain.resolutionZ - 1);
     }
   }
   const indices: number[] = [];
@@ -56,7 +50,7 @@ export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["ter
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
@@ -396,16 +390,14 @@ export class MapEditor {
     }
     const geometry = createMapTerrainGeometry(terrain);
     if (!this.terrainMesh) {
-      this.terrainMesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-        color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0,
-      }));
+      this.terrainMesh = new THREE.Mesh(geometry, createTerrainSplatMaterial(this.map.terrain!, "standard"));
       this.terrainMesh.name = "editor-authored-terrain";
       this.terrainMesh.receiveShadow = true;
       this.scene.add(this.terrainMesh);
     } else {
       this.terrainMesh.geometry.dispose();
       this.terrainMesh.geometry = geometry;
-      (this.terrainMesh.material as THREE.MeshStandardMaterial).color.set(0xffffff);
+      updateTerrainSplatMaterial(this.terrainMesh.material as THREE.MeshStandardMaterial, this.map.terrain!);
     }
   }
 

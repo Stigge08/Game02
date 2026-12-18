@@ -1114,3 +1114,12 @@ Implemented on `feature/global-unified-spawn-system`.
 - Editor and runtime terrain meshes render the same per-vertex blend colors. Mesh builders read packed weights directly to avoid per-vertex temporary array allocations. This is the data/rendering foundation for PBR splat-map texture blending; actual texture assets and GPU texture blending are not yet implemented.
 - Focused shared and runtime mesh tests, type-check and production build passed on commit d04ef67dba882808cbda193eed263a2c9b535e93.
 - Remaining owner checks: paint several materials on a custom map, save/reload/export/import, verify undo/redo and compare editor/runtime appearance. M1 performance and two-client terrain collision checks remain outstanding.
+
+
+## GPU terrain splat-map foundation — 2026-12-18
+
+- Added a shared Three.js terrain material adapter used by both the Map Editor and runtime terrain renderer.
+- Authored per-sample weights are packed into two bounded RGBA DataTextures (four channels plus the fifth channel) and sampled in the terrain fragment shader. Weight interpolation now happens per pixel rather than being limited to terrain vertex-color interpolation.
+- Splat textures are updated in place when brush painting changes the map, avoiding per-stamp texture allocation. The runtime keeps the existing toon material style; the editor uses its standard material style.
+- This step still blends the existing five palette colors. Blender-authored PBR albedo/normal/roughness texture assets and their texture-library loading are the next step; this is not yet the final textured terrain.
+- Focused tests cover splat packing, shader injection, texture reuse during paint updates, and runtime terrain geometry. 

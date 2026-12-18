@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
 import { buildRuntimeMapScene, createRuntimeTerrainMesh } from "./runtimeMapScene.js";
+import { createTerrainSplatMaterial, updateTerrainSplatMaterial } from "./terrainMaterial.js";
 import { RuntimeMapBuildingArt } from "./runtimeMapBuildingArt.js";
 import { buildRuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
 import type { RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
@@ -28,8 +29,22 @@ describe("runtime map scene", () => {
     expect(mesh.geometry.getAttribute("position").count).toBe(9);
     expect(mesh.geometry.index?.count).toBe(24);
     expect(mesh.geometry.getAttribute("position").getY(4)).toBe(2);
-    expect(mesh.geometry.getAttribute("color").count).toBe(9);
-    expect(mesh.material).toMatchObject({ vertexColors: true });
+    expect(mesh.geometry.getAttribute("uv").count).toBe(9);
+    expect(mesh.material).toMatchObject({ type: "MeshToonMaterial" });
+    const terrainMaterial = mesh.material as THREE.MeshToonMaterial;
+    const splat = terrainMaterial.userData.terrainSplatMap as THREE.DataTexture;
+    expect(splat.image.width).toBe(3);
+    expect(splat.image.height).toBe(3);
+    expect(Array.from(splat.image.data.slice(4, 8))).toEqual([0, 255, 0, 0]);
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "#include <common>\nvoid main() {\n#include <begin_vertex>\n}", fragmentShader: "#include <common>\nvoid main() {\n#include <color_fragment>\n}" };
+    terrainMaterial.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain("vTerrainMaterialUv = uv;");
+    expect(shader.fragmentShader).toContain("terrainSplatExtra");
+    expect(shader.fragmentShader).toContain("terrainMaterialColor4");
+    expect(shader.uniforms.terrainSplatMap.value).toBe(splat);
+    updateTerrainSplatMaterial(terrainMaterial, { ...paintedTerrain, materialWeights: Array.from({ length: 45 }, (_, index) => index % 5 === 2 ? 255 : 0) });
+    expect(terrainMaterial.userData.terrainSplatMap).toBe(splat);
+    expect(Array.from(splat.image.data.slice(4, 8))).toEqual([0, 0, 255, 0]);
     expect(mesh.geometry.getAttribute("normal").getY(4)).toBeGreaterThan(0);
     const scene = new THREE.Scene();
     const built = await buildRuntimeMapScene(runtime, scene, {} as GLTFLoader);
@@ -37,7 +52,11 @@ describe("runtime map scene", () => {
     expect(scene.getObjectByName("runtime-map-ground")).toBeUndefined();
     built.dispose();
     mesh.geometry.dispose();
-    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material.dispose());
+    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => {
+      const textures = material.userData.terrainSplatTextures as THREE.Texture[] | undefined;
+      textures?.forEach((texture) => texture.dispose());
+      material.dispose();
+    });
     expect(scene.children).toHaveLength(0);
   });
   it("builds team structures with their authored yaw and component visibility", async () => {
