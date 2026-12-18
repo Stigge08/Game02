@@ -557,7 +557,12 @@ describe("game room", () => {
         await wait(150);
       }
       expect(shotEffects.some(({ kind }) => kind === "firearm-launch")).toBe(true);
-      expect(local.bricks.isIntact(wallBrick!.index)).toBe(false);
+      expect(local.bricks.isIntact(wallBrick!.index), JSON.stringify({
+        target: { index: wallBrick!.index, position: wallBrick!.position },
+        projectileEnds: shotEffects.filter((effect) => effect.kind === "firearm").map((effect) => effect.end),
+        damagedWallBricks: local.bricks.snapshot().filter(({ index }) =>
+          local.bricks.bricks[index].componentId === "test-wall-panel"),
+      })).toBe(false);
       await expect.poll(() => debris.size).toBeGreaterThan(0);
       await expect.poll(() => fractureMessages).toBeGreaterThan(0);
       renderer.update(debris.values());
