@@ -904,3 +904,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Registered live local/remote soldier rigs, downed rigs, death ragdolls and targets for per-body-part inspection, including connected joints, physics state and lifetime. Added cleanup on respawn, removal, expiry and map/session changes.
 - Clarified that client barrel bodies are kinematic mirrors of server-owned dynamic bodies, and that explosive-barrel current HP is unavailable because it is not replicated.
 - Added tests for invisible proxy inspection, ragdoll identity/lifetime metadata and custom group-name conversion. CI and owner browser verification are pending for the latest commit.
+
+
+### World inspector JSON export — 2026-12-18
+
+- Added a Ctrl export chord while inspecting: hold **I** and press Ctrl to download a timestamped JSON file. Ctrl+I also works if Ctrl is pressed first. The chord consumes Ctrl only during inspection, preserving its normal crouch behavior otherwise.
+- Added a versioned JSON snapshot containing the exact ordered inspector report and structured object identity, material, team, hierarchy/relationships and live diagnostics. The UI and export share the same report formatter.
+- Added focused tests for JSON round-trip, report parity, live diagnostics and explicit null/empty values for unavailable metadata. Browser download and in-game shortcut verification remain pending.

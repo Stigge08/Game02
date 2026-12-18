@@ -42,6 +42,7 @@ import { composeMapShotBlockers, findPickupTarget } from "./game/pickupTarget";
 import { resolveServerBoxActive } from "./game/serverBoxVisibility";
 import { primaryClickAction } from "./game/heldObjectControls";
 import { WorldInspector } from "./game/worldInspector";
+import { createInspectionExport, formatInspectionReport } from "./game/inspectionExport";
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
 import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
@@ -3605,6 +3606,32 @@ function clearInspection() {
   inspectionReadout.textContent = "";
 }
 
+function exportCurrentInspection() {
+  const details = worldInspector.inspect(camera);
+  if (!details) {
+    setToast("NO WORLD OBJECT TO EXPORT");
+    return;
+  }
+  try {
+    const exported = createInspectionExport(details);
+    const safeName = exported.object.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "object";
+    const timestamp = exported.exportedAt.replace(/[:.]/g, "-");
+    const blob = new Blob([`${JSON.stringify(exported, null, 2)}\n`], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `inspection-${safeName}-${timestamp}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setToast(`INSPECTION EXPORTED: ${link.download}`, 3);
+  } catch (error: unknown) {
+    console.error("Could not export world inspection", error);
+    setToast("INSPECTION EXPORT FAILED");
+  }
+}
+
 browserInput = new BrowserInputAdapter(
   canvas,
   playButton,
@@ -3776,6 +3803,13 @@ browserInput = new BrowserInputAdapter(
     browserInput.keys.delete(event.code);
     return;
   }
+  if (worldInspector.isHeld &&
+      (event.code === CONTROL_CODES.crouchLeft || event.code === CONTROL_CODES.crouchRight)) {
+    event.preventDefault();
+    browserInput.keys.delete(event.code);
+    if (!event.repeat) exportCurrentInspection();
+    return;
+  }
   if (event.code === CONTROL_CODES.deployMenu && scoreboard.isVisible && game.classList.contains("menu-open")) {
     event.preventDefault();
     scoreboard.hide();
@@ -3841,6 +3875,14 @@ browserInput = new BrowserInputAdapter(
   if (handleRespawnShortcut(event, locallyDowned && downedPresentation.promptVisible && !game.classList.contains("menu-open"),
     requestEarlyRespawn)) return;
   if (!pointerLocked || !gameplayReady()) return;
+  if (event.code === CONTROL_CODES.inspect && event.ctrlKey) {
+    event.preventDefault();
+    browserInput.keys.delete(CONTROL_CODES.crouchLeft);
+    browserInput.keys.delete(CONTROL_CODES.crouchRight);
+    worldInspector.setHeld(true);
+    exportCurrentInspection();
+    return;
+  }
   if (playerHealth.dead && !locallyDowned) return;
   if (event.code === CONTROL_CODES.benchmark && !event.repeat) {
     if (performanceMonitor.isBenchmarking) {
@@ -4232,20 +4274,7 @@ function animate(now: number) {
       const details = worldInspector.inspect(camera);
       inspectionReadout.hidden = false;
       inspectionReadout.textContent = details
-        ? [
-          "1. IDENTITY",
-          `   Name: ${details.displayName ?? details.objectId}`,
-          `   ID: ${details.objectId}`,
-          `   Material: ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`,
-          "2. OWNERSHIP",
-          `   Team: ${details.team ?? "Unassigned / unavailable"}`,
-          "3. RELATIONSHIPS",
-          `   Parent: ${details.parentId ?? "None"}`,
-          `   Group: ${details.groupId ?? "None"}`,
-          `   Child objects: ${details.childObjects?.length ? details.childObjects.join(", ") : "None"}`,
-          `   Attached props: ${details.attachedProps?.length ? details.attachedProps.join(", ") : "None"}`,
-          ...(details.diagnostics?.() ?? []),
-        ].join("\n")
+        ? formatInspectionReport(details).join("\n")
         : "NO WORLD OBJECT";
     }
   }
