@@ -116,6 +116,26 @@ describe("editor to runtime map conversion", () => {
       .toMatchObject({ kind: "structure", profileId: "radar-hq", team: 2 });
   });
 
+  it("converts procedural test fixtures directly into structural runtime entities", () => {
+    const map = createEmptyMap("Procedural destruction tests");
+    map.objects.push(
+      spawn("range-spawn"),
+      { id: "test-wall", kind: "asset", assetId: "test-wall", position: [-5, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "test-collapse", kind: "asset", assetId: "test-collapse-structure", position: [5, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    const structures = runtime.entities.filter((entity) => entity.kind === "structure");
+    expect(structures).toHaveLength(2);
+    expect(structures[0]).toMatchObject({ id: "test-wall:structure", profileId: "test-wall", team: null });
+    expect(structures[1]).toMatchObject({ id: "test-collapse:structure", profileId: "test-collapse-structure", team: null });
+    expect(structures[0].kind === "structure" ? structures[0].components : []).toHaveLength(1);
+    expect(structures[1].kind === "structure" ? structures[1].components.map(({ kind }) => kind) : []).toEqual(["wall", "wall", "roof"]);
+    expect(runtime.entities.some((entity) => entity.kind === "asset")).toBe(false);
+    const world = buildRuntimeMapWorld(runtime);
+    expect(world.bricks.length).toBeGreaterThan(100);
+    expect(world.bricks.some((brick) => brick.componentId === "test-collapse-roof")).toBe(true);
+  });
+
   it("preserves organizational group hierarchy and inherited spawn ownership", () => {
     const map = createEmptyMap("Nested checkpoint");
     map.objects.push(
