@@ -1208,3 +1208,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Lifted the exposed thatch/soil albedo to a warmer mid-brown so remaining gaps do not read as black holes in the in-game view.
 - Updated the grass profile identifier and manifest contract test only. Other terrain materials, runtime shader, geometry and map data are unchanged.
 - Blender regeneration, automated tests, CI and owner visual review remain pending.
+
+
+## Grass spot-pattern removal — 2026-12-18
+
+- Removed the cellular distance-field turf crowns and their circular crown highlights, which created round green spots in the gameplay view.
+- Replaced them with continuous turf coverage shaped by overlapping periodic noise fields. Blade fans are distributed across the grassy surface rather than concentrated at circular crown centres, increasing blade coverage while retaining warm, limited thatch gaps.
+- Updated the grass profile identifier, manifest contract test and authoring documentation. Other materials, runtime shader, geometry and map data are unchanged.
+- Blender regeneration, automated tests, CI and in-game verification are pending.

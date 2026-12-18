@@ -177,20 +177,20 @@ def add_physical_surface_details(material_id, rgb, height, roughness, rng, grass
     """Paint actual blade and stone silhouettes into the seamless texture maps."""
     size = rgb.shape[0]
     if material_id == "grass":
-        # Place blade fans on the turf crowns rather than scattering them over bare soil.
+        # Distribute blade fans across the continuous grassy surface, not at
+        # cellular crown centres. This removes the round, polka-dot turf motif.
         if grass_coverage is not None:
-            crown_y, crown_x = np.nonzero(grass_coverage > 0.45)
+            grass_y, grass_x = np.nonzero(grass_coverage > 0.45)
         else:
-            crown_y = crown_x = None
-        # Distinct, less repetitive fans: fewer crowns carry more of the visible blade detail.
-        for _ in range(420):
-            if crown_x is not None and crown_x.size:
-                candidate = int(rng.integers(0, crown_x.size))
-                cx, cy = int(crown_x[candidate]), int(crown_y[candidate])
+            grass_y = grass_x = None
+        for _ in range(760):
+            if grass_x is not None and grass_x.size:
+                candidate = int(rng.integers(0, grass_x.size))
+                cx, cy = int(grass_x[candidate]), int(grass_y[candidate])
             else:
                 cx = int(rng.integers(0, size))
                 cy = int(rng.integers(0, size))
-            count = int(rng.integers(4, 9))
+            count = int(rng.integers(3, 7))
             for _blade in range(count):
                 angle = float(rng.uniform(-math.pi, math.pi))
                 length = float(rng.uniform(size * 0.015, size * 0.039))
@@ -249,21 +249,14 @@ def build_maps(material_id, settings, size, output_dir):
     base = np.asarray(settings["base"], dtype=np.float32)
 
     if material_id == "grass":
-        # Temperate field grass: separated turf crowns, exposed thatch/soil and
-        # broad, irregular coverage. Distances are in cellular feature-space;
-        # at an 8 m tile this produces clumps roughly 10-20 cm across.
-        tuft_nearest, _ = periodic_cellular(size, 38, rng)
-        tuft_radius = np.clip((0.58 - tuft_nearest) / 0.34, 0.0, 1.0)
-        tuft_coverage = tuft_radius * tuft_radius * (3.0 - 2.0 * tuft_radius)
-
-        # Broad density fields break up the evenly spaced cellular crowns into
-        # irregular patches. Sparse zones retain low turf and thatch rather than
-        # becoming uniformly black gaps.
-        patch_field = macro * 0.68 + mottling * 0.32
-        patch_density = np.clip((patch_field - 0.34) / 0.42, 0.0, 1.0)
+        # Continuous temperate turf with broad, noise-shaped density variation.
+        # Avoid cellular distance fields here: their circular influence zones
+        # produce the round green spots visible in the previous in-game result.
+        patch_field = macro * 0.46 + mottling * 0.30 + medium * 0.24
+        patch_density = np.clip((patch_field - 0.32) / 0.48, 0.0, 1.0)
         patch_density = patch_density * patch_density * (3.0 - 2.0 * patch_density)
-        tuft_coverage *= 0.66 + patch_density * 0.34
-        tuft_coverage *= np.clip(0.94 + medium * 0.10, 0.86, 1.0)
+        tuft_coverage = 0.78 + patch_density * 0.18
+        tuft_coverage *= np.clip(0.96 + fine * 0.06, 0.90, 1.0)
 
         # Fine directional leaf rhythm is deliberately subtle; individual blades
         # are also stamped below so the albedo does not depend on noise alone.
@@ -297,18 +290,15 @@ def build_maps(material_id, settings, size, output_dir):
             + turf_tone * tuft_coverage[..., None]
             + dry_tone[None, None, :] * dry_fleck[..., None] * 0.42
         )
-        # A brighter crown and darker perimeter give each tuft a readable shape.
-        crown = np.clip((0.22 - tuft_nearest) / 0.22, 0.0, 1.0)
-        crown_light = np.stack((1.04 + crown * 0.10, 1.06 + crown * 0.10, 0.92 + crown * 0.05), axis=-1)
-        grass_albedo = np.clip(grass_albedo * crown_light, 0.0, 1.0)
-
+        # No circular crown highlights: keep the base turf continuous and let
+        # the overlapping blade silhouettes provide the readable grass detail.
         height = ((macro - 0.5) * 0.040 + (mottling - 0.5) * 0.018
                   + tuft_coverage * 0.030 + blade_rhythm * 0.010
                   + broad_leaf * 0.008 + (grain - 0.5) * 0.004)
         variation = 0.84 + macro * 0.22 + mottling * 0.14
         tint = np.ones((size, size, 3), dtype=np.float32)
         rough_detail = tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
-        profile = "v5-dense-grass-reduced-exposed-soil"
+        profile = "v6-continuous-turf-overlapping-blade-detail"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)
