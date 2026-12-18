@@ -66,7 +66,7 @@ import {
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
-import { applyRuntimeMapFractureUpdate } from "./game/runtimeMapFracture.js";
+import { applyRuntimeMapFractureUpdate, spawnRuntimeMapFracture } from "./game/runtimeMapFracture.js";
 import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
@@ -838,7 +838,7 @@ network = serverUrl
             runtimeMapBrickRenderer?.setBrick(change.index, change.value);
             runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
           }
-          spawnRuntimeMapFracture(applied.transitions, fractureImpact);
+          spawnRuntimeMapFracture(fractureDebris, applied.transitions, fractureImpact);
           if (applied.changes.length) syncRuntimeMapStructureVisibility();
           return;
         }
@@ -868,7 +868,7 @@ network = serverUrl
           // State patches are sufficient to recover destroyed chips and detached islands
           // if the separate fracture message is delayed, dropped or lacks transition data.
           // The integrity gate prevents the later message from spawning duplicates.
-          spawnRuntimeMapFracture(applied.transitions);
+          spawnRuntimeMapFracture(fractureDebris, applied.transitions);
           if (applied.changes.length) syncRuntimeMapStructureVisibility();
           return;
         }
@@ -2231,20 +2231,6 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     }
     spawnTargetRigs();
     throw error;
-  }
-}
-
-/** Spawn visual/physical debris for transitions accepted by the runtime-map integrity gate. */
-function spawnRuntimeMapFracture(
-  transitions: ReturnType<typeof applyRuntimeMapFractureUpdate>["transitions"],
-  impact?: FractureImpactPort,
-): void {
-  if (!fractureDebris) return;
-  if (transitions.destroyedDebrisIndexes.length) {
-    fractureDebris.spawnDestroyed(transitions.destroyedDebrisIndexes, impact);
-  }
-  for (const island of transitions.islands) {
-    fractureDebris.spawnIsland(island.debrisIndexes, impact, island.fall);
   }
 }
 
