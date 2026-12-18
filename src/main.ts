@@ -70,6 +70,7 @@ import { runtimeMapFractureTransitions } from "./game/runtimeMapFracture.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
+import { RuntimeMapBuildingArt } from "./adapters/rendering/three/runtimeMapBuildingArt.js";
 import { BrickRenderer } from "./adapters/rendering/three/fractureRenderer.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
@@ -424,7 +425,10 @@ network = serverUrl
           }
           removeRagdoll(target.id);
         }
-        for (const change of runtimeMapWorld?.integrity.restore([]) ?? []) runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+        for (const change of runtimeMapWorld?.integrity.restore([]) ?? []) {
+          runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+          runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
+        }
         for (const collider of runtimeMapColliders) collider.setEnabled(true);
         syncRuntimeMapStructureVisibility();
         spawnTargetRigs();
@@ -825,7 +829,10 @@ network = serverUrl
         if (runtimeMapWorld) {
           for (const update of updates) runtimeMapColliders[update.index]?.setEnabled(update.value > 0);
           const changes = runtimeMapWorld.integrity.assign(updates);
-          for (const change of changes) runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+          for (const change of changes) {
+            runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+            runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
+          }
           const now = performance.now();
           const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
           const impact = impacts.at(-1);
@@ -1621,6 +1628,7 @@ let runtimeMapWorld: RuntimeMapWorld | undefined;
 let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
 let runtimeMapBrickRenderer: BrickRenderer | undefined;
+let runtimeMapBuildingArt: RuntimeMapBuildingArt | undefined;
 let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapBarrelIndexes: number[] = [];
@@ -2040,11 +2048,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   clearRuntimeMapBarrelBodies();
   if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
   runtimeMapDebrisIndexes = [];
+  runtimeMapBuildingArt?.dispose();
+  runtimeMapBuildingArt = undefined;
   runtimeMapBrickRenderer?.dispose();
   runtimeMapBrickRenderer = undefined;
   if (!map) {
     clearRuntimeMapInspection();
     clearRuntimeMapInspection();
+    runtimeMapBuildingArt?.dispose();
+    runtimeMapBuildingArt = undefined;
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
     runtimeMapBrickRenderer?.dispose();
@@ -2089,6 +2101,9 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
       (materialId) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295,
       brickRenderer?.mesh.material ?? toonMaterial(0xffffff),
       brickRenderer?.paneMesh?.material ?? toonMaterial(0xffffff, { transparent: true, opacity: 0.42, depthWrite: false }),
+    );
+    runtimeMapBuildingArt = new RuntimeMapBuildingArt(
+      scene, map, nextWorld, nextScene, toonMaterial, (index) => nextWorld.integrity.isIntact(index),
     );
     for (const components of nextScene.structuralComponents.values()) {
       for (const component of components.values()) component.visible = false;
