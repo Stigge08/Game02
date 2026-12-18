@@ -4,6 +4,7 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
 import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
 import "./mapEditor.css";
 
@@ -19,6 +20,23 @@ const categoryLabels: Record<AssetCategory, string> = {
 };
 const libraryAssets = getMapEditorCatalog();
 const vectorTuple = (value: { x: number; y: number; z: number }): [number, number, number] => [value.x, value.y, value.z];
+function createProceduralStructurePreview(entry: AssetCatalogEntry): THREE.Group {
+  const profile = entry.structureProfileId ? AUTHORED_STRUCTURE_PROFILES[entry.structureProfileId] : undefined;
+  if (!profile) throw new Error("Missing procedural structure profile: " + entry.id);
+  const root = new THREE.Group();
+  root.name = entry.id;
+  for (const component of profile.components) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...component.size),
+      new THREE.MeshToonMaterial({ color: component.kind === "roof" ? "#777f7b" : "#929b91" }));
+    mesh.name = component.id;
+    mesh.position.set(...component.position);
+    mesh.rotation.set(0, component.yaw ?? 0, component.roll ?? 0);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  return root;
+}
 
 export class MapEditor {
   private readonly root = document.createElement("section");
@@ -348,8 +366,8 @@ export class MapEditor {
     try {
       let source = this.loadedAssets.get(entry.id);
       if (!source) {
-        const gltf = await this.loader.loadAsync(entry.url!);
-        source = gltf.scene;
+        const gltf = entry.url ? await this.loader.loadAsync(entry.url) : undefined;
+        source = gltf?.scene ?? createProceduralStructurePreview(entry);
         this.loadedAssets.set(entry.id, source);
       }
       if (this.disposed || this.previewEntry?.id !== entry.id) return;
@@ -386,8 +404,8 @@ export class MapEditor {
     try {
       let source = this.loadedAssets.get(entry.id);
       if (!source) {
-        const gltf = await this.loader.loadAsync(entry.url);
-        source = gltf.scene;
+        const gltf = entry.url ? await this.loader.loadAsync(entry.url) : undefined;
+        source = gltf?.scene ?? createProceduralStructurePreview(entry);
         this.loadedAssets.set(entry.id, source);
       }
       if (this.disposed) return;
