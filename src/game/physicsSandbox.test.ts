@@ -19,6 +19,9 @@ describe("physics sandbox", () => {
     const sandbox = await createPhysicsSandbox([], [], { terrain });
     try {
       expect(sandbox.terrainCollider?.shape.type).toBe(RAPIER.ShapeType.HeightField);
+      // Rapier counts grid cells; the provided matrix contains vertices.
+      expect((sandbox.terrainCollider!.shape as RAPIER.Heightfield).nrows).toBe(2);
+      expect((sandbox.terrainCollider!.shape as RAPIER.Heightfield).ncols).toBe(2);
       expect(sandbox.groundColliders).toHaveLength(4);
 
       const terrainRay = new RAPIER.Ray({ x: 0, y: 5, z: 0 }, { x: 0, y: -1, z: 0 });

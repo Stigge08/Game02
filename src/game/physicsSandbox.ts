@@ -115,8 +115,8 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
       this.groundColliders.push(...createGroundOutsideTerrain(this.world, terrain));
       this.terrainCollider = this.world.createCollider(
         RAPIER.ColliderDesc.heightfield(
-          terrain.resolutionZ,
-          terrain.resolutionX,
+          terrain.resolutionZ - 1,
+          terrain.resolutionX - 1,
           mapTerrainHeightsForRapier(terrain),
           { x: terrain.width, y: 1, z: terrain.depth },
         ).setTranslation(terrain.originX + terrain.width / 2, 0, terrain.originZ + terrain.depth / 2),

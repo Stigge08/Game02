@@ -14,7 +14,7 @@ import {
 } from "../presentation/mapEditorData.js";
 import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode, RuntimeMapTransform } from "../../shared/runtimeMap.js";
 import { RUNTIME_MAP_LIMITS, validateRuntimeMap } from "../../shared/runtimeMap.js";
-import { sampleMapTerrainHeight, type MapTerrainData } from "../../shared/mapTerrain.js";
+
 import { validateRuntimeMapEligibility } from "../../shared/runtimeMapEligibility.js";
 
 const encoder = new TextEncoder();
@@ -70,10 +70,6 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
     }
   }
 
-  if (map.terrain) {
-    for (let index = 0; index < entities.length; index += 1) entities[index] = applyTerrainElevation(entities[index], map.terrain);
-  }
-
   const definition: RuntimeMapDefinition = {
     formatVersion: 1,
     id: map.id,
@@ -89,24 +85,6 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
     throw new Error("Converted map exceeds the configured size limit. Remove objects or shorten labels before testing it in Deploy.");
   }
   return definition;
-}
-
-/** Adds sampled ground elevation to each world-space entity anchor before runtime use. */
-function applyTerrainElevation(entity: RuntimeMapEntity, terrain: MapTerrainData): RuntimeMapEntity {
-  const heightAt = (x: number, z: number): number => {
-    const height = sampleMapTerrainHeight(terrain, x, z);
-    if (height === undefined) throw new Error(`Map entity "${entity.id}" is outside the authored terrain footprint and has no ground height.`);
-    return height;
-  };
-  const elevate = (position: readonly [number, number, number]): readonly [number, number, number] =>
-    [position[0], position[1] + heightAt(position[0], position[2]), position[2]];
-  if ("transform" in entity) return { ...entity, transform: { ...entity.transform, position: elevate(entity.transform.position) } };
-  if (entity.kind === "spawn-point") return { ...entity, spawn: { ...entity.spawn, position: {
-    x: entity.spawn.position.x, y: entity.spawn.position.y + heightAt(entity.spawn.position.x, entity.spawn.position.z),
-    z: entity.spawn.position.z,
-  } } };
-  if (entity.kind === "objective") return { ...entity, position: elevate(entity.position) };
-  return entity;
 }
 
 function resolveStructuralParentId(objects: readonly MapObjectData[], parentId?: string): string | undefined {
