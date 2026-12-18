@@ -1260,3 +1260,9 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added Blender-first source generation for the original grass, rock and bush prototypes and a `npm run terrain:foliage` command. Grass blades were refined into narrow, individually tapered forms to avoid the rounded mushroom-like tuft silhouette. Rock and bush instances cast and receive the existing scene shadows; grass remains shadowless for performance. The source scene and GLB are generated locally and are not yet committed in this change.
 - Added deterministic placement, material eligibility, slope rejection and exclusion tests; kept legacy official maps without heightfields on their existing ground path.
 - Verification pending: run `npm run terrain:foliage`, inspect/commit the generated `.blend` and GLB, restart Vite, then run focused tests, `npm run check` and `npm run build`. In-game density, visual quality and M1 frame-time profiling remain owner playtests.
+
+
+## Terrain shrub silhouette refinement — 2026-12-18
+
+- Replaced the rounded cluster-of-spheres bush prototype with an airy, low-poly branching shrub: seven outward-fanning woody stems, forked secondary twigs and individually pointed leaflets with visible gaps. This removes the mushroom-cap silhouette while retaining the existing `terrain-bush` mesh contract and deterministic Blender generation.
+- The generated `.blend` and GLB must be regenerated with `npm run terrain:foliage`; no Blender execution or in-game visual verification was performed in this environment.
