@@ -51,7 +51,7 @@ export function updateTerrainSplatMaterial(material: TerrainMaterial, terrain: M
     material.userData.terrainSplatExtra = splatExtra;
     material.userData.terrainSplatTextures = [splat, splatExtra];
   } else {
-    writeSplatBytes(terrain, splat.image.data as Uint8Array, splatExtra.image.data as Uint8Array);
+    writeSplatBytes(terrain, splat.image.data as Uint8Array<ArrayBuffer>, splatExtra.image.data as Uint8Array<ArrayBuffer>);
     splat.needsUpdate = true;
     splatExtra.needsUpdate = true;
   }
