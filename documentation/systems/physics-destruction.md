@@ -150,7 +150,7 @@ Interactive browser checks still matter for visual destruction, debris readabili
 
 The original browser physics implementation brief is preserved in [archive](../archive/physics-engine-implementation-brief.md) for unique historical acceptance material. It is not the active source of status.
 
-- **Custom-map fracture presentation:** runtime-map structural components are rendered with the same per-brick instanced renderer used by official maps. Authored GLB component meshes remain the source of non-structural detail, while their structural surfaces are replaced by the profile-derived brick grid so individual hits visibly darken, disappear and fracture. Replicated destroyed bricks create local chips; detached connected groups use the same falling-island presentation and server-provided collapse direction. Server-owned integrity and collision remain authoritative.
+- **Custom-map fracture presentation (verification pending):** runtime-map structural components use the same per-brick instanced renderer and debris pool as official maps. Fracture messages carry the exact authoritative brick transitions as well as the impact, so independent network state/message callbacks cannot race and suppress chips or detached-island physics. Authored GLB details remain attached to their corresponding structural bricks. Server-owned integrity and collision remain authoritative. Do not mark the feature complete until single-hit chips, physical collapse, glass shards and multiplayer consistency are browser-verified.
 
 
 ## Custom-map authored building parity
