@@ -1,5 +1,17 @@
 # Implementation Status
 
+## Procedural map generation — initial implementation
+
+- Created the `feature/procedural-map-generation` branch from `main`.
+- Added a deterministic procedural map generator core using a seeded PRNG and the existing Map Editor asset catalogue.
+- Added mode-aware map construction for Training Range, Checkpoint and Base Destruction. Generated documents use the existing version-6 map format, playable bounds, unified spawn/objective/supply markers and authored structural asset profiles.
+- Added a Generate Map dialog to the Map Editor with mode, planned player count (2–64), map size, building/cover density, team layout and a seed. Generated maps are loaded as normal editable maps. The editor warns before replacing an unsaved layout.
+- Terrain generation is deliberately limited to flat terrain. Heightmap data and authoritative terrain collision are not implemented.
+- Generation seed/settings are currently retained only in the open editor session; durable generation metadata and regeneration after reopening require a map-format migration and remain outstanding.
+- The generator and its initial tests have been added, but no test, type-check, build, CI run or browser playtest has yet been verified for this branch. Layout spacing/overlap quality and gameplay balance also remain to be tested and improved.
+
+
+
 ## Shared map world pre-merge verification
 
 - The owner passed the authored supply-collapse and restart playtest. The default parallel suite reported 29 failures, 935 passes, and 25 skips; the single-worker rerun passed all 989 tests. The network-client integration suite now binds an ephemeral port to remove the observed fixed-port collision. One two-worker run after that change failed the Training Range sentry test; it passed in a focused rerun, and its intermittent failure was not diagnosed. The final `npm test -- --maxWorkers=2 && npm run build` passed all 989 tests across 127 files, both type checks, and production bundling with Vite warnings.
