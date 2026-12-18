@@ -558,6 +558,7 @@ describe("game room", () => {
       const roof = local.bricks.bricks.filter(({ componentId }) => componentId === "test-collapse-roof");
       expect(supports.length).toBeGreaterThan(0);
       expect(roof.length).toBeGreaterThan(0);
+      const fracturesBeforeCollapse = fractureMessages;
       const collapseChanges = local.damageBricks(
         supports.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })),
         { x: 6, y: 1.5, z: 0 },
@@ -569,7 +570,7 @@ describe("game room", () => {
       await expect.poll(() => [...debris.values()].some((piece) =>
         piece.islandSource !== undefined && piece.parts.length > 1,
       )).toBe(true);
-      await expect.poll(() => fractureMessages).toBeGreaterThan(1);
+      await expect.poll(() => fractureMessages).toBeGreaterThan(fracturesBeforeCollapse);
 
       renderer.update(debris.values());
       expect(renderer.drawnCount).toBeGreaterThan(0);
