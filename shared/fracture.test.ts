@@ -97,6 +97,21 @@ describe("brick integrity", () => {
     expect(integrity.applyDamages([{ index: 2, damage: 10 }])).toEqual([]);
   });
 
+  it("does not detach an unrelated unsupported structure when another structure is damaged", () => {
+    const grounded = fractureComponent(wall);
+    const floating = fractureComponent({
+      ...wall, id: "floating-wall", position: [8, 5, 0],
+    }, grounded.length);
+    const bricks = [...grounded, ...floating];
+    const integrity = new BrickIntegrity(bricks);
+    const footing = grounded.find(({ grounded: isGrounded }) => isGrounded)!;
+
+    const changes = integrity.applyDamages([{ index: footing.index, damage: footing.maxIntegrity }]);
+
+    expect(changes.some(({ index }) => floating.some((brick) => brick.index === index))).toBe(false);
+    expect(floating.every(({ index }) => integrity.isIntact(index))).toBe(true);
+  });
+
   it("keeps a pane attached to its sill without letting it support the header", () => {
     const bricks = fractureStructure([
       { ...wall, id: "sill", position: [0, 0.5, 0], size: [0.4, 1, 0.2] },
