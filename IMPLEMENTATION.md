@@ -915,7 +915,9 @@ Implemented on `feature/global-unified-spawn-system`.
 ## Custom-map structural destruction presentation — implemented, verification pending
 
 - Replaced whole-component-only structural visibility with the shared per-brick instanced renderer for imported maps. Profile-derived structural surfaces now respond to the same individual brick integrity updates as official maps; non-structural GLB detail remains visible.
-- Custom-map replicated brick changes now spawn local destroyed-brick chips and detached connected islands, including the authoritative collapse direction. Pane shards continue through the same shared debris pool. These pieces remain client-local presentation and do not affect authoritative collision or damage.
+- **Known issue found during owner testing:** custom-map bricks darken and disappear without visible debris, and structural collapse is not reliably presented. The cause was a race between independently delayed Colyseus state-patch and fracture-message callbacks: if the brick update arrived first, the client had no impact yet and permanently skipped debris creation.
+- Fracture messages now carry the exact authoritative brick transitions with the impact. Custom-map rendering, destroyed-brick chips, glass shards and detached-island physics consume this atomic event, regardless of callback order; the later state patch only mirrors authoritative integrity. This should address missing debris and missing client-side collapse presentation, but it is not browser-verified yet.
+- Added a server regression assertion that fracture events include the exact brick transition. Full suite, type-check/build and owner browser verification are pending for this fix.
 - Added focused tests for translating runtime-map brick transitions into the shared fracture-debris index space. CI and owner browser verification are pending; verify single-shot brick damage, larger breaches, unsupported-section collapse, glass and multiplayer consistency before marking the custom-map destruction gate complete.
 
 
