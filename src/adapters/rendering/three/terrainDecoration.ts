@@ -18,6 +18,27 @@ const MESH_NAMES: Readonly<Record<MapTerrainDecorationKind, string>> = {
 };
 let prototypePromise: Promise<ReadonlyMap<MapTerrainDecorationKind, Prototype> | undefined> | undefined;
 
+/** Converts every mesh below a named glTF node into a world-space instancing part. */
+export function createTerrainDecorationPrototypeParts(source: THREE.Object3D): readonly PrototypePart[] {
+  const parts: PrototypePart[] = [];
+  source.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const geometry = child.geometry.clone();
+    geometry.applyMatrix4(child.matrixWorld);
+    geometry.computeBoundingSphere();
+    const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
+    const materials = sourceMaterials.map((sourceMaterial) => new THREE.MeshToonMaterial({
+      color: sourceMaterial instanceof THREE.Material && "color" in sourceMaterial
+        ? (sourceMaterial as THREE.MeshStandardMaterial).color.clone()
+        : 0xffffff,
+      side: THREE.DoubleSide,
+      vertexColors: geometry.getAttribute("color") !== undefined,
+    }));
+    parts.push({ geometry, material: Array.isArray(child.material) ? materials : materials[0] });
+  });
+  return parts;
+}
+
 async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrainDecorationKind, Prototype> | undefined> {
   const asset = ASSET_CATALOG.find((entry) => entry.id === ASSET_ID);
   if (!asset?.url || typeof loader.loadAsync !== "function") return undefined;
@@ -28,25 +49,8 @@ async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrai
       for (const [kind, name] of Object.entries(MESH_NAMES) as Array<[MapTerrainDecorationKind, string]>) {
         const source = gltf.scene.getObjectByName(name);
         if (!source) throw new Error("Terrain foliage GLB is missing mesh " + name);
-        // Blender may export a named glTF node as a Group when it contains
-        // multiple material primitives. Keep each descendant mesh as a
-        // separate instanced part so every material remains intact.
-        const parts: PrototypePart[] = [];
-        source.traverse((child) => {
-          if (!(child instanceof THREE.Mesh)) return;
-          const geometry = child.geometry.clone();
-          geometry.applyMatrix4(child.matrixWorld);
-          geometry.computeBoundingSphere();
-          const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
-          const materials = sourceMaterials.map((sourceMaterial) => new THREE.MeshToonMaterial({
-            color: sourceMaterial instanceof THREE.Material && "color" in sourceMaterial
-              ? (sourceMaterial as THREE.MeshStandardMaterial).color.clone()
-              : 0xffffff,
-            side: THREE.DoubleSide,
-            vertexColors: geometry.getAttribute("color") !== undefined,
-          }));
-          parts.push({ geometry, material: Array.isArray(child.material) ? materials : materials[0] });
-        });
+        // A named glTF node may contain multiple child meshes/materials.
+        const parts = createTerrainDecorationPrototypeParts(source);
         if (!parts.length) throw new Error("Terrain foliage GLB is missing mesh " + name);
         prototypes.set(kind, { parts });
       }
