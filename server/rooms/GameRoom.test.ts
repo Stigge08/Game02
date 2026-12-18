@@ -544,7 +544,6 @@ describe("game room", () => {
       ...clientWorld.bricks[0],
       position: [110, 1, 0],
     }])[0];
-    debris.spawnDestroyed([groundProbe.index]);
     const renderer = new FracturePieceRenderer(
       new THREE.Scene(),
       () => 0xc3b295,
@@ -567,6 +566,8 @@ describe("game room", () => {
     try {
       await network.connect();
       expect(network.status).toBe("online");
+      // onSession clears stale presentation state; create the ground probe after joining.
+      debris.spawnDestroyed([groundProbe.index]);
 
       // Fire through the actual client message and server projectile path. The observer
       // NetworkClient receives the resulting state patch and fracture message via Colyseus.
