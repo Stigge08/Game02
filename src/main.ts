@@ -66,7 +66,7 @@ import {
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
-import { applyRuntimeMapFractureUpdate, RuntimeMapFracturePending, spawnRuntimeMapFracture } from "./game/runtimeMapFracture.js";
+import { RuntimeMapFractureClient } from "./game/runtimeMapFractureClient.js";
 import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
@@ -408,7 +408,7 @@ network = serverUrl
         updateHud();
       },
       onWorldReset: () => {
-        runtimeMapFracturePending.clear();
+        runtimeMapFractureClient?.clear();
         clearServerRubble();
         remoteLoadouts.clear();
         playerHelmets.clear();
@@ -821,63 +821,19 @@ network = serverUrl
           )
           : showBarrelHealth(hit.health),
       onFracture: (impact) => {
-        const fractureImpact = {
+        if (runtimeMapFractureClient?.onFracture(impact)) return;
+        recentFractureImpacts.push({
           origin: { x: impact.x, y: impact.y, z: impact.z },
           strength: impact.strength,
-        };
-        if (runtimeMapWorld && impact.changes?.length && fractureDebris) {
-          // Both the fracture message and state patch pass through the same integrity gate.
-          // Whichever arrives first owns the transition; the second becomes a no-op.
-          const applied = applyRuntimeMapFractureUpdate(
-            runtimeMapWorld.integrity,
-            impact.changes,
-            runtimeMapWorld.integrity.adjacency,
-            runtimeMapDebrisIndexes,
-            new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
-            impact.collapses ?? [],
-          );
-          for (const change of applied.changes) {
-            runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
-            runtimeMapBrickRenderer?.setBrick(change.index, change.value);
-            runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
-          }
-          // If the state patch arrived first, reuse its queued transition but now apply
-          // the authoritative impact impulse from this matching fracture message.
-          const transitions = applied.changes.length
-            ? applied.transitions
-            : runtimeMapFracturePending.resolve(impact.changes, performance.now());
-          if (transitions) spawnRuntimeMapFracture(fractureDebris, transitions, fractureImpact);
-          if (applied.changes.length) syncRuntimeMapStructureVisibility();
-          return;
-        }
-        // Official maps retain the state-patch correlation path. Runtime maps use the
-        // exact changes in FractureMessage so callback timing cannot suppress debris.
-        recentFractureImpacts.push({
-          ...fractureImpact, at: performance.now(), collapses: impact.collapses,
+          at: performance.now(), collapses: impact.collapses,
         });
         if (recentFractureImpacts.length > 8) recentFractureImpacts.shift();
       },
       onRubble: addServerRubble,
       onRubbleRemove: removeServerRubble,
       onBricks: (updates) => {
-        if (runtimeMapWorld) {
-          const applied = applyRuntimeMapFractureUpdate(
-            runtimeMapWorld.integrity,
-            updates,
-            runtimeMapWorld.integrity.adjacency,
-            runtimeMapDebrisIndexes,
-            new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
-          );
-          for (const change of applied.changes) {
-            runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
-            runtimeMapBrickRenderer?.setBrick(change.index, change.value);
-            runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
-          }
-          // Keep state-first transitions briefly so the matching fracture message can
-          // provide its impact impulse. If no message arrives, the animation loop flushes
-          // them as low-impulse cosmetic debris after the short wait window.
-          runtimeMapFracturePending.defer(applied.changes, applied.transitions, performance.now());
-          if (applied.changes.length) syncRuntimeMapStructureVisibility();
+        if (runtimeMapFractureClient) {
+          runtimeMapFractureClient.onBricks(updates);
           return;
         }
         // Late-join state arrives without a fracture impact, so it hides bricks without spawning pieces.
@@ -1657,7 +1613,7 @@ let runtimeMapBrickRenderer: BrickRenderer | undefined;
 let runtimeMapBuildingArt: RuntimeMapBuildingArt | undefined;
 let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
-const runtimeMapFracturePending = new RuntimeMapFracturePending();
+let runtimeMapFractureClient: RuntimeMapFractureClient | undefined;
 let runtimeMapBarrelIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
 let runtimeMapInspectionRoots: THREE.Object3D[] = [];
@@ -2084,6 +2040,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   brickSnapshot: readonly { index: number; value: number }[] = []): Promise<void> {
   const generation = ++runtimeMapLoadGeneration;
   clearRuntimeMapBarrelBodies();
+  runtimeMapFractureClient?.clear();
+  runtimeMapFractureClient = undefined;
   if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
   runtimeMapDebrisIndexes = [];
   runtimeMapBuildingArt?.dispose();
@@ -2199,6 +2157,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     shotBlockers.splice(0, shotBlockers.length, ...composeMapShotBlockers(
       officialShotBlockers, officialMeshes, physicsMeshes.slice(0, physicsSandbox?.baseBoxCount ?? 0), [...mapMeshes],
     ));
+    runtimeMapFractureClient = new RuntimeMapFractureClient(nextWorld, fractureDebris, runtimeMapDebrisIndexes, {
+      settledSources: () => new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
+      onBrickChange: (change) => {
+        runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
+        runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+        runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
+      },
+      onChangesApplied: () => syncRuntimeMapStructureVisibility(),
+    });
     for (const barrel of nextWorld.barrels) {
       const index = physicsSandbox?.addRuntimeBarrel(
         `runtime-map-barrel:${barrel.id}`,
@@ -2221,6 +2188,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     clearRuntimeMapInspection();
     clearRuntimeMapBarrelBodies();
     if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
+    runtimeMapFractureClient?.clear();
+    runtimeMapFractureClient = undefined;
     runtimeMapDebrisIndexes = [];
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
@@ -4173,9 +4142,7 @@ function animate(now: number) {
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
   const fractureImpactWaitMs = Math.max(RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS, netConditions.latencyMs + netConditions.jitterMs + 50);
-  for (const transitions of runtimeMapFracturePending.flushExpired(now, fractureImpactWaitMs)) {
-    spawnRuntimeMapFracture(fractureDebris, transitions);
-  }
+  runtimeMapFractureClient?.flushExpired(now, fractureImpactWaitMs);
   const victory = sessionMenu.baseVictory;
   if (!victory) victoryCamera.end();
   else if (!victoryCamera.active && network) victoryCamera.begin(victory, network.movementNeighbors());
