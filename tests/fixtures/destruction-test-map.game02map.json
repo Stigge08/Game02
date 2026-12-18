@@ -1,0 +1,82 @@
+{
+  "formatVersion": 6,
+  "id": "destruction-test-map",
+  "name": "Destruction Test Map",
+  "objects": [
+    {
+      "id": "spawn-main",
+      "kind": "marker",
+      "name": "Player Spawn",
+      "markerType": "spawn-point",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "inherit"
+      },
+      "position": [
+        0,
+        0,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "test-wall",
+      "kind": "asset",
+      "name": "TEST WALL ASSET",
+      "assetId": "test-wall",
+      "position": [
+        -6,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "test-collapse",
+      "kind": "asset",
+      "name": "TEST COLLAPSE ASSET",
+      "assetId": "test-collapse-structure",
+      "position": [
+        6,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "bounds": {
+    "mode": "manual",
+    "minX": -20,
+    "maxX": 20,
+    "minZ": -20,
+    "maxZ": 20,
+    "padding": 0
+  }
+}
