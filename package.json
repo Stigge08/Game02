@@ -18,7 +18,7 @@
     "benchmark:fracture": "tsx server/benchmarks/clientFracture.ts",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1",
-    "terrain:materials": "blender --background --python-exit-code 1 --python scripts/blender/build_terrain_materials.py --"
+    "terrain:materials": "node scripts/blender/run-terrain-materials.mjs"
   },
   "dependencies": {
     "@colyseus/schema": "^5.0.52",
