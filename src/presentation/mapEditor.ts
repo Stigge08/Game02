@@ -383,7 +383,11 @@ export class MapEditor {
   private terrainDecorationExclusions(): MapTerrainDecorationExclusion[] {
     return [...this.objects.values()].flatMap(({ data }) => {
       if (data.kind === "group") return [];
-      const radius = data.kind === "structure-group" ? 5.5 : data.kind === "marker" ? 2.2 : 2.4;
+      let radius = data.kind === "structure-group" ? 5.5 : data.kind === "marker" ? 1.8 : 2.4;
+      if (data.kind === "marker" && data.markerType === "spawn-point") radius = 2.2;
+      if (data.kind === "marker" && data.markerType === "objective" && data.markerConfig?.kind === "objective") {
+        radius = data.markerConfig.radius + 1;
+      }
       return [{ x: data.position[0], z: data.position[2], radius }];
     });
   }
