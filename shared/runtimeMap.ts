@@ -32,11 +32,11 @@ export type RuntimeMapTransform = Readonly<{
 
 export type RuntimeMapEntity =
   | Readonly<{ id: string; kind: "group"; parentId?: string; team?: 1 | 2 | null }>
-  | Readonly<{ id: string; kind: "asset"; assetId: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; rotationConstraint: "free" | "yaw" }>
-  | Readonly<{ id: string; kind: "structure"; profileId: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; visualEntityId?: string; components: readonly StructuralComponent[] }>
+  | Readonly<{ id: string; kind: "asset"; assetId: string; name?: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; rotationConstraint: "free" | "yaw" }>
+  | Readonly<{ id: string; kind: "structure"; profileId: string; name?: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; visualEntityId?: string; components: readonly StructuralComponent[] }>
   | Readonly<{ id: string; kind: "spawn-point"; spawn: SpawnPoint; parentId?: string }>
-  | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; transform: RuntimeMapTransform; team?: 1 | 2 | null; parentId?: string; attachmentParentId?: string }>
-  | Readonly<{ id: string; kind: "objective"; position: readonly [number, number, number]; radius: number; occupancyHeight: number; parentId?: string }>;
+  | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; name?: string; transform: RuntimeMapTransform; team?: 1 | 2 | null; parentId?: string; attachmentParentId?: string }>
+  | Readonly<{ id: string; kind: "objective"; name?: string; position: readonly [number, number, number]; radius: number; occupancyHeight: number; parentId?: string }>;
 
 export type RuntimeMapDefinition = Readonly<{
   formatVersion: 1;
@@ -95,6 +95,10 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       throw new Error("Runtime map entity IDs must be non-empty, bounded and unique.");
     }
     byId.set(entity.id, entity);
+    if ("name" in entity && entity.name !== undefined &&
+        (typeof entity.name !== "string" || !entity.name.trim() || entity.name.length > RUNTIME_MAP_LIMITS.maxNameLength)) {
+      throw new Error("Runtime map entity name is invalid.");
+    }
     if ("team" in entity && entity.team !== undefined && entity.team !== null && entity.team !== 1 && entity.team !== 2) {
       throw new Error("Runtime map entity has invalid team ownership.");
     }
