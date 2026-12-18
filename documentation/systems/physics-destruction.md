@@ -151,3 +151,8 @@ Interactive browser checks still matter for visual destruction, debris readabili
 The original browser physics implementation brief is preserved in [archive](../archive/physics-engine-implementation-brief.md) for unique historical acceptance material. It is not the active source of status.
 
 - **Custom-map fracture presentation:** runtime-map structural components are rendered with the same per-brick instanced renderer used by official maps. Authored GLB component meshes remain the source of non-structural detail, while their structural surfaces are replaced by the profile-derived brick grid so individual hits visibly darken, disappear and fracture. Replicated destroyed bricks create local chips; detached connected groups use the same falling-island presentation and server-provided collapse direction. Server-owned integrity and collision remain authoritative.
+
+
+## Custom-map authored building parity
+
+Custom-map HQ and outpost placements must use the same `radar-hq` and `field-outpost` GLB assets and Blender-generated structural profiles as the official maps. Do not render a separate box-only building substitute. Structural bricks remain authoritative for damage, glass, debris and collapse; the authored GLB supplies the detailed visual model, with non-structural details attached to the brick they belong to so damage hides the matching detail. Keep this path shared across Training Range, Checkpoint and Base Destruction wherever structural assets are supported.
