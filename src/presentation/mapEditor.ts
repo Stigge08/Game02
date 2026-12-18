@@ -1858,7 +1858,7 @@ export class MapEditor {
     }
     this.selectedIds.clear();
     for (const id of selectedDuplicateIds) this.selectedIds.add(id);
-    this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
+    this.updateSelectionState(false); this.refreshStatus(); this.recordHistory(); this.updateTerrainDecoration();
   }
 
   private getMapExport(): CustomMapData {
@@ -2699,6 +2699,7 @@ export class MapEditor {
       this.scene.add(object.root);
     }
     this.selectedIds.clear(); for (const id of state.selectedIds) if (this.objects.has(id)) this.selectedIds.add(id);
+    this.updateTerrainDecoration();
     this.updateSelectionState(false); this.refreshHierarchy();
     this.refreshStatus();
   }
