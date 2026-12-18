@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
-import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
-import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
+import { parseCustomMap } from "../presentation/mapEditorData.js";
+import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { FractureDebris } from "./fractureDebris.js";
 import { FracturePieceRenderer } from "../adapters/rendering/three/fractureRenderer.js";
 import { ARENA_BRICKS, BrickIntegrity, fractureComponent, MAX_FRACTURE_PIECES, type BrickChange } from "../../shared/fracture.js";
@@ -121,20 +122,17 @@ describe("runtime map fracture debris integration", () => {
   });
 
   it("turns an authoritative custom-wall hit into Rapier bodies and rendered instances", () => {
-    const definition: RuntimeMapDefinition = {
-      formatVersion: 1,
-      id: "runtime-fracture-pipeline",
-      name: "Runtime fracture pipeline",
-      mode: "training-range",
-      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
-      entities: [{
-        id: "test-wall",
-        kind: "structure",
-        profileId: "test-wall",
-        transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-        components: AUTHORED_STRUCTURE_PROFILES["test-wall"].components,
-      }],
-    };
+    // Load the exact JSON exported from the in-game Map Editor. Do not rebuild
+    // the authored objects in this test: this exercises the editor file contract.
+    const mapJson = JSON.parse(readFileSync(
+      new URL("../../tests/fixtures/maps/destruction-test-map.json", import.meta.url),
+      "utf8",
+    ));
+    const authoredMap = parseCustomMap(mapJson);
+    const definition = convertCustomMapToRuntime(authoredMap, "training-range");
+    expect(authoredMap.objects.some((object) => object.kind === "asset" && object.assetId === "test-wall")).toBe(true);
+    expect(authoredMap.objects.some((object) => object.kind === "marker" && object.markerType === "spawn-point")).toBe(true);
+
     const serverWorld = buildRuntimeMapWorld(definition);
     const clientWorld = buildRuntimeMapWorld(definition);
     const hitBrick = [...serverWorld.bricks].sort((a, b) => b.position[1] - a.position[1])[0];
