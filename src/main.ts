@@ -1978,7 +1978,7 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
     while (ancestor && !visited.has(ancestor.id)) {
       visited.add(ancestor.id);
       if (!group && ancestor.kind === "group") group = ancestor;
-      if (team == null && "team" in ancestor && ancestor.team != null) team = ancestor.team;
+      if (team === undefined && "team" in ancestor && ancestor.team != null) team = ancestor.team;
       ancestor = ancestor.parentId ? byId.get(ancestor.parentId) : undefined;
     }
     const children = map.entities.filter((candidate) => candidate.parentId === entity.id);
