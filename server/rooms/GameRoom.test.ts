@@ -497,6 +497,13 @@ describe("game room", () => {
     await RAPIER.init();
     const clientWorld = buildRuntimeMapWorld(runtimeMap);
     const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    physics.timestep = 1 / 60;
+    // Match PhysicsSandbox's fixed world floor. The earlier test let debris fall
+    // forever, so it proved gravity but never verified the live ground-contact path.
+    physics.createCollider(
+      RAPIER.ColliderDesc.cuboid(20, 0.1, 20).setTranslation(0, -0.1, 0),
+    );
+    const physicsEvents = new RAPIER.EventQueue(true);
     const debris = new FractureDebris(physics, ARENA_BRICKS);
     const registeredBricks = debris.registerBricks(clientWorld.bricks);
     const fractureClient = new RuntimeMapFractureClient(
@@ -571,6 +578,19 @@ describe("game room", () => {
       expect(renderer.drawnCount).toBeGreaterThan(0);
       expect([...debris.values()].every(({ body }) => body.isDynamic() && body.numColliders() > 0)).toBe(true);
 
+      // Run the same client-local bodies through fixed Rapier steps with the
+      // sandbox floor and contact-force queue enabled. Chips must not fall through
+      // the ground or disappear immediately after their initial render.
+      for (let step = 0; step < 180; step += 1) {
+        physics.step(physicsEvents);
+        debris.afterStep(physicsEvents, physics.timestep);
+        debris.step(physics.timestep);
+      }
+      expect(debris.size).toBeGreaterThan(0);
+      expect([...debris.values()].every(({ body }) => body.isDynamic() && body.translation().y > -0.5)).toBe(true);
+      renderer.update(debris.values());
+      expect(renderer.drawnCount).toBeGreaterThan(0);
+
       // Destroy both supports through the authoritative room physics. The roof must
       // arrive as a compound dynamic island, not merely disappear from the brick mesh.
       const supports = local.bricks.bricks.filter(({ componentId }) =>
@@ -610,6 +630,7 @@ describe("game room", () => {
       fractureClient.clear();
       debris.clear();
       renderer.dispose();
+      physicsEvents.free();
       physics.free();
     }
   });
