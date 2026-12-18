@@ -8,6 +8,13 @@ describe("unified asset browser catalog", () => {
     expect(ASSET_CATALOG.some((asset) => asset.id === "procedural-soldier-rig" && !asset.url)).toBe(true);
     expect(new Set(ASSET_CATALOG.map((asset) => asset.id)).size).toBe(ASSET_CATALOG.length);
   });
+  it("exposes the official HQ and outpost models as placeable Map Editor assets", () => {
+    const mapAssets = getMapEditorCatalog();
+    for (const id of ["radar-hq", "field-outpost"]) {
+      expect(ASSET_CATALOG.find((asset) => asset.id === id)).toMatchObject({ category: "buildings" });
+      expect(mapAssets.find((asset) => asset.id === id)?.url).toBeTruthy();
+    }
+  });
   it("groups standard/upgraded equipment models into one Map Editor asset with selectable variants", () => {
     const mapAssets = getMapEditorCatalog();
     for (const baseId of ["ammo-crate-standard", "medical-pack-standard"]) {
