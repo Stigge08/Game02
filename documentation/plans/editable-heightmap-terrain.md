@@ -57,7 +57,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - [x] Keep object placement/support rays aware of the terrain surface; markers and assets settle on the actual terrain surface rather than Y=0.
 - [x] Add per-sample normalized material blend weights and a radial material paint brush with undo/redo and save/export persistence.
 - [x] Pack terrain material weights into a GPU splat map and blend material channels in the shared editor/runtime terrain shader.
-- [ ] Replace the temporary palette-color shader inputs with Blender-authored seamless PBR texture sets (albedo, normal and roughness), retaining the same splat-map contract.
+- [x] Replace the temporary palette-color shader inputs with bundled CC0 Poly Haven seamless PBR texture sets (albedo, normal and roughness), retaining the same splat-map contract.
 - [ ] Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
 
 ### 3. Shared client/server runtime and collision
@@ -105,6 +105,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Shot/interaction/support raycasts, spawns, objectives, supplies, ladders and authored buildings behave consistently on terrain.
 - Official maps remain unchanged; imported custom maps with and without terrain both work.
 - Focused tests cover validation, migration, sampling, conversion, collision construction, map switching and official/custom compatibility.
+- Deterministic terrain decorations use the same material/slope-aware layout in editor and runtime, with clearance around authored entities and no physics or map-data side effects.
 - [x] Owner confirmed manually sculpted hills and slopes work in gameplay at 60 FPS on the M1 MacBook.
 - [ ] Verify two-client multiplayer collision parity and remaining spawn/object/support edge cases before broad release.
 
