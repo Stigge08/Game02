@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
+import mapFixtureJson from "../../tests/fixtures/maps/destruction-test-map.json?raw";
 import { parseCustomMap } from "../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { FractureDebris } from "./fractureDebris.js";
@@ -124,10 +124,7 @@ describe("runtime map fracture debris integration", () => {
   it("turns an authoritative custom-wall hit into Rapier bodies and rendered instances", () => {
     // Load the exact JSON exported from the in-game Map Editor. Do not rebuild
     // the authored objects in this test: this exercises the editor file contract.
-    const mapJson = JSON.parse(readFileSync(
-      new URL("../../tests/fixtures/maps/destruction-test-map.json", import.meta.url),
-      "utf8",
-    ));
+    const mapJson = JSON.parse(mapFixtureJson);
     const authoredMap = parseCustomMap(mapJson);
     const definition = convertCustomMapToRuntime(authoredMap, "training-range");
     expect(authoredMap.objects.some((object) => object.kind === "asset" && object.assetId === "test-wall")).toBe(true);
