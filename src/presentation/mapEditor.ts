@@ -401,6 +401,12 @@ export class MapEditor {
 
   private refreshTerrainPanel(): void {
     const terrain = this.map.terrain;
+    if (!terrain && this.terrainBrushActive) {
+      this.terrainBrushActive = false;
+      this.terrainBrushPointerId = undefined;
+      this.terrainBrushLastPoint = undefined;
+      this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab";
+    }
     const status = this.root.querySelector<HTMLElement>("[data-terrain-status]");
     const info = this.root.querySelector<HTMLElement>("[data-terrain-info]");
     const create = this.root.querySelector<HTMLButtonElement>('[data-action="create-terrain"]');
