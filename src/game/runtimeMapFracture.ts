@@ -1,5 +1,6 @@
 import { connectedGroups, type BrickChange, type BrickIntegrity } from "../../shared/fracture.js";
 import type { CollapseMotion } from "../../shared/structuralSupport.js";
+import type { FractureDebris, FractureImpact } from "./fractureDebris.js";
 
 export type RuntimeMapFractureIsland = Readonly<{
   source: number;
@@ -60,4 +61,20 @@ export function applyRuntimeMapFractureUpdate(
     changes,
     transitions: runtimeMapFractureTransitions(changes, adjacency, debrisIndexes, settledSources, collapses),
   };
+}
+
+
+/** Creates real client-local Rapier pieces from the accepted runtime-map transitions. */
+export function spawnRuntimeMapFracture(
+  debris: Pick<FractureDebris, "spawnDestroyed" | "spawnIsland"> | undefined,
+  transitions: RuntimeMapFractureTransitions,
+  impact?: FractureImpact,
+): void {
+  if (!debris) return;
+  if (transitions.destroyedDebrisIndexes.length) {
+    debris.spawnDestroyed(transitions.destroyedDebrisIndexes, impact);
+  }
+  for (const island of transitions.islands) {
+    debris.spawnIsland(island.debrisIndexes, impact, island.fall);
+  }
 }
