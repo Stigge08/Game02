@@ -14,7 +14,7 @@ describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
     const map = createEmptyMap("Test layout");
     expect(map.name).toBe("Test layout");
-    expect(map.formatVersion).toBe(6);
+    expect(map.formatVersion).toBe(7);
     expect(map.objects).toEqual([]);
     expect(map.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
     expect(map.id).toBeTruthy();
@@ -29,7 +29,7 @@ describe("custom map file data", () => {
       ],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toEqual({ kind: "spawn-point", assignment: "bot", botTeam: 1, classId: "assault" });
     expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
@@ -389,5 +389,39 @@ describe("custom map file data", () => {
     ]);
     expect(modes.filter((mode) => mode.compatible).map((mode) => mode.id))
       .toEqual(["training-range", "checkpoint"]);
+  });
+});
+
+
+describe("custom map terrain format", () => {
+  it("round-trips an optional authored heightfield while migrating version 6 maps", () => {
+    const source = {
+      formatVersion: 6, id: "v6-terrain", name: "Version six",
+      objects: [], bounds: { mode: "manual", minX: -10, maxX: 10, minZ: -8, maxZ: 8, padding: 2 },
+    };
+    const migrated = parseCustomMap(source);
+    expect(migrated.formatVersion).toBe(7);
+    expect(migrated.terrain).toBeUndefined();
+
+    const withTerrain = {
+      ...migrated,
+      terrain: {
+        originX: -10, originZ: -8, width: 20, depth: 16,
+        resolutionX: 3, resolutionZ: 2,
+        heights: [0, 1, 2, 3, 4, 5], materialId: "grass",
+      },
+    };
+    expect(parseCustomMap(JSON.parse(JSON.stringify(withTerrain)))).toEqual(withTerrain);
+  });
+
+  it("rejects malformed authored terrain instead of silently dropping it", () => {
+    const map = createEmptyMap();
+    expect(() => parseCustomMap({
+      ...map,
+      terrain: {
+        originX: 0, originZ: 0, width: 10, depth: 10,
+        resolutionX: 2, resolutionZ: 2, heights: [0, 0, Number.NaN, 0], materialId: "grass",
+      },
+    })).toThrow("Map terrain height samples are invalid");
   });
 });
