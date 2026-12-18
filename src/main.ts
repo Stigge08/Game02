@@ -408,6 +408,7 @@ network = serverUrl
         updateHud();
       },
       onWorldReset: () => {
+        runtimeMapFracturePending.clear();
         clearServerRubble();
         remoteLoadouts.clear();
         playerHelmets.clear();
