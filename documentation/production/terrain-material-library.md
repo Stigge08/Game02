@@ -36,9 +36,10 @@ in world space using each material's manifest tile size.
 
 The GPU shader blends albedo and tangent-space normal maps per pixel using the existing splat
 weights. The normal blend is transformed through a derivative-built tangent frame so it follows
-the actual terrain surface rather than assuming a flat plane. The standard editor material also
-blends roughness maps; the runtime toon material uses the normal maps for lighting but has no
-PBR roughness response by design. Palette colours remain available when albedo assets fail to
+the actual terrain surface rather than assuming a flat plane. Both the Map Editor and gameplay
+use the shared toon terrain material so their terrain rendering paths stay visually consistent.
+The standard material variant remains available for other rendering contexts and blends roughness
+maps, but is not used by the terrain editor or gameplay. Palette colours remain available when albedo assets fail to
 load, and missing normal/roughness maps leave their corresponding base shading unchanged.
 
 Shared library textures are not disposed with individual map scenes; per-map splat textures

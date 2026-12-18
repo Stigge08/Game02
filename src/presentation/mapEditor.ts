@@ -390,14 +390,14 @@ export class MapEditor {
     }
     const geometry = createMapTerrainGeometry(terrain);
     if (!this.terrainMesh) {
-      this.terrainMesh = new THREE.Mesh(geometry, createTerrainSplatMaterial(this.map.terrain!, "standard"));
+      this.terrainMesh = new THREE.Mesh(geometry, createTerrainSplatMaterial(this.map.terrain!, "toon"));
       this.terrainMesh.name = "editor-authored-terrain";
       this.terrainMesh.receiveShadow = true;
       this.scene.add(this.terrainMesh);
     } else {
       this.terrainMesh.geometry.dispose();
       this.terrainMesh.geometry = geometry;
-      updateTerrainSplatMaterial(this.terrainMesh.material as THREE.MeshStandardMaterial, this.map.terrain!);
+      updateTerrainSplatMaterial(this.terrainMesh.material as THREE.MeshToonMaterial, this.map.terrain!);
     }
   }
 

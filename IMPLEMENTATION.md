@@ -1,5 +1,12 @@
 
 
+## Map Editor terrain rendering parity fix — 2026-12-18
+
+- The Map Editor created terrain with the standard material variant while runtime gameplay used the toon variant. The editor now uses the same shared toon terrain material as runtime, avoiding the editor-only standard-shader path and keeping terrain visible and visually consistent across editing and gameplay.
+- Terrain data, mesh geometry, collision and saved map format are unchanged. Roughness blending remains available in the standard material variant but is not part of the shared editor/gameplay toon path.
+- GitHub Actions verification pending for this change; owner should reopen the affected map in the Map Editor and confirm terrain visibility, sculpting, painting and save/reload.
+
+
 ## Shared terrain PBR texture integration — 2026-12-18
 
 - Extended the shared editor/runtime terrain material loader to read albedo, tangent-space normal and roughness texture paths and world-space tile sizes from the Blender-generated manifest. Texture promises are cached by asset path; albedo is sRGB while normal and roughness are linear data.
