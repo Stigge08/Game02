@@ -66,7 +66,7 @@ import {
 } from "../shared/fracture";
 import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosives";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
-import { runtimeMapFractureTransitions } from "./game/runtimeMapFracture.js";
+import { applyRuntimeMapFractureUpdate } from "./game/runtimeMapFracture.js";
 import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
@@ -824,30 +824,23 @@ network = serverUrl
           strength: impact.strength,
         };
         if (runtimeMapWorld && impact.changes?.length && fractureDebris) {
-          // The state patch and message callbacks are independently delayed. Carrying exact
-          // authoritative transitions with this message makes debris/collapse deterministic
-          // regardless of which callback arrives first.
-          const changes = impact.changes;
-          runtimeMapWorld.integrity.assign(changes.map(({ index, value }) => ({ index, value })));
-          for (const change of changes) {
-            runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
-            runtimeMapBrickRenderer?.setBrick(change.index, change.value);
-            runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
-          }
-          const transitions = runtimeMapFractureTransitions(
-            changes,
+          // Both the fracture message and state patch pass through the same integrity gate.
+          // Whichever arrives first owns the transition; the second becomes a no-op.
+          const applied = applyRuntimeMapFractureUpdate(
+            runtimeMapWorld.integrity,
+            impact.changes,
             runtimeMapWorld.integrity.adjacency,
             runtimeMapDebrisIndexes,
             new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
             impact.collapses ?? [],
           );
-          if (transitions.destroyedDebrisIndexes.length) {
-            fractureDebris.spawnDestroyed(transitions.destroyedDebrisIndexes, fractureImpact);
+          for (const change of applied.changes) {
+            runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
+            runtimeMapBrickRenderer?.setBrick(change.index, change.value);
+            runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
           }
-          for (const island of transitions.islands) {
-            fractureDebris.spawnIsland(island.debrisIndexes, fractureImpact, island.fall);
-          }
-          syncRuntimeMapStructureVisibility();
+          spawnRuntimeMapFracture(applied.transitions, fractureImpact);
+          if (applied.changes.length) syncRuntimeMapStructureVisibility();
           return;
         }
         // Official maps retain the state-patch correlation path. Runtime maps use the
@@ -861,15 +854,23 @@ network = serverUrl
       onRubbleRemove: removeServerRubble,
       onBricks: (updates) => {
         if (runtimeMapWorld) {
-          for (const update of updates) runtimeMapColliders[update.index]?.setEnabled(update.value > 0);
-          const changes = runtimeMapWorld.integrity.assign(updates);
-          for (const change of changes) {
+          const applied = applyRuntimeMapFractureUpdate(
+            runtimeMapWorld.integrity,
+            updates,
+            runtimeMapWorld.integrity.adjacency,
+            runtimeMapDebrisIndexes,
+            new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
+          );
+          for (const change of applied.changes) {
+            runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
             runtimeMapBrickRenderer?.setBrick(change.index, change.value);
             runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
           }
-          // Debris and collapse are spawned by the matching FractureMessage, which
-          // carries the exact transitions. This state patch only mirrors integrity/rendering.
-          syncRuntimeMapStructureVisibility();
+          // State patches are sufficient to recover destroyed chips and detached islands
+          // if the separate fracture message is delayed, dropped or lacks transition data.
+          // The integrity gate prevents the later message from spawning duplicates.
+          spawnRuntimeMapFracture(applied.transitions);
+          if (applied.changes.length) syncRuntimeMapStructureVisibility();
           return;
         }
         // Late-join state arrives without a fracture impact, so it hides bricks without spawning pieces.
@@ -2231,6 +2232,20 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     }
     spawnTargetRigs();
     throw error;
+  }
+}
+
+/** Spawn visual/physical debris for transitions accepted by the runtime-map integrity gate. */
+function spawnRuntimeMapFracture(
+  transitions: ReturnType<typeof applyRuntimeMapFractureUpdate>["transitions"],
+  impact?: FractureImpactPort,
+): void {
+  if (!fractureDebris) return;
+  if (transitions.destroyedDebrisIndexes.length) {
+    fractureDebris.spawnDestroyed(transitions.destroyedDebrisIndexes, impact);
+  }
+  for (const island of transitions.islands) {
+    fractureDebris.spawnIsland(island.debrisIndexes, impact, island.fall);
   }
 }
 

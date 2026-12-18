@@ -932,3 +932,11 @@ Implemented on `feature/global-unified-spawn-system`.
 ## Custom-map procedural destruction fixtures
 
 Added two Map Editor Buildings entries for isolating destruction from Blender content: **TEST WALL ASSET** (single structural wall panel) and **TEST COLLAPSE ASSET** (two wall supports with a bridging roof). Both convert directly to structural runtime entities and deliberately have no GLB visual. Automated conversion coverage checks their runtime profiles and generated fracture bricks; browser verification of chips, roof detachment and physical collapse is still pending.
+
+
+### Runtime-map fracture recovery when state patches arrive first — 2026-12-18
+
+- Fixed the fallback path for imported-map destruction. Both the authoritative brick-state patch and the fracture impact message now apply updates through the same `BrickIntegrity.assign` gate.
+- Whichever event arrives first owns the real integrity transition and spawns destroyed-brick chips or detached-island debris. The second event observes no new transition and cannot create duplicate debris.
+- State-patch-first delivery no longer hides destroyed bricks without spawning fragments merely because the separate fracture message is late, absent or missing its transition payload. In this fallback path fragments still receive normal Rapier gravity/collision and deterministic chip velocities; impact-directed launch is used when the fracture message wins the race.
+- Added tests for both callback orders and duplicate suppression. CI and browser playtesting remain pending.

@@ -1,4 +1,4 @@
-import { connectedGroups, type BrickChange } from "../../shared/fracture.js";
+import { connectedGroups, type BrickChange, type BrickIntegrity } from "../../shared/fracture.js";
 import type { CollapseMotion } from "../../shared/structuralSupport.js";
 
 export type RuntimeMapFractureIsland = Readonly<{
@@ -40,4 +40,24 @@ export function runtimeMapFractureTransitions(
     })
     .filter(({ debrisIndexes: indexes }) => indexes.length > 0);
   return { destroyedDebrisIndexes, islands };
+}
+
+/**
+ * Applies either a state-patch update or a fracture-message payload exactly once.
+ * BrickIntegrity.assign returns only real transitions, so the second independently
+ * delivered network event cannot spawn duplicate debris.
+ */
+export function applyRuntimeMapFractureUpdate(
+  integrity: Pick<BrickIntegrity, "assign">,
+  updates: readonly { index: number; value: number }[],
+  adjacency: readonly number[][],
+  debrisIndexes: readonly number[],
+  settledSources: ReadonlySet<number>,
+  collapses: readonly CollapseMotion[] = [],
+): { changes: BrickChange[]; transitions: RuntimeMapFractureTransitions } {
+  const changes = integrity.assign(updates);
+  return {
+    changes,
+    transitions: runtimeMapFractureTransitions(changes, adjacency, debrisIndexes, settledSources, collapses),
+  };
 }

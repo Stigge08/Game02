@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BrickChange } from "../../shared/fracture.js";
-import { runtimeMapFractureTransitions } from "./runtimeMapFracture.js";
+import { BrickIntegrity, fractureComponent, type BrickChange } from "../../shared/fracture.js";
+import { applyRuntimeMapFractureUpdate, runtimeMapFractureTransitions } from "./runtimeMapFracture.js";
 
 describe("runtime map fracture transitions", () => {
   it("maps destroyed bricks and detached connected islands into the shared debris pool", () => {
@@ -32,5 +32,42 @@ describe("runtime map fracture transitions", () => {
     expect(runtimeMapFractureTransitions(changes, Array.from({ length: 8 }, () => []),
       [0, 1, 2, 3, 4, 5, 6, 7], new Set([7])))
       .toEqual({ destroyedDebrisIndexes: [], islands: [] });
+  });
+});
+
+describe("runtime map fracture event ordering", () => {
+  function fixture() {
+    const bricks = fractureComponent({
+      id: "event-order-wall", kind: "wall", position: [0, 1, 0], size: [0.9, 0.45, 0.45],
+      materialId: "material-structure-wall", maxIntegrity: 80, anchored: false,
+    });
+    const integrity = new BrickIntegrity(bricks);
+    const debrisIndexes = bricks.map((_, index) => 100 + index);
+    const index = bricks[0].index;
+    return { bricks, integrity, debrisIndexes, index };
+  }
+
+  it("recovers destroyed chips when the state patch arrives before the fracture message", () => {
+    const { bricks, integrity, debrisIndexes, index } = fixture();
+    const args = [integrity, [{ index, value: 0 }], integrity.adjacency, debrisIndexes, new Set<number>()] as const;
+    const stateFirst = applyRuntimeMapFractureUpdate(...args);
+    const messageSecond = applyRuntimeMapFractureUpdate(integrity, [{ index, value: 0 }],
+      integrity.adjacency, debrisIndexes, new Set());
+    expect(stateFirst.changes).toEqual([{ index, previous: bricks[index].maxIntegrity, value: 0 }]);
+    expect(stateFirst.transitions.destroyedDebrisIndexes).toEqual([debrisIndexes[index]]);
+    expect(messageSecond.changes).toEqual([]);
+    expect(messageSecond.transitions.destroyedDebrisIndexes).toEqual([]);
+  });
+
+  it("spawns destroyed chips only once when the fracture message arrives first", () => {
+    const { bricks, integrity, debrisIndexes, index } = fixture();
+    const messageFirst = applyRuntimeMapFractureUpdate(integrity,
+      [{ index, value: 0, previous: bricks[index].maxIntegrity }],
+      integrity.adjacency, debrisIndexes, new Set());
+    const stateSecond = applyRuntimeMapFractureUpdate(integrity, [{ index, value: 0 }],
+      integrity.adjacency, debrisIndexes, new Set());
+    expect(messageFirst.transitions.destroyedDebrisIndexes).toEqual([debrisIndexes[index]]);
+    expect(stateSecond.changes).toEqual([]);
+    expect(stateSecond.transitions.destroyedDebrisIndexes).toEqual([]);
   });
 });
