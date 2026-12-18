@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyMapTerrainBrush,
   createFlatMapTerrain,
   MAP_TERRAIN_LIMITS,
   mapTerrainHeightsForRapier,
@@ -59,5 +60,53 @@ describe("shared map terrain", () => {
     expect(() => validateMapTerrain({ ...valid, materialId: "lava" })).toThrow(/material/);
     expect(() => validateMapTerrain({ ...valid, width: 0 })).toThrow(/footprint/);
     expect(() => validateMapTerrain({ ...valid, heights: [501, ...valid.heights.slice(1)] })).toThrow(/height samples/);
+  });
+});
+
+
+describe("shared map terrain sculpting brushes", () => {
+  const footprint = { originX: 0, originZ: 0, width: 4, depth: 4 };
+  const makeTerrain = () => createFlatMapTerrain(footprint, {
+    resolutionX: 5, resolutionZ: 5, elevation: 0,
+  });
+
+  it("raises and lowers samples with a smooth radial falloff and leaves outside samples untouched", () => {
+    const flat = makeTerrain();
+    const raised = applyMapTerrainBrush(flat, {
+      centerX: 2, centerZ: 2, radius: 2, strength: 2, mode: "raise",
+    });
+    expect(raised.heights[2 * 5 + 2]).toBe(2);
+    expect(raised.heights[2 * 5 + 3]).toBeGreaterThan(0);
+    expect(raised.heights[0]).toBe(0);
+    const lowered = applyMapTerrainBrush(raised, {
+      centerX: 2, centerZ: 2, radius: 2, strength: 1, mode: "lower",
+    });
+    expect(lowered.heights[2 * 5 + 2]).toBe(1);
+    expect(flat.heights.every((height) => height === 0)).toBe(true);
+  });
+
+  it("flattens toward a captured target height and smooths without changing the source", () => {
+    const hill = createFlatMapTerrain(footprint, {
+      resolutionX: 5, resolutionZ: 5, elevation: 0,
+    });
+    const withPeak = { ...hill, heights: hill.heights.map((height, index) => index === 12 ? 8 : height) };
+    const flattened = applyMapTerrainBrush(withPeak, {
+      centerX: 2, centerZ: 2, radius: 2, strength: 0.5, mode: "flatten", flattenHeight: 3,
+    });
+    expect(flattened.heights[12]).toBe(5.5);
+    const smoothed = applyMapTerrainBrush(withPeak, {
+      centerX: 2, centerZ: 2, radius: 2, strength: 1, mode: "smooth",
+    });
+    expect(smoothed.heights[12]).toBeLessThan(8);
+    expect(withPeak.heights[12]).toBe(8);
+  });
+
+  it("rejects invalid brush parameters", () => {
+    expect(() => applyMapTerrainBrush(makeTerrain(), {
+      centerX: 0, centerZ: 0, radius: 0, strength: 1, mode: "raise",
+    })).toThrow(/brush settings/);
+    expect(() => applyMapTerrainBrush(makeTerrain(), {
+      centerX: 0, centerZ: 0, radius: 1, strength: 1, mode: "flatten",
+    })).toThrow(/brush settings/);
   });
 });
