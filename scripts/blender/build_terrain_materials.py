@@ -167,14 +167,23 @@ def stamp_blade(rgb, height, roughness, x0, y0, x1, y1, width, color):
     roughness[ys, xs] = np.clip(roughness[ys, xs] + mask * 0.06, 0.0, 1.0)
 
 
-def add_physical_surface_details(material_id, rgb, height, roughness, rng):
+def add_physical_surface_details(material_id, rgb, height, roughness, rng, grass_coverage=None):
     """Paint actual blade and stone silhouettes into the seamless texture maps."""
     size = rgb.shape[0]
     if material_id == "grass":
+        # Place blade fans on the turf crowns rather than scattering them over bare soil.
+        if grass_coverage is not None:
+            crown_y, crown_x = np.nonzero(grass_coverage > 0.45)
+        else:
+            crown_y = crown_x = None
         # Dense but varied grass tufts: blades fan from shared crowns with mixed lengths.
         for _ in range(620):
-            cx = int(rng.integers(0, size))
-            cy = int(rng.integers(0, size))
+            if crown_x is not None and crown_x.size:
+                candidate = int(rng.integers(0, crown_x.size))
+                cx, cy = int(crown_x[candidate]), int(crown_y[candidate])
+            else:
+                cx = int(rng.integers(0, size))
+                cy = int(rng.integers(0, size))
             count = int(rng.integers(5, 10))
             for _blade in range(count):
                 angle = float(rng.uniform(-math.pi, math.pi))
@@ -351,7 +360,14 @@ def build_maps(material_id, settings, size, output_dir):
 
     # Add recognizable physical silhouettes after broad colour variation, before normals.
     # All stamps wrap at texture edges so the exported maps remain tileable.
-    add_physical_surface_details(material_id, rgb, height, roughness, rng)
+    add_physical_surface_details(
+        material_id,
+        rgb,
+        height,
+        roughness,
+        rng,
+        grass_coverage=tuft_coverage if material_id == "grass" else None,
+    )
 
     # Wrapped central differences preserve seamless tangent-space normal boundaries.
     dx = np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)
