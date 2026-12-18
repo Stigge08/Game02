@@ -76,6 +76,7 @@ import { attachAuthoredBarrel, createBarrelMesh, showAuthoredBarrelDamage } from
 import {
   RAGDOLL_LIFETIME_SECONDS,
   RAGDOLL_PARTS,
+  RAGDOLL_JOINTS,
   RAGDOLL_REPLAY_WINDOW_SECONDS,
   type RagdollWeaponSlot,
 } from "../shared/ragdolls";
@@ -369,7 +370,7 @@ network = serverUrl
         lifecycleCamera.end();
         if (!snapshot.alive || snapshot.downed) beginLifecycleCamera(snapshot.attacker);
         downedPresentation.restore(snapshot.downed);
-        if (snapshot.alive && !snapshot.downed) ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+        if (snapshot.alive && !snapshot.downed) removeRagdoll(LOCAL_RAGDOLL_ID);
         receiveActiveClassLoadout(snapshot.loadout);
         if (resumed) {
           soldierClassSelection.restoreSelection(snapshot.pendingLoadout ?? snapshot.loadout);
@@ -410,7 +411,7 @@ network = serverUrl
         explosionEffects.clear();
         lifecycleCamera.end();
         ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
-        for (const id of serverRagdolls) ragdollSystem?.remove(id);
+        for (const id of serverRagdolls) removeRagdoll(id);
         serverRagdolls.clear();
         for (const target of targets) {
           for (const mesh of ragdollSystem?.meshes(target.id) ?? []) {
@@ -418,7 +419,7 @@ network = serverUrl
             const index = shotBlockers.indexOf(mesh);
             if (index >= 0) shotBlockers.splice(index, 1);
           }
-          ragdollSystem?.remove(target.id);
+          removeRagdoll(target.id);
         }
         runtimeMapWorld?.integrity.restore([]);
         for (const collider of runtimeMapColliders) collider.setEnabled(true);
@@ -973,33 +974,39 @@ network = serverUrl
         const local = snapshot.id === network?.localId;
         const replay = snapshot.remaining >= RAGDOLL_LIFETIME_SECONDS - RAGDOLL_REPLAY_WINDOW_SECONDS;
         if (targets.some((target) => target.id === snapshot.id)) {
-          // Targets keep one persistent body; the trigger only makes it limp and pushes it.
           ragdollSystem.kill(snapshot.id, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
+          registerRagdollInspection(snapshot.id, "target", 0);
           return;
         }
         serverRagdolls.add(snapshot.id === network?.localId ? LOCAL_RAGDOLL_ID : snapshot.id);
         if (!local && remotePlayers?.has(snapshot.id)) {
           remotePlayers.ensureRig(snapshot.id);
           ragdollSystem.kill(snapshot.id, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
+          registerRagdollInspection(snapshot.id, "player", network?.teamOf(snapshot.id) ?? 0);
           return;
         }
         if (local && ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
           ragdollSystem.kill(LOCAL_RAGDOLL_ID, replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined);
+          registerRagdollInspection(LOCAL_RAGDOLL_ID, "player", network?.teamOf(snapshot.id) ?? 0);
           return;
         }
-        ragdollSystem.spawn(local ? LOCAL_RAGDOLL_ID : snapshot.id, snapshot.kind, {
+        const ragdollId = local ? LOCAL_RAGDOLL_ID : snapshot.id;
+        ragdollSystem.spawn(ragdollId, snapshot.kind, {
           position: { x: snapshot.x, y: snapshot.y, z: snapshot.z },
           yaw: snapshot.yaw,
           velocity: local ? localPlayerVelocity() : replay ? { x: snapshot.vx, y: snapshot.vy, z: snapshot.vz } : undefined,
           impulse: replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined,
           remaining: snapshot.remaining,
         }, snapshot.weaponSlot);
+        registerRagdollInspection(ragdollId, snapshot.kind, network?.teamOf(snapshot.id) ?? 0);
       },
       onRagdollRemove: (id) => {
-        serverRagdolls.delete(id === network?.localId ? LOCAL_RAGDOLL_ID : id);
+        const ragdollId = id === network?.localId ? LOCAL_RAGDOLL_ID : id;
+        serverRagdolls.delete(ragdollId);
+        unregisterRagdollInspection(ragdollId);
         if (targets.some((target) => target.id === id)) return;
         if (remotePlayers?.has(id)) remotePlayers.removeRagdoll(id);
-        else ragdollSystem?.remove(id === network?.localId ? LOCAL_RAGDOLL_ID : id);
+        else ragdollSystem?.remove(ragdollId);
       },
     }, new NetSimulator(netConditions), playMode, { scenario: scenarioId, storage: recoveryStorage })
   : undefined;
@@ -1600,6 +1607,7 @@ let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapBarrelIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
 let runtimeMapInspectionRoots: THREE.Object3D[] = [];
+const ragdollInspectionRoots = new Map<string, THREE.Mesh[]>();
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
@@ -1915,38 +1923,57 @@ function clearRuntimeMapInspection(): void {
 }
 
 function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: ReadonlyMap<string, THREE.Object3D>): void {
+  const byId = new Map(map.entities.map((entity) => [entity.id, entity] as const));
   const candidates = new Map<THREE.Object3D, { entity: RuntimeMapDefinition["entities"][number]; priority: number }>();
   for (const entity of map.entities) {
     if (entity.kind === "group" || entity.kind === "spawn-point") continue;
     const root = roots.get(entity.id);
     if (!root) continue;
-    // A structural entity shares its visual root with its asset entity; expose the richer structure.
     const priority = entity.kind === "structure" ? 2 : 1;
     const previous = candidates.get(root);
     if (!previous || priority > previous.priority) candidates.set(root, { entity, priority });
   }
   for (const [root, { entity }] of candidates) {
-    const diagnostics: string[] = [
-      `SOURCE  Imported map: ${map.name}`,
-      `TYPE  ${entity.kind}`,
-      `POSITION  ${root.position.x.toFixed(2)}, ${root.position.y.toFixed(2)}, ${root.position.z.toFixed(2)}`,
-      `ROTATION  ${THREE.MathUtils.radToDeg(root.rotation.x).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.y).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.z).toFixed(1)}°`,
-      `SCALE  ${root.scale.x.toFixed(2)}, ${root.scale.y.toFixed(2)}, ${root.scale.z.toFixed(2)}`,
-    ];
-    if ("team" in entity) diagnostics.push(`TEAM  ${entity.team === 1 ? "Team 1" : entity.team === 2 ? "Team 2" : "Unassigned"}`);
-    if (entity.kind === "asset") diagnostics.push(`ASSET  ${entity.assetId}`, "PHYSICS  No runtime body is registered for this visual asset.");
-    if (entity.kind === "structure") {
-      const componentCount = entity.components.length;
-      const maxIntegrity = entity.components.reduce((sum, component) => sum + component.maxIntegrity, 0);
-      diagnostics.push(`PROFILE  ${entity.profileId}`, `COMPONENTS  ${componentCount}`,
-        `MAX STRUCTURAL INTEGRITY  ${maxIntegrity.toFixed(0)}`,
-        "PHYSICS  Structural collision is represented by server-owned static component colliders.");
+    const parent = entity.parentId ? byId.get(entity.parentId) : undefined;
+    let group = parent?.kind === "group" ? parent : undefined;
+    let ancestor = parent;
+    let team = "team" in entity ? entity.team : undefined;
+    const visited = new Set<string>();
+    while (ancestor && !visited.has(ancestor.id)) {
+      visited.add(ancestor.id);
+      if (!group && ancestor.kind === "group") group = ancestor;
+      if (team == null && "team" in ancestor && ancestor.team != null) team = ancestor.team;
+      ancestor = ancestor.parentId ? byId.get(ancestor.parentId) : undefined;
     }
-    if (entity.kind === "supply") diagnostics.push(`SUPPLY  ${entity.supplyType} / ${entity.variant}`,
-      "PHYSICS  No independent dynamic body is registered for this supply visual.");
-    if (entity.kind === "objective") diagnostics.push(`CAPTURE RADIUS  ${entity.radius.toFixed(2)} m`,
-      `OCCUPANCY HEIGHT  ${entity.occupancyHeight.toFixed(2)} m`,
-      "PHYSICS  Gameplay capture volume; visual marker only.");
+    const children = map.entities.filter((candidate) => candidate.parentId === entity.id);
+    const attached = map.entities.filter((candidate) => candidate.kind === "supply" && candidate.attachmentParentId === entity.id);
+    const diagnostics: string[] = [
+      "2. OWNERSHIP",
+      `   Team: ${team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral"}`,
+      "3. RELATIONSHIPS",
+      `   Parent: ${parent ? parent.name?.trim() || parent.id : "None"}`,
+      `   Group: ${group ? group.name?.trim() || group.id : "None"}`,
+      `   Child objects: ${children.length ? children.map((child) => child.name?.trim() || child.id).join(", ") : "None"}`,
+      `   Attached props: ${attached.length ? attached.map((child) => child.name?.trim() || child.id).join(", ") : "None"}`,
+      "4. TRANSFORM",
+      `   Position: ${root.position.x.toFixed(2)}, ${root.position.y.toFixed(2)}, ${root.position.z.toFixed(2)}`,
+      `   Rotation: ${THREE.MathUtils.radToDeg(root.rotation.x).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.y).toFixed(1)}°, ${THREE.MathUtils.radToDeg(root.rotation.z).toFixed(1)}°`,
+      `   Scale: ${root.scale.x.toFixed(2)}, ${root.scale.y.toFixed(2)}, ${root.scale.z.toFixed(2)}`,
+      "5. PHYSICS",
+    ];
+    if (entity.kind === "asset") diagnostics.push(`   Asset: ${entity.assetId}`, "   Body: No independent runtime body registered for this visual asset.");
+    if (entity.kind === "structure") diagnostics.push("   Body: Server-owned static structural colliders.");
+    if (entity.kind === "supply") diagnostics.push(`   Supply: ${entity.supplyType} / ${entity.variant}`, "   Body: No independent dynamic body registered for this visual.");
+    if (entity.kind === "objective") diagnostics.push(`   Capture radius: ${entity.radius.toFixed(2)} m`, `   Occupancy height: ${entity.occupancyHeight.toFixed(2)} m`, "   Body: Gameplay capture volume; visual marker only.");
+    diagnostics.push("6. DAMAGE");
+    if (entity.kind === "structure") diagnostics.push(
+      `   Profile: ${entity.profileId}`,
+      `   Components: ${entity.components.length}`,
+      `   Maximum configured integrity: ${entity.components.reduce((sum, component) => sum + component.maxIntegrity, 0).toFixed(0)}`,
+    );
+    else diagnostics.push("   Damage: No per-entity damage state is exposed for this visual.");
+    diagnostics.push("7. INTERACTION", "   Interaction: Determined by the entity's runtime gameplay type.");
+    if (entity.kind === "structure") diagnostics.push("8. STRUCTURE", `   Structural components: ${entity.components.length}`);
     worldInspector.register(root, {
       objectId: entity.id,
       displayName: entity.name?.trim() || (entity.kind === "structure" ? "Structure" :
@@ -1958,7 +1985,7 @@ function registerRuntimeMapInspection(map: RuntimeMapDefinition, roots: Readonly
         const componentIndexes = runtimeMapWorld?.componentBrickIds.get(entity.id);
         const indexes = componentIndexes ? [...componentIndexes.values()].flat() : [];
         const intact = indexes.filter((index) => runtimeMapWorld?.integrity.isIntact(index)).length;
-        return [...diagnostics, `INTACT STRUCTURAL COLLIDERS  ${intact} / ${indexes.length}`];
+        return [...diagnostics, `   Current intact structural colliders: ${intact} / ${indexes.length}`];
       },
     });
     runtimeMapInspectionRoots.push(root);
@@ -2242,15 +2269,71 @@ function spawnTargetRigs() {
   }
 }
 
-function registerTargetRig(target: TargetState): void {
-  for (const [index, mesh] of ragdollSystem?.meshes(target.id).entries() ?? []) {
-    worldInspector.register(mesh, {
-      objectId: `${target.id}-${RAGDOLL_PARTS[index].name}`,
-      materialId: "material-target-red",
-      clonedMaterial: true,
-    });
-    shotBlockers.push(mesh);
+function unregisterRagdollInspection(id: string): void {
+  for (const mesh of ragdollInspectionRoots.get(id) ?? []) {
+    worldInspector.unregister(mesh);
+    const blockerIndex = shotBlockers.indexOf(mesh);
+    if (blockerIndex >= 0) shotBlockers.splice(blockerIndex, 1);
   }
+  ragdollInspectionRoots.delete(id);
+}
+
+function removeRagdoll(id: string): void {
+  unregisterRagdollInspection(id);
+  ragdollSystem?.remove(id);
+}
+
+function registerRagdollInspection(id: string, kind: "player" | "target", team = 0): void {
+  if (!ragdollSystem) return;
+  unregisterRagdollInspection(id);
+  const parts = ragdollSystem.physics.parts(id) ?? [];
+  const meshes = ragdollSystem.meshes(id);
+  const registered: THREE.Mesh[] = [];
+  for (const part of parts) {
+    const index = RAGDOLL_PARTS.findIndex((definition) => definition.name === part.name);
+    const mesh = meshes[index], definition = RAGDOLL_PARTS[index];
+    if (!mesh || !definition) continue;
+    const connected = RAGDOLL_JOINTS.filter((joint) => joint.parent === part.name || joint.child === part.name)
+      .map((joint) => joint.parent === part.name ? joint.child : joint.parent);
+    worldInspector.register(mesh, {
+      objectId: `ragdoll:${id}:${part.name}`,
+      displayName: `${kind === "target" ? "Target" : "Soldier"} ragdoll · ${part.name}`,
+      materialId: kind === "target" ? "material-target-red" : "material-soldier-body",
+      clonedMaterial: true,
+      diagnostics: () => {
+        const body = part.body, collider = part.collider;
+        const position = body.translation(), velocity = body.linvel();
+        const remaining = ragdollSystem?.remaining(id);
+        const lifetime = remaining === undefined ? "Unavailable" : Number.isFinite(remaining) ? `${remaining.toFixed(1)} s` : "Persistent";
+        const bodyType = body.isDynamic() ? "Dynamic" : body.isKinematic() ? "Kinematic" : "Fixed";
+        return [
+          "2. OWNERSHIP", `   Team: ${team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / unavailable"}`,
+          `   Actor ID: ${id}`,
+          "3. RELATIONSHIPS", `   Ragdoll rig: ${id}`,
+          `   Connected body parts: ${connected.length ? connected.join(", ") : "None"}`,
+          "4. TRANSFORM", `   Position: ${position.x.toFixed(2)}, ${position.y.toFixed(2)}, ${position.z.toFixed(2)}`,
+          "5. PHYSICS", `   Body type: ${bodyType}`, `   Shape: ${definition.shape.kind}`,
+          `   Mass: ${body.mass().toFixed(2)} kg`, `   Friction: ${collider.friction().toFixed(2)}`,
+          `   Restitution: ${collider.restitution().toFixed(2)}`,
+          `   Linear speed: ${Math.hypot(velocity.x, velocity.y, velocity.z).toFixed(2)} m/s`,
+          `   Enabled: ${body.isEnabled() && collider.isEnabled() ? "Yes" : "No"}`,
+          "6. DAMAGE", "   Damage: Cosmetic ragdoll; no independent health or damage simulation.",
+          "7. INTERACTION", "   Interaction: Physics collision only; not a pickup object.",
+          "9. RAGDOLL", `   Kind: ${kind}`, `   Part: ${part.name}`,
+          `   Lifetime remaining: ${lifetime}`,
+          `   Powered / animated: ${ragdollSystem?.isPowered(id) ? "Yes" : "No"}`,
+          `   Persistent rig: ${ragdollSystem?.isPersistent(id) ? "Yes" : "No"}`,
+        ];
+      },
+    });
+    registered.push(mesh);
+    if (kind === "target") shotBlockers.push(mesh);
+  }
+  ragdollInspectionRoots.set(id, registered);
+}
+
+function registerTargetRig(target: TargetState): void {
+  registerRagdollInspection(target.id, "target", 0);
 }
 
 const weaponHolder = new THREE.Group();
@@ -4053,10 +4136,11 @@ function animate(now: number) {
     if (pointerLocked && !lifecycleCamera.active && !playerHealth.dead) updateWeapon(delta);
   }
   updateBoxFires(delta);
-  ragdollSystem?.update(
+  const expiredRagdolls = ragdollSystem?.update(
     pointerLocked || network?.status === "online" ? delta : 0,
     physicsSandbox?.interpolationAlpha ?? 1,
-  );
+  ) ?? [];
+  for (const id of expiredRagdolls) unregisterRagdollInspection(id);
   if (network?.status === "online") {
     medicalKitVisuals.interpolate(delta);
     ammoCrateVisuals.interpolate(delta);
@@ -4139,13 +4223,13 @@ function animate(now: number) {
       inspectionReadout.hidden = false;
       inspectionReadout.textContent = details
         ? [
-          `OBJECT  ${details.displayName ?? details.objectId}`,
-          `ID  ${details.objectId}`,
-          `MATERIAL  ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`,
+          "1. IDENTITY",
+          `   Name: ${details.displayName ?? details.objectId}`,
+          `   ID: ${details.objectId}`,
+          `   Material: ${details.materialId} (${details.clonedMaterial ? "clone" : "cached / shared"})`,
           ...(details.diagnostics?.() ?? []),
-        ].join("\\n")
-        : "NO WORLD OBJECT";
-    }
+        ].join("\n")
+        : "NO WORLD OBJECT";}
   }
   updateAnimationGallery(delta);
   updateAssetBrowser(delta);
@@ -4302,28 +4386,36 @@ function addPhysicsMesh(index: number) {
       displayName: barrel === "explosive" ? "Explosive Barrel" : "Wooden Barrel",
       materialId: physicsSandbox.boxMaterials[index],
       clonedMaterial: false,
+      allowInvisibleProxy: true,
       diagnostics: () => {
         const snapshot = serverBoxes.get(objectId);
         const body = physicsSandbox?.bodies[index];
-        const state = [
-          "PHYSICS  Dynamic rigid body",
-          "COLLIDER  Cylinder",
-          `MASS  ${body?.mass().toFixed(2) ?? "unavailable"} kg`,
-          `FRICTION  ${body?.collider(0).friction().toFixed(2) ?? "unavailable"}`,
-          `RESTITUTION  ${body?.collider(0).restitution().toFixed(2) ?? "unavailable"}`,
-          `LINEAR SPEED  ${body ? Math.hypot(body.linvel().x, body.linvel().y, body.linvel().z).toFixed(2) + " m/s" : "unavailable"}`,
-          `ACTIVE  ${snapshot?.active === false ? "No" : "Yes"}`,
-          `HELD BY  ${snapshot?.holder || "Nobody"}`,
+        const runtimeEntityId = objectId.startsWith("runtime-map-barrel:") ? objectId.slice("runtime-map-barrel:".length) : objectId;
+        const authored = runtimeMapDefinition?.entities.find((entity) => entity.id === runtimeEntityId);
+        const team = authored && "team" in authored ? authored.team : undefined;
+        return [
+          "2. OWNERSHIP", `   Team: ${team === 1 ? "Team 1" : team === 2 ? "Team 2" : "Unassigned / neutral"}`,
+          "3. RELATIONSHIPS", `   Parent / group: ${authored?.parentId ?? "None"}`,
+          `   Attached child props: ${runtimeMapDefinition?.entities.filter((entity) => entity.kind === "supply" && entity.attachmentParentId === runtimeEntityId).map((entity) => entity.name ?? entity.id).join(", ") || "None"}`,
+          "4. TRANSFORM", `   Position: ${mesh.position.x.toFixed(2)}, ${mesh.position.y.toFixed(2)}, ${mesh.position.z.toFixed(2)}`,
+          `   Rotation: ${mesh.rotation.x.toFixed(2)}, ${mesh.rotation.y.toFixed(2)}, ${mesh.rotation.z.toFixed(2)} rad`,
+          "5. PHYSICS", "   Body type: Kinematic client mirror (server-owned dynamic body)", "   Collider: Cylinder",
+          `   Mass: ${body?.mass().toFixed(2) ?? "unavailable"} kg`,
+          `   Friction: ${body?.collider(0).friction().toFixed(2) ?? "unavailable"}`,
+          `   Restitution: ${body?.collider(0).restitution().toFixed(2) ?? "unavailable"}`,
+          `   Linear speed: ${body ? Math.hypot(body.linvel().x, body.linvel().y, body.linvel().z).toFixed(2) + " m/s" : "unavailable"}`,
+          `   Active: ${snapshot?.active === false ? "No" : "Yes"}`,
+          "6. DAMAGE", `   Damageable: ${barrel === "explosive" ? "Yes" : "No"}`,
+          ...(barrel === "explosive" ? [
+            `   Maximum health: ${EXPLOSIVE_BARREL.maxHealth} HP`,
+            `   Blast damage: ${EXPLOSIVE_BARREL.blastDamage}`,
+            `   Blast impulse multiplier: ${EXPLOSIVE_BARREL.blastImpulseMultiplier}`,
+            `   Burning: ${snapshot?.burning ? "Yes" : "No"}`,
+            `   Burn fuse: ${snapshot?.burning ? (snapshot.burnFuseTenths / 10).toFixed(1) + " s" : "Not burning"}`,
+            "   Current HP: Not replicated to clients",
+          ] : ["   Wooden barrels are not damageable."]),
+          "7. INTERACTION", `   Holder: ${snapshot?.holder || "Nobody"}`, "   Pickup / move / throw: Server-authoritative",
         ];
-        if (barrel === "explosive") state.push(
-          `DAMAGE MODEL  ${EXPLOSIVE_BARREL.maxHealth} HP maximum`,
-          `BLAST DAMAGE  ${EXPLOSIVE_BARREL.blastDamage}`,
-          `BLAST IMPULSE MULTIPLIER  ${EXPLOSIVE_BARREL.blastImpulseMultiplier}`,
-          `BURNING  ${snapshot?.burning ? "Yes" : "No"}`,
-          `BURN FUSE  ${snapshot?.burnFuseTenths !== undefined ? (snapshot.burnFuseTenths / 10).toFixed(1) + " s" : "Not burning / unavailable"}`,
-          "CURRENT HP  Not replicated to clients",
-        );
-        return state;
       },
     });
     shotBlockers.push(mesh);
