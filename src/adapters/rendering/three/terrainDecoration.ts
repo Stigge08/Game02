@@ -8,7 +8,8 @@ import {
 } from "../../../../shared/mapTerrainDecoration.js";
 import type { MapTerrainData } from "../../../../shared/mapTerrain.js";
 
-type Prototype = Readonly<{ geometry: THREE.BufferGeometry; material: THREE.MeshToonMaterial }>;
+type PrototypePart = Readonly<{ geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }>;
+type Prototype = Readonly<{ parts: readonly PrototypePart[] }>;
 const ASSET_ID = "terrain-foliage";
 const MESH_NAMES: Readonly<Record<MapTerrainDecorationKind, string>> = {
   grass: "terrain-grass",
@@ -26,19 +27,28 @@ async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrai
       const prototypes = new Map<MapTerrainDecorationKind, Prototype>();
       for (const [kind, name] of Object.entries(MESH_NAMES) as Array<[MapTerrainDecorationKind, string]>) {
         const source = gltf.scene.getObjectByName(name);
-        if (!(source instanceof THREE.Mesh)) throw new Error("Terrain foliage GLB is missing mesh " + name);
-        const geometry = source.geometry.clone();
-        geometry.applyMatrix4(source.matrixWorld);
-        geometry.computeBoundingSphere();
-        const sourceMaterial = Array.isArray(source.material) ? source.material[0] : source.material;
-        const material = new THREE.MeshToonMaterial({
-          color: sourceMaterial instanceof THREE.Material && "color" in sourceMaterial
-            ? (sourceMaterial as THREE.MeshStandardMaterial).color.clone()
-            : 0xffffff,
-          side: THREE.DoubleSide,
-          vertexColors: geometry.getAttribute("color") !== undefined,
+        if (!source) throw new Error("Terrain foliage GLB is missing mesh " + name);
+        // Blender may export a named glTF node as a Group when it contains
+        // multiple material primitives. Keep each descendant mesh as a
+        // separate instanced part so every material remains intact.
+        const parts: PrototypePart[] = [];
+        source.traverse((child) => {
+          if (!(child instanceof THREE.Mesh)) return;
+          const geometry = child.geometry.clone();
+          geometry.applyMatrix4(child.matrixWorld);
+          geometry.computeBoundingSphere();
+          const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
+          const materials = sourceMaterials.map((sourceMaterial) => new THREE.MeshToonMaterial({
+            color: sourceMaterial instanceof THREE.Material && "color" in sourceMaterial
+              ? (sourceMaterial as THREE.MeshStandardMaterial).color.clone()
+              : 0xffffff,
+            side: THREE.DoubleSide,
+            vertexColors: geometry.getAttribute("color") !== undefined,
+          }));
+          parts.push({ geometry, material: Array.isArray(child.material) ? materials : materials[0] });
         });
-        prototypes.set(kind, { geometry, material });
+        if (!parts.length) throw new Error("Terrain foliage GLB is missing mesh " + name);
+        prototypes.set(kind, { parts });
       }
       return prototypes;
     }).catch((error: unknown) => {
@@ -79,19 +89,21 @@ export async function createTerrainDecorationGroup(
     if (!instances.length) continue;
     const prototype = prototypes.get(kind);
     if (!prototype) continue;
-    const mesh = new THREE.InstancedMesh(prototype.geometry, prototype.material, instances.length);
-    mesh.name = "terrain-decoration-" + kind;
-    // Rocks and shrubs cast/receive the scene's existing shadows so they
-    // visually sit into the ground and occlude one another. Grass stays
-    // shadowless to keep thousands of thin blades inexpensive.
-    mesh.castShadow = kind !== "grass";
-    mesh.receiveShadow = kind !== "grass";
-    mesh.frustumCulled = true;
-    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    instances.forEach((instance, index) => mesh.setMatrixAt(index, instanceMatrix(instance)));
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    group.add(mesh);
+    prototype.parts.forEach((part, partIndex) => {
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, instances.length);
+      mesh.name = "terrain-decoration-" + kind + (prototype.parts.length > 1 ? "-part-" + partIndex : "");
+      // Rocks and shrubs cast/receive the scene's existing shadows so they
+      // visually sit into the ground and occlude one another. Grass stays
+      // shadowless to keep thousands of thin blades inexpensive.
+      mesh.castShadow = kind !== "grass";
+      mesh.receiveShadow = kind !== "grass";
+      mesh.frustumCulled = true;
+      mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+      instances.forEach((instance, index) => mesh.setMatrixAt(index, instanceMatrix(instance)));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    });
   }
   group.userData.terrainDecorationCount = placements.length;
   return group;
