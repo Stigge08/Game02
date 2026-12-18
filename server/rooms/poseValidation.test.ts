@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARENA_LIMITS, MAX_HORIZONTAL_SPEED, MAX_PITCH } from "../../shared/protocol.js";
+import { limitHorizontalMovement } from "../../shared/mapMovementBounds.js";
 import { validatePose } from "./poseValidation.js";
 
 const origin = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
@@ -15,6 +16,24 @@ describe("pose validation", () => {
     const bounds = { minX: -12, maxX: 18, minZ: -8, maxZ: 22 };
     const accepted = validatePose(undefined, { ...origin, x: 100, y: 1, z: -100 }, 0, 10, bounds);
     expect(accepted).toMatchObject({ x: 18, y: 1, z: -8 });
+  });
+
+  it("uses the same bounds for Base Destruction prediction and server validation across map switches", () => {
+    const offsetMap = { minX: 35, maxX: 45, minZ: -65, maxZ: -55 };
+    const cases = [
+      { bounds: undefined, x: 17, z: -17, expectedX: 18, expectedZ: -18 },
+      { bounds: offsetMap, x: 39, z: -59, expectedX: 41, expectedZ: -61 },
+      { bounds: offsetMap, x: 44, z: -64, expectedX: 45, expectedZ: -65 },
+      { bounds: undefined, x: 17, z: -17, expectedX: 18, expectedZ: -18 },
+    ];
+    for (const { bounds, x, z, expectedX, expectedZ } of cases) {
+      const feet = { ...origin, x, z };
+      const delta = { x: 2, z: -2 };
+      const predicted = limitHorizontalMovement(feet, delta, bounds);
+      expect({ x: x + predicted.x, z: z + predicted.z }).toEqual({ x: expectedX, z: expectedZ });
+      expect(validatePose(feet, { ...feet, x: x + delta.x, z: z + delta.z }, 0.5, undefined, bounds))
+        .toMatchObject({ x: expectedX, z: expectedZ });
+    }
   });
 
   it("limits horizontal movement to the speed cap for the elapsed time", () => {
