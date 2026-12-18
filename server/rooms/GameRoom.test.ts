@@ -860,7 +860,11 @@ describe("game room", () => {
       Object.assign(owner, { x: 12, y: 0, z: 13 });
       Object.assign(ally, { x: 12, y: 0, z: 9 });
       Object.assign(enemy, { x: 12, y: 0, z: 6 });
-      for (const actor of [owner, ally, enemy]) local.boxes.setAlive(actor.id, true, actor);
+      for (const actor of [owner, ally, enemy]) {
+        local.boxes.setAlive(actor.id, true, actor);
+        // Keep Rapier's actor colliders aligned with the authoritative test poses.
+        local.boxes.teleportPlayer(actor.id, actor);
+      }
       local.boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
       const sentries = local["sentries"]!;
       const placed = sentries.place(owner.id, "light", { x: 12, y: EYE_HEIGHT, z: 13 }, { x: 12, y: 0, z: 10.8 }, 0);
@@ -870,6 +874,7 @@ describe("game room", () => {
       expect(ally.health).toBe(PLAYER_MAX_HEALTH);
       ally.x = 14;
       local.boxes.setAlive(ally.id, true, ally);
+      local.boxes.teleportPlayer(ally.id, ally);
       local.boxes.sandbox.world.propagateModifiedBodyPositionsToColliders();
       expect(sentries.visible({ x: 12, y: 1.2, z: 10.8 }, { x: enemy.x, y: enemy.y + EYE_HEIGHT / 2, z: enemy.z + 0.5 }, placed.id),
         "enemy must have a clear sentry firing lane after the ally moves").toBe(true);
