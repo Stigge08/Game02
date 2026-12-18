@@ -4172,7 +4172,8 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
-  for (const transitions of runtimeMapFracturePending.flushExpired(now, RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS)) {
+  const fractureImpactWaitMs = Math.max(RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS, netConditions.latencyMs + netConditions.jitterMs + 50);
+  for (const transitions of runtimeMapFracturePending.flushExpired(now, fractureImpactWaitMs)) {
     spawnRuntimeMapFracture(fractureDebris, transitions);
   }
   const victory = sessionMenu.baseVictory;
