@@ -924,7 +924,7 @@ network = serverUrl
         remotePlayers?.setDowned(message.victim, false);
         if (message.victim === network?.localId) {
           lifecycleCamera.end();
-          if (playerView.mode === "first-person") ragdollSystem?.remove(LOCAL_RAGDOLL_ID);
+          if (playerView.mode === "first-person") removeRagdoll(LOCAL_RAGDOLL_ID);
           setToast("REVIVED — 80 HP", 2);
         }
       },
@@ -2157,7 +2157,7 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     shotBlockers.splice(0, shotBlockers.length, ...officialShotBlockers);
     for (const target of targets) {
       target.root.visible = true;
-      ragdollSystem?.remove(target.id);
+      removeRagdoll(target.id);
     }
     spawnTargetRigs();
     throw error;
