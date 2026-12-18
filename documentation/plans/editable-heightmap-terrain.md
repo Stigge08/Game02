@@ -12,7 +12,7 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 - The Map Editor renders authored heightfields as indexed Three.js meshes using the shared Z-major sample layout. For terrain maps it hides the legacy flat plane and editor grid; legacy maps still use the original 500 × 500 flat plane.
 - Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. There is still no terrain sculpting or material-painting UI.
 - Runtime custom maps carry bounds and entities only.
-- Imported-map server physics creates flat ground colliders outside the shared sandbox floor. Client physics also creates a fixed flat sandbox floor.
+- The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime-map conversion and server/client session wiring remain pending.
 - Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
 - The Map Editor stores terrain in history, dirty-state snapshots, new/open/save and undo/redo.
 - The project requires official/custom map parity and server-authoritative online outcomes.
@@ -59,7 +59,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 ### 3. Shared client/server runtime and collision
 
-- Convert the same validated terrain data into client rendering and server collision.
+- [x] Add an optional Rapier heightfield to the shared physics sandbox and mask the legacy floor only within its footprint; preserve the original floor for maps without terrain.\n- Convert the same validated terrain data into client rendering and server collision.
 - Use Rapier's static heightfield collider for regular terrain grids; verify constructor ordering, scale, orientation, origin offset and edge behavior against the installed package declarations and official documentation before implementation.
 - Remove or mask the old flat floor only over the terrain footprint, without duplicate coplanar collision. Keep legacy floor behavior outside/for maps without terrain.
 - Ensure movement, raycasts, shots, physics props, pickups, ladders and support checks use the terrain surface.

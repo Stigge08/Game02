@@ -1087,3 +1087,12 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added a server/client integration test using the saved Map Editor test map. A real `NetworkClient` joins the server-backed Training Range room; the test fires actual player shot messages through the server projectile/hit path, receives Colyseus state/fracture events, and verifies that the production client bridge creates dynamic Rapier chip bodies and visible instanced pieces.
 - The same test destroys both TEST COLLAPSE supports, receives the detached-roof transition through replication, verifies a compound dynamic island body is rendered, and steps Rapier to confirm the roof island physically falls.
 - The focused CI workflow now includes this test explicitly. Automated results are pending; no browser playtest has been run. This test covers the networked client/server event chain but does not replace owner verification of actual rendered gameplay, glass, multiplayer timing, or other asset types.
+
+
+## Runtime terrain collision foundation — 2026-12-18
+
+- Added an optional terrain configuration to the shared Rapier physics sandbox.
+- Terrain uses one static heightfield collider with the editor's Z-major samples converted to Rapier's column-major order; footprint dimensions and center translation are preserved.
+- The legacy sandbox floor is replaced by up to four non-overlapping outside-footprint strips, avoiding a hidden coplanar floor beneath authored terrain. Maps without terrain retain the original floor collider.
+- Added focused tests for heightfield creation, floor masking, outside-floor retention and legacy behavior.
+- This is a reusable physics foundation only. Runtime map conversion, actual server/client map wiring, terrain rendering and deploy enablement remain outstanding.

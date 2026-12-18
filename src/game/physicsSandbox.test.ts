@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { BOXES } from "../../shared/physicsBoxes";
+import { createFlatMapTerrain } from "../../shared/mapTerrain";
 import { BARREL_RADIUS } from "../../shared/barrels";
 import { PHYSICS_ASSET_TUNING as ASSET } from "../../shared/physicsAssetTuning";
 import {
@@ -10,6 +11,47 @@ import {
 } from "./physicsSandbox";
 
 describe("physics sandbox", () => {
+  it("uses a Rapier heightfield inside its footprint and keeps the legacy floor outside it", async () => {
+    const terrain = createFlatMapTerrain(
+      { originX: -5, originZ: -5, width: 10, depth: 10 },
+      { resolutionX: 3, resolutionZ: 3, elevation: 2 },
+    );
+    const sandbox = await createPhysicsSandbox([], [], { terrain });
+    try {
+      expect(sandbox.terrainCollider?.shape.type).toBe(RAPIER.ShapeType.HeightField);
+      expect(sandbox.groundColliders).toHaveLength(4);
+
+      const terrainRay = new RAPIER.Ray({ x: 0, y: 5, z: 0 }, { x: 0, y: -1, z: 0 });
+      const terrainHit = sandbox.world.castRayAndGetNormal(terrainRay, 10, false);
+      expect(terrainHit).not.toBeNull();
+      expect(terrainHit!.timeOfImpact).toBeCloseTo(3, 2);
+
+      // A ray wholly below the terrain surface must not find the old Y=0 floor.
+      const belowTerrainRay = new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 });
+      expect(sandbox.world.castRay(belowTerrainRay, 2, false)).toBeNull();
+
+      // The original floor remains available outside the terrain footprint.
+      const outsideRay = new RAPIER.Ray({ x: 10, y: 1, z: 0 }, { x: 0, y: -1, z: 0 });
+      const outsideHit = sandbox.world.castRayAndGetNormal(outsideRay, 2, false);
+      expect(outsideHit).not.toBeNull();
+      expect(outsideHit!.timeOfImpact).toBeCloseTo(1, 2);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
+  it("preserves the original single flat floor for maps without authored terrain", async () => {
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      expect(sandbox.terrainCollider).toBeUndefined();
+      expect(sandbox.groundColliders).toHaveLength(1);
+      const ray = new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 });
+      expect(sandbox.world.castRay(ray, 2, false)?.timeOfImpact).toBeCloseTo(1, 2);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("uses central barrel tuning for developer-spawned wooden and explosive barrels", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {
