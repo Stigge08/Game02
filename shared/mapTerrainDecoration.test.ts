@@ -44,6 +44,13 @@ describe("deterministic terrain decoration layout", () => {
     }
   });
 
+  it("rejects decoration on steep slopes", () => {
+    const flat = createFlatMapTerrain({ originX: -40, originZ: -40, width: 80, depth: 80 },
+      { resolutionX: 33, resolutionZ: 33, materialId: "grass" });
+    const steep = { ...flat, heights: flat.heights.map((_height, index) => (index % 33) * 5) };
+    expect(generateMapTerrainDecorations(steep)).toEqual([]);
+  });
+
   it("uses rocks on rock terrain without scattering grass or bushes", () => {
     const instances = generateMapTerrainDecorations(paintedTerrain("rock"));
     expect(instances.some((item) => item.kind === "rock")).toBe(true);
