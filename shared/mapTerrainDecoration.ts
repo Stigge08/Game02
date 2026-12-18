@@ -113,11 +113,12 @@ export function generateMapTerrainDecorations(
     scaleMax: number,
   ) => {
     const random = randomGenerator((seed ^ salt) >>> 0);
-    const offsetX = random() * cellSize;
-    const offsetZ = random() * cellSize;
-    for (let z = minZ + offsetZ; z <= maxZ && counts[kind] < maxCount; z += cellSize) {
-      for (let x = minX + offsetX; x <= maxX && counts[kind] < maxCount; x += cellSize) {
-        const px = Math.min(maxX, Math.max(minX, x + (random() - 0.5) * cellSize * 0.55));
+    const spacing = Math.max(cellSize, Math.sqrt(terrain.width * terrain.depth / maxCount) * 1.2);
+    const offsetX = random() * spacing;
+    const offsetZ = random() * spacing;
+    for (let z = minZ + offsetZ; z <= maxZ && counts[kind] < maxCount; z += spacing) {
+      for (let x = minX + offsetX; x <= maxX && counts[kind] < maxCount; x += spacing) {
+        const px = Math.min(maxX, Math.max(minX, x + (random() - 0.5) * spacing * 0.55));
         const pz = Math.min(maxZ, Math.max(minZ, z + (random() - 0.5) * cellSize * 0.55));
         if (random() > probability || isExcluded(px, pz, exclusions, exclusionRadius)) continue;
         const normal = terrainNormal(terrain, px, pz);
