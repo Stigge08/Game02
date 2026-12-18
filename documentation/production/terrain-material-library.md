@@ -47,6 +47,6 @@ Generate the editable source scene and runtime GLB with:
 npm run terrain:foliage
 ```
 
-This uses the configured Blender executable (or the standard macOS app path) and writes `art/environment/terrain-foliage/terrain-foliage.blend` plus `terrain-foliage.glb`. The GLB contains the named meshes `terrain-grass`, `terrain-rock` and `terrain-bush`. Restart Vite after generation so its asset catalogue includes the new GLB. The foliage GLB is an internal instancing source and is intentionally hidden from the placeable Map Editor library.
+This uses the configured Blender executable (or the standard macOS app path) and writes `art/environment/terrain-foliage/terrain-foliage.blend` plus `terrain-foliage.glb`. The GLB contains the named nodes `terrain-grass`, `terrain-rock` and `terrain-bush`. A named node may contain multiple child meshes when Blender exports multiple material primitives; the runtime preserves and instances every child mesh. Restart Vite after generation so its asset catalogue includes the new GLB. The foliage GLB is an internal instancing source and is intentionally hidden from the placeable Map Editor library.
 
 Legacy official maps without authored heightfields keep their existing ground presentation; this terrain decoration pass applies when a map uses the shared heightfield terrain system. No terrain map data, collision, player movement or server authority changes.

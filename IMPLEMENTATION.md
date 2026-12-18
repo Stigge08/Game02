@@ -1274,3 +1274,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added five authored neutral stone materials, from deep charcoal and slate through weathered grey to pale mineral highlights. Polygon patches receive deterministic spatial mottling so the cluster has visible tonal variation without reading as white crystals.
 - Preserved the `terrain-rock` mesh name, foliage GLB contract, deterministic generation seed, instanced runtime path, placement, shadows and map data.
 - Blender regeneration and visual inspection remain pending. Run `npm run terrain:foliage`, restart Vite, then review the rocks at close and normal gameplay distances; no Blender execution or automated tests were run for this art-only source change.
+
+
+## Multi-part terrain foliage GLB loading — 2026-12-19
+
+- Updated the terrain foliage loader to accept named glTF nodes containing multiple descendant meshes, preserving each mesh's geometry and material set as an instanced part. This supports Blender exports where a single named object (notably `terrain-rock`) becomes a Group because it contains multiple material primitives.
+- Added a focused Three.js regression test covering child-mesh collection, accumulated world transforms and multi-material preservation.
+- Automated verification and owner browser map-loading verification are pending; do not mark the runtime issue resolved until the test and build pass and the generated foliage GLB loads in-game.
