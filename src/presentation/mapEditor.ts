@@ -2023,11 +2023,6 @@ export class MapEditor {
   private keepSelectionAboveGround(): void {
     const selected = this.getTransformTargets();
     if (!selected.length) return;
-    const bounds = new THREE.Box3();
-    for (const object of selected) {
-      object.root.updateMatrixWorld(true);
-      bounds.expandByObject(object.root);
-    }
     let correction = 0;
     for (const object of selected) {
       const groundHeight = this.sampleGroundHeight(object.root.position.x, object.root.position.z);
