@@ -681,6 +681,12 @@ describe("game room", () => {
         z: blastTarget.position[2],
       };
       const integrityBeforeBlast = local.bricks.value(blastTarget.index);
+      const blastExposed = local["boxes"]!.brickBlastExposed(blastOrigin, blastTarget.index, blastOrigin);
+      expect(blastExposed, JSON.stringify({
+        target: { index: blastTarget.index, componentId: blastTarget.componentId, position: blastTarget.position },
+        blastOrigin,
+        integrityBeforeBlast,
+      })).toBe(true);
       const fracturesBeforeBlast = fractureMessages;
       local["applyExplosion"](blastOrigin, host.sessionId, undefined, 1, "grenade");
       expect(local.bricks.value(blastTarget.index)).toBeLessThan(integrityBeforeBlast);
