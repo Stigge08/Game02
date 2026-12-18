@@ -16,6 +16,7 @@ import type { SoldierClassId } from "../../shared/soldierClasses.js";
 
 type Vector = { x: number; y: number; z: number };
 type Visual = {
+  kind: RagdollKind;
   meshes: Map<RagdollPartName, THREE.Mesh>;
   weapon?: THREE.Group;
   weaponSlot: RagdollWeaponSlot;
@@ -58,6 +59,18 @@ export class RagdollSystem {
     return this.physics.has(id);
   }
 
+  kind(id: string): RagdollKind | undefined {
+    return this.visuals.get(id) ? this.visuals.get(id)!.kind : undefined;
+  }
+
+  remaining(id: string): number | undefined {
+    return this.physics.remaining(id);
+  }
+
+  isPersistent(id: string): boolean {
+    return this.physics.isPersistent(id);
+  }
+
   spawn(
     id: string,
     kind: RagdollKind,
@@ -94,7 +107,7 @@ export class RagdollSystem {
     }
     const supportGrip = weapon.getObjectByName("weapon_support_grip")?.position;
     const protection = new SoldierProtectionView(meshes.get("head")!, meshes.get("chest")!);
-    this.visuals.set(id, { meshes, weapon, weaponSlot, supportGrip, materials, tinted, flash: 0, previous, protection });
+    this.visuals.set(id, { kind, meshes, weapon, weaponSlot, supportGrip, materials, tinted, flash: 0, previous, protection });
     this.refreshProtection(id);
     this.sync(id);
     return true;
