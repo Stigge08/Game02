@@ -4248,6 +4248,7 @@ function animate(now: number) {
         ].join("\n")
         : "NO WORLD OBJECT";
     }
+  }
   updateAnimationGallery(delta);
   updateAssetBrowser(delta);
   if (artilleryView.owner && (playerHealth.dead || (network?.status === "online" && network.localState.downed))) exitArtillery();
@@ -4287,7 +4288,6 @@ function animate(now: number) {
     victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect, [...shotBlockers, ...cameraSurfaces]);
   }
   renderer.render(scene, victoryShot ? victoryCamera.camera : camera);
-  }
 }
 let physicsReadoutTimer = 0;
 
