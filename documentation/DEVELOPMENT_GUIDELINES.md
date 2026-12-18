@@ -52,3 +52,15 @@ Read another document only when the task crosses its ownership boundary. Do not 
 ## Definition of done
 
 Acceptance criteria are met; relevant automated tests, type-check and build results are reported; user playtests still needed are listed; performance/authority implications are considered; and the owning docs are accurate. Never report a test or feature as verified unless it was actually executed and observed.
+
+### Official and custom map compatibility
+
+Official maps and imported custom maps are two content sources for the same game systems, not separate gameplay implementations. This is a standing compatibility requirement for all future work:
+
+- New gameplay features, physics, damage/destruction, interactions, effects, pickups, AI, rendering and world-object systems must support both official and custom maps wherever the feature applies.
+- New reusable assets must be authored and integrated so they can be used by both map sources. Preserve the metadata and runtime contracts needed by the Map Editor and custom-map loader (for example team ownership, structural profiles, attachment/group relationships, collision and interaction definitions when applicable).
+- Prefer shared systems and canonical data/configuration. Keep map-source differences in content, authored metadata or narrow adapters; do not fork gameplay behavior into parallel official/custom implementations.
+- When a change intentionally applies to only one map source, state why in the plan and owning documentation. Treat unsupported parity as an explicit exception requiring user approval, not an accidental limitation.
+- Add or update tests that exercise the relevant behavior through both an official map and an imported custom map. For visual/physics/networked features, cover the appropriate client presentation, authoritative server behavior and replication. Include switching maps or starting a fresh session when lifecycle can affect the result.
+
+This requirement is part of review and definition of done. A feature is not complete merely because it works on an official map or on a custom map in isolation.
