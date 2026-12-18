@@ -1123,3 +1123,10 @@ Implemented on `feature/global-unified-spawn-system`.
 - Splat textures are updated in place when brush painting changes the map, avoiding per-stamp texture allocation. The runtime keeps the existing toon material style; the editor uses its standard material style.
 - This step still blends the existing five palette colors. Blender-authored PBR albedo/normal/roughness texture assets and their texture-library loading are the next step; this is not yet the final textured terrain.
 - Focused tests cover splat packing, shader injection, texture reuse during paint updates, and runtime terrain geometry. 
+
+
+## Terrain runtime and material milestone — owner playtest update
+
+- Owner reports the authored hill and slope playtests work in gameplay and the M1 MacBook maintains 60 FPS. This closes the initial M1 terrain performance/playability check for the tested map and setup.
+- Separate two-client multiplayer parity and broader spawn/object/support edge-case checks remain outstanding; do not generalize the playtest to every map size or maximum terrain resolution.
+- Added the shared GPU splat-map material path: terrain weights are uploaded as compact textures and blended per pixel in the fragment shader. Both Map Editor and runtime use the same material adapter. Current output remains palette colors; imported Blender-authored PBR maps are the next art/material step.

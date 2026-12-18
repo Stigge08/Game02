@@ -12,7 +12,7 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 - The Map Editor renders authored heightfields as indexed Three.js meshes using the shared Z-major sample layout. For terrain maps it hides the legacy flat plane and editor grid; legacy maps still use the original 500 × 500 flat plane.
 - Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. Height sculpting and per-sample material painting are implemented; layered PBR texture blending remains future work.
 - Runtime custom maps carry validated optional terrain alongside bounds and entities. A shared Three.js terrain material adapter now packs authored weights into GPU splat textures and blends the five terrain palette channels per pixel in the terrain shader; the same adapter is used by editor and runtime.
-- The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime conversion, server/client physics and terrain rendering are integrated; M1 performance and in-game multiplayer verification remain outstanding.
+- The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime conversion, server/client physics and terrain rendering are integrated. Owner playtesting on an M1 MacBook confirmed authored hills and slopes work in gameplay at a stable 60 FPS; separate two-client multiplayer parity verification remains outstanding.
 - Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
 - The Map Editor stores terrain in history, dirty-state snapshots, new/open/save and undo/redo.
 - The project requires official/custom map parity and server-authoritative online outcomes.
@@ -45,7 +45,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Add terrain to the editor document, runtime map definition and server validation with strict sample-count/size limits.
 - Preserve terrain through JSON save/load, runtime conversion, room identity and map switching.
 - Keep terrain optional so existing custom maps and every official map retain the old floor path.
-- Runtime conversion and client/server terrain collision are integrated. Terrain deployment compatibility is currently enabled, but maps are not release-validated until owner testing confirms movement, collision, placement and multiplayer parity on the M1 baseline.
+- Runtime conversion and client/server terrain collision are integrated. Owner playtesting confirmed hill/slope movement and stable 60 FPS on the M1 MacBook. Two-client multiplayer parity and wider placement/edge-case checks remain release verification.
 
 ### 2. Editor terrain authoring
 
