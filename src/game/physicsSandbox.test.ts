@@ -24,6 +24,8 @@ describe("physics sandbox", () => {
       expect((sandbox.terrainCollider!.shape as RAPIER.Heightfield).ncols).toBe(2);
       expect(sandbox.groundColliders).toHaveLength(4);
 
+      // Rapier refreshes its broad-phase scene-query data during a simulation step.
+      sandbox.step(PHYSICS_TIMESTEP);
       const terrainRay = new RAPIER.Ray({ x: 0, y: 5, z: 0 }, { x: 0, y: -1, z: 0 });
       const terrainHit = sandbox.world.castRayAndGetNormal(terrainRay, 10, false);
       expect(terrainHit).not.toBeNull();
@@ -48,6 +50,7 @@ describe("physics sandbox", () => {
     try {
       expect(sandbox.terrainCollider).toBeUndefined();
       expect(sandbox.groundColliders).toHaveLength(1);
+      sandbox.step(PHYSICS_TIMESTEP);
       const ray = new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 });
       expect(sandbox.world.castRay(ray, 2, false)?.timeOfImpact).toBeCloseTo(1, 2);
     } finally {
@@ -74,12 +77,14 @@ describe("physics sandbox", () => {
       expect(sandbox.terrainCollider).not.toBe(oldCollider);
       expect(sandbox.groundColliders).toHaveLength(4);
 
+      sandbox.step(PHYSICS_TIMESTEP);
       const oldAreaRay = new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 });
       expect(sandbox.world.castRay(oldAreaRay, 2, false)).not.toBeNull();
       const newTerrainRay = new RAPIER.Ray({ x: 8, y: 6, z: 8 }, { x: 0, y: -1, z: 0 });
       expect(sandbox.world.castRayAndGetNormal(newTerrainRay, 4, false)?.timeOfImpact).toBeCloseTo(2, 2);
 
       sandbox.setTerrain();
+      sandbox.step(PHYSICS_TIMESTEP);
       expect(sandbox.terrainCollider).toBeUndefined();
       expect(sandbox.groundColliders).toHaveLength(1);
       expect(sandbox.world.castRay(oldAreaRay, 2, false)?.timeOfImpact).toBeCloseTo(1, 2);
