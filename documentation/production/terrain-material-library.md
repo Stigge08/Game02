@@ -35,3 +35,18 @@ Shared library textures are not disposed with individual map scenes; per-map spl
 ## Legacy procedural generator
 
 `scripts/blender/build_terrain_materials.py` remains in the repository as an experimental authoring tool. It is no longer the production source of the five runtime textures. Do not run `npm run terrain:materials` after downloading the CC0 set: the legacy generator writes its own manifest and generated PNGs over the selected files. The production download command is `npm run terrain:materials:download`.
+
+
+## 3D terrain surface decoration
+
+Terrain-bearing maps receive a deterministic layer of Blender-authored grass clumps, low-poly rock clusters and bushes. Placement is derived from the saved heightfield and per-sample material blend weights, with slope limits and clearance around authored assets, structures, spawns, supplies and objectives. The same engine-neutral layout generator is used by the Map Editor preview and custom-map runtime, so saving/importing does not change the arrangement. Instances are batched into three `InstancedMesh` draws, do not cast shadows, and never create physics bodies or map-file entities.
+
+Generate the editable source scene and runtime GLB with:
+
+```sh
+npm run terrain:foliage
+```
+
+This uses the configured Blender executable (or the standard macOS app path) and writes `art/environment/terrain-foliage/terrain-foliage.blend` plus `terrain-foliage.glb`. The GLB contains the named meshes `terrain-grass`, `terrain-rock` and `terrain-bush`. Restart Vite after generation so its asset catalogue includes the new GLB. The foliage GLB is an internal instancing source and is intentionally hidden from the placeable Map Editor library.
+
+Legacy official maps without authored heightfields keep their existing ground presentation; this terrain decoration pass applies when a map uses the shared heightfield terrain system. No terrain map data, collision, player movement or server authority changes.
