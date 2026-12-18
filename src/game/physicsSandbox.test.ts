@@ -52,6 +52,39 @@ describe("physics sandbox", () => {
     }
   });
 
+
+  it("replaces terrain cleanly when switching between runtime maps", async () => {
+    const first = createFlatMapTerrain(
+      { originX: -5, originZ: -5, width: 10, depth: 10 },
+      { resolutionX: 3, resolutionZ: 3, elevation: 2 },
+    );
+    const second = createFlatMapTerrain(
+      { originX: 5, originZ: 5, width: 6, depth: 6 },
+      { resolutionX: 3, resolutionZ: 3, elevation: 4 },
+    );
+    const sandbox = await createPhysicsSandbox([], []);
+    try {
+      sandbox.setTerrain(first);
+      const oldCollider = sandbox.terrainCollider!;
+      sandbox.setTerrain(second);
+      expect(oldCollider.isValid()).toBe(false);
+      expect(sandbox.terrainCollider).not.toBe(oldCollider);
+      expect(sandbox.groundColliders).toHaveLength(4);
+
+      const oldAreaRay = new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 });
+      expect(sandbox.world.castRay(oldAreaRay, 2, false)).not.toBeNull();
+      const newTerrainRay = new RAPIER.Ray({ x: 8, y: 6, z: 8 }, { x: 0, y: -1, z: 0 });
+      expect(sandbox.world.castRayAndGetNormal(newTerrainRay, 4, false)?.timeOfImpact).toBeCloseTo(2, 2);
+
+      sandbox.setTerrain();
+      expect(sandbox.terrainCollider).toBeUndefined();
+      expect(sandbox.groundColliders).toHaveLength(1);
+      expect(sandbox.world.castRay(oldAreaRay, 2, false)?.timeOfImpact).toBeCloseTo(1, 2);
+    } finally {
+      sandbox.world.free();
+    }
+  });
+
   it("uses central barrel tuning for developer-spawned wooden and explosive barrels", async () => {
     const sandbox = await createPhysicsSandbox([]);
     try {

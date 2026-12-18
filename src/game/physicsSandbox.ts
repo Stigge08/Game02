@@ -42,7 +42,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
   readonly groundColliders: RAPIER.Collider[] = [];
-  readonly terrainCollider?: RAPIER.Collider;
+  terrainCollider?: RAPIER.Collider;
   private readonly disabledColliders = new Set<number>();
   readonly boxSizes: number[];
   readonly boxIds: string[];
@@ -79,22 +79,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxExplosives = boxes.map((box) => box.barrel === "explosive" || box.explosive === true);
     this.baseBoxCount = boxes.length;
     world.timestep = PHYSICS_TIMESTEP;
-    if (options.terrain) {
-      const terrain = validateMapTerrain(options.terrain);
-      this.groundColliders.push(...createGroundOutsideTerrain(world, terrain));
-      this.terrainCollider = world.createCollider(
-        RAPIER.ColliderDesc.heightfield(
-          terrain.resolutionZ,
-          terrain.resolutionX,
-          mapTerrainHeightsForRapier(terrain),
-          { x: terrain.width, y: 1, z: terrain.depth },
-        ).setTranslation(terrain.originX + terrain.width / 2, 0, terrain.originZ + terrain.depth / 2),
-      );
-    } else {
-      this.groundColliders.push(world.createCollider(
-        RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
-      ));
-    }
+    this.setTerrain(options.terrain);
     for (const box of colliders) {
       const shape = box.oriented;
       const collider = shape
@@ -115,6 +100,32 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
       this.createBox(position, mass, size, { friction, restitution, barrel, radius: barrelRadius }),
     );
     boxes.forEach((box, index) => { if (box.initiallyDisabled) this.setBoxEnabled(index, false); });
+  }
+
+  /** Replaces the ground surface when the active runtime map changes. */
+  setTerrain(terrainData?: MapTerrainData): void {
+    if (this.terrainCollider) {
+      this.world.removeCollider(this.terrainCollider, true);
+      this.terrainCollider = undefined;
+    }
+    for (const collider of this.groundColliders.splice(0)) this.world.removeCollider(collider, true);
+
+    if (terrainData) {
+      const terrain = validateMapTerrain(terrainData);
+      this.groundColliders.push(...createGroundOutsideTerrain(this.world, terrain));
+      this.terrainCollider = this.world.createCollider(
+        RAPIER.ColliderDesc.heightfield(
+          terrain.resolutionZ,
+          terrain.resolutionX,
+          mapTerrainHeightsForRapier(terrain),
+          { x: terrain.width, y: 1, z: terrain.depth },
+        ).setTranslation(terrain.originX + terrain.width / 2, 0, terrain.originZ + terrain.depth / 2),
+      );
+      return;
+    }
+    this.groundColliders.push(this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
+    ));
   }
 
   setStaticColliderEnabled(index: number, enabled: boolean): void {
