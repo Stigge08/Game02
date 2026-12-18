@@ -116,6 +116,96 @@ def periodic_cellular(size, cells, rng):
     return nearest, second
 
 
+
+def stamp_oval(rgb, height, roughness, cx, cy, rx, ry, angle, color, relief, rough_delta):
+    """Stamp a soft-edged, irregular pebble/stone with seamless wrapping."""
+    radius = int(math.ceil(max(rx, ry) * 1.8)) + 2
+    offsets = np.arange(-radius, radius + 1, dtype=np.int32)
+    ox, oy = np.meshgrid(offsets, offsets)
+    ca, sa = math.cos(angle), math.sin(angle)
+    dx = ox * ca + oy * sa
+    dy = -ox * sa + oy * ca
+    distance = np.sqrt((dx / max(rx, 1.0)) ** 2 + (dy / max(ry, 1.0)) ** 2)
+    mask = np.clip((1.12 - distance) * 5.0, 0.0, 1.0)
+    if not np.any(mask):
+        return
+    xs = (int(cx) + offsets) % rgb.shape[1]
+    ys = (int(cy) + offsets) % rgb.shape[0]
+    yy, xx = np.meshgrid(ys, xs, indexing="ij")
+    # A directional highlight and darker rim make the stone read as a solid object.
+    highlight = np.clip(0.5 + (dx * -0.45 + dy * -0.35) / max(rx, ry), 0.0, 1.0)
+    shade = (0.72 + highlight * 0.34) * mask
+    patch = rgb[yy, xx]
+    target = np.asarray(color, dtype=np.float32)[None, None, :]
+    rgb[yy, xx] = patch * (1.0 - mask[..., None] * 0.88) + target * shade[..., None] * 0.88
+    height[yy, xx] += mask * relief
+    roughness[yy, xx] = np.clip(roughness[yy, xx] + mask * rough_delta, 0.0, 1.0)
+
+
+def stamp_blade(rgb, height, roughness, x0, y0, x1, y1, width, color):
+    """Stamp one tapered grass blade as a short curved-looking raised ribbon."""
+    radius = int(math.ceil(math.hypot(x1 - x0, y1 - y0) * 0.5 + width * 2.5)) + 3
+    cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+    offsets = np.arange(-radius, radius + 1, dtype=np.int32)
+    ox, oy = np.meshgrid(offsets, offsets)
+    px, py = cx + ox, cy + oy
+    vx, vy = x1 - x0, y1 - y0
+    length_sq = max(vx * vx + vy * vy, 1.0)
+    t = np.clip(((px - x0) * vx + (py - y0) * vy) / length_sq, 0.0, 1.0)
+    closest_x, closest_y = x0 + t * vx, y0 + t * vy
+    distance = np.sqrt((px - closest_x) ** 2 + (py - closest_y) ** 2)
+    taper = width * (0.18 + 0.82 * np.sin(np.pi * t) ** 0.65)
+    mask = np.clip((taper - distance + 0.8), 0.0, 1.0)
+    if not np.any(mask):
+        return
+    xs = (np.rint(px).astype(np.int32)) % rgb.shape[1]
+    ys = (np.rint(py).astype(np.int32)) % rgb.shape[0]
+    patch = rgb[ys, xs]
+    alpha = mask[..., None] * 0.92
+    rgb[ys, xs] = patch * (1.0 - alpha) + np.asarray(color, dtype=np.float32)[None, None, :] * alpha
+    height[ys, xs] += mask * (0.004 + 0.010 * np.sin(np.pi * t))
+    roughness[ys, xs] = np.clip(roughness[ys, xs] + mask * 0.06, 0.0, 1.0)
+
+
+def add_physical_surface_details(material_id, rgb, height, roughness, rng):
+    """Paint actual blade and stone silhouettes into the seamless texture maps."""
+    size = rgb.shape[0]
+    if material_id == "grass":
+        # Dense but varied grass tufts: blades fan from shared crowns with mixed lengths.
+        for _ in range(430):
+            cx = int(rng.integers(0, size))
+            cy = int(rng.integers(0, size))
+            count = int(rng.integers(4, 8))
+            for _blade in range(count):
+                angle = float(rng.uniform(-math.pi, math.pi))
+                length = float(rng.uniform(size * 0.006, size * 0.021))
+                bend = float(rng.uniform(-0.45, 0.45))
+                x1 = cx + math.cos(angle) * length + math.cos(angle + bend) * length * 0.25
+                y1 = cy + math.sin(angle) * length + math.sin(angle + bend) * length * 0.25
+                width = float(rng.uniform(0.8, 1.8))
+                shade = float(rng.uniform(0.72, 1.32))
+                color = np.clip(np.asarray((0.20, 0.31, 0.105), dtype=np.float32) * shade, 0.0, 1.0)
+                stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width, color)
+    elif material_id in ("dirt", "rock"):
+        # Individually shaded stones with varied size, orientation and mineral colour.
+        count = 520 if material_id == "dirt" else 760
+        for _ in range(count):
+            cx = int(rng.integers(0, size))
+            cy = int(rng.integers(0, size))
+            scale = float(rng.uniform(1.5, 6.5) if material_id == "dirt" else rng.uniform(2.0, 9.0))
+            rx = scale * float(rng.uniform(0.8, 1.8))
+            ry = scale * float(rng.uniform(0.45, 1.0))
+            if material_id == "dirt":
+                palette = ((0.30, 0.25, 0.18), (0.39, 0.32, 0.23), (0.22, 0.20, 0.16), (0.46, 0.37, 0.26))
+                relief = float(rng.uniform(0.012, 0.028))
+            else:
+                palette = ((0.30, 0.32, 0.32), (0.39, 0.40, 0.39), (0.22, 0.24, 0.25), (0.48, 0.47, 0.43))
+                relief = float(rng.uniform(0.025, 0.055))
+            color = palette[int(rng.integers(0, len(palette)))]
+            stamp_oval(rgb, height, roughness, cx, cy, rx, ry,
+                       float(rng.uniform(-math.pi, math.pi)), color, relief,
+                       float(rng.uniform(-0.05, 0.08)))
+
 def build_maps(material_id, settings, size, output_dir):
     """Build distinctive, seamless terrain maps with readable material-scale features."""
     seed = sum((index + 1) * ord(char) for index, char in enumerate(material_id))
@@ -210,6 +300,10 @@ def build_maps(material_id, settings, size, output_dir):
     rgb = np.clip(base[None, None, :] * variation[..., None] * tint, 0.0, 1.0)
     roughness = np.clip(settings["roughness"] + (macro - 0.5) * settings["roughness_range"]
                         + rough_detail, 0.12, 1.0)
+
+    # Add recognizable physical silhouettes after broad colour variation, before normals.
+    # All stamps wrap at texture edges so the exported maps remain tileable.
+    add_physical_surface_details(material_id, rgb, height, roughness, rng)
 
     # Wrapped central differences preserve seamless tangent-space normal boundaries.
     dx = np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)
