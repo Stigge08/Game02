@@ -63,6 +63,26 @@ describe("client ragdoll presentation", () => {
     }
   });
 
+  it("exposes ragdoll kind, lifetime and persistence for diagnostics", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    const rigs = new RagdollSystem(world, new THREE.Scene());
+    try {
+      rigs.spawn("dead-player", "player", { position: { x: 0, y: 0, z: 0 }, remaining: 7 });
+      rigs.spawn("practice-target", "target", { position: { x: 2, y: 0, z: 0 }, powered: true });
+      expect(rigs.kind("dead-player")).toBe("player");
+      expect(rigs.remaining("dead-player")).toBe(7);
+      expect(rigs.isPersistent("dead-player")).toBe(false);
+      expect(rigs.kind("practice-target")).toBe("target");
+      expect(rigs.remaining("practice-target")).toBe(Number.POSITIVE_INFINITY);
+      expect(rigs.isPersistent("practice-target")).toBe(true);
+    } finally {
+      rigs.remove("dead-player");
+      rigs.remove("practice-target");
+      world.free();
+    }
+  });
+
   it("creates one mesh per rig part, follows the bodies and disposes evicted rigs", async () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
