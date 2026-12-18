@@ -171,11 +171,11 @@ def make_rocks(mat):
     joined.data.update()
     return joined
 
-def make_bush(mat):
-    """Build an airy, branching shrub with visible twigs and distinct pointed leaves."""
-    vertices, faces = [], []
+def make_bush(materials):
+    """Build a dense, rounded, multi-tone leafy shrub with only subtle inner twigs."""
+    vertices, faces, face_materials = [], [], []
 
-    def add_twig(start, end, radius_start, radius_end, sides=5):
+    def add_twig(start, end, radius_start, radius_end, material_index=0, sides=6):
         direction = Vector(end) - Vector(start)
         if direction.length < 1e-5:
             return
@@ -193,79 +193,94 @@ def make_bush(mat):
             a = first + segment
             b = first + (segment + 1) % sides
             faces.append((a, b, b + sides, a + sides))
+            face_materials.append(material_index)
 
-    def add_leaf(center, direction, length, width):
+    def add_leaf(center, direction, length, width, material_index):
         axis = Vector(direction).normalized()
         reference = Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((1, 0, 0))
         side = axis.cross(reference).normalized()
         normal = axis.cross(side).normalized()
         middle = Vector(center)
-        base = middle - axis * (length * 0.5)
-        tip = middle + axis * (length * 0.5)
+        base = middle - axis * (length * 0.48)
+        tip = middle + axis * (length * 0.52)
         left = middle - side * (width * 0.5)
         right = middle + side * (width * 0.5)
-        ridge = middle + normal * (width * 0.16)
-        underside = middle - normal * (width * 0.10)
+        ridge = middle + normal * (width * 0.18)
+        underside = middle - normal * (width * 0.12)
         first = len(vertices)
         vertices.extend((tuple(base), tuple(tip), tuple(left), tuple(right), tuple(ridge), tuple(underside)))
-        faces.extend(((first, first + 2, first + 4), (first + 2, first + 1, first + 4),
-                      (first + 1, first + 3, first + 4), (first + 3, first, first + 4),
-                      (first + 2, first, first + 5), (first + 1, first + 2, first + 5),
-                      (first + 3, first + 1, first + 5), (first, first + 3, first + 5)))
+        leaf_faces = (
+            (first, first + 2, first + 4),
+            (first + 2, first + 1, first + 4),
+            (first + 1, first + 3, first + 4),
+            (first + 3, first, first + 4),
+            (first + 2, first, first + 5),
+            (first + 1, first + 2, first + 5),
+            (first + 3, first + 1, first + 5),
+            (first, first + 3, first + 5),
+        )
+        faces.extend(leaf_faces)
+        face_materials.extend([material_index] * len(leaf_faces))
 
-    # A handful of woody stems fan outward from the base rather than forming a
-    # single upright trunk with a rounded crown.
-    for index in range(7):
-        angle = index * math.tau / 7 + random.uniform(-0.18, 0.18)
+    # A compact framework of stems sits inside the foliage instead of defining
+    # the silhouette. This keeps the plant grounded without the sparse twiggy look.
+    for index in range(10):
+        angle = index * math.tau / 10 + random.uniform(-0.16, 0.16)
         outward = Vector((math.cos(angle), math.sin(angle), 0))
-        base = Vector((0, 0, random.uniform(0.025, 0.10)))
-        fork = base + outward * random.uniform(0.20, 0.32) + Vector((0, 0, random.uniform(0.22, 0.38)))
-        tip = base + outward * random.uniform(0.43, 0.62) + Vector((0, 0, random.uniform(0.35, 0.67)))
-        add_twig(base, fork, 0.022, 0.013)
-        add_twig(fork, tip, 0.013, 0.005)
+        base = Vector((random.uniform(-0.025, 0.025), random.uniform(-0.025, 0.025), 0.035))
+        mid = base + outward * random.uniform(0.19, 0.27) + Vector((0, 0, random.uniform(0.24, 0.34)))
+        tip = base + outward * random.uniform(0.34, 0.43) + Vector((0, 0, random.uniform(0.43, 0.56)))
+        add_twig(base, mid, 0.018, 0.011)
+        add_twig(mid, tip, 0.011, 0.0045)
+        if index % 2 == 0:
+            branch = mid + outward * 0.12 + Vector((0, 0, 0.10))
+            add_twig(mid, branch, 0.007, 0.0035)
 
-        # Secondary twigs break up the outline and carry separated leaflets.
-        for branch_index in range(2):
-            t = random.uniform(0.42, 0.82)
-            branch_start = base.lerp(tip, t)
-            branch_direction = (outward * random.uniform(0.12, 0.22)
-                                + Vector((random.uniform(-0.10, 0.10),
-                                          random.uniform(-0.10, 0.10),
-                                          random.uniform(0.08, 0.20))))
-            branch_end = branch_start + branch_direction
-            add_twig(branch_start, branch_end, 0.008, 0.0035)
+    # Build a rounded ellipsoidal crown from overlapping, individually faceted
+    # leaves. A few inner leaves close the gaps so it reads as a shrub, not a
+    # collection of separate leaf sprays.
+    crown_center = Vector((0.0, 0.0, 0.47))
+    crown_radii = Vector((0.47, 0.43, 0.37))
+    leaf_palette_weights = (31, 31, 22, 11, 5)  # deep green through olive/bronze
+    leaf_count = 260
+    for index in range(leaf_count):
+        vertical = random.uniform(-0.88, 1.0)
+        angle = random.random() * math.tau
+        horizontal = math.sqrt(max(0.0, 1.0 - vertical * vertical))
+        direction = Vector((horizontal * math.cos(angle), horizontal * math.sin(angle), vertical))
+        shell = random.uniform(0.66, 1.02)
+        center = crown_center + Vector((
+            direction.x * crown_radii.x * shell,
+            direction.y * crown_radii.y * shell,
+            direction.z * crown_radii.z * shell,
+        ))
+        # Leaves point generally outward and upward, but retain enough
+        # orientation variation to avoid a uniform ball or a flower-like rosette.
+        leaf_direction = direction * random.uniform(0.45, 0.85) + Vector((
+            random.uniform(-0.28, 0.28),
+            random.uniform(-0.28, 0.28),
+            random.uniform(0.12, 0.48),
+        ))
+        material_index = random.choices(range(1, 6), weights=leaf_palette_weights, k=1)[0]
+        add_leaf(
+            center,
+            leaf_direction,
+            random.uniform(0.105, 0.165),
+            random.uniform(0.060, 0.092),
+            material_index,
+        )
 
-            for _ in range(3):
-                leaf_direction = (outward * random.uniform(0.25, 0.75)
-                                  + Vector((random.uniform(-0.65, 0.65),
-                                            random.uniform(-0.65, 0.65),
-                                            random.uniform(-0.15, 0.65))))
-                leaf_center = branch_start.lerp(branch_end, random.uniform(0.35, 1.15))
-                leaf_center += Vector((random.uniform(-0.035, 0.035),
-                                       random.uniform(-0.035, 0.035),
-                                       random.uniform(-0.025, 0.045)))
-                add_leaf(leaf_center, leaf_direction,
-                         random.uniform(0.13, 0.21), random.uniform(0.045, 0.075))
-
-        # A few leaves near each main tip, with gaps between them.
-        for _ in range(3):
-            leaf_direction = outward * random.uniform(0.25, 0.8) + Vector((
-                random.uniform(-0.45, 0.45), random.uniform(-0.45, 0.45),
-                random.uniform(-0.1, 0.7)))
-            leaf_center = tip + Vector((random.uniform(-0.09, 0.09),
-                                        random.uniform(-0.09, 0.09),
-                                        random.uniform(-0.07, 0.08)))
-            add_leaf(leaf_center, leaf_direction,
-                     random.uniform(0.14, 0.22), random.uniform(0.05, 0.08))
-
-    mesh = bpy.data.meshes.new("Branching shrub with individual leaves")
+    mesh = bpy.data.meshes.new("Rounded dense shrub foliage")
     mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(mat)
+    for mat in materials:
+        mesh.materials.append(mat)
     mesh.update()
+    for polygon, material_index in zip(mesh.polygons, face_materials):
+        polygon.material_index = material_index
+        polygon.use_smooth = False
     obj = bpy.data.objects.new("terrain-bush", mesh)
     bpy.context.collection.objects.link(obj)
     return obj
-
 
 def place_origin_at_ground(obj):
     bpy.context.scene.cursor.location = (0, 0, 0)
@@ -281,8 +296,15 @@ def main():
     clear_scene()
     grass_mat = material("Grass · shaded meadow", (0.12, 0.25, 0.055))
     rock_mat = material("Stone · weathered medium grey", (0.28, 0.29, 0.30), 0.96)
-    bush_mat = material("Shrub · olive green", (0.12, 0.25, 0.055))
-    objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_mat)]
+    bush_materials = [
+        material("Shrub · dark woody stems", (0.19, 0.13, 0.075)),
+        material("Shrub leaf · deep forest", (0.075, 0.16, 0.045)),
+        material("Shrub leaf · natural green", (0.13, 0.25, 0.065)),
+        material("Shrub leaf · olive", (0.27, 0.31, 0.095)),
+        material("Shrub leaf · sunlit yellow green", (0.39, 0.40, 0.13)),
+        material("Shrub leaf · muted bronze", (0.34, 0.23, 0.095)),
+    ]
+    objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_materials)]
     for obj in objects:
         place_origin_at_ground(obj)
         obj.select_set(False)
