@@ -158,7 +158,7 @@ def make_rocks(mat):
             + math.cos(co.y * 8.3 - co.z * 4.2) * 0.055
             + math.sin(co.z * 10.1 + co.x * 2.9) * 0.035
         )
-        shade = max(0.68, min(1.02, 0.84 + variation))
+        shade = max(0.70, min(0.94, 0.81 + variation * 0.55))
         color.color = (
             shade,
             min(1.0, shade * 1.015),
@@ -280,7 +280,7 @@ def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     clear_scene()
     grass_mat = material("Grass · shaded meadow", (0.12, 0.25, 0.055))
-    rock_mat = material("Stone · natural base grey", (0.47, 0.49, 0.51), 0.96)
+    rock_mat = material("Stone · weathered medium grey", (0.28, 0.29, 0.30), 0.96)
     bush_mat = material("Shrub · olive green", (0.12, 0.25, 0.055))
     objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_mat)]
     for obj in objects:

@@ -1288,3 +1288,9 @@ Implemented on `feature/global-unified-spawn-system`.
 - Reworked the Blender foliage source to create exactly three distinct boulders in one terrain-rock prototype: one larger rear stone and two smaller foreground stones. The forms use asymmetrical weathering and settled, flattened bases rather than four near-spherical pieces.
 - Replaced five pale-to-dark material slots with one restrained natural base-grey material and subtle point-domain vertex-colour variation. The runtime already enables vertex colours when present, so the cluster keeps its tonal detail through the shared instanced toon-material path without adding draw calls or changing placement.
 - The editable Blender source is the only file changed for the asset; regenerate the `.blend` and `.glb` with `npm run terrain:foliage`. Blender export, visual inspection, automated checks and in-game review have not been run here.
+
+
+## Terrain rock colour correction — 2026-12-19
+
+- Darkened the Blender-authored boulder material from light grey to a natural medium-dark stone grey and reduced the brightness/range of vertex-colour modulation. This prevents the three-rock cluster from reading as white under the runtime toon lighting while preserving its accepted silhouette, surface detail, placement and shadows.
+- Regenerate the local editable source and runtime GLB with `npm run terrain:foliage`, then inspect the rocks in-game under daylight and shadow. Blender export and visual verification have not been run for this source-only change.
