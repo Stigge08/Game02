@@ -32,6 +32,7 @@ function createStructureVisual(entity: Extract<RuntimeMapEntity, { kind: "struct
   const root = new THREE.Group();
   root.name = "runtime-structure-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
+  root.userData.runtimeEntityKind = "structure";
   applyTransform(root, entity.transform);
   const components = new Map<string, THREE.Mesh>();
   for (const component of entity.components) {
@@ -61,7 +62,8 @@ function createObjectiveVisual(entity: Extract<RuntimeMapEntity, { kind: "object
   const root = new THREE.Group();
   root.name = "runtime-objective-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
-  root.position.set(...entity.position);
+  root.userData.runtimeEntityKind = "objective";
+  applyTransform(root, { position: entity.position, rotation: [0, 0, 0], scale: [1, 1, 1] });
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(entity.radius, VISUALS.objective.ringWidth, VISUALS.objective.ringTubeSegments, VISUALS.objective.ringSegments),
     new THREE.MeshToonMaterial({ color: VISUALS.objective.color }),
@@ -81,6 +83,7 @@ function createSupplyPlaceholder(entity: Extract<RuntimeMapEntity, { kind: "supp
   const root = new THREE.Group();
   root.name = "runtime-supply-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
+  root.userData.runtimeEntityKind = "supply";
   applyTransform(root, entity.transform);
   const color = entity.supplyType === "ammo" ? VISUALS.supply.ammoColor : VISUALS.supply.medicalColor;
   const body = new THREE.Mesh(new THREE.BoxGeometry(VISUALS.supply.width, VISUALS.supply.height, VISUALS.supply.depth),
@@ -103,6 +106,7 @@ async function createSupplyVisual(
   const root = new THREE.Group();
   root.name = "runtime-supply-" + entity.id;
   root.userData.runtimeEntityId = entity.id;
+  root.userData.runtimeEntityKind = "supply";
   applyTransform(root, entity.transform);
   root.add(gltf.scene.clone(true));
   return root;
@@ -156,6 +160,7 @@ export async function buildRuntimeMapScene(
       const root = gltf.scene.clone(true);
       root.name = "runtime-asset-" + entity.id;
       root.userData.runtimeEntityId = entity.id;
+      root.userData.runtimeEntityKind = "asset";
       applyTransform(root, entity.transform);
       if (entity.rotationConstraint === "yaw") {
         root.rotation.x = 0;
