@@ -51,7 +51,8 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 - [x] Replace the fixed editor ground plane with a terrain mesh generated from saved height samples; flat maps still render identically.
 - [x] Make object placement, drag-plane intersection, drop/support rays and objective-marker placement terrain-aware.
-- [ ] Add a dedicated Terrain panel: footprint, resolution, material, sculpt brush radius/strength, raise/lower, smooth and flatten.
+- [x] Add a dedicated Terrain panel with editable footprint dimensions and grid resolution before creation, material selection, brush radius/strength, and raise/lower/smooth/flatten modes.
+- [x] Add deterministic radial brush operations with bounded elevations, smooth falloff, immutable input data and one undo step per stroke.
 - Use deterministic, bounded brush operations. Include terrain in undo/redo, dirty-state checks, map reset, save/open and generated-map replacement.
 - [x] Keep object placement/support rays aware of the terrain surface; markers and assets settle on the actual terrain surface rather than Y=0.
 - [ ] Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
