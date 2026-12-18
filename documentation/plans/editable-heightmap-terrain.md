@@ -10,9 +10,9 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 
 - Map Editor files use format version 7. The optional `terrain` field stores a validated engine-neutral heightfield; versions 1–6 migrate without terrain and retain the existing flat ground. Terrain round-trips through parsing, export/save snapshots and editor undo/redo state.
 - The Map Editor renders authored heightfields as indexed Three.js meshes using the shared Z-major sample layout. For terrain maps it hides the legacy flat plane and editor grid; legacy maps still use the original 500 × 500 flat plane.
-- Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. There is still no terrain sculpting or material-painting UI.
+- Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. Height sculpting and per-sample material painting are implemented; layered PBR texture blending remains future work.
 - Runtime custom maps carry validated optional terrain alongside bounds and entities.
-- The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime-map conversion and server/client session wiring remain pending.
+- The physics sandbox now accepts an optional authored heightfield, creates a Rapier static heightfield collider, and splits its legacy floor into four non-overlapping strips outside the terrain footprint. Maps without terrain retain the original single flat floor. Runtime conversion, server/client physics and terrain rendering are integrated; M1 performance and in-game multiplayer verification remain outstanding.
 - Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
 - The Map Editor stores terrain in history, dirty-state snapshots, new/open/save and undo/redo.
 - The project requires official/custom map parity and server-authoritative online outcomes.
@@ -26,7 +26,7 @@ Proposed authoring data:
 - resolutionX, resolutionZ sample counts, not cell counts.
 - Row-major heights with X changing fastest (index = z * resolutionX + x).
 - Heights are world-space Y metres, not normalized values.
-- A small enumerated material ID for the terrain surface; no arbitrary URLs or embedded textures in map files.
+- A small enumerated base material ID plus optional per-sample 8-bit blend weights in the canonical material order; no arbitrary URLs or embedded textures in map files.
 
 Initial limits:
 - Minimum 2 × 2 samples.
@@ -35,7 +35,7 @@ Initial limits:
 - Finite height samples with a conservative bounded elevation range.
 - Reject malformed dimensions, wrong sample counts, non-finite values and out-of-range values before rendering or physics allocation.
 
-Keep the contract engine-neutral in shared/. Add shared helpers for validation, flat-terrain creation, deterministic bilinear height sampling and conversion into Rapier's required height ordering. Do not put Three.js, DOM or Rapier types in shared code.
+Keep the contract engine-neutral in shared/. Add shared helpers for validation, flat-terrain creation, deterministic bilinear height sampling, radial sculpting and normalized per-vertex material painting. Do not put Three.js, DOM or Rapier types in shared code.
 
 ## Implementation phases
 
@@ -45,7 +45,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Add terrain to the editor document, runtime map definition and server validation with strict sample-count/size limits.
 - Preserve terrain through JSON save/load, runtime conversion, room identity and map switching.
 - Keep terrain optional so existing custom maps and every official map retain the old floor path.
-- Terrain-bearing maps remain blocked from deployment until in-game verification confirms client movement, server collision and entity placement all use the same heightfield. Never silently render terrain while client movement treats it as flat.
+- Runtime conversion and client/server terrain collision are integrated. Terrain deployment compatibility is currently enabled, but maps are not release-validated until owner testing confirms movement, collision, placement and multiplayer parity on the M1 baseline.
 
 ### 2. Editor terrain authoring
 
@@ -55,6 +55,8 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - [x] Add deterministic radial brush operations with bounded elevations, smooth falloff, immutable input data and one undo step per stroke.
 - Use deterministic, bounded brush operations. Include terrain in undo/redo, dirty-state checks, map reset, save/open and generated-map replacement.
 - [x] Keep object placement/support rays aware of the terrain surface; markers and assets settle on the actual terrain surface rather than Y=0.
+- [x] Add per-sample normalized material blend weights and a radial material paint brush with undo/redo and save/export persistence.
+- [ ] Import Blender-authored seamless PBR texture sets and blend them with a GPU splat map; preserve the material-weight data contract.
 - [ ] Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
 
 ### 3. Shared client/server runtime and collision

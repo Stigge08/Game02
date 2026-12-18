@@ -1104,3 +1104,13 @@ Implemented on `feature/global-unified-spawn-system`.
 - The legacy sandbox floor is replaced by up to four non-overlapping outside-footprint strips, avoiding a hidden coplanar floor beneath authored terrain. Maps without terrain retain the original floor collider.
 - Added focused tests for heightfield creation, floor masking, outside-floor retention and legacy behavior.
 - This is a reusable physics foundation only. Runtime map conversion, actual server/client map wiring, terrain rendering and deploy enablement remain outstanding.
+
+
+## Editable terrain material painting — 2026-12-18
+
+- Added optional normalized 8-bit material blend weights per terrain sample, ordered by the shared grass/dirt/rock/sand/snow material catalog. Legacy terrain data without weights continues to use its single base material.
+- Added deterministic radial material painting with smooth falloff and normalized channel sums. Terrain validation rejects malformed, out-of-range or non-normalized blend data.
+- Added a separate Map Editor material-paint mode using the existing radius/strength controls and selected material. Paint strokes participate in the existing terrain history, dirty-state, save and export flows.
+- Editor and runtime terrain meshes render the same per-vertex blend colors. Mesh builders read packed weights directly to avoid per-vertex temporary array allocations. This is the data/rendering foundation for PBR splat-map texture blending; actual texture assets and GPU texture blending are not yet implemented.
+- Focused shared and runtime mesh tests, type-check and production build passed on commit d04ef67dba882808cbda193eed263a2c9b535e93.
+- Remaining owner checks: paint several materials on a custom map, save/reload/export/import, verify undo/redo and compare editor/runtime appearance. M1 performance and two-client terrain collision checks remain outstanding.

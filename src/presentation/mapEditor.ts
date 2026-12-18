@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, getMapTerrainMaterialWeights, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
+import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, MAP_TERRAIN_MATERIALS, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
@@ -28,15 +28,16 @@ export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["ter
   const positions = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
   const colors = new Float32Array(terrain.resolutionX * terrain.resolutionZ * 3);
   const palette = [0x788b55, 0x806447, 0x777a78, 0xb9a477, 0xd7e0e5].map((hex) => new THREE.Color(hex));
+  const baseMaterialIndex = MAP_TERRAIN_MATERIALS.indexOf(terrain.materialId);
+  const materialWeights = terrain.materialWeights;
   for (let z = 0; z < terrain.resolutionZ; z++) {
     for (let x = 0; x < terrain.resolutionX; x++) {
       const index = z * terrain.resolutionX + x;
       positions[index * 3] = terrain.originX + x / (terrain.resolutionX - 1) * terrain.width;
       positions[index * 3 + 1] = terrain.heights[index];
       positions[index * 3 + 2] = terrain.originZ + z / (terrain.resolutionZ - 1) * terrain.depth;
-      const weights = getMapTerrainMaterialWeights(terrain, index);
       for (let channel = 0; channel < palette.length; channel += 1) {
-        const weight = weights[channel] / 255;
+        const weight = materialWeights ? materialWeights[index * palette.length + channel] / 255 : (channel === baseMaterialIndex ? 1 : 0);
         colors[index * 3] += palette[channel].r * weight;
         colors[index * 3 + 1] += palette[channel].g * weight;
         colors[index * 3 + 2] += palette[channel].b * weight;
