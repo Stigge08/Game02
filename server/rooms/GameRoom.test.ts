@@ -527,7 +527,9 @@ describe("game room", () => {
 
       // Fire through the actual client message and server projectile path. The observer
       // NetworkClient receives the resulting state patch and fracture message via Colyseus.
-      const wallBrick = local.bricks.bricks.find(({ componentId }) => componentId === "test-wall-panel");
+      const wallBrick = local.bricks.bricks
+        .filter(({ componentId }) => componentId === "test-wall-panel")
+        .sort((a, b) => Math.abs(a.position[1] - EYE_HEIGHT) - Math.abs(b.position[1] - EYE_HEIGHT))[0];
       expect(wallBrick).toBeDefined();
       const shooter = local.state.players.get(host.sessionId);
       expect(shooter).toBeDefined();
