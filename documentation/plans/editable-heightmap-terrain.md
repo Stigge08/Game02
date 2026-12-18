@@ -1,0 +1,99 @@
+# Editable Heightmap Terrain — Implementation Plan
+
+## Goal
+
+Add a native, editable terrain surface to custom maps. Terrain is map data, not a Blender-only ground mesh and not a decorative client effect. The same saved terrain must render in the Map Editor and live custom-map sessions, and the server must enforce matching collision for every supported mode.
+
+Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads and set dressing). Use the in-game editor heightmap for the continuous ground surface and routine sculpting.
+
+## Current baseline
+
+- Map Editor files use format version 6. They store authored objects and X/Z playable bounds, but no terrain.
+- The Map Editor displays a fixed 500 × 500 flat plane at Y=0. It has no terrain sculpting or material painting.
+- Runtime custom maps carry bounds and entities only.
+- Imported-map server physics creates flat ground colliders outside the shared sandbox floor. Client physics also creates a fixed flat sandbox floor.
+- Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
+- The Map Editor currently stores history for map name, objects, selection and bounds. Terrain must be included in history, dirty-state snapshots, new/open/save and undo/redo.
+- The project requires official/custom map parity and server-authoritative online outcomes.
+
+## Terrain data contract
+
+Use a regular heightfield grid with a rectangular X/Z footprint independent of playable bounds.
+
+Proposed authoring data:
+- originX, originZ, width, depth in world metres.
+- resolutionX, resolutionZ sample counts, not cell counts.
+- Row-major heights with X changing fastest (index = z * resolutionX + x).
+- Heights are world-space Y metres, not normalized values.
+- A small enumerated material ID for the terrain surface; no arbitrary URLs or embedded textures in map files.
+
+Initial limits:
+- Minimum 2 × 2 samples.
+- Maximum 257 × 257 samples (bounded to 66,049 values per terrain).
+- Positive footprint dimensions, each no larger than the existing runtime map bounds limit.
+- Finite height samples with a conservative bounded elevation range.
+- Reject malformed dimensions, wrong sample counts, non-finite values and out-of-range values before rendering or physics allocation.
+
+Keep the contract engine-neutral in shared/. Add shared helpers for validation, flat-terrain creation, deterministic bilinear height sampling and conversion into Rapier's required height ordering. Do not put Three.js, DOM or Rapier types in shared code.
+
+## Implementation phases
+
+### 1. Data and compatibility foundation
+
+- Bump the Map Editor file format once, with explicit migration of versions 1–6. Legacy maps migrate with no explicit terrain and keep the existing flat ground.
+- Add terrain to the editor document, runtime map definition and server validation with strict sample-count/size limits.
+- Preserve terrain through JSON save/load, runtime conversion, room identity and map switching.
+- Keep terrain optional so existing custom maps and every official map retain the old floor path.
+- Reject any terrain-bearing map from deployment until both client and server terrain collision are active. Never silently render terrain while the server treats it as flat.
+
+### 2. Editor terrain authoring
+
+- Replace the fixed editor ground plane with a terrain mesh generated from the saved height samples; flat maps still render identically.
+- Add a dedicated Terrain panel: footprint, resolution, material, sculpt brush radius/strength, raise/lower, smooth and flatten.
+- Use deterministic, bounded brush operations. Include terrain in undo/redo, dirty-state checks, map reset, save/open and generated-map replacement.
+- Keep object placement/support rays aware of the terrain surface; markers and assets must settle on the actual sampled surface, not Y=0.
+- Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
+
+### 3. Shared client/server runtime and collision
+
+- Convert the same validated terrain data into client rendering and server collision.
+- Use Rapier's static heightfield collider for regular terrain grids; verify constructor ordering, scale, orientation, origin offset and edge behavior against the installed package declarations and official documentation before implementation.
+- Remove or mask the old flat floor only over the terrain footprint, without duplicate coplanar collision. Keep legacy floor behavior outside/for maps without terrain.
+- Ensure movement, raycasts, shots, physics props, pickups, ladders and support checks use the terrain surface.
+- Keep the server authoritative; client collision is a movement/presentation mirror only.
+- Bound collider memory, terrain samples and per-room construction cost. Do not create per-cell box colliders.
+
+### 4. Terrain-aware editor/runtime systems
+
+- Make automatic playable bounds include or validate the terrain footprint according to an explicit rule; manual bounds must not silently truncate the walkable terrain.
+- Use sampled terrain elevation for asset placement, marker placement, spawn validation and supply/objective positions.
+- Preserve authored building upright rotation and keep structural destruction independent of the ground mesh.
+- Define safe slope/step limits for player spawns, bots, objectives and building foundations. Flag invalid placements in Available Modes instead of guessing.
+
+### 5. Procedural terrain and map generation
+
+- Enable Flat, Rolling, Hilly and Mountainous styles only after phases 1–4 pass.
+- Generate height samples from the same deterministic seed as the rest of the map.
+- Use broad low-frequency forms first; keep spawn/objective/building pads intentionally flatter and preserve routes between clusters.
+- Place assets by sampling terrain height and slope; avoid placing structural buildings on unsafe slopes unless a later foundation/flattening tool is implemented.
+- Keep generated maps as ordinary editable Map Editor documents and persist generation settings/seed.
+
+## Acceptance criteria
+
+- Versions 1–6 load and preserve current flat-ground behavior.
+- Terrain data validates deterministically and survives save/open/undo/redo.
+- Editor terrain mesh and shared height sampling agree at grid vertices and between them.
+- Server and client use the same heightfield dimensions, sample order, footprint and vertical scale.
+- A server-backed player and dynamic props stand and move correctly across flat, sloped and uneven terrain; no hidden Y=0 floor interferes inside the terrain footprint.
+- Shot/interaction/support raycasts, spawns, objectives, supplies, ladders and authored buildings behave consistently on terrain.
+- Official maps remain unchanged; imported custom maps with and without terrain both work.
+- Focused tests cover validation, migration, sampling, conversion, collision construction, map switching and official/custom compatibility.
+- Owner browser and gameplay tests remain required before enabling non-flat terrain generation.
+
+## Non-goals for the first terrain milestone
+
+- Voxel caves or overhangs; heightfields cannot represent multiple surfaces at one X/Z coordinate.
+- Destructible terrain.
+- Water simulation, foliage scattering or biome painting.
+- Arbitrary imported heightmap image files.
+- Runtime terrain editing or multiplayer terrain mutation.
