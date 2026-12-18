@@ -337,7 +337,7 @@ export class BrickIntegrity {
     }
     const destroyed = changes.filter(({ index, value }) => value === BRICK_DESTROYED && this.bricks[index].kind !== "pane").map(({ index }) => index);
     if (destroyed.length) {
-      changes.push(...this.detachUnsupported());
+      changes.push(...this.detachUnsupported(changes));
       this.support ??= new StructuralSupport(this.bricks, this.bricks.map(brickBounds), this.adjacency, CONTACT_TOLERANCE);
       let failed = false;
       for (const collapse of this.support.collapse(this.values, destroyed)) {
@@ -347,9 +347,9 @@ export class BrickIntegrity {
         if (detached.length) failed = true;
         changes.push(...detached);
       }
-      if (failed) changes.push(...this.detachUnsupported());
+      if (failed) changes.push(...this.detachUnsupported(changes));
       const remnants = this.clearSmallRemnants(changes);
-      if (remnants.length) changes.push(...remnants, ...this.detachUnsupported());
+      if (remnants.length) changes.push(...remnants, ...this.detachUnsupported([...changes, ...remnants]));
     }
     return changes;
   }
@@ -411,29 +411,56 @@ export class BrickIntegrity {
     return cleared;
   }
 
-  private detachUnsupported(): BrickChange[] {
-    const supported = new Set<number>();
+  /**
+   * Re-evaluates only the connected structural groups touched by this damage update.
+   * A global scan would detach every pre-existing floating/unconnected authored group
+   * whenever an unrelated wall anywhere on the map was destroyed.
+   */
+  private detachUnsupported(causes: readonly BrickChange[]): BrickChange[] {
+    const candidates = new Set<number>();
     const queue: number[] = [];
-    this.bricks.forEach((brick, index) => {
-      if (brick.grounded && this.values[index] > 0) {
-        supported.add(index);
-        queue.push(index);
-      }
-    });
-    for (let i = 0; i < queue.length; i += 1) {
-      for (const neighbor of this.adjacency[queue[i]]) {
-        if (supported.has(neighbor) || this.values[neighbor] <= 0) continue;
-        supported.add(neighbor);
-        if (this.bricks[neighbor].kind !== "pane") queue.push(neighbor);
+    for (const { index, previous, value } of causes) {
+      if (previous <= 0 || value > 0) continue;
+      for (const neighbor of this.adjacency[index]) {
+        if (this.values[neighbor] <= 0 || candidates.has(neighbor)) continue;
+        candidates.add(neighbor);
+        queue.push(neighbor);
       }
     }
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const index = queue[cursor];
+      // Panes may be supported by a structural neighbor, but never connect two groups.
+      if (this.bricks[index].kind === "pane") continue;
+      for (const neighbor of this.adjacency[index]) {
+        if (this.values[neighbor] <= 0 || candidates.has(neighbor)) continue;
+        candidates.add(neighbor);
+        queue.push(neighbor);
+      }
+    }
+
+    const supported = new Set<number>();
+    const supportQueue: number[] = [];
+    for (const index of candidates) {
+      if (!this.bricks[index].grounded || this.values[index] <= 0) continue;
+      supported.add(index);
+      supportQueue.push(index);
+    }
+    for (let cursor = 0; cursor < supportQueue.length; cursor += 1) {
+      for (const neighbor of this.adjacency[supportQueue[cursor]]) {
+        if (!candidates.has(neighbor) || supported.has(neighbor) || this.values[neighbor] <= 0) continue;
+        supported.add(neighbor);
+        if (this.bricks[neighbor].kind !== "pane") supportQueue.push(neighbor);
+      }
+    }
+
     const changes: BrickChange[] = [];
-    this.values.forEach((previous, index) => {
-      if (previous <= 0 || supported.has(index)) return;
+    for (const index of candidates) {
+      const previous = this.values[index];
+      if (previous <= 0 || supported.has(index)) continue;
       const value = this.bricks[index].kind === "pane" ? BRICK_DESTROYED : BRICK_DETACHED;
       this.values[index] = value;
       changes.push({ index, value, previous });
-    });
+    }
     return changes;
   }
 }
