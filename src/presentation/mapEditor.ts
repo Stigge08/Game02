@@ -399,6 +399,147 @@ export class MapEditor {
     }
   }
 
+  private refreshTerrainPanel(): void {
+    const terrain = this.map.terrain;
+    const status = this.root.querySelector<HTMLElement>("[data-terrain-status]");
+    const info = this.root.querySelector<HTMLElement>("[data-terrain-info]");
+    const create = this.root.querySelector<HTMLButtonElement>('[data-action="create-terrain"]');
+    const reset = this.root.querySelector<HTMLButtonElement>('[data-action="reset-terrain"]');
+    const sculpt = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-sculpt"]');
+    if (!status || !info || !create || !reset || !sculpt) return;
+    status.textContent = terrain ? "HEIGHTMAP ACTIVE" : "NO HEIGHTMAP";
+    info.textContent = terrain
+      ? `ORIGIN ${terrain.originX.toFixed(1)}, ${terrain.originZ.toFixed(1)} · ${terrain.width} × ${terrain.depth} M · ${terrain.resolutionX} × ${terrain.resolutionZ} SAMPLES`
+      : "Create a flat heightmap, then enable sculpt mode and click or drag on the surface.";
+    create.disabled = !!terrain;
+    reset.disabled = !terrain;
+    sculpt.disabled = !terrain;
+    const material = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]");
+    if (material && terrain) material.value = terrain.materialId;
+    const width = this.root.querySelector<HTMLInputElement>("[data-terrain-width]");
+    const depth = this.root.querySelector<HTMLInputElement>("[data-terrain-depth]");
+    const resolution = this.root.querySelector<HTMLSelectElement>("[data-terrain-resolution]");
+    if (terrain) {
+      if (width) width.value = String(terrain.width);
+      if (depth) depth.value = String(terrain.depth);
+      if (resolution) resolution.value = String(terrain.resolutionX);
+    }
+    sculpt.textContent = this.terrainBrushActive ? "SCULPT: ON · CLICK TO PAINT" : "SCULPT: OFF";
+    sculpt.classList.toggle("is-active", this.terrainBrushActive);
+  }
+
+  private createTerrainFromPanel(): void {
+    if (this.map.terrain) return;
+    const width = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-width]")?.value);
+    const depth = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-depth]")?.value);
+    const resolution = Number(this.root.querySelector<HTMLSelectElement>("[data-terrain-resolution]")?.value);
+    const materialId = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")?.value as MapTerrainMaterialId;
+    if (![width, depth].every(Number.isFinite) || width < 10 || depth < 10 || width > 10000 || depth > 10000 ||
+        ![65, 129, 257].includes(resolution)) {
+      this.setStatus("INVALID TERRAIN SIZE OR GRID RESOLUTION");
+      return;
+    }
+    try {
+      this.map.terrain = createFlatMapTerrain(
+        { originX: -width / 2, originZ: -depth / 2, width, depth },
+        { resolutionX: resolution, resolutionZ: resolution, materialId },
+      );
+      this.updateTerrainVisuals();
+      this.refreshTerrainPanel();
+      this.recordHistory();
+      this.setStatus("CREATED " + width + " × " + depth + " M TERRAIN");
+    } catch (error) {
+      this.setStatus("TERRAIN CREATION FAILED: " + String(error));
+    }
+  }
+
+  private resetTerrainHeights(): void {
+    const terrain = this.map.terrain;
+    if (!terrain) return;
+    this.map.terrain = createFlatMapTerrain(
+      { originX: terrain.originX, originZ: terrain.originZ, width: terrain.width, depth: terrain.depth },
+      { resolutionX: terrain.resolutionX, resolutionZ: terrain.resolutionZ, elevation: 0, materialId: terrain.materialId },
+    );
+    this.setTerrainBrushActive(false);
+    this.updateTerrainVisuals();
+    this.refreshTerrainPanel();
+    this.recordHistory();
+    this.setStatus("RESET TERRAIN TO FLAT");
+  }
+
+  private changeTerrainMaterial(materialId: MapTerrainMaterialId): void {
+    if (!this.map.terrain || this.map.terrain.materialId === materialId) return;
+    this.map.terrain = { ...this.map.terrain, materialId };
+    this.updateTerrainVisuals();
+    this.refreshTerrainPanel();
+    this.recordHistory();
+    this.setStatus("TERRAIN MATERIAL · " + materialId.toUpperCase());
+  }
+
+  private setTerrainBrushActive(active: boolean): void {
+    this.terrainBrushActive = active && !!this.map.terrain;
+    if (!this.terrainBrushActive) {
+      this.terrainBrushPointerId = undefined;
+      this.terrainBrushLastPoint = undefined;
+    }
+    this.canvas.style.cursor = this.terrainBrushActive ? "crosshair" : this.selectionToolActive ? "crosshair" : "grab";
+    this.refreshTerrainPanel();
+    if (this.terrainBrushActive) this.setStatus("SCULPT MODE · " + this.getTerrainBrushMode().toUpperCase() + " · CLICK OR DRAG ON TERRAIN");
+  }
+
+  private getTerrainBrushMode(): MapTerrainBrushMode {
+    return this.root.querySelector<HTMLSelectElement>("[data-terrain-brush-mode]")!.value as MapTerrainBrushMode;
+  }
+
+  private updateTerrainBrushFromScreen(clientX: number, clientY: number, startStroke = false): void {
+    if (!this.map.terrain || !this.terrainMesh) return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    ), this.camera);
+    const hit = this.raycaster.intersectObject(this.terrainMesh, false)[0];
+    if (!hit) return;
+    const point = hit.point.clone();
+    if (startStroke) {
+      this.terrainBrushFlattenHeight = sampleMapTerrainHeight(this.map.terrain, point.x, point.z) ?? point.y;
+      this.terrainBrushLastPoint = point.clone();
+      this.applyTerrainBrushStamp(point);
+      return;
+    }
+    const previous = this.terrainBrushLastPoint;
+    if (!previous) {
+      this.terrainBrushLastPoint = point;
+      this.applyTerrainBrushStamp(point);
+      return;
+    }
+    const radius = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-radius]")!.value);
+    const spacing = Math.max(radius * 0.3,
+      Math.min(this.map.terrain.width / (this.map.terrain.resolutionX - 1),
+        this.map.terrain.depth / (this.map.terrain.resolutionZ - 1)) * 0.5);
+    const distance = previous.distanceTo(point);
+    if (distance < spacing) return;
+    const steps = Math.ceil(distance / spacing);
+    for (let step = 1; step <= steps; step++) {
+      const stamp = previous.clone().lerp(point, step / steps);
+      this.applyTerrainBrushStamp(stamp);
+    }
+    this.terrainBrushLastPoint = point;
+  }
+
+  private applyTerrainBrushStamp(point: THREE.Vector3): void {
+    const terrain = this.map.terrain;
+    if (!terrain) return;
+    const mode = this.getTerrainBrushMode();
+    const radius = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-radius]")!.value);
+    const strength = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-strength]")!.value);
+    this.map.terrain = applyMapTerrainBrush(terrain, {
+      centerX: point.x, centerZ: point.z, radius, strength, mode,
+      flattenHeight: this.terrainBrushFlattenHeight,
+    });
+    this.updateTerrainVisuals();
+  }
+
   private buildLibrary(): void {
     for (const [id, label] of Object.entries(categoryLabels)) {
       this.category.add(new Option(label, id));
@@ -1921,8 +2062,25 @@ export class MapEditor {
     this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
     this.canvas.addEventListener("pointerdown", (event) => this.onPointerDown(event));
     this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
-    this.canvas.addEventListener("pointerup", (event) => { if (this.boxSelectionStart) this.finishBoxSelection(event); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
-    this.canvas.addEventListener("pointercancel", () => { this.cancelBoxSelection(); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
+    this.canvas.addEventListener("pointerup", (event) => {
+      if (this.terrainBrushPointerId === event.pointerId) {
+        this.updateTerrainBrushFromScreen(event.clientX, event.clientY);
+        this.terrainBrushPointerId = undefined;
+        this.terrainBrushLastPoint = undefined;
+        this.recordHistory();
+        this.setStatus("TERRAIN SCULPTED · UNDO AVAILABLE");
+        return;
+      }
+      if (this.boxSelectionStart) this.finishBoxSelection(event); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
+    this.canvas.addEventListener("pointercancel", (event) => {
+      if (this.terrainBrushPointerId === event.pointerId) {
+        this.terrainBrushPointerId = undefined;
+        this.terrainBrushLastPoint = undefined;
+        this.recordHistory();
+        this.setStatus("TERRAIN SCULPTED · UNDO AVAILABLE");
+        return;
+      }
+      this.cancelBoxSelection(); if (this.dragObject && this.dragStarted) { this.updateTransformPivot(); this.updateSelectionHelper(); this.recordHistory(); } this.dragObject = undefined; this.dragSelectionStart = undefined; this.dragPivotStart = undefined; this.dragStarted = false; this.lookActive = false; this.panActive = false; this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = new THREE.Vector3();
@@ -1934,7 +2092,14 @@ export class MapEditor {
     window.addEventListener("keydown", (event) => this.onKeyDown(event), { signal: this.abort.signal });
     window.addEventListener("keyup", (event) => this.keys.delete(event.code), { signal: this.abort.signal });
     window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
-    window.addEventListener("blur", () => { this.keys.clear(); this.lookActive = false; this.panActive = false; this.cancelBoxSelection(); this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; }, { signal: this.abort.signal });
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      if (this.terrainBrushPointerId !== undefined) {
+        this.terrainBrushPointerId = undefined;
+        this.terrainBrushLastPoint = undefined;
+        this.recordHistory();
+      }
+      this.lookActive = false; this.panActive = false; this.cancelBoxSelection(); this.canvas.style.cursor = this.selectionToolActive ? "crosshair" : "grab"; }, { signal: this.abort.signal });
   }
 
   private onPointerDown(event: PointerEvent): void {
@@ -1953,6 +2118,12 @@ export class MapEditor {
       return;
     }
     if (event.button !== 0) return;
+    if (this.terrainBrushActive) {
+      if (!this.map.terrain) { this.setTerrainBrushActive(false); return; }
+      this.terrainBrushPointerId = event.pointerId;
+      this.updateTerrainBrushFromScreen(event.clientX, event.clientY, true);
+      return;
+    }
     if (this.pendingPlacement || this.pendingMarker) { this.updatePendingPlacementFromScreen(event.clientX, event.clientY); this.confirmPendingPlacement(); return; }
     if (this.selectionToolActive) { const point = this.pointerToCanvas(event.clientX, event.clientY); this.boxSelectionStart = point; this.boxSelectionCurrent = point.clone(); this.boxSelectionAdditive = event.shiftKey; this.updateSelectionOverlay(); return; }
     if (this.transformControls.axis !== null) return;
@@ -1991,6 +2162,10 @@ export class MapEditor {
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
     if (this.transformControls.dragging) return;
+    if (this.terrainBrushPointerId === event.pointerId) {
+      this.updateTerrainBrushFromScreen(event.clientX, event.clientY);
+      return;
+    }
     if (this.boxSelectionStart) { this.boxSelectionCurrent = this.pointerToCanvas(event.clientX, event.clientY); this.updateSelectionOverlay(); return; }
     if (this.panActive) {
       const panSpeed = Math.max(this.camera.position.y, 1) * 0.004;
