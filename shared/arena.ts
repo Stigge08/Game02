@@ -14,7 +14,7 @@ export type ArenaBox = {
 
 export const TRAINING_RANGE_MAP = {
   id: "training-range-main",
-  name: "Training Range",
+  name: "Training Range (Legacy)",
   description: "An open sandbox for movement, weapons, physics objects and structural destruction.",
   summary: "SANDBOX · UP TO 8 PLAYERS",
   preview: "training-range",

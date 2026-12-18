@@ -59,7 +59,7 @@ A grenade launcher or rocket launcher and grenades are shared by all classes.
 
 Firearms and launchers spend rounds. The launcher holds one loaded plus one reserve; reload transfers the reserve. Players also carry two hand grenades, thrown immediately on `G` without a first-person throw animation. The selected adhesive kit shares the three-charge cap.
 
-Visible nearby Support crates or static stations replenish reserves and eligible carried explosives after two seconds; they do not fill magazines or remove deployed bombs. Crates spend finite stock; stations can be used repeatedly. Respawn resets personal stock through the existing loadout lifecycle.
+Visible nearby Support crates or static stations replenish reserves and eligible carried explosives after 0.5 seconds; they do not fill magazines or remove deployed bombs. Crates spend finite stock; stations can be used repeatedly. Medical packs and stations wait 0.5 seconds before healing at the normal rate. Respawn resets personal stock through the existing loadout lifecycle.
 
 Static stations are solid olive supply lockers with ammo markings and a floor ring. The cabinet blocks movement, shots and line of sight; resupply checks visibility just above the lid so the cabinet cannot block its own interaction. On a confirmed refill or Medical Kit heal, small translucent copies of the corresponding pack spin and float from the source toward the recipient. Only the recipient sees the effect.
 

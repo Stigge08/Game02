@@ -2,8 +2,9 @@ import type { Aabb } from "./arena.js";
 import { brickAdjacency, brickColliderBounds, BrickIntegrity, fractureMapStructures, type Brick } from "./fracture.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "./runtimeMap.js";
 import type { SpawnPoint } from "./spawnPoints.js";
-import type { StructuralComponent } from "./structures.js";
 import { BARREL_HEIGHT, BARREL_RADIUS } from "./barrels.js";
+import { FIELD_LADDER_ASSET_ID, resolveFieldLadder, type MapLadder } from "./mapLadders.js";
+import { transformStructureComponents } from "./structureTransforms.js";
 
 export type RuntimeMapWorld = Readonly<{
   map: RuntimeMapDefinition;
@@ -18,37 +19,9 @@ export type RuntimeMapWorld = Readonly<{
   objectives: readonly Extract<RuntimeMapEntity, { kind: "objective" }>[];
   supplies: readonly Extract<RuntimeMapEntity, { kind: "supply" }>[];
   assets: readonly Extract<RuntimeMapEntity, { kind: "asset" }>[];
+  ladders: readonly MapLadder[];
   barrels: readonly Readonly<{ id: string; kind: "wooden" | "explosive"; position: readonly [number, number, number]; radius: number; height: number }>[];
 }>;
-
-function transformStructureComponents(
-  components: readonly StructuralComponent[],
-  transform: Extract<RuntimeMapEntity, { kind: "structure" }>["transform"],
-): StructuralComponent[] {
-  const [tx, ty, tz] = transform.position;
-  const [sx, sy, sz] = transform.scale;
-  const yaw = transform.rotation[1];
-  const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  return components.map((component) => {
-    const localX = component.position[0] * sx;
-    const localY = component.position[1] * sy;
-    const localZ = component.position[2] * sz;
-    return {
-      ...component,
-      position: [
-        tx + localX * cos + localZ * sin,
-        ty + localY,
-        tz - localX * sin + localZ * cos,
-      ] as StructuralComponent["position"],
-      size: [
-        component.size[0] * Math.abs(sx),
-        component.size[1] * Math.abs(sy),
-        component.size[2] * Math.abs(sz),
-      ] as StructuralComponent["size"],
-      yaw: yaw + (component.yaw ?? 0),
-    };
-  });
-}
 
 /** Builds isolated, server-owned structural state and collision geometry for one room. */
 export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld {
@@ -56,6 +29,7 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
   const bricks: Brick[] = [];
   const teamByBrick: (1 | 2 | undefined)[] = [];
   const componentBrickIds = new Map<string, ReadonlyMap<string, readonly number[]>>();
+  const landingBricks: Brick[] = [];
   for (const entity of map.entities) {
     if (entity.kind !== "structure") continue;
     const components = transformStructureComponents(entity.components, entity.transform);
@@ -66,6 +40,7 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     }
     componentBrickIds.set(entity.id, componentIds);
     bricks.push(...structureBricks);
+    if (entity.profileId !== FIELD_LADDER_ASSET_ID) landingBricks.push(...structureBricks);
     for (const brick of structureBricks) teamByBrick.push(entity.team === 1 || entity.team === 2 ? entity.team : undefined);
   }
   const teamAllBrickIds = {
@@ -89,6 +64,12 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     objectives: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "objective" }> => entity.kind === "objective"),
     supplies: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "supply" }> => entity.kind === "supply"),
     assets: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "asset" }> => entity.kind === "asset"),
+    ladders: map.entities.flatMap((entity) => {
+      if (entity.kind !== "structure" || entity.profileId !== FIELD_LADDER_ASSET_ID) return [];
+      const rails = [...(componentBrickIds.get(entity.id)?.values() ?? [])].flat();
+      const ladder = resolveFieldLadder(entity.id, entity.transform, rails, landingBricks, map.bounds);
+      return ladder ? [ladder] : [];
+    }),
     barrels: map.entities.flatMap((entity) => {
       if (entity.kind !== "asset" || (entity.assetId !== "barrel-wooden" && entity.assetId !== "barrel-explosive")) return [];
       const [sx, sy, sz] = entity.transform.scale.map(Math.abs);

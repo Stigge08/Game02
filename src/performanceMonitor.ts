@@ -20,6 +20,7 @@ export class PerformanceMonitor {
   constructor(
     private readonly display: Pick<HTMLElement, "textContent">,
     private readonly statusDisplay: Pick<HTMLElement, "textContent" | "hidden">,
+    private readonly onBenchmarkComplete?: (result: BenchmarkResult) => void,
   ) {
     this.display.textContent = "FPS -- · -- ms | B: 10s TEST";
     this.statusDisplay.hidden = true;
@@ -126,6 +127,7 @@ export class PerformanceMonitor {
     this.display.textContent = this.benchmarkMessage;
     this.showStatus("BENCHMARK COMPLETE · CONTROLS RESTORED", now + 4000);
     console.info("Performance benchmark result", result);
+    this.onBenchmarkComplete?.(result);
   }
 
   private showStatus(message: string, hideAt: number | null = null): void {

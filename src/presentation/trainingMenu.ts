@@ -44,8 +44,14 @@ export class TrainingMenu {
     };
     this.freeze = this.button("Freeze bots", () => send({ kind: "freeze", frozen: this.freeze.getAttribute("aria-pressed") !== "true" }));
     this.controls.append(
-      item, botClass, this.button("Spawn ahead", () => send({ kind: "spawn", ...chosen() })),
-      this.button("Place in world", () => place(chosen())), this.freeze,
+      item, botClass, this.button("Spawn ahead", () => {
+        this.notice("");
+        send({ kind: "spawn", ...chosen() });
+      }),
+      this.button("Place in world", () => {
+        this.notice("");
+        place(chosen());
+      }), this.freeze,
       this.button("No enemies / Clear", () => send({ kind: "clear" })),
     );
     const loadoutHeading = document.createElement("h3");

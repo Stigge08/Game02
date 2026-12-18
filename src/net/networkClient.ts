@@ -230,7 +230,7 @@ export class NetworkClient implements NetworkPort {
   private rehydrate?: () => void;
   private replaying = false;
   private readonly events: NetworkEvents;
-  private runtimeMap?: RuntimeMapDefinition;
+  private nextMap: { runtimeMapId: string; runtimeMap?: RuntimeMapDefinition } = { runtimeMapId: runtimeMapRoomKey(undefined) };
   private activeRuntimeMapKey?: string;
   private mapChange: Promise<void> = Promise.resolve();
   private recoveryDeadline?: ReturnType<typeof setTimeout>;
@@ -262,11 +262,11 @@ export class NetworkClient implements NetworkPort {
     });
   }
 
-  setRuntimeMap(map: RuntimeMapDefinition | undefined): void {
+  setRuntimeMap(map: RuntimeMapDefinition | undefined, officialMapKey?: string): void {
     // Selecting a map only changes the next deployment target. Keep the current room
     // alive until the player explicitly deploys and connectFresh() starts the new room.
     this.mapChange = this.mapChange.then(() => {
-      if (runtimeMapRoomKey(map) !== runtimeMapRoomKey(this.runtimeMap)) this.runtimeMap = map;
+      this.nextMap = officialMapKey ? { runtimeMapId: officialMapKey } : { runtimeMapId: runtimeMapRoomKey(map), runtimeMap: map };
     }).catch((error: unknown) => {
       this.setStatus("error", error instanceof Error ? error.message : String(error));
     });
@@ -274,6 +274,7 @@ export class NetworkClient implements NetworkPort {
 
   get snapshot(): SessionSnapshot | undefined { return this.snapshotValue; }
   get resumed(): boolean { return this.resumedValue; }
+  get activeMapKey(): string | undefined { return this.activeRuntimeMapKey; }
 
   get simulated(): boolean {
     return this.simulator.active;
@@ -443,7 +444,7 @@ export class NetworkClient implements NetworkPort {
     if (this.room || this.isConnectionBlocked()) return;
     this.snapshotValue = undefined;
     this.setStatus("connecting");
-    const joiningMap = this.runtimeMap;
+    const joiningMap = this.nextMap;
     const stored = this.readSession();
     const ready = new Promise<void>((resolve) => { this.ready = resolve; });
     try {
@@ -452,8 +453,7 @@ export class NetworkClient implements NetworkPort {
         ? client.reconnect<GameState>(stored.token)
         : client.joinOrCreate<GameState>(this.roomName, {
           scenario: this.options.scenario ?? "standard",
-          runtimeMap: joiningMap,
-          runtimeMapId: runtimeMapRoomKey(joiningMap),
+          ...joiningMap,
         });
       const room = await waitForJoin(
         joinRequest,
@@ -464,7 +464,7 @@ export class NetworkClient implements NetworkPort {
       );
       if (!room) return;
       this.room = room;
-      this.activeRuntimeMapKey = runtimeMapRoomKey(joiningMap);
+      this.activeRuntimeMapKey = joiningMap.runtimeMapId;
       this.resumedValue = !!stored;
       Object.assign(room.reconnection, {
         maxEnqueuedMessages: 0, minUptime: 0, minDelay: 1000, maxDelay: 1000,
@@ -491,7 +491,7 @@ export class NetworkClient implements NetworkPort {
   }
 
   private sessionScope(): string {
-    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard", this.activeRuntimeMapKey ?? runtimeMapRoomKey(this.runtimeMap)]);
+    return JSON.stringify([SESSION_VERSION, new URL(this.url).href.replace(/\/$/, ""), this.roomName, this.options.scenario ?? "standard", this.activeRuntimeMapKey ?? this.nextMap.runtimeMapId]);
   }
 
   private readSession(): { token: string } | undefined {

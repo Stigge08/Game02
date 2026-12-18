@@ -1,9 +1,78 @@
 # Implementation Status
 
+## Shared map world pre-merge verification
+
+- The owner passed the authored supply-collapse and restart playtest. The default parallel suite reported 29 failures, 935 passes, and 25 skips; the single-worker rerun passed all 989 tests. The network-client integration suite now binds an ephemeral port to remove the observed fixed-port collision. One two-worker run after that change failed the Training Range sentry test; it passed in a focused rerun, and its intermittent failure was not diagnosed. The final `npm test -- --maxWorkers=2 && npm run build` passed all 989 tests across 127 files, both type checks, and production bundling with Vite warnings.
+
+## Benchmark JSON export
+
+- Completed 10-second benchmarks download a local JSON report with map and mode context, render dimensions, and frame statistics. Cancelled runs do not export. Both focused benchmark tests and client/server type checks passed. The owner verified browser downloads and measured 46.9 FPS average on dense Base-Big vs. 60.1 FPS with fewer assets at the same bounds and resolution.
+
+## Authored supply destruction on base collapse
+
+- The owner confirmed the authored supply collision and ammo resupply fix. Base Destruction now disables remaining fixed supplies owned by a fallen team even if they are not attached to a building. The client reuses the non-damaging Legacy locker explosion on the live transition; loading a collapsed snapshot does not replay it. Neutral and opposing supplies are not disabled by that team's loss, and round restart restores the fallen team's supplies.
+- Twelve focused server tests passed, including authored supply access and blockers before collapse, after collapse and on restart, plus Legacy depot coverage. The production build and both type checks passed with Vite bundling warnings. The cosmetic effect remains for the owner to verify in the browser.
+
+## Authored supply collision and charging
+
+- Placed Supply Locker assets now become fixed ammo stations while keeping their authored model and team ownership. Fixed authored ammo and medical supplies block movement, sight, and shots. Attached supply visuals and colliders follow their parent structure; standalone supplies remain independent. Authored stations use their own collider height for the server's visibility check.
+- Fixed and portable ammo supplies refill after 0.5 seconds of valid proximity. Fixed and portable medical supplies wait 0.5 seconds before healing at the existing rate. Stock and revive rules are unchanged.
+- Fifty focused tests passed across eight files, including authored and Legacy resupply, portable supplies, medical timing, and attached collision removal and restoration. The production build and both type checks passed with Vite bundling warnings. The original export still needs an owner browser retest in a fresh session. The editor attachment control remains limited to legacy HQ structure groups.
+
+## Base Destruction results overview
+
+- The owner passed imported Base Destruction deployment, team-specific damage and collapse, respawn lockout and results, and round restart.
+- The victory camera now frames and orbits the active playable bounds rather than tracking an HQ or a surviving player. Draws and reduced-motion behavior are unchanged. Seventeen camera and session tests passed, including large offset-map framing. The production build and both type checks passed with Vite bundling warnings. The new camera still needs a browser retest.
+- The owner's first overview retest showed a gray view. The camera now uses a lower orbit angle and disables fog only during the victory render; the scene's gameplay fog is restored immediately afterward. Eighteen focused tests passed, including fog restoration and large-map framing. The production build and both type checks passed with Vite bundling warnings. The owner accepted the corrected view for now and deferred closer framing.
+
+## Custom map server bounds acceptance
+
+- Two-client room tests submitted positions beyond both corners on an offset import and a built-in Legacy arena. The authoritative position and the position visible to the other client stayed at the correct map edges, including a further move reported from the edge. This closes the server movement-bounds item in Section 4 without changing gameplay code.
+- Eight focused room and pose-validation tests passed. Both type checks passed.
+
+## Checkpoint scoring requires standing teammates
+
+- On built-in and authored maps, an uncontested point keeps its owner but scores only when at least one standing teammate is inside. The scoring rate is 1× with one, 1.5× with two, and 2× with three or more. Capture time and score limit are unchanged.
+- The owner passed imported Checkpoint late join before this adjustment. After the adjustment, 15 focused tests passed, including pausing for empty and downed-only points, the capped bonus, imported two-client scoring, and Legacy scoring/restart. The production build and both type checks passed with Vite bundling warnings. The owner passed the imported two-tab retest for pausing on down and resuming on return without recapturing.
+
+## Checkpoint capture in human-only rooms
+
+- The server now updates capture and scoring independently of the bot decision loop. When two humans fill a map's only two spawn slots, capture, scoring, and result publication still use the same authoritative Checkpoint rules.
+- The imported two-client regression reproduced the zero score before the fix. After the fix, 10 focused Checkpoint tests passed, including ownership and score replication with no bots and Legacy scoring/restart. The production build and both type checks passed with Vite bundling warnings. The owner confirmed scoring works in the two-tab browser retest on their original export.
+
+## Training Range — placement on authored maps
+
+- The owner passed imported Training Range checks for authored deployment and respawn, Bot-only draft save and Deploy rejection, and host bot/barrel spawning, freeze/unfreeze, and cleanup without removing authored objects.
+- Spawn ahead and Place in world use the active authored bounds instead of the legacy arena limits. The client and server use the same placement rules, and the legacy fallback is unchanged. Starting another placement clears the previous panel notice.
+- Verification: 16 focused tests passed, including host placement on an offset import, legacy room placement, and aimed preview bounds after switching back to legacy. The production build and both type checks passed. The owner confirmed the reported placement issue was resolved in their browser retest.
+
+## Map Editor — readiness before playtesting
+
+- Available Modes now checks the current JSON export and runtime conversion, including file size, bounds, and mode requirements. The editor explains how to playtest through Deploy and how approved exports become official. Saving an incomplete draft is still allowed.
+- Verification: 85 focused tests passed across eight editor/Deploy, catalog, and runtime suites. A Base03 smoke check matched editor readiness, imported conversion and the official folder in Training Range and Base Destruction. The production build and both type checks passed. The owner confirmed the updated Checkpoint readiness panel and the save/reopen, import, and official-folder workflow in the browser. Saving an incomplete draft was not separately browser-tested.
+
+## Shared world — official map folder pilot
+
+- The game server loads [curated Map Editor exports](maps/official/README.md) into the same validated runtime world used by imports. Base03 is available in Training Range and Base Destruction. The built-in maps, HQ ladders, and browser imports remain unchanged.
+- Deploy gets official preview data from the game server. Official joins send a server-issued key for the map revision, not a map payload. Room matching and recovery keep that revision separate from browser imports and built-in arenas.
+- Verification: 78 catalog/map unit tests, 27 network tests and six focused ladder room tests passed. A real HTTP catalog smoke test returned Base03 in both compatible modes; world assembly found one ladder in each. The production build and both type checks passed with the existing Vite bundling warnings.
+- Browser verification in Base Destruction: deployed to official Base03, switched to an identical imported copy in a separate room, then deployed to the built-in arena. Removing the browser import left the official entry listed. This browser pass did not exercise the canopy climb.
+- Deploy now labels all three built-in arenas **Legacy** without changing their IDs, availability, or gameplay. New maps start in the Map Editor and owner-approved exports go in the official folder. After labeling, 19 Deploy/catalog tests and the production build with both type checks passed.
+- The broader GameRoom run was stopped after a failure in the damage/death/respawn test. That test also failed when run separately in the original checkout without the pilot changes.
+
+## Shared world — reusable Field Ladder
+
+- Added the editable Blender Field Ladder and its exported GLB, destructible rails and climb anchors to the Asset Library. Official Base Destruction places one at each ammo depot; imported maps can place the same neutral asset. Legacy HQ ladders remain in place. The editor and runtime map formats are unchanged.
+- Both map sources use server-owned climb, descent and release with collision sweeps. Field Ladders support gently sloped landings; without a landing, intact rails remain climbable but do not step the player off at the top. The editor warns about missing landings. Losing rail or landing support releases a climber; intact Field Ladder rails can still be climbed after a landing breaks.
+- Verification: 185 tests passed across eight affected suites on the final rerun. Coverage includes legacy HQ and official Field Ladders, a rotated ladder in an offset imported Training Range room, damage release, malformed import rejection, and GLB rung dimensions and visibility. Blender export and `npm run build` (including both type checks) passed. An earlier ammunition-crate cleanup assertion failed in the broad run and passed on rerun.
+- The owner confirmed the official ladder and reported that Base03's rails took damage but did not mount. The exact imported placement was reproduced against the Field Outpost's sloped canopy. After the fix, the same placement in a Base Destruction room passed automated climb, exit, descent and damage-release checks. The room tests cover staying on the rails when the landing is lost, and editor/conversion tests cover the missing-landing warning. All 100 selected tests and the production build, including both type checks, passed.
+- The owner confirmed the imported Base03 browser retest passed. The editor warning has automated coverage but still needs browser verification. Bot climbing and migration of other legacy ladders are not included.
+
 ## Shared world — Base Destruction movement bounds
 
 - Base Destruction uses the installed session's X/Z bounds for local movement: authored bounds on imports and the existing arena limits on official maps. Client movement and server pose validation share the X/Z clamp. The server still owns accepted poses; speed and vertical limits, physical ground and other modes are unchanged.
 - Verification: 159 tests passed across six focused suites on rerun after an initial bot aim-warning timeout. Coverage includes movement inside and at the edge of an offset map, official bounds fallback, and session switching. `npm run check` and `npm run build` passed with Vite bundling warnings. The owner confirmed the offset Base Destruction browser retest passed on the bounds worktree. This does not close the broader ground, physics, and bounds checklist.
+- Follow-up owner playtests confirmed barrel placement and detonation, projectile impacts, and settled rubble support on imported Training Range ground. Import-to-Legacy-to-import switching preserved the expected ground edge and prop physics, and old barrels and rubble did not carry over to a fresh session. The small negative-coordinate and large Base Destruction imports passed the browser movement-bounds and switch-back checks. The owner reported noticeable lag and about 40 FPS during the large-map and switch-back test; the cause is unverified. Separate server-authority verification remains open.
 
 ## Custom Maps — integrated playtest candidate
 

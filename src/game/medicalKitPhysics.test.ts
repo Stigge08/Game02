@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MEDICAL_KIT } from "../../shared/medicalKit.js";
 import type { MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { PLAYER_MAX_HEALTH } from "../../shared/protocol.js";
+import { SUPPLY_CHARGE_SECONDS } from "../../shared/portablePacks.js";
 import { createPhysicsSandbox } from "./physicsSandbox.js";
 import { MedicalKitPhysics } from "./medicalKitPhysics.js";
 
@@ -17,6 +18,7 @@ describe("physical medical kits", () => {
     try {
       expect(kits.deploy(player.id, variant, origin, direction)).toBe(true);
       const firstId = kits.snapshots()[0].id;
+      step(SUPPLY_CHARGE_SECONDS);
       step(1);
       expect(feedback?.state).toBe("healing");
       step(1);
@@ -27,6 +29,7 @@ describe("physical medical kits", () => {
       expect(kits.deploy(player.id, variant, origin, direction)).toBe(true);
       expect(kits.snapshots()[0].id).not.toBe(firstId);
       player.health -= MEDICAL_KIT.healingPerSecond * 2;
+      step(SUPPLY_CHARGE_SECONDS);
       step(1);
       expect(player.health).toBe(PLAYER_MAX_HEALTH - MEDICAL_KIT.healingPerSecond);
       expect(feedback?.state).toBe("healing");
@@ -66,7 +69,8 @@ describe("physical medical kits", () => {
       kits.deploy("owner", "standard", { x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 });
       const player = { id: "other", x: 0, y: 0, z: 0, health: 0, alive: true, downed: false };
       const effects: { x: number; y: number; z: number }[] = [];
-      kits.step(MEDICAL_KIT.capacity.standard / MEDICAL_KIT.healingPerSecond, [player], (position) => effects.push(position));
+      kits.step(SUPPLY_CHARGE_SECONDS + MEDICAL_KIT.capacity.standard / MEDICAL_KIT.healingPerSecond,
+        [player], (position) => effects.push(position));
       expect(player.health).toBe(100);
       expect(kits.snapshots()).toHaveLength(0);
       expect(effects).toHaveLength(1);

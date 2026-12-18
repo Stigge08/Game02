@@ -106,7 +106,7 @@ async function createSupplyVisual(
   entity: Extract<RuntimeMapEntity, { kind: "supply" }>,
   loader: GLTFLoader,
 ): Promise<THREE.Group> {
-  const assetId = entity.supplyType === "ammo" ? `ammo-crate-${entity.variant}` : `medical-pack-${entity.variant}`;
+  const assetId = entity.visualAsset ?? (entity.supplyType === "ammo" ? `ammo-crate-${entity.variant}` : `medical-pack-${entity.variant}`);
   const asset = ASSET_CATALOG.find((item) => item.id === assetId);
   if (!asset?.url) return createSupplyPlaceholder(entity);
   const gltf = await loader.loadAsync(asset.url);

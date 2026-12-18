@@ -3,6 +3,8 @@ import { MEDICAL_KIT, type MedicalKitFeedback } from "../../shared/medicalKit.js
 export function medicalKitFeedbackText(feedback: MedicalKitFeedback): { title: string; detail: string } {
   const stock = `${Math.ceil(feedback.remaining)}/${feedback.capacity} HP SUPPLY LEFT`;
   switch (feedback.state) {
+    case "charging":
+      return { title: "HEALING STARTING", detail: stock };
     case "healing":
       return { title: `HEALING +${MEDICAL_KIT.healingPerSecond} HP/S`, detail: stock };
     case "full":

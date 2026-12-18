@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RUNTIME_MAP_LIMITS, runtimeMapRoomKey, validateRuntimeMap, type RuntimeMapDefinition } from "./runtimeMap.js";
+import { FIELD_LADDER_ASSET_ID, FIELD_LADDER_COMPONENTS } from "./mapLadders.js";
+import { RUNTIME_MAP_LIMITS, runtimeMapRoomKey, validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "./runtimeMap.js";
 
 const map = (): RuntimeMapDefinition => ({
   formatVersion: 1, id: "test-map", name: "Test map", mode: "training-range",
@@ -49,6 +50,20 @@ describe("runtime map contract", () => {
         rotationConstraint: "free",
       }],
     })).toThrow("Runtime asset ID is invalid.");
+  });
+
+  it("does not accept an imported field ladder with different visual and collision geometry", () => {
+    const value = map();
+    const transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } as const;
+    const visual: RuntimeMapEntity = { id: "ladder", kind: "asset", assetId: FIELD_LADDER_ASSET_ID, transform, rotationConstraint: "yaw" };
+    const rails: RuntimeMapEntity = { id: "rails", kind: "structure", profileId: FIELD_LADDER_ASSET_ID, transform,
+      visualEntityId: "ladder", components: FIELD_LADDER_COMPONENTS };
+    expect(() => validateRuntimeMap({ ...value, entities: [...value.entities, visual, rails] })).not.toThrow();
+    expect(() => validateRuntimeMap({ ...value, entities: [...value.entities, visual] }))
+      .toThrow("Field Ladder visuals must have a matching authored structure.");
+    expect(() => validateRuntimeMap({ ...value, entities: [...value.entities, visual, {
+      ...rails, transform: { ...transform, position: [1, 0, 0] },
+    }] })).toThrow("Field Ladder placements must use the authored rails");
   });
 
   it("rejects missing parents and hierarchy cycles", () => {

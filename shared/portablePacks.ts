@@ -1,3 +1,5 @@
+export const SUPPLY_CHARGE_SECONDS = 0.5;
+
 export const PORTABLE_PACK = {
   lifetimeSeconds: 120,
   throwSpeed: 8,

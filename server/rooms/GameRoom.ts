@@ -73,7 +73,9 @@ import { separateFromHostiles } from "../../shared/actorSeparation.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
 import { nearestBlocker, paddedMeleeContact, playerBounds, prepareShot, rayBoxDistance, rayPoint, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
-import { moveOnHqLadder, startHqClimb, type HqClimb } from "./hqLadder.js";
+import { ladderClimbSupported, moveOnLadder, startLadderClimb, type LadderClimb } from "./ladderClimb.js";
+import { BASE_DESTRUCTION_LADDERS } from "../../shared/baseHqLadders.js";
+import type { MapLadder } from "../../shared/mapLadders.js";
 import { SettledRubble } from "./settledRubble.js";
 import { validatePose } from "./poseValidation.js";
 import {
@@ -91,7 +93,7 @@ import {
   FieldToolNetState,
 } from "../../shared/gameState.js";
 import { MedicalKitPhysics } from "../../src/game/medicalKitPhysics.js";
-import { MEDICAL_KIT, type MedicalKitFeedback } from "../../shared/medicalKit.js";
+import { MEDICAL_KIT, medicalHealingTime, type MedicalKitFeedback } from "../../shared/medicalKit.js";
 import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
@@ -134,7 +136,10 @@ import { getSoldierClassDefinition } from "../../shared/soldierClasses.js";
 import { chooseSpawnPoint, eligibleSpawnPoints, eligibleTrainingRangeSpawnPoints, makeSpawnPoints, TRAINING_RANGE_SPAWN_POINTS, type SpawnPoint } from "../../shared/spawnPoints.js";
 import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
+import { runtimeMapCollapsedTeams, runtimeMapSupplyStanding } from "../../shared/runtimeMapSupply.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
+import { isOfficialMapRoomKey } from "../../shared/officialMaps.js";
+import { officialMapCatalog } from "../officialMaps.js";
 
 // Launch speeds (m/s) that clients use to throw local fracture pieces away from an impact.
 const BULLET_FRACTURE_STRENGTH = 3;
@@ -184,8 +189,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly firearmAmmo = new Map<string, WeaponSystem>();
   private readonly selectedWeapon = new Map<string, number>();
   private readonly lastMedicalKitFeedback = new Map<string, string>();
+  private medicalStationCharge = new Map<string, number>();
   private readonly lastPoseAt = new Map<string, number>();
-  private readonly hqClimbers = new Map<string, HqClimb>();
+  private readonly hqClimbers = new Map<string, LadderClimb>();
+  private mapLadders: readonly MapLadder[] = [];
   private readonly lastShotAt = new Map<string, number>();
   private readonly nextRepairAt = new Map<string, number>();
   private readonly repairIntents = new Map<string, { target: RepairTarget; expires: number }>();
@@ -214,6 +221,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Replaceable so tests can choose the respawn point. */
   private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
   private runtimeMapDefinition?: RuntimeMapDefinition;
+  private runtimeMapKey = runtimeMapRoomKey(undefined);
   private runtimeMapPhysics?: RuntimeMapPhysics;
   pickSpawn = () => chooseSpawnPoint(eligibleTrainingRangeSpawnPoints(this.runtimeMapPhysics?.world.spawnPoints ?? this.trainingPlayerSpawns));
 
@@ -287,8 +295,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       );
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
-      const ladder = this.mode === "base-destruction"
-        ? this.advanceHqClimb(client, player, pose.yaw, operating ? undefined : message.hqLadder, elapsed)
+      const ladder = this.mapLadders.length
+        ? this.advanceLadderClimb(client, player, pose.yaw, operating ? undefined : message.hqLadder, elapsed)
         : undefined;
       const accepted = ladder ?? pose;
       if (!operating) {
@@ -489,20 +497,20 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sendInventory(player.id);
   }
 
-  private advanceHqClimb(client: Client, player: PlayerState, yaw: number,
+  private advanceLadderClimb(client: Client, player: PlayerState, yaw: number,
     intent: HqLadderIntent | undefined, elapsed: number): HqLadderPose | undefined {
     const sim = this.boxes;
     if (!sim) return;
     const feet = { x: player.x, y: player.y, z: player.z };
     const isIntact = (index: number) => this.bricks.isIntact(index);
     const previous = this.hqClimbers.get(player.id);
-    const active = this.state.round.active && !this.state.round.winner &&
+    const active = this.canFight() &&
       intent !== undefined && intent !== "release";
-    const climb = previous ?? (active ? startHqClimb(feet, yaw, intent, isIntact) : undefined);
+    const climb = previous ?? (active ? startLadderClimb(this.mapLadders, feet, yaw, intent, isIntact) : undefined);
     if (!climb) return;
     if (!previous) sim.teleportPlayer(player.id, feet);
-    const motion = active && climb.ladder.supports.every(isIntact)
-      ? moveOnHqLadder(climb, feet, intent, elapsed, (delta) => sim.moveSoldier(player.id, delta))
+    const motion = active && ladderClimbSupported(climb, isIntact)
+      ? moveOnLadder(climb, feet, intent, elapsed, (delta) => sim.moveSoldier(player.id, delta))
       : { feet, mounted: false };
     if (motion.mounted) this.hqClimbers.set(player.id, climb);
     else this.hqClimbers.delete(player.id);
@@ -1094,8 +1102,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (changes.some((change) => change.value <= 0)) {
       this.refreshShotBlockers();
       if (this.boxes) this.rubble.schedule(changes, this.bricks.bricks, this.bricks.adjacency, this.boxes, strength);
-      for (const [id, { ladder }] of this.hqClimbers) {
-        if (ladder.supports.every((index) => this.bricks.isIntact(index))) continue;
+      for (const [id, climb] of this.hqClimbers) {
+        if (ladderClimbSupported(climb, (index) => this.bricks.isIntact(index))) continue;
         this.hqClimbers.delete(id);
         const player = this.state.players.get(id);
         if (player) this.clients.getById(id)?.send(MESSAGES.hqLadderPose, {
@@ -1112,7 +1120,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.boxes?.sandbox.setStaticColliderEnabled(index, standing);
       return standing;
     }) : this.staticBlockers;
-    this.shotBlockers.splice(0, this.shotBlockers.length, ...staticBlockers, ...intact, ...this.rubble.blockers());
+    this.shotBlockers.splice(0, this.shotBlockers.length, ...staticBlockers,
+      ...(this.runtimeMapPhysics?.refreshSupplyBlockers() ?? []), ...intact, ...this.rubble.blockers());
   }
 
   private damageRubble(hits: readonly [string, number][], boxes: BoxSim): void {
@@ -1676,16 +1685,18 @@ export class GameRoom extends Room<{ state: GameState }> {
         if (safeLane) this.fireShot(id, { weapon: 0, origin, direction });
       }
     }
-    if (this.round) {
-      const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(elapsed, players);
-      Object.assign(this.state.round, { owner, contested, blue: scores[1], red: scores[2], winner, capturingTeam, captureProgress });
-      if (winner && !this.checkpointResult) {
-        this.checkpointResult = {
-          round: this.state.round.number, winner, blue: scores[1], red: scores[2],
-          players: players.map(({ id, team, bot, kills, deaths }) => ({ id, team, bot, kills, deaths })),
-        };
-        this.broadcast(MESSAGES.checkpointResult, this.checkpointResult);
-      }
+  }
+
+  private tickCheckpoint(delta: number, players: readonly PlayerState[]): void {
+    if (!this.round || !this.canFight()) return;
+    const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(delta, players);
+    Object.assign(this.state.round, { owner, contested, blue: scores[1], red: scores[2], winner, capturingTeam, captureProgress });
+    if (winner && !this.checkpointResult) {
+      this.checkpointResult = {
+        round: this.state.round.number, winner, blue: scores[1], red: scores[2],
+        players: players.map(({ id, team, bot, kills, deaths }) => ({ id, team, bot, kills, deaths })),
+      };
+      this.broadcast(MESSAGES.checkpointResult, this.checkpointResult);
     }
   }
 
@@ -1733,6 +1744,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.canFight()) this.stepFirearmProjectiles(deltaMs / 1000);
     else this.firearmProjectiles.clear();
     this.tickSparring(deltaMs / 1000, players);
+    this.tickCheckpoint(deltaMs / 1000, players);
     this.tickFieldTools(deltaMs / 1000, players);
     const boxes = this.boxes;
     this.sim.update(
@@ -1976,10 +1988,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const id of this.state.sentries.keys()) if (!liveSentries.has(id)) this.state.sentries.delete(id);
     const baseStations = this.mode === "base-destruction" && !this.runtimeMapPhysics
       ? BASE_STATIONS.filter((station) => baseStationStanding(station, (index) => this.bricks.isIntact(index))) : [];
-    const medicalFeedback = new Map<string, MedicalKitFeedback>([
-      ...(this.canFight() ? this.stepBaseMedicalStations(delta, baseStations) ?? [] : []),
-      ...(this.canFight() ? this.stepRuntimeMedicalStations(delta) ?? [] : []),
-    ]);
+    const runtimePhysics = this.runtimeMapPhysics;
+    const collapsed = runtimePhysics?.world.supplies.length ? runtimeMapCollapsedTeams(runtimePhysics.world) : undefined;
+    const runtimeSupplies = runtimePhysics?.world.supplies.flatMap((supply, index) =>
+      collapsed && runtimeMapSupplyStanding(runtimePhysics.world, supply, collapsed) ? [{
+        ...runtimePhysics.supplyStations[index], team: supply.team, supplyType: supply.supplyType, variant: supply.variant,
+      }] : []);
+    const medicalStations = runtimeSupplies
+      ? runtimeSupplies.filter(({ supplyType }) => supplyType === "medical")
+        .map((station) => ({ ...station, capacity: MEDICAL_KIT.capacity[station.variant] }))
+      : baseStations.filter(({ kind }) => kind === "health").map((station) => ({ ...station, capacity: PLAYER_MAX_HEALTH }));
+    const medicalFeedback = this.stepMedicalStations(delta, this.canFight() ? medicalStations : []);
     this.medicalKits?.step(delta, this.state.players.values(),
       (position) => this.broadcast(MESSAGES.medicalKitDepleted, position),
       (playerId, feedback) => this.sendMedicalKitFeedback(playerId,
@@ -1998,12 +2017,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates?.step(delta, (ownerId) =>
       this.clients.find((client) => client.sessionId === ownerId)?.send(MESSAGES.ammoSupply,
         { result: "expired", remaining: 0, capacity: 0 } satisfies AmmoSupplyMessage));
-    const runtimeAmmoStations = this.runtimeMapPhysics ? this.runtimeMapSupplies()
-      .filter((supply) => supply.supplyType === "ammo")
-      .map((supply) => ({
-        id: supply.id, x: supply.transform.position[0],
-        y: supply.transform.position[1], z: supply.transform.position[2],
-      })) : undefined;
+    const runtimeAmmoStations = runtimeSupplies?.filter(({ supplyType }) => supplyType === "ammo");
     const stations = runtimeAmmoStations ?? (this.mode === "base-destruction" ? baseStations.filter(({ kind }) => kind === "ammo")
       : this.mode === "checkpoint" ? CHECKPOINT_RESUPPLY_STATIONS : RANGE_RESUPPLY_STATIONS);
     this.ammoCrates?.stepResupply(delta, this.canFight() ? this.state.players.values() : [], (id) => {
@@ -2015,7 +2029,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (!player) return false;
       const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
       const baseStation = baseStations.find(({ id }) => id === source);
-      const runtimeStation = this.runtimeMapSupplies().find(({ id }) => id === source);
+      const runtimeStation = runtimeAmmoStations?.find(({ id }) => id === source);
       if (baseStation && player.team !== baseStation.team) return false;
       if (runtimeStation && (runtimeStation.team === 1 || runtimeStation.team === 2) && player.team !== runtimeStation.team) return false;
       const station = stations.find(({ id }) => id === source);
@@ -2073,7 +2087,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.evaluateBaseRound();
   }
 
-  async onCreate(options: { scenario?: unknown; runtimeMap?: unknown } = {}) {
+  async onCreate(options: { scenario?: unknown; runtimeMap?: unknown; runtimeMapId?: unknown } = {}) {
     const scenarioId = options.scenario === undefined ? DEFAULT_DEVELOPMENT_SCENARIO : options.scenario;
     const scenario = typeof scenarioId === "string" ? getDevelopmentScenario(scenarioId) : undefined;
     if (!scenario) throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
@@ -2083,23 +2097,37 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     this.scenario = scenario;
     const runtimeMode = this.mode === "range" ? "training-range" : this.mode;
-    this.runtimeMapDefinition = parseRuntimeMapOption(options.runtimeMap, runtimeMode);
+    if (isOfficialMapRoomKey(options.runtimeMapId)) {
+      if (options.runtimeMap !== undefined) throw new Error("Official maps are selected by key, not by a client map payload.");
+      const entry = officialMapCatalog().find(({ roomKey, map }) => roomKey === options.runtimeMapId && map.mode === runtimeMode);
+      if (!entry) throw new Error("The requested official map is unavailable or has changed. Reload Deploy to refresh the map list.");
+      this.runtimeMapDefinition = entry.map;
+      this.runtimeMapKey = entry.roomKey;
+    } else {
+      this.runtimeMapDefinition = parseRuntimeMapOption(options.runtimeMap, runtimeMode);
+      this.runtimeMapKey = runtimeMapRoomKey(this.runtimeMapDefinition);
+      if (options.runtimeMapId !== undefined && options.runtimeMapId !== this.runtimeMapKey) {
+        throw new Error("Requested runtime map ID does not match the map payload.");
+      }
+    }
     if (this.roomId) await this.setMetadata({
-      ...this.metadata, scenario: scenario.id, runtimeMapId: runtimeMapRoomKey(this.runtimeMapDefinition),
+      ...this.metadata, scenario: scenario.id, runtimeMapId: this.runtimeMapKey,
     });
     if (this.runtimeMapDefinition) {
       this.sim.targets.length = 0;
       this.runtimeMapPhysics = await createRuntimeMapPhysics(this.runtimeMapDefinition, [], this.mode === "range");
+      this.mapLadders = this.runtimeMapPhysics.world.ladders;
       this.staticBlockers = [...this.runtimeMapPhysics.staticBlockers];
       this.brickColliders = [...this.runtimeMapPhysics.world.brickColliders];
       this.bricks = this.runtimeMapPhysics.world.integrity;
-      this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       this.boxes = this.runtimeMapPhysics.boxes;
+      this.refreshShotBlockers();
       if (this.mode === "base-destruction") this.restoreBaseIntegrity();
       if (this.mode === "checkpoint") this.round = this.createCheckpointRound();
       this.state.round.number = this.roundNumber;
     } else if (this.mode === "checkpoint" || this.mode === "base-destruction") {
       const base = this.mode === "base-destruction";
+      if (base) this.mapLadders = BASE_DESTRUCTION_LADDERS;
       this.sim.targets.length = 0;
       this.staticBlockers = (base ? BASE_BOXES : CHECKPOINT_BOXES).map(boxBounds);
       const bricks = base ? BASE_BRICKS : CHECKPOINT_BRICKS;
@@ -2124,7 +2152,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.ammoCrates = new AmmoCratePhysics(this.boxes.sandbox.world);
     this.sentries = new SentryPhysics(this.boxes.sandbox.world,
       (handle) => this.boxes!.sandbox.isColliderEnabled(handle),
-      (actorId, handle) => this.boxes!.isPlayerCollider(actorId, handle));
+      (actorId, handle) => this.boxes!.isPlayerCollider(actorId, handle),
+      () => this.runtimeMapDefinition?.bounds);
     this.artilleryPhysics = new ArtilleryPhysics(this.boxes.sandbox.world,
       (handle) => this.boxes!.sandbox.isColliderEnabled(handle));
     for (let index = 0; index < this.boxes.boxCount; index += 1) {
@@ -2201,56 +2230,30 @@ export class GameRoom extends Room<{ state: GameState }> {
       weapons: [...inventory.getAll(), grenades, adhesive ?? carried(STICKY_BOMB_CAPACITY, STICKY_BOMB_CAPACITY)] };
   }
 
-  private runtimeMapSupplies() {
-    return (this.runtimeMapPhysics?.world.supplies ?? []).filter((supply) => {
-      if (!supply.attachmentParentId) return true;
-      const components = this.runtimeMapPhysics?.world.componentBrickIds.get(supply.attachmentParentId);
-      return !!components && [...components.values()].some((indexes) =>
-        indexes.some((index) => this.bricks.bricks[index].kind !== "pane" && this.bricks.isIntact(index)));
-    });
-  }
-
-  private stepRuntimeMedicalStations(delta: number): Map<string, MedicalKitFeedback> | undefined {
-    const stations = this.runtimeMapSupplies().filter((supply) => supply.supplyType === "medical");
-    if (!stations.length) return undefined;
+  private stepMedicalStations(
+    delta: number,
+    stations: readonly (ResupplyStation & { team?: Team | null; capacity: number })[],
+  ): Map<string, MedicalKitFeedback> {
+    const next = new Map<string, number>();
     const feedback = new Map<string, MedicalKitFeedback>();
     for (const station of stations) {
-      const [x, y, z] = station.transform.position;
-      const origin = stationSupplyPoint({ id: station.id, x, y, z });
-      for (const player of this.state.players.values()) {
-        if ((station.team === 1 || station.team === 2) && player.team !== station.team) continue;
-        if (!player.alive || player.downed || this.dropped.has(player.id) || player.health >= PLAYER_MAX_HEALTH) continue;
-        const distance = Math.hypot(player.x - x, player.y - y, player.z - z);
-        const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
-        if (distance > MEDICAL_KIT.radius || !this.canSeePack(eye, origin, 0)) continue;
-        player.health = Math.min(PLAYER_MAX_HEALTH, player.health + MEDICAL_KIT.healingPerSecond * delta);
-        feedback.set(player.id, {
-          state: player.health >= PLAYER_MAX_HEALTH ? "full" : "healing",
-          capacity: MEDICAL_KIT.capacity[station.variant], remaining: MEDICAL_KIT.capacity[station.variant],
-          distance, origin,
-        });
-      }
-    }
-    return feedback;
-  }
-
-  private stepBaseMedicalStations(delta: number, stations: typeof BASE_STATIONS): Map<string, MedicalKitFeedback> | undefined {
-    if (stations.length === 0) return undefined;
-    const feedback = new Map<string, MedicalKitFeedback>();
-    for (const station of stations) {
-      if (station.kind !== "health") continue;
       const origin = stationSupplyPoint(station);
       for (const player of this.state.players.values()) {
-        if (player.team !== station.team || !player.alive || player.downed || this.dropped.has(player.id) ||
+        if ((station.team && player.team !== station.team) || !player.alive || player.downed || this.dropped.has(player.id) ||
             player.health >= PLAYER_MAX_HEALTH) continue;
         const distance = Math.hypot(player.x - station.x, player.y - station.y, player.z - station.z);
         const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
         if (distance > MEDICAL_KIT.radius || !this.canSeePack(eye, origin, 0)) continue;
-        player.health = Math.min(PLAYER_MAX_HEALTH, player.health + MEDICAL_KIT.healingPerSecond * delta);
-        feedback.set(player.id, { state: player.health >= PLAYER_MAX_HEALTH ? "full" : "healing",
-          capacity: PLAYER_MAX_HEALTH, remaining: PLAYER_MAX_HEALTH, distance, origin });
+        const time = medicalHealingTime(this.medicalStationCharge, next, `${player.id}:${station.id}`, delta);
+        player.health = Math.min(PLAYER_MAX_HEALTH, player.health + MEDICAL_KIT.healingPerSecond * time);
+        const previous = feedback.get(player.id);
+        if (time > 0 || !previous?.origin) feedback.set(player.id, {
+          state: time === 0 ? "charging" : player.health >= PLAYER_MAX_HEALTH ? "full" : "healing",
+          capacity: station.capacity, remaining: station.capacity, distance, ...(time > 0 ? { origin } : {}),
+        });
       }
     }
+    this.medicalStationCharge = next;
     return feedback;
   }
 
@@ -2394,15 +2397,18 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (spawns) this.fillObjectiveBotSlots(spawns);
   }
 
-  onJoin(client: Client, options: { scenario?: unknown; runtimeMapId?: unknown } = {}) {
+  onJoin(client: Client, options: { scenario?: unknown; runtimeMapId?: unknown; runtimeMap?: unknown } = {}) {
     const scenarioId = options.scenario === undefined ? DEFAULT_DEVELOPMENT_SCENARIO : options.scenario;
     if (typeof scenarioId !== "string" || !getDevelopmentScenario(scenarioId)) {
       throw new Error(`Unknown development scenario: ${String(scenarioId)}`);
     }
     if (scenarioId !== this.scenario.id) throw new Error("Requested scenario does not match this room");
-    const expectedRuntimeMapId = runtimeMapRoomKey(this.runtimeMapDefinition);
-    if (options.runtimeMapId !== undefined && options.runtimeMapId !== expectedRuntimeMapId) {
+    const official = isOfficialMapRoomKey(this.runtimeMapKey);
+    if ((official || options.runtimeMapId !== undefined) && options.runtimeMapId !== this.runtimeMapKey) {
       throw new Error("Requested runtime map does not match this room.");
+    }
+    if (official && options.runtimeMap !== undefined) {
+      throw new Error("Official maps are selected by key, not by a client map payload.");
     }
     GameRoom.onlineRooms.add(this);
     GameRoom.onlineHumans.add(client.sessionId);

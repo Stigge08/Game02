@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { matchMaker } from "colyseus";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  ARENA_LIMITS,
   CROUCH_EYE_HEIGHT,
   EYE_HEIGHT,
   GAME_ROOM,
@@ -49,8 +50,9 @@ import { FracturePieceRenderer } from "../../src/adapters/rendering/three/fractu
 import { RuntimeMapFractureClient } from "../../src/game/runtimeMapFractureClient.js";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { ClassLoadoutConfirmedMessage, HqLadderIntent, HqLadderPose } from "../../shared/protocol.js";
-import { BASE_HQ_LADDERS } from "../../shared/baseHqLadders.js";
-import { parseCustomMap } from "../../src/presentation/mapEditorData.js";
+import { BASE_DESTRUCTION_LADDERS } from "../../shared/baseHqLadders.js";
+import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
+import { createEmptyMap, parseCustomMap } from "../../src/presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../src/adapters/runtimeMapConversion.js";
 
 let PORT = 0;
@@ -202,71 +204,125 @@ describe("game room", () => {
     } finally { await host.leave(); }
   });
 
-  it.each(BASE_HQ_LADDERS)("sweeps the $id ladder from the accepted pose and releases on request or lost support", async (ladder) => {
-    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(BASE_DESTRUCTION_ROOM);
+  it.each([
+    ...BASE_DESTRUCTION_LADDERS.map((ladder) => ({ id: ladder.id, official: ladder, canopy: false })),
+    { id: "offset imported Field Ladder", official: undefined, canopy: false },
+    { id: "Base03 imported canopy Field Ladder", official: undefined, canopy: true },
+  ])("sweeps the $id ladder from the accepted pose and releases on request or lost support", async ({ official, canopy }) => {
+    const makeImportedMap = () => {
+      const map = createEmptyMap(canopy ? "Base03 canopy" : "Offset Field Ladder");
+      const yaw = canopy ? Math.PI / 2 : Math.PI / 4;
+      const x = canopy ? 16 : 42, z = canopy ? 16 : -42;
+      const edgeOffset = 1.7 + 0.16;
+      map.bounds = { ...map.bounds, mode: "manual", minX: x - 8, maxX: x + 8, minZ: z - 8, maxZ: z + 8 };
+      map.objects.push(
+        { id: "spawn", kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment: canopy ? "team-1" : "inherit" },
+          position: [x + 3, 0, z + 3], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        { id: "platform", kind: "asset", assetId: canopy ? "field-outpost" : "test-collapse-structure", teamOwner: canopy ? 1 : undefined,
+          position: [x, 0, z], rotation: [0, canopy ? 0 : yaw, 0], scale: [1, 1, 1] },
+        { id: "ladder", kind: "asset", assetId: FIELD_LADDER_ASSET_ID,
+          position: canopy ? [18.5, 0, 16.5] : [x + edgeOffset * Math.sin(yaw), 0, z + edgeOffset * Math.cos(yaw)],
+          rotation: [0, yaw, 0], scale: [1, canopy ? 1 : 3.225 / 2.5, 1] },
+      );
+      if (canopy) {
+        map.objects.push(
+          { id: "red-spawn", kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment: "team-2" },
+            position: [14, 0, 10], rotation: [0, 0, 0], scale: [1, 1, 1] },
+          { id: "red-outpost", kind: "asset", assetId: "field-outpost", teamOwner: 2,
+            position: [14, 0, 10], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        );
+      }
+      return convertCustomMapToRuntime(parseCustomMap(map), canopy ? "base-destruction" : "training-range");
+    };
+    const runtimeMap = official ? undefined : makeImportedMap();
+    const importedWorld = runtimeMap ? buildRuntimeMapWorld(runtimeMap) : undefined;
+    const ladder = official ?? importedWorld?.ladders[0];
+    if (!ladder) throw new Error("Missing test ladder");
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(
+      official || canopy ? BASE_DESTRUCTION_ROOM : GAME_ROOM, runtimeMap ? { runtimeMap } : {},
+    );
     host.onMessage("*", () => {});
     try {
       const local = matchMaker.getLocalRoomById(host.roomId);
       if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative base room");
-      host.send(MESSAGES.startBaseDestruction, {});
-      await expect.poll(() => host.state.round.active).toBe(true);
+      if (official || canopy) {
+        host.send(MESSAGES.startBaseDestruction, {});
+        await expect.poll(() => host.state.round.active).toBe(true);
+      }
       local.setSimulationInterval();
       const player = local.state.players.get(host.sessionId)!;
-      const trigger = { x: ladder.x + 0.15, y: 0.02, z: ladder.z + 0.16 };
+      const { mount, exit, outward } = ladder;
+      const yaw = Math.atan2(-outward.x, outward.z);
+      const trigger = { x: mount.x + outward.x * 0.15, y: mount.y + 0.02, z: mount.z + outward.z * 0.15 };
       Object.assign(player, trigger);
       const updates: HqLadderPose[] = [];
       host.onMessage(MESSAGES.hqLadderPose, (update: HqLadderPose) => updates.push(update));
-      const send = (intent: HqLadderIntent, yaw = -Math.PI / 2, position = trigger) => {
+      const send = (intent: HqLadderIntent, heading = yaw, position = trigger) => {
         const previousAt = Date.now() - 50;
         local["lastPoseAt"].set(player.id, previousAt);
-        host.send(MESSAGES.pose, { ...position, yaw, pitch: 0, hqLadder: intent });
+        host.send(MESSAGES.pose, { ...position, yaw: heading, pitch: 0, hqLadder: intent });
         return previousAt;
       };
       const step = async (intent: HqLadderIntent) => {
         const index = updates.length;
-        send(intent, -Math.PI / 2, { x: trigger.x + 3, y: 8, z: trigger.z + 5 });
+        send(intent, yaw, { x: trigger.x + 3, y: 8, z: trigger.z + 5 });
         await expect.poll(() => updates.length, { interval: 1 }).toBe(index + 1);
         return updates[index];
       };
-      const ignored = send("up", Math.PI / 2);
+      const ignored = send("up", yaw + Math.PI);
       await expect.poll(() => local["lastPoseAt"].get(player.id)).toBeGreaterThan(ignored);
       expect(local["hqClimbers"].has(player.id)).toBe(false);
       Object.assign(player, { ...trigger, z: trigger.z + 1 });
-      const distant = send("up", -Math.PI / 2, { ...trigger, z: trigger.z + 1 });
+      const distant = send("up", yaw, { ...trigger, z: trigger.z + 1 });
       await expect.poll(() => local["lastPoseAt"].get(player.id)).toBeGreaterThan(distant);
       expect(local["hqClimbers"].has(player.id)).toBe(false);
       expect(updates).toHaveLength(0);
 
       Object.assign(player, trigger);
       const mounted = await step("up");
-      expect(mounted).toMatchObject({ mounted: true, x: expect.closeTo(ladder.x, 1), y: expect.closeTo(trigger.y, 1) });
+      expect(mounted).toMatchObject({ mounted: true, x: expect.closeTo(mount.x, 1), y: expect.closeTo(trigger.y, 1) });
       let climbed = mounted;
       for (let i = 0; climbed.mounted && i < 80; i++) climbed = await step("up");
-      expect(climbed).toMatchObject({ mounted: false, x: expect.closeTo(ladder.exitX, 1), y: expect.closeTo(ladder.top, 1) });
+      expect(climbed).toMatchObject({
+        mounted: false, x: expect.closeTo(exit.x, 1), y: expect.closeTo(exit.y, 1), z: expect.closeTo(exit.z, 1),
+      });
       let descended = await step("down");
       expect(descended.mounted).toBe(true);
       for (let i = 0; descended.mounted && i < 80; i++) descended = await step("down");
-      expect(descended).toMatchObject({ mounted: false, x: expect.closeTo(ladder.x, 1), y: expect.closeTo(0, 1) });
+      expect(descended).toMatchObject({ mounted: false, x: expect.closeTo(mount.x, 1), y: expect.closeTo(mount.y, 1) });
 
       expect((await step("up")).mounted).toBe(true);
       const lifted = await step("up");
       expect(lifted.y).toBeGreaterThan(0.1);
       const held = await step("hold");
       expect(held).toMatchObject({
-        x: expect.closeTo(lifted.x, 6), y: expect.closeTo(lifted.y, 6), z: expect.closeTo(lifted.z, 6), mounted: true,
+        x: expect.closeTo(lifted.x, 4), y: expect.closeTo(lifted.y, 4), z: expect.closeTo(lifted.z, 4), mounted: true,
       });
       expect(await step("release")).toEqual({ ...held, mounted: false });
       Object.assign(player, trigger);
       const remounted = await step("up");
       expect(remounted.mounted).toBe(true);
-      const index = ladder.supports[0];
-      local.damageBricks([{ index, damage: BASE_BRICKS[index].maxIntegrity }], trigger, 0);
+      const index = importedWorld ? ladder.landingSupports?.at(-1) : ladder.supports[0];
+      if (index === undefined) throw new Error("Missing test ladder support");
+      const worldBricks = importedWorld?.bricks ?? BASE_BRICKS;
+      local.damageBricks([{ index, damage: worldBricks[index].maxIntegrity }], trigger, 0);
       await expect.poll(() => updates.at(-1)).toEqual({ ...remounted, mounted: false });
       expect(local["hqClimbers"].has(player.id)).toBe(false);
       Object.assign(player, trigger);
-      const damaged = send("up");
-      await expect.poll(() => local["lastPoseAt"].get(player.id)).toBeGreaterThan(damaged);
-      expect(local["hqClimbers"].has(player.id)).toBe(false);
+      if (importedWorld) {
+        let atTop = await step("up");
+        for (let i = 0; i < 80; i++) atTop = await step("up");
+        expect(atTop).toMatchObject({
+          mounted: true, x: expect.closeTo(mount.x, 2), z: expect.closeTo(mount.z, 2), y: expect.closeTo(exit.y, 1),
+        });
+        let backDown = await step("down");
+        for (let i = 0; backDown.mounted && i < 80; i++) backDown = await step("down");
+        expect(backDown).toMatchObject({ mounted: false, y: expect.closeTo(mount.y, 1) });
+      } else {
+        const damaged = send("up");
+        await expect.poll(() => local["lastPoseAt"].get(player.id)).toBeGreaterThan(damaged);
+        expect(local["hqClimbers"].has(player.id)).toBe(false);
+      }
     } finally { await host.leave(); }
   }, 10000);
 
@@ -287,9 +343,11 @@ describe("game room", () => {
         Object.assign(player, { x: station.x, y: 0, z: station.z - Math.sign(station.z) * 1.2 });
       player.health = 60;
       place(enemyHealth);
-      local["tickBoxes"](0.25);
+      local["tickBoxes"](0.75);
       expect(player.health).toBe(60);
       place(friendlyHealth);
+      local["tickBoxes"](0.5);
+      expect(player.health).toBe(60);
       local["tickBoxes"](0.25);
       expect(player.health).toBe(60 + MEDICAL_KIT.healingPerSecond * 0.25);
       local.damageBricks(friendlyHealth.roof.map((index) => ({ index, damage: BASE_BRICKS[index].maxIntegrity })), player, 3);
@@ -326,6 +384,100 @@ describe("game room", () => {
       host.send(MESSAGES.restartBaseDestruction, {});
       await expect.poll(() => host.state.round.number).toBe(2);
       expect(BASE_AMMO_STATIONS.every((_, index) => local.boxes!.sandbox.staticColliders[index].isEnabled())).toBe(true);
+    } finally { await host.leave(); }
+  });
+
+  it("charges at placed lockers and authored ammo and medical markers", async () => {
+    const map = createEmptyMap();
+    map.objects.push(
+      { id: "spawn", kind: "marker", markerType: "spawn-point", name: "Spawn",
+        markerConfig: { kind: "spawn-point", assignment: "inherit" }, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "locker", kind: "asset", assetId: "supply-locker", name: "Locker",
+        position: [-4, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "ammo", kind: "marker", markerType: "ammo-crate", name: "Ammo",
+        markerConfig: { kind: "ammo-crate", variant: "standard" }, position: [4, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "medical", kind: "marker", markerType: "medical-crate", name: "Medical",
+        markerConfig: { kind: "medical-crate", variant: "standard" }, position: [0, 0, -4], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const runtimeMap = convertCustomMapToRuntime(parseCustomMap(map), "training-range");
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { runtimeMap });
+    const supplies: AmmoSupplyMessage[] = [];
+    room.onMessage(MESSAGES.ammoSupply, (status) => supplies.push(status));
+    room.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(room.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      local.setSimulationInterval();
+      const player = local.state.players.get(room.sessionId);
+      const weapon = local["firearmAmmo"].get(room.sessionId)?.getAll()[0];
+      if (!player || !weapon) throw new Error("Missing authoritative player or loadout");
+
+      for (const [index, x] of [-4, 4].entries()) {
+        Object.assign(player, { x, y: 0, z: 1 });
+        weapon.reserveAmmo = 0;
+        const magazine = weapon.ammo;
+        local["tickBoxes"](0.25);
+        expect(weapon.reserveAmmo).toBe(0);
+        await expect.poll(() => supplies.filter(({ result }) => result === "charging").length).toBe(index + 1);
+        local["tickBoxes"](0.25);
+        expect(weapon.reserveAmmo).toBe(weapon.reserve);
+        expect(weapon.ammo).toBe(magazine);
+        await expect.poll(() => supplies.filter(({ result }) => result === "resupplied").length).toBe(index + 1);
+      }
+      Object.assign(player, { x: 0, y: 0, z: -5, health: 60 });
+      local["tickBoxes"](0.5);
+      expect(player.health).toBe(60);
+      local["tickBoxes"](0.25);
+      expect(player.health).toBe(60 + MEDICAL_KIT.healingPerSecond * 0.25);
+    } finally { await room.leave(); }
+  });
+
+  it("disables a fallen team's authored supplies without disabling neutral or opposing supplies", async () => {
+    const map = createEmptyMap();
+    for (const team of [1, 2] as const) {
+      const x = team === 1 ? -12 : 12;
+      map.objects.push(
+        { id: `base-${team}`, kind: "asset", assetId: "field-outpost", name: `Base ${team}`, teamOwner: team,
+          position: [x, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        { id: `spawn-${team}`, kind: "marker", markerType: "spawn-point", name: `Spawn ${team}`, teamOwner: team,
+          markerConfig: { kind: "spawn-point", assignment: team === 1 ? "team-1" : "team-2" },
+          position: [x, 0, 8], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      );
+    }
+    for (const [id, teamOwner, x] of [["blue", 1, -6], ["neutral", null, 0], ["red", 2, 6]] as const) {
+      map.objects.push({ id, kind: "asset", assetId: "supply-locker", name: id, teamOwner,
+        position: [x, 0, 8], rotation: [0, 0, 0], scale: [1, 1, 1] });
+    }
+    const runtimeMap = convertCustomMapToRuntime(parseCustomMap(map), "base-destruction");
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(BASE_DESTRUCTION_ROOM, { runtimeMap });
+    host.onMessage("*", () => {});
+    try {
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom) || !local.boxes) throw new Error("Missing authoritative room");
+      const runtimePhysics = local["runtimeMapPhysics"];
+      const actor = local.state.players.get(host.sessionId);
+      const weapon = local["firearmAmmo"].get(host.sessionId)?.getAll()[0];
+      if (!runtimePhysics || !actor || !weapon) throw new Error("Missing imported room or player loadout");
+      host.send(MESSAGES.startBaseDestruction, {});
+      await expect.poll(() => host.state.round.active).toBe(true);
+      local.setSimulationInterval();
+      const trySupply = (x: number) => {
+        Object.assign(actor, { x, y: 0, z: 9 });
+        weapon.reserveAmmo = 0;
+        local["tickBoxes"](AMMO_CRATE.chargeSeconds);
+        return weapon.reserveAmmo;
+      };
+      expect(trySupply(-6)).toBe(weapon.reserve);
+      const teamBricks = runtimePhysics.world.teamBrickIds[1];
+      local.damageBricks(teamBricks.map((index) => ({ index, damage: local.bricks.bricks[index].maxIntegrity })), actor, 3);
+      expect(local.state.round.blueBase).toBe(0);
+      expect(trySupply(-6)).toBe(0);
+      expect(trySupply(0)).toBe(weapon.reserve);
+      expect(runtimePhysics.refreshSupplyBlockers().map(({ minX, maxX }) => (minX + maxX) / 2)).toEqual([0, 6]);
+      local.state.round.winner = 2;
+      host.send(MESSAGES.restartBaseDestruction, {});
+      await expect.poll(() => host.state.round.number).toBe(2);
+      expect(runtimePhysics.refreshSupplyBlockers()).toHaveLength(3);
     } finally { await host.leave(); }
   });
 
@@ -752,19 +904,62 @@ describe("game room", () => {
     }
   });
 
-  it("enables host controls and transfers the host in imported Training Range maps", async () => {
+  it.each(["imported", "Legacy"] as const)("clamps client poses to %s room bounds before replication", async (source) => {
+    const bounds = source === "imported" ? { minX: 35, maxX: 45, minZ: -65, maxZ: -55 } : ARENA_LIMITS;
+    const runtimeMap = source === "imported" ? {
+      formatVersion: 1,
+      id: "pose-bounds-test",
+      name: "Pose bounds test",
+      mode: "training-range",
+      bounds,
+      entities: [{
+        id: "spawn", kind: "spawn-point", spawn: {
+          id: "spawn", position: { x: 40, y: 0, z: -60 }, assignment: "inherit",
+        },
+      }],
+    } : undefined;
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(GAME_ROOM, runtimeMap ? { runtimeMap } : {});
+    host.onMessage("*", () => {});
+    let guest: typeof host | undefined;
+    try {
+      const observer = guest = await client.joinById<GameState>(host.roomId);
+      observer.onMessage("*", () => {});
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+
+      const highEdge = { x: bounds.maxX, z: bounds.minZ };
+      const lowEdge = { x: bounds.minX, z: bounds.maxZ };
+      const outside = { ...pose, x: highEdge.x + 2, z: highEdge.z - 2 };
+      host.send(MESSAGES.pose, outside);
+      observer.send(MESSAGES.pose, { ...pose, x: lowEdge.x - 2, z: lowEdge.z + 2 });
+      await expect.poll(() => observer.state.players.get(host.sessionId)).toMatchObject(highEdge);
+      await expect.poll(() => host.state.players.get(observer.sessionId)).toMatchObject(lowEdge);
+      expect(local.state.players.get(host.sessionId)).toMatchObject(highEdge);
+      expect(local.state.players.get(observer.sessionId)).toMatchObject(lowEdge);
+
+      host.send(MESSAGES.pose, { ...outside, yaw: 1 });
+      await expect.poll(() => observer.state.players.get(host.sessionId)).toMatchObject({ ...highEdge, yaw: 1 });
+      expect(local.state.players.get(host.sessionId)).toMatchObject(highEdge);
+    } finally {
+      await guest?.leave();
+      await host.leave();
+    }
+  });
+
+  it("places training items and transfers host controls on an offset imported Training Range", async () => {
     const runtimeMap = {
       formatVersion: 1 as const,
       id: "host-controls-test",
       name: "Host controls test",
       mode: "training-range" as const,
-      bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+      bounds: { minX: 80, maxX: 120, minZ: -20, maxZ: 20 },
       entities: [
         { id: "spawn-one", kind: "spawn-point" as const, spawn: {
-          id: "spawn-one", position: { x: -4, y: 0, z: 0 }, assignment: "inherit" as const,
+          id: "spawn-one", position: { x: 96, y: 0, z: 0 }, assignment: "inherit" as const,
         } },
         { id: "spawn-two", kind: "spawn-point" as const, spawn: {
-          id: "spawn-two", position: { x: 4, y: 0, z: 0 }, assignment: "inherit" as const,
+          id: "spawn-two", position: { x: 104, y: 0, z: 0 }, assignment: "inherit" as const,
         } },
       ],
     };
@@ -778,7 +973,7 @@ describe("game room", () => {
     try {
       expect(host.state.training.host).toBe(host.sessionId);
       expect(local.boxes.indexOf("training-barrel-explosive-0")).toBeGreaterThanOrEqual(0);
-      host.send(MESSAGES.pose, { ...pose, x: 0, z: 4 });
+      host.send(MESSAGES.pose, { ...pose, x: 100, z: 4 });
       await expect.poll(() => local.state.players.get(host.sessionId)?.z).toBe(4);
 
       const denied = vi.fn();
@@ -813,9 +1008,9 @@ describe("game room", () => {
 
       await host.leave();
       await expect.poll(() => guest.state.training.host).toBe(guest.sessionId);
-      guest.send(MESSAGES.pose, { ...pose, x: 0, z: 4 });
+      guest.send(MESSAGES.pose, { ...pose, x: 100, z: 4 });
       await expect.poll(() => local.state.players.get(guest.sessionId)?.z).toBe(4);
-      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror" });
+      guest.send(MESSAGES.trainingAction, { kind: "spawn", item: "mirror", point: { x: 100, y: 0, z: 2 } });
       await expect.poll(() => guest.state.training.mirror).toBe(true);
     } finally {
       if (host.connection.isOpen) await host.leave();
@@ -1016,6 +1211,46 @@ describe("game room", () => {
       await room.leave();
     }
   }, 6000);
+
+  it("captures and replicates the score in an imported checkpoint room with only humans", async () => {
+    const map = createEmptyMap();
+    map.objects.push(
+      { id: "blue", kind: "marker", markerType: "spawn-point", name: "Blue",
+        markerConfig: { kind: "spawn-point", assignment: "team-1" }, position: [8, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "red", kind: "marker", markerType: "spawn-point", name: "Red",
+        markerConfig: { kind: "spawn-point", assignment: "team-2" }, position: [-9, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: "point", kind: "marker", markerType: "objective", name: "Point",
+        markerConfig: { kind: "objective", radius: 3, occupancyHeight: 2 }, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const runtimeMap = convertCustomMapToRuntime(parseCustomMap(map), "checkpoint");
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(CHECKPOINT_ROOM, { runtimeMap });
+    host.onMessage("*", () => {});
+    let guest: typeof host | undefined;
+    try {
+      guest = await client.joinById<GameState>(host.roomId, { runtimeMap });
+      guest.onMessage("*", () => {});
+      const local = matchMaker.getLocalRoomById(host.roomId);
+      if (!(local instanceof GameRoom)) throw new Error("Missing authoritative room");
+      const actor = local.state.players.get(host.sessionId);
+      if (!actor) throw new Error("Missing authoritative host");
+      expect([...local.state.players.values()].map(({ bot }) => bot)).toEqual([false, false]);
+      Object.assign(actor, pose);
+      expect(local.state.round).toMatchObject({ active: false, owner: 0, blue: 0, red: 0 });
+      host.send(MESSAGES.startCheckpoint, {});
+      await expect.poll(() => host.state.round.blue, { timeout: 5000 }).toBeGreaterThan(0);
+      const observer = guest;
+      await expect.poll(() => [host.state.round, observer.state.round].map(({ owner, blue, red }) => ({
+        owner, matchingPositiveScore: blue > 0 && blue === host.state.round.blue, red,
+      }))).toEqual([
+        { owner: 1, matchingPositiveScore: true, red: 0 },
+        { owner: 1, matchingPositiveScore: true, red: 0 },
+      ]);
+    } finally {
+      await guest?.leave();
+      await host.leave();
+    }
+  }, 10000);
 
   it("starts a separate 2v2 checkpoint room and restores breached bricks and scores on restart", async () => {
     const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);

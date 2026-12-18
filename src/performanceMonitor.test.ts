@@ -9,7 +9,8 @@ describe("performance benchmark", () => {
   it("keeps benchmark results visible after the run ends", () => {
     const display = { textContent: "" };
     const statusDisplay = { textContent: "", hidden: true };
-    const monitor = new PerformanceMonitor(display, statusDisplay);
+    const complete = vi.fn();
+    const monitor = new PerformanceMonitor(display, statusDisplay, complete);
     vi.spyOn(console, "info").mockImplementation(() => {});
     monitor.sample(0);
     monitor.startBenchmark(0);
@@ -29,6 +30,9 @@ describe("performance benchmark", () => {
     expect(result).toContain("1% LOW");
     expect(display.textContent).toBe(result);
     expect(monitor.isBenchmarking).toBe(false);
+    expect(complete).toHaveBeenCalledExactlyOnceWith({
+      averageFps: 62.5, averageFrameTimeMs: 16, onePercentLowFps: 62.5, frames: 625, durationMs: 10_000,
+    });
     expect(statusDisplay.textContent).toContain("CONTROLS RESTORED");
     expect(statusDisplay.hidden).toBe(false);
 
@@ -39,7 +43,8 @@ describe("performance benchmark", () => {
   it("restores controls and announces cancellation", () => {
     const display = { textContent: "" };
     const statusDisplay = { textContent: "", hidden: true };
-    const monitor = new PerformanceMonitor(display, statusDisplay);
+    const complete = vi.fn();
+    const monitor = new PerformanceMonitor(display, statusDisplay, complete);
 
     monitor.sample(0);
     monitor.startBenchmark(0);
@@ -51,6 +56,7 @@ describe("performance benchmark", () => {
     expect(statusDisplay.hidden).toBe(false);
 
     monitor.sample(4100);
+    expect(complete).not.toHaveBeenCalled();
     expect(statusDisplay.hidden).toBe(true);
   });
 });

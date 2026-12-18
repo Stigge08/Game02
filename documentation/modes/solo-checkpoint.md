@@ -12,7 +12,8 @@ Checkpoint is a 2v2 capture round that works solo or with up to four humans. Ope
 - The host starts the round by deploying. A disconnect reserves the same slot for 30 seconds; on final leave, an open slot is backfilled by a bot if the round hasn't ended. If the host leaves permanently, another human takes over.
 - Blue and Red contest the central capture point.
 - A team captures the point by occupying it without an opposing team member contesting it. Capture takes two uninterrupted seconds.
-- The owning team earns one point per second while it controls the uncontested point.
+- An uncontested point only scores while at least one standing member of the owning team is inside it. One teammate scores at 1 point per second, two at 1.5, and three or more at the cap of 2. Downed players neither capture, contest, nor contribute to the scoring rate. An empty point keeps its current owner but stops scoring.
+- The server updates capture and scoring during active rounds whether or not any bot slots are occupied, on both built-in and authored maps.
 - First team to 60 points wins.
 - After the round ends, the results dialog shows the winner, final score, and kills/deaths by actor. The host can restart from the dialog or the Deploy menu. Players who join after the result wait in Deploy until restart restores the map and roster and resets the round state.
 - Both spawn areas have a repeatable ammunition station. Resupply uses the same proximity, visibility and capacity rules as the range.

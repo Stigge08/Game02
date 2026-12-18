@@ -105,6 +105,24 @@ def export_glb(path, parts):
         bpy.context.view_layer.update()
 
 
+def ladder_anchors(scene):
+    collection = scene.collection.children.get("Ladder Anchors")
+    if collection is None:
+        return []
+    points = {}
+    for name in ("mount", "deck-edge", "exit"):
+        obj = collection.objects.get(name)
+        if obj is None or obj.type != "EMPTY":
+            raise ValueError(f"Ladder Anchors needs a {name} empty")
+        x, y, z = obj.matrix_world.translation
+        points[name] = rounded((x, z, -y))
+    mount, edge, exit = points.values()
+    if not (mount[0] == edge[0] == exit[0] and mount[1] < edge[1] == exit[1]
+            and exit[2] < edge[2] < mount[2]):
+        raise ValueError("Ladder anchors must share local X, with aligned deck heights and mount outward along game +Z")
+    return [f"export const ladderAnchors = {json.dumps(points)} as const;", ""]
+
+
 def export():
     source = Path(bpy.data.filepath)
     if not bpy.data.filepath or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", source.stem):
@@ -139,6 +157,7 @@ def export():
         *(f'  "{key}": 0x{value},' for key, value in sorted(colors.items())),
         "};",
         "",
+        *ladder_anchors(bpy.context.scene),
     ]
     bpy.ops.object.select_all(action="DESELECT")
     for obj in mesh_objects:

@@ -1,61 +1,57 @@
 import * as THREE from "three";
-import type { SeparationNeighbor } from "../../shared/actorSeparation.js";
-import { BASE_CENTERS } from "../../shared/baseDestruction.js";
-import type { GameState } from "../../shared/gameState.js";
-import { isVisibleObject } from "../game/pickupTarget.js";
-import { PLAYER_VIEW_TUNING } from "./playerViewTuning.js";
+import type { PlayableBounds } from "../../shared/mapMovementBounds.js";
+import { ARENA_LIMITS } from "../../shared/protocol.js";
 
-type VictoryRound = Pick<GameState["round"], "winner" | "blueBase" | "redBase">;
-type Shot = { focus: THREE.Vector3; radius: number; lift: number; angle: number; clip: boolean };
+type Shot = { focus: THREE.Vector3; halfDiagonal: number; angle: number };
 const ORBIT_RATE = THREE.MathUtils.degToRad(16);
+const ORBIT_ELEVATION = THREE.MathUtils.degToRad(25);
+const FRAME_PADDING = 1.1;
 
 export class VictoryCamera {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.05, 120);
   private shot?: Shot;
-  private readonly ray = new THREE.Raycaster();
-  private readonly direction = new THREE.Vector3();
 
   get active(): boolean { return this.shot !== undefined; }
 
-  begin(round: VictoryRound, actors: Iterable<SeparationNeighbor>): void {
-    if (this.shot || (round.winner !== 1 && round.winner !== 2)) return;
-    const team = round.winner;
-    if ((team === 1 ? round.blueBase : round.redBase) > 0) {
-      const { x, y, z } = BASE_CENTERS[team];
-      this.shot = { focus: new THREE.Vector3(x, y, z), radius: 5.5, lift: 4, angle: team === 1 ? 0 : Math.PI, clip: false };
-      return;
-    }
-    for (const actor of actors) {
-      if (actor.team !== team || !actor.alive || actor.downed) continue;
-      this.shot = {
-        focus: new THREE.Vector3(actor.x, actor.y + 1, actor.z),
-        radius: 3.2, lift: 2.8, angle: Math.atan2(-actor.x, -actor.z), clip: true,
-      };
-      return;
-    }
+  begin(bounds: PlayableBounds = ARENA_LIMITS): void {
+    if (this.shot) return;
+    const { minX, maxX, minZ, maxZ } = bounds;
+    this.shot = {
+      focus: new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2),
+      halfDiagonal: Math.hypot(maxX - minX, maxZ - minZ) / 2,
+      angle: 0,
+    };
   }
 
   end(): void { this.shot = undefined; }
 
-  update(delta: number, aspect: number, blockers: readonly THREE.Object3D[]): void {
+  render(scene: THREE.Scene, renderer: Pick<THREE.WebGLRenderer, "render">): void {
+    const fog = scene.fog;
+    scene.fog = null;
+    try {
+      renderer.render(scene, this.camera);
+    } finally {
+      scene.fog = fog;
+    }
+  }
+
+  update(delta: number, aspect: number): void {
     const shot = this.shot;
     if (!shot) return;
     shot.angle += ORBIT_RATE * delta;
     const { camera } = this;
+    const verticalHalfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * aspect);
+    const distance = shot.halfDiagonal * FRAME_PADDING / Math.sin(Math.min(verticalHalfFov, horizontalHalfFov));
+    const radius = distance * Math.cos(ORBIT_ELEVATION);
     camera.position.copy(shot.focus);
-    camera.position.x += Math.sin(shot.angle) * shot.radius;
-    camera.position.y += shot.lift;
-    camera.position.z += Math.cos(shot.angle) * shot.radius;
-    if (shot.clip) {
-      const direction = this.direction.subVectors(camera.position, shot.focus);
-      this.ray.far = direction.length();
-      this.ray.set(shot.focus, direction.normalize());
-      const hit = this.ray.intersectObjects([...blockers], false).find(({ object }) => isVisibleObject(object));
-      if (hit) camera.position.copy(shot.focus).addScaledVector(direction,
-        Math.max(camera.near, hit.distance - PLAYER_VIEW_TUNING.collisionPadding));
-    }
-    if (camera.aspect !== aspect) {
+    camera.position.x += Math.sin(shot.angle) * radius;
+    camera.position.y += Math.sin(ORBIT_ELEVATION) * distance;
+    camera.position.z += Math.cos(shot.angle) * radius;
+    const far = distance + shot.halfDiagonal * FRAME_PADDING;
+    if (camera.aspect !== aspect || camera.far !== far) {
       camera.aspect = aspect;
+      camera.far = far;
       camera.updateProjectionMatrix();
     }
     camera.lookAt(shot.focus);

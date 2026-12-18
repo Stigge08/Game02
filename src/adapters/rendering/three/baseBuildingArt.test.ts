@@ -3,7 +3,8 @@ import { Box3, Color, DataTexture, Group, InstancedMesh, Matrix4, Mesh, MeshToon
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import outpostUrl from "../../../../art/environment/field-outpost/field-outpost.glb?url&inline";
 import hqUrl from "../../../../art/environment/radar-hq/radar-hq.glb?url&inline";
-import { BASE_BRICKS, BASE_BUILDINGS } from "../../../../shared/baseDestruction";
+import ladderUrl from "../../../../art/environment/field-ladder/field-ladder.glb?url&inline";
+import { BASE_BRICKS, BASE_BUILDINGS, BASE_FIELD_LADDER_PLACEMENTS } from "../../../../shared/baseDestruction";
 import { brickBounds } from "../../../../shared/fracture";
 import { BaseBuildingArt, createBaseFacadeKit } from "./baseBuildingArt";
 import { BrickRenderer } from "./fractureRenderer";
@@ -15,11 +16,35 @@ describe("Base Destruction building art", () => {
   let facadeKit: Group;
   let outpost: LoadedGltf;
   let hq: LoadedGltf;
+  let ladder: LoadedGltf;
   beforeAll(async () => {
     const loader = new GLTFLoader();
     facadeKit = createBaseFacadeKit();
-    [outpost, hq] = await Promise.all([outpostUrl, hqUrl].map(async (url) =>
+    [outpost, hq, ladder] = await Promise.all([outpostUrl, hqUrl, ladderUrl].map(async (url) =>
       loader.parseAsync(await (await fetch(url)).arrayBuffer(), "")));
+  });
+
+  it("draws the exported ladder rungs without duplicating rail geometry, and follows brick damage", () => {
+    const scene = new Scene();
+    const art = new BaseBuildingArt(scene, facadeKit, (color) => new MeshToonMaterial({ color }), () => true, {}, ladder.scene);
+    for (const { id, components } of BASE_FIELD_LADDER_PLACEMENTS) {
+      const details = scene.getObjectByName(`${id}-details`)!;
+      const rung = details.getObjectByName("rung-1")!;
+      expect(details.getObjectByName("rail-left")).toBeUndefined();
+      const rungSize = new Box3().setFromObject(rung).getSize(new Vector3());
+      expect(rungSize.z).toBeGreaterThan(0.7);
+      expect(rungSize.y).toBeLessThan(0.08);
+      expect(rungSize.x).toBeLessThan(0.1);
+      expect(rung.visible).toBe(true);
+      const rail = BASE_BRICKS.filter((brick) => brick.componentId === components[0].id);
+      for (const { index } of rail) art.setBrick(index, false);
+      expect(rung.visible).toBe(false);
+      for (const { index } of rail) art.setBrick(index, true);
+      expect(rung.visible).toBe(true);
+      art.setVisible(false);
+      expect(details.visible).toBe(false);
+      art.setVisible(true);
+    }
   });
 
   it("tints only the HQ unit plates and removes the radar with its mounting bricks", () => {
