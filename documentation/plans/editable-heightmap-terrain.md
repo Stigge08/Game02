@@ -8,12 +8,13 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 
 ## Current baseline
 
-- Map Editor files use format version 7. The optional `terrain` field stores a validated engine-neutral heightfield; versions 1–6 migrate without terrain and retain the existing flat ground. Terrain can round-trip through the file parser, Map Editor export/save snapshots and editor undo/redo state, but no terrain authoring UI or terrain rendering exists yet.
-- The Map Editor displays a fixed 500 × 500 flat plane at Y=0. It has no terrain sculpting or material painting.
+- Map Editor files use format version 7. The optional `terrain` field stores a validated engine-neutral heightfield; versions 1–6 migrate without terrain and retain the existing flat ground. Terrain round-trips through parsing, export/save snapshots and editor undo/redo state.
+- The Map Editor renders authored heightfields as indexed Three.js meshes using the shared Z-major sample layout. For terrain maps it hides the legacy flat plane and editor grid; legacy maps still use the original 500 × 500 flat plane.
+- Terrain-aware editor placement now raycasts the actual mesh; object drop/support and objective-marker elevation use the terrain surface/shared bilinear sampler. There is still no terrain sculpting or material-painting UI.
 - Runtime custom maps carry bounds and entities only.
 - Imported-map server physics creates flat ground colliders outside the shared sandbox floor. Client physics also creates a fixed flat sandbox floor.
 - Existing maps and official maps must retain their current ground behavior unless they explicitly opt into authored terrain.
-- The Map Editor currently stores history for map name, objects, selection and bounds. Terrain must be included in history, dirty-state snapshots, new/open/save and undo/redo.
+- The Map Editor stores terrain in history, dirty-state snapshots, new/open/save and undo/redo.
 - The project requires official/custom map parity and server-authoritative online outcomes.
 
 ## Terrain data contract
@@ -48,11 +49,12 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 ### 2. Editor terrain authoring
 
-- Replace the fixed editor ground plane with a terrain mesh generated from the saved height samples; flat maps still render identically.
-- Add a dedicated Terrain panel: footprint, resolution, material, sculpt brush radius/strength, raise/lower, smooth and flatten.
+- [x] Replace the fixed editor ground plane with a terrain mesh generated from saved height samples; flat maps still render identically.
+- [x] Make object placement, drag-plane intersection, drop/support rays and objective-marker placement terrain-aware.
+- [ ] Add a dedicated Terrain panel: footprint, resolution, material, sculpt brush radius/strength, raise/lower, smooth and flatten.
 - Use deterministic, bounded brush operations. Include terrain in undo/redo, dirty-state checks, map reset, save/open and generated-map replacement.
-- Keep object placement/support rays aware of the terrain surface; markers and assets must settle on the actual sampled surface, not Y=0.
-- Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
+- [x] Keep object placement/support rays aware of the terrain surface; markers and assets settle on the actual terrain surface rather than Y=0.
+- [ ] Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
 
 ### 3. Shared client/server runtime and collision
 
@@ -82,6 +84,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 - Versions 1–6 load and preserve current flat-ground behavior.
 - Terrain data validates deterministically and survives save/open/undo/redo.
+- Editor terrain mesh uses the shared heightfield layout and winding; focused geometry tests verify coordinates, upward-facing normals and maximum supported resolution.
 - Editor terrain mesh and shared height sampling agree at grid vertices and between them.
 - Server and client use the same heightfield dimensions, sample order, footprint and vertical scale.
 - A server-backed player and dynamic props stand and move correctly across flat, sloped and uneven terrain; no hidden Y=0 floor interferes inside the terrain footprint.
