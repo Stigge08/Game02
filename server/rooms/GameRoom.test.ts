@@ -704,11 +704,28 @@ describe("game room", () => {
         piece.islandSource !== undefined && piece.parts.length > 1,
       );
       expect(roofIsland).toBeDefined();
+      const roofBrickIndexes = new Set(roof.map(({ index }) => index));
       const startVerticalSpeed = roofIsland!.body.linvel().y;
       for (let step = 0; step < 20; step += 1) physicsSandbox.step(1 / 60, undefined, undefined, physicsEvents);
       // The impact may initially launch a detached section upward; gravity must
       // still accelerate the compound body downward during the fixed-step simulation.
       expect(roofIsland!.body.linvel().y).toBeLessThan(startVerticalSpeed - 2.5);
+
+      // Continue through landing. Large sections may shatter on impact, but their
+      // resulting pieces must remain above the sandbox floor and render afterwards.
+      for (let step = 0; step < 180; step += 1) {
+        physicsSandbox.step(1 / 60, undefined, () => {
+          debris.afterStep(physicsEvents, physicsSandbox.timestep);
+          debris.step(physicsSandbox.timestep);
+        }, physicsEvents);
+      }
+      const landedRoofDebris = [...debris.values()].filter((piece) =>
+        piece.parts.some(({ brick }) => roofBrickIndexes.has(brick)),
+      );
+      expect(landedRoofDebris.length).toBeGreaterThan(0);
+      expect(landedRoofDebris.every(({ body }) => body.translation().y > -0.5)).toBe(true);
+      renderer.update(debris.values());
+      expect(renderer.drawnCount).toBeGreaterThan(0);
       expect(brickBatches).toBeGreaterThan(0);
     } finally {
       await network.disconnect();
