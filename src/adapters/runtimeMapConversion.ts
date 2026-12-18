@@ -88,44 +88,29 @@ function convertObject(
   }
   if (object.kind === "asset") {
     const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
-    if (!entry?.url) throw new Error("Map references an unavailable authored GLB asset: " + object.assetId);
+    const profile = AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""];
+    if (!entry || (!entry.url && !profile)) throw new Error("Map references an unavailable authored asset: " + object.assetId);
     const upright = entry.category === "buildings";
-    const profile = AUTHORED_STRUCTURE_PROFILES[object.assetId!];
     const resolvedTeam = resolveMapObjectTeam(objects, object.id);
-    // Structure teams drive Base Destruction's team-wide collapse rule only.
     const team = profile && mode !== "base-destruction" ? null : resolvedTeam;
     const transform: RuntimeMapTransform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
     const assetEntity: RuntimeMapEntity = {
-      id: object.id,
-      kind: "asset",
-      assetId: object.assetId!,
+      id: object.id, kind: "asset", assetId: object.assetId!,
       ...(object.name?.trim() ? { name: object.name.trim() } : {}),
-      transform,
-      parentId: object.parentId,
-      team,
-      rotationConstraint: upright ? "yaw" : "free",
+      transform, parentId: object.parentId, team, rotationConstraint: upright ? "yaw" : "free",
     };
     if (!profile) return assetEntity;
     const structureEntity: RuntimeMapEntity = {
-      id: object.id + ":structure",
-      kind: "structure",
-      profileId: profile.id,
+      id: object.id + ":structure", kind: "structure", profileId: profile.id,
       ...(object.name?.trim() ? { name: object.name.trim() } : {}),
-      transform: {
-        position: [...object.position],
-        rotation: [0, object.rotation[1], 0],
-        scale: [...object.scale],
-      },
-      parentId: object.parentId,
-      team,
-      visualEntityId: object.id,
+      transform: { position: [...object.position], rotation: [0, object.rotation[1], 0], scale: [...object.scale] },
+      parentId: object.parentId, team,
+      ...(entry.url ? { visualEntityId: object.id } : {}),
       components: profile.components.map((component) => ({
-        ...component,
-        position: [...component.position],
-        size: [...component.size],
+        ...component, position: [...component.position], size: [...component.size],
       })),
     };
-    return [assetEntity, structureEntity];
+    return entry.url ? [assetEntity, structureEntity] : structureEntity;
   }
   if (object.kind === "structure-group") {
     const group = object.structureGroup;
