@@ -911,3 +911,9 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added a Ctrl export chord while inspecting: hold **I** and press Ctrl to download a timestamped JSON file. Ctrl+I also works if Ctrl is pressed first. The chord consumes Ctrl only during inspection, preserving its normal crouch behavior otherwise.
 - Added a versioned JSON snapshot containing the exact ordered inspector report and structured object identity, material, team, hierarchy/relationships and live diagnostics. The UI and export share the same report formatter.
 - Added focused tests for JSON round-trip, report parity, live diagnostics and explicit null/empty values for unavailable metadata. Browser download and in-game shortcut verification remain pending.
+
+## Custom-map structural destruction presentation — implemented, verification pending
+
+- Replaced whole-component-only structural visibility with the shared per-brick instanced renderer for imported maps. Profile-derived structural surfaces now respond to the same individual brick integrity updates as official maps; non-structural GLB detail remains visible.
+- Custom-map replicated brick changes now spawn local destroyed-brick chips and detached connected islands, including the authoritative collapse direction. Pane shards continue through the same shared debris pool. These pieces remain client-local presentation and do not affect authoritative collision or damage.
+- Added focused tests for translating runtime-map brick transitions into the shared fracture-debris index space. CI and owner browser verification are pending; verify single-shot brick damage, larger breaches, unsupported-section collapse, glass and multiplayer consistency before marking the custom-map destruction gate complete.
