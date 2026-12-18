@@ -196,7 +196,7 @@ def build_maps(material_id, settings, size, output_dir):
         "baseColor": np.concatenate((rgb, np.ones((size, size, 1), dtype=np.float32)), axis=-1),
         "normal": np.concatenate((normal, np.ones((size, size, 1), dtype=np.float32)), axis=-1),
         "roughness": np.stack((roughness, roughness, roughness, np.ones_like(roughness)), axis=-1),
-    }
+    }, profile
 
 
 def save_image(name, pixels, size, path, color_space):
@@ -304,7 +304,7 @@ def main():
     scene.collection.children.link(preview_collection)
 
     for index, (material_id, settings) in enumerate(MATERIALS.items()):
-        maps = build_maps(material_id, settings, args.resolution, texture_dir)
+        maps, profile = build_maps(material_id, settings, args.resolution, texture_dir)
         images = {}
         paths = {}
         for map_name, pixels in maps.items():
