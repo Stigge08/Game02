@@ -1241,3 +1241,13 @@ Implemented on `feature/global-unified-spawn-system`.
 - Each layer contributes restrained albedo, height and roughness variation so the normal maps remain derived from the same surface detail. Existing clods, fractures, ripples and drifts remain the dominant forms.
 - Updated the four non-grass profile identifiers, manifest and contract test. No geometry, map data, tile sizes or runtime shader changes.
 - Blender generation, automated tests, CI and in-game inspection are pending.
+
+
+## Replace procedural terrain textures with CC0 authored PBR assets — 2026-12-18
+
+- Replaced the five terrain manifest sources with individually reviewed Poly Haven CC0 assets: Leafy Grass, Dirt, Rock Ground, Sand 03 and Snow 02.
+- Added a repeatable Node downloader for the 2K PNG diffuse, OpenGL normal and roughness maps. Downloads are checked for PNG validity and exact dimensions before files are replaced.
+- Kept the shared terrain material loader, editor/runtime shader blending, splat weights, world tile sizes and map format unchanged. The production runtime remains offline after assets are bundled.
+- Recorded per-asset creator, source URL and CC0 licence; ambientCG is documented as the CC0 fallback provider.
+- The binary texture files are generated locally by `npm run terrain:materials:download`; they are not included in this source-only change. Run the downloader, inspect the resulting files and commit the 15 PNGs with the generated asset set.
+- Automated tests, build, Blender generation and in-game visual/performance verification have not been run in this environment. Verify texture appearance, visible tiling, map blending, missing-file fallback and M1 frame time after downloading.
