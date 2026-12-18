@@ -4247,6 +4247,7 @@ function animate(now: number) {
           ...(details.diagnostics?.() ?? []),
         ].join("\n")
         : "NO WORLD OBJECT";
+    }
   updateAnimationGallery(delta);
   updateAssetBrowser(delta);
   if (artilleryView.owner && (playerHealth.dead || (network?.status === "online" && network.localState.downed))) exitArtillery();
