@@ -56,7 +56,8 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Use deterministic, bounded brush operations. Include terrain in undo/redo, dirty-state checks, map reset, save/open and generated-map replacement.
 - [x] Keep object placement/support rays aware of the terrain surface; markers and assets settle on the actual terrain surface rather than Y=0.
 - [x] Add per-sample normalized material blend weights and a radial material paint brush with undo/redo and save/export persistence.
-- [x] Pack terrain material weights into a GPU splat map and blend material channels in the shared editor/runtime terrain shader.\n- [ ] Replace the temporary palette-color shader inputs with Blender-authored seamless PBR texture sets (albedo, normal and roughness), retaining the same splat-map contract.
+- [x] Pack terrain material weights into a GPU splat map and blend material channels in the shared editor/runtime terrain shader.
+- [ ] Replace the temporary palette-color shader inputs with Blender-authored seamless PBR texture sets (albedo, normal and roughness), retaining the same splat-map contract.
 - [ ] Add visual grid/contour and slope feedback without adding colliders to the editor's independent scene.
 
 ### 3. Shared client/server runtime and collision
@@ -64,7 +65,8 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - [x] Add an optional Rapier heightfield to the shared physics sandbox and mask the legacy floor only within its footprint; preserve the original floor for maps without terrain.
 - [x] Add server runtime heightfield collision and client runtime terrain rendering using the shared samples.
 - [x] Carry terrain through editor-to-runtime conversion and enable client physics/map switching with the same heightfield; restore the legacy floor when clearing or reverting to a legacy map.
-- [x] Keep editor-authored world-space elevations unchanged during runtime conversion; the Map Editor terrain-aware placement and support/drop tools are responsible for authoring the correct ground height.\n- Convert the same validated terrain data into client rendering and server collision.
+- [x] Keep editor-authored world-space elevations unchanged during runtime conversion; the Map Editor terrain-aware placement and support/drop tools are responsible for authoring the correct ground height.
+- Convert the same validated terrain data into client rendering and server collision.
 - Use Rapier's static heightfield collider for regular terrain grids; verify constructor ordering, scale, orientation, origin offset and edge behavior against the installed package declarations and official documentation before implementation.
 - Remove or mask the old flat floor only over the terrain footprint, without duplicate coplanar collision. Keep legacy floor behavior outside/for maps without terrain.
 - Ensure movement, raycasts, shots, physics props, pickups, ladders and support checks use the terrain surface.
