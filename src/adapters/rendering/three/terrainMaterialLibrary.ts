@@ -13,7 +13,7 @@ type TerrainMaterialManifest = { version: number; materials: TerrainMaterialMani
 
 const manifest = JSON.parse(manifestSource) as TerrainMaterialManifest;
 const manifestById = new Map(manifest.materials.map((entry) => [entry.id, entry]));
-if (manifest.version !== 1 || MAP_TERRAIN_MATERIALS.some((id) => !manifestById.has(id))) {
+if (manifest.version !== 2 || MAP_TERRAIN_MATERIALS.some((id) => !manifestById.has(id))) {
   throw new Error("Terrain material manifest does not match the canonical terrain material catalog.");
 }
 
