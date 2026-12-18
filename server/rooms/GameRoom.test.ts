@@ -43,6 +43,8 @@ import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { FractureDebris } from "../../src/game/fractureDebris.js";
+import { PhysicsSandbox } from "../../src/game/physicsSandbox.js";
+import { runtimeMapGroundColliders } from "../../shared/runtimeMapGround.js";
 import { FracturePieceRenderer } from "../../src/adapters/rendering/three/fractureRenderer.js";
 import { RuntimeMapFractureClient } from "../../src/game/runtimeMapFractureClient.js";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
@@ -441,7 +443,13 @@ describe("game room", () => {
     const editorMap = parseCustomMap(JSON.parse(readFileSync(
       new URL("../../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
     )));
-    const runtimeMap = convertCustomMapToRuntime(editorMap, "training-range");
+    const convertedMap = convertCustomMapToRuntime(editorMap, "training-range");
+    // Extend the editor map beyond the sandbox floor so this integration test
+    // exercises the generated runtime-map ground strips as well as the base floor.
+    const runtimeMap = {
+      ...convertedMap,
+      bounds: { minX: -120, maxX: 120, minZ: -120, maxZ: 120 },
+    };
     const host = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { runtimeMap });
     const fractures: FractureMessage[] = [];
     host.onMessage(MESSAGES.fracture, (message: FractureMessage) => fractures.push(message));
@@ -497,18 +505,46 @@ describe("game room", () => {
     await RAPIER.init();
     const clientWorld = buildRuntimeMapWorld(runtimeMap);
     const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    physics.timestep = 1 / 60;
-    // Match PhysicsSandbox's fixed world floor. The earlier test let debris fall
-    // forever, so it proved gravity but never verified the live ground-contact path.
-    physics.createCollider(
-      RAPIER.ColliderDesc.cuboid(20, 0.1, 20).setTranslation(0, -0.1, 0),
-    );
+    const physicsSandbox = new PhysicsSandbox(physics, [], []);
     const physicsEvents = new RAPIER.EventQueue(true);
     const debris = new FractureDebris(physics, ARENA_BRICKS);
     const registeredBricks = debris.registerBricks(clientWorld.bricks);
+
+    // Mirror applyRuntimeMap: register structural colliders first, then the
+    // additional ground AABBs returned by the production ground builder.
+    const runtimeBrickColliders = clientWorld.bricks.map((brick) => {
+      const collider = physicsSandbox.addStaticBoxCollider(
+        { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
+        { x: brick.size[0], y: brick.size[1], z: brick.size[2] },
+      );
+      const halfRoll = (brick.roll ?? 0) / 2;
+      const halfYaw = (brick.yaw ?? 0) / 2;
+      collider.setRotation({
+        x: Math.sin(halfYaw) * Math.sin(halfRoll),
+        y: Math.sin(halfYaw) * Math.cos(halfRoll),
+        z: Math.cos(halfYaw) * Math.sin(halfRoll),
+        w: Math.cos(halfYaw) * Math.cos(halfRoll),
+      });
+      return collider;
+    });
+    for (const ground of runtimeMapGroundColliders(runtimeMap.bounds)) {
+      physicsSandbox.addStaticBoxCollider(
+        { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
+        { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
+      );
+    }
     const fractureClient = new RuntimeMapFractureClient(
-      clientWorld, debris, registeredBricks.map(({ index }) => index),
+      clientWorld, debris, registeredBricks.map(({ index }) => index), {
+        onBrickChange: (change) => runtimeBrickColliders[change.index]?.setEnabled(change.value > 0),
+      },
     );
+    // A probe piece over the generated outer ground strip proves that the
+    // custom-map collider (not only the default sandbox floor) catches debris.
+    const groundProbe = debris.registerBricks([{
+      ...clientWorld.bricks[0],
+      position: [110, 1, 0],
+    }])[0];
+    debris.spawnDestroyed([groundProbe.index]);
     const renderer = new FracturePieceRenderer(
       new THREE.Scene(),
       () => 0xc3b295,
@@ -582,12 +618,19 @@ describe("game room", () => {
       // sandbox floor and contact-force queue enabled. Chips must not fall through
       // the ground or disappear immediately after their initial render.
       for (let step = 0; step < 180; step += 1) {
-        physics.step(physicsEvents);
-        debris.afterStep(physicsEvents, physics.timestep);
-        debris.step(physics.timestep);
+        physicsSandbox.step(1 / 60, undefined, () => {
+          debris.afterStep(physicsEvents, physicsSandbox.timestep);
+          debris.step(physicsSandbox.timestep);
+        }, physicsEvents);
       }
       expect(debris.size).toBeGreaterThan(0);
       expect([...debris.values()].every(({ body }) => body.isDynamic() && body.translation().y > -0.5)).toBe(true);
+      const groundProbePieces = [...debris.values()].filter((piece) =>
+        piece.parts.some(({ brick }) => brick === groundProbe.index),
+      );
+      expect(groundProbePieces.length).toBeGreaterThan(0);
+      expect(groundProbePieces.every(({ body }) => body.translation().y > -0.5 && body.translation().y < 1))
+        .toBe(true);
       renderer.update(debris.values());
       expect(renderer.drawnCount).toBeGreaterThan(0);
 
@@ -619,7 +662,7 @@ describe("game room", () => {
       );
       expect(roofIsland).toBeDefined();
       const startVerticalSpeed = roofIsland!.body.linvel().y;
-      for (let step = 0; step < 20; step += 1) physics.step();
+      for (let step = 0; step < 20; step += 1) physicsSandbox.step(1 / 60, undefined, undefined, physicsEvents);
       // The impact may initially launch a detached section upward; gravity must
       // still accelerate the compound body downward during the fixed-step simulation.
       expect(roofIsland!.body.linvel().y).toBeLessThan(startVerticalSpeed - 2.5);
