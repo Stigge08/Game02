@@ -25,10 +25,14 @@ The generator writes:
 - `textures/<material>_normal.png` — tangent-space normal, stored as linear data.
 - `textures/<material>_roughness.png` — linear roughness data.
 
-All five sets are generated from deterministic periodic procedural fields, so the maps
-repeat at their UV boundaries. The script creates no dependency on external texture
-packs. Re-run it to regenerate the complete library; do not hand-edit generated PNGs
-without also preserving the editable source and regeneration path.
+All five sets are generated from deterministic, material-specific periodic fields, so the maps
+repeat at their UV boundaries. Each material combines broad colour breakup, medium-scale
+surface forms and fine grain; the normal maps are derived from a world-scaled height field
+rather than only the broad colour noise. Grass uses turf clumps and blade-like streaks,
+dirt uses soil clods and grit, rock uses weathered strata and fractures, sand uses wind
+ripples, and snow uses compressed drifts and crystalline grain. The script creates no
+dependency on external texture packs. Re-run it to regenerate the complete library; do not
+hand-edit generated PNGs without also preserving the editable source and regeneration path.
 
 ## Runtime integration contract
 

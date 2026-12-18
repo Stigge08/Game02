@@ -14,6 +14,7 @@ type TerrainMaterialManifest = {
     roughness: string;
     baseColorSpace: string;
     dataMapColorSpace: string;
+    detailProfile: string;
   }>;
 };
 
@@ -25,6 +26,7 @@ describe("terrain material asset manifest", () => {
   it("covers the canonical terrain channels in their shared order", () => {
     expect(manifest.version).toBe(1);
     expect(manifest.materials.map((material) => material.id)).toEqual([...MAP_TERRAIN_MATERIALS]);
+    expect(manifest.materials.every((material) => typeof material.detailProfile === "string" && material.detailProfile.length > 0)).toBe(true);
   });
 
   it("declares complete, repeatable PBR texture sets with correct colour spaces", () => {

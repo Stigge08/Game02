@@ -24,7 +24,7 @@ MATERIALS = {
         "base": (0.205, 0.265, 0.105),
         "roughness": 0.91,
         "roughness_range": 0.07,
-        "normal_strength": 5.2,
+        "height_scale_m": 0.11,
         "tile_size_m": 8.0,
     },
     "dirt": {
@@ -32,7 +32,7 @@ MATERIALS = {
         "base": (0.285, 0.185, 0.105),
         "roughness": 0.96,
         "roughness_range": 0.035,
-        "normal_strength": 7.0,
+        "height_scale_m": 0.075,
         "tile_size_m": 6.0,
     },
     "rock": {
@@ -40,7 +40,7 @@ MATERIALS = {
         "base": (0.285, 0.305, 0.30),
         "roughness": 0.84,
         "roughness_range": 0.11,
-        "normal_strength": 11.0,
+        "height_scale_m": 0.16,
         "tile_size_m": 5.0,
     },
     "sand": {
@@ -48,7 +48,7 @@ MATERIALS = {
         "base": (0.52, 0.405, 0.235),
         "roughness": 0.98,
         "roughness_range": 0.025,
-        "normal_strength": 3.2,
+        "height_scale_m": 0.045,
         "tile_size_m": 7.0,
     },
     "snow": {
@@ -56,18 +56,18 @@ MATERIALS = {
         "base": (0.69, 0.735, 0.77),
         "roughness": 0.76,
         "roughness_range": 0.12,
-        "normal_strength": 2.8,
+        "height_scale_m": 0.055,
         "tile_size_m": 9.0,
     },
 }
 
 
-def periodic_value_noise(size, cells, rng):
-    """Bilinearly interpolated periodic lattice noise with seamless boundaries."""
-    lattice = rng.random((cells, cells), dtype=np.float32)
-    coordinate = np.arange(size, dtype=np.float32) * (cells / size)
-    x = coordinate
-    y = coordinate
+def periodic_value_noise(size, cells_x, rng, cells_y=None):
+    """Smooth periodic lattice noise; independent X/Y frequencies create directional grain."""
+    cells_y = cells_x if cells_y is None else cells_y
+    lattice = rng.random((cells_y, cells_x), dtype=np.float32)
+    x = np.arange(size, dtype=np.float32) * (cells_x / size)
+    y = np.arange(size, dtype=np.float32) * (cells_y / size)
     x0 = np.floor(x).astype(np.int32)
     y0 = np.floor(y).astype(np.int32)
     tx = x - x0
@@ -75,49 +75,119 @@ def periodic_value_noise(size, cells, rng):
     tx = tx * tx * (3.0 - 2.0 * tx)
     ty = ty * ty * (3.0 - 2.0 * ty)
 
-    ix0 = x0 % cells
-    ix1 = (ix0 + 1) % cells
-    iy0 = y0 % cells
-    iy1 = (iy0 + 1) % cells
+    ix0 = x0 % cells_x
+    ix1 = (ix0 + 1) % cells_x
+    iy0 = y0 % cells_y
+    iy1 = (iy0 + 1) % cells_y
     lower = lattice[np.ix_(iy0, ix0)] * (1.0 - tx)[None, :] + lattice[np.ix_(iy0, ix1)] * tx[None, :]
     upper = lattice[np.ix_(iy1, ix0)] * (1.0 - tx)[None, :] + lattice[np.ix_(iy1, ix1)] * tx[None, :]
     return lower * (1.0 - ty)[:, None] + upper * ty[:, None]
 
 
-def make_fields(size, seed):
-    rng = np.random.default_rng(seed)
-    height = np.zeros((size, size), dtype=np.float32)
-    total = 0.0
-    for cells, amplitude in ((4, 0.38), (8, 0.25), (16, 0.17), (32, 0.12), (64, 0.08)):
-        height += periodic_value_noise(size, cells, rng) * amplitude
-        total += amplitude
-    height /= total
-    micro = periodic_value_noise(size, 128, rng)
-    fine = periodic_value_noise(size, 256, rng)
-    return height, micro, fine
-
-
 def build_maps(material_id, settings, size, output_dir):
+    """Build material-specific, multi-scale albedo, height-derived normal and roughness maps."""
     seed = sum((index + 1) * ord(char) for index, char in enumerate(material_id))
-    height, micro, fine = make_fields(size, seed)
-
+    rng = np.random.default_rng(seed)
+    noise = lambda x, y=None: periodic_value_noise(size, x, rng, y)
+    macro = noise(5)
+    mottling = noise(13)
+    medium = noise(31)
+    fine = noise(150)
+    grain = noise(320)
+    elongated = noise(210, 38)
+    elongated_fine = noise(360, 72)
+    yy = np.arange(size, dtype=np.float32)[:, None] / size
+    xx = np.arange(size, dtype=np.float32)[None, :] / size
     base = np.asarray(settings["base"], dtype=np.float32)
-    broad = (height - 0.5) * 0.28
-    grain = (micro - 0.5) * 0.12 + (fine - 0.5) * 0.035
-    variation = 0.79 + broad + grain
-    rgb = np.clip(variation[..., None] * base[None, None, :], 0.0, 1.0)
 
+    if material_id == "grass":
+        # Uneven turf patches, narrow blades and small clumps.
+        blades = elongated * 0.65 + elongated_fine * 0.35
+        clumps = np.clip((medium - 0.48) * 2.4, -0.8, 0.8)
+        height = ((macro - 0.5) * 0.075 + (mottling - 0.5) * 0.045
+                  + (medium - 0.5) * 0.022 + (blades - 0.5) * 0.018
+                  + (grain - 0.5) * 0.004)
+        variation = 1.0 + (macro - 0.5) * 0.42 + (mottling - 0.5) * 0.34
+        variation += (blades - 0.5) * 0.24 + clumps * 0.10 + (grain - 0.5) * 0.10
+        tint = np.stack((1.0 + (mottling - 0.5) * 0.12,
+                         1.0 + (blades - 0.5) * 0.10,
+                         1.0 + (macro - 0.5) * 0.18), axis=-1)
+        rough_detail = (medium - 0.5) * 0.10 + (grain - 0.5) * 0.05
+        profile = "turf-patches-and-blades"
+    elif material_id == "dirt":
+        # Soil clods and embedded grit, with scattered darker compacted patches.
+        pebbles = np.clip((medium - 0.59) * 3.2, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.035 + (mottling - 0.5) * 0.055
+                  + (medium - 0.5) * 0.035 + pebbles * 0.018
+                  + (fine - 0.5) * 0.012 + (grain - 0.5) * 0.003)
+        variation = 1.0 + (macro - 0.5) * 0.30 + (mottling - 0.5) * 0.46
+        variation += (medium - 0.5) * 0.30 + (pebbles - 0.2) * 0.24
+        variation += (fine - 0.5) * 0.16 + (grain - 0.5) * 0.12
+        tint = np.stack((1.0 + (mottling - 0.5) * 0.10,
+                         1.0 + (medium - 0.5) * 0.08,
+                         1.0 - pebbles * 0.16), axis=-1)
+        rough_detail = (medium - 0.5) * 0.14 + (fine - 0.5) * 0.08
+        profile = "earth-clods-and-grit"
+    elif material_id == "rock":
+        # Weathered strata, warped fracture lines and chipped mineral grain.
+        warp = (mottling - 0.5) * 0.055 + (macro - 0.5) * 0.025
+        strata = np.sin(2.0 * math.pi * (yy * 24.0 + warp * 5.0)).astype(np.float32)
+        fracture_noise = noise(57, 91)
+        fractures = np.clip((0.20 - np.abs(fracture_noise - 0.5)) * 5.0, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.075 + (mottling - 0.5) * 0.035
+                  + strata * 0.018 + fractures * 0.012
+                  + (medium - 0.5) * 0.014 + (grain - 0.5) * 0.004)
+        variation = 1.0 + (macro - 0.5) * 0.34 + (mottling - 0.5) * 0.32
+        variation += strata * 0.18 - fractures * 0.20
+        variation += (medium - 0.5) * 0.22 + (fine - 0.5) * 0.12
+        tint = np.stack((1.0 + strata * 0.05,
+                         1.0 + (mottling - 0.5) * 0.06,
+                         1.0 - strata * 0.06), axis=-1)
+        rough_detail = (fractures - 0.3) * 0.18 + (grain - 0.5) * 0.08
+        profile = "weathered-strata-and-fractures"
+    elif material_id == "sand":
+        # Wind-rippled dunes with fine granular surface.
+        warp = (macro - 0.5) * 0.11 + (mottling - 0.5) * 0.035
+        ripples = np.sin(2.0 * math.pi * (yy * 39.0 + warp * 3.0)).astype(np.float32)
+        ripple_fine = np.sin(2.0 * math.pi * (yy * 115.0 + warp * 7.0)).astype(np.float32)
+        height = ((macro - 0.5) * 0.045 + (mottling - 0.5) * 0.018
+                  + ripples * 0.009 + ripple_fine * 0.0025
+                  + (grain - 0.5) * 0.002)
+        variation = 1.0 + (macro - 0.5) * 0.24 + (mottling - 0.5) * 0.18
+        variation += ripples * 0.15 + ripple_fine * 0.07 + (grain - 0.5) * 0.12
+        tint = np.stack((1.0 + ripples * 0.025,
+                         1.0 + (macro - 0.5) * 0.05,
+                         1.0 - ripples * 0.10), axis=-1)
+        rough_detail = (ripples * 0.035 + (grain - 0.5) * 0.06)
+        profile = "wind-ripples-and-sand-grain"
+    else:
+        # Soft wind-packed drifts, compressed streaks and sparse crystalline grain.
+        drifts = elongated * 0.7 + elongated_fine * 0.3
+        crystals = np.clip((grain - 0.78) * 4.5, 0.0, 1.0)
+        height = ((macro - 0.5) * 0.050 + (mottling - 0.5) * 0.018
+                  + (drifts - 0.5) * 0.018 + crystals * 0.004
+                  + (fine - 0.5) * 0.004)
+        variation = 1.0 + (macro - 0.5) * 0.20 + (mottling - 0.5) * 0.14
+        variation += (drifts - 0.5) * 0.13 + crystals * 0.12 + (grain - 0.5) * 0.08
+        tint = np.stack((1.0 + crystals * 0.025,
+                         1.0 + (drifts - 0.5) * 0.025,
+                         1.0 + (macro - 0.5) * 0.045), axis=-1)
+        rough_detail = (drifts - 0.5) * 0.08 + crystals * 0.08
+        profile = "wind-packed-snow-and-crystal-grain"
+
+    rgb = np.clip(base[None, None, :] * variation[..., None] * tint, 0.0, 1.0)
     roughness = np.clip(
-        settings["roughness"] + (height - 0.5) * settings["roughness_range"]
-        + (micro - 0.5) * settings["roughness_range"] * 0.24,
-        0.04, 1.0,
+        settings["roughness"] + (macro - 0.5) * settings["roughness_range"]
+        + rough_detail, 0.12, 1.0,
     )
 
-    # Central differences use wrapped neighbours, preserving the normal-map seam.
-    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * settings["normal_strength"]
-    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * settings["normal_strength"]
-    nx = -dx
-    ny = -dy
+    # Convert the periodic height field to tangent-space slopes in world-scaled UV units.
+    # Wrapped central differences preserve seamless normal-map boundaries.
+    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1))
+    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0))
+    slope_scale = size * settings["height_scale_m"] / (2.0 * settings["tile_size_m"])
+    nx = -dx * slope_scale
+    ny = -dy * slope_scale
     nz = np.ones_like(height)
     length = np.sqrt(nx * nx + ny * ny + nz * nz)
     normal = np.stack((nx / length, ny / length, nz / length), axis=-1) * 0.5 + 0.5
@@ -261,6 +331,7 @@ def main():
             "roughness": paths["roughness"],
             "baseColorSpace": "srgb",
             "dataMapColorSpace": "linear",
+            "detailProfile": profile,
         })
 
     manifest_path = output_dir / "manifest.json"

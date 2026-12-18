@@ -12,7 +12,8 @@
       "normal": "textures/grass_normal.png",
       "roughness": "textures/grass_roughness.png",
       "baseColorSpace": "srgb",
-      "dataMapColorSpace": "linear"
+      "dataMapColorSpace": "linear",
+      "detailProfile": "turf-patches-and-blades"
     },
     {
       "id": "dirt",
@@ -22,7 +23,8 @@
       "normal": "textures/dirt_normal.png",
       "roughness": "textures/dirt_roughness.png",
       "baseColorSpace": "srgb",
-      "dataMapColorSpace": "linear"
+      "dataMapColorSpace": "linear",
+      "detailProfile": "earth-clods-and-grit"
     },
     {
       "id": "rock",
@@ -32,7 +34,8 @@
       "normal": "textures/rock_normal.png",
       "roughness": "textures/rock_roughness.png",
       "baseColorSpace": "srgb",
-      "dataMapColorSpace": "linear"
+      "dataMapColorSpace": "linear",
+      "detailProfile": "weathered-strata-and-fractures"
     },
     {
       "id": "sand",
@@ -42,7 +45,8 @@
       "normal": "textures/sand_normal.png",
       "roughness": "textures/sand_roughness.png",
       "baseColorSpace": "srgb",
-      "dataMapColorSpace": "linear"
+      "dataMapColorSpace": "linear",
+      "detailProfile": "wind-ripples-and-sand-grain"
     },
     {
       "id": "snow",
@@ -52,7 +56,8 @@
       "normal": "textures/snow_normal.png",
       "roughness": "textures/snow_roughness.png",
       "baseColorSpace": "srgb",
-      "dataMapColorSpace": "linear"
+      "dataMapColorSpace": "linear",
+      "detailProfile": "wind-packed-snow-and-crystal-grain"
     }
   ]
 }

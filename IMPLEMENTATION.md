@@ -1145,3 +1145,12 @@ Implemented on `feature/global-unified-spawn-system`.
 - The procedural fields use periodic lattice noise with wrapped neighbours for repeatable UV tiling; no third-party texture packs are introduced.
 - Added a manifest contract test that checks channel order against `shared/mapTerrain.ts` and verifies all three map declarations and colour-space metadata.
 - This is the Blender authoring/library step only. The generated binary assets have not yet been produced in this environment, and the runtime/editor renderer still uses the existing palette fallback. No map format or terrain shader changes are included. Run the Blender command in `documentation/production/terrain-material-library.md` to generate the source and PNGs; then proceed with shared texture loading and GPU PBR blending.
+
+
+## Terrain material detail revision — 2026-12-18
+
+- Reworked the Blender generator from one shared low-contrast noise recipe into five deterministic, material-specific profiles with broad, medium and fine detail.
+- Added directional periodic noise for grass blades, rock strata, sand ripples and wind-packed snow; added soil clods/grit and weathered rock fracture variation.
+- Rebuilt tangent normals from each material's multi-scale height field using world-scaled UV gradients, so high-frequency detail contributes visible surface relief.
+- Added each profile name to the generated manifest. Existing generated PNGs and the editable Blender file must be regenerated locally before quality review; no runtime texture integration is included in this step.
+- Automated checks and Blender generation have not been run in this environment. Owner visual review is required before proceeding to runtime integration.
