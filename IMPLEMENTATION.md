@@ -885,3 +885,12 @@ Implemented on `feature/global-unified-spawn-system`.
 
 - Removed the warning that was shown when switching away from a selected custom map that is unavailable in the destination mode. The destination gallery now opens with no map selected and no compatibility warning; its map cards communicate availability. The previous notice is still cleared on every gallery rebuild.
 - Strengthened the regression test to assert that rebuilding the mode gallery does not emit a notice. Automated tests, type-check, build and owner browser verification have not yet been run.
+
+
+## World inspector coverage and diagnostics — 2026-12-18
+
+- Extended world inspection to raycast registered object hierarchies and resolve nested visual hits to their logical object.
+- Custom runtime-map objects now register with the inspector; authored names survive conversion into the shared runtime map contract. Shared asset/structure visuals resolve to the structural entity to avoid duplicate selectable entries.
+- Official brick structures display a readable Structure label and report aggregate renderer limitations and current intact-brick count.
+- Barrel inspection now exposes live rigid-body mass, cylinder collider, active/held/burning/fuse state and explosive tuning. Current explosive-barrel HP remains explicitly unavailable because it is not replicated to clients.
+- Added focused tests for hierarchical inspection and authored-name conversion. CI and browser verification are pending for this commit.
