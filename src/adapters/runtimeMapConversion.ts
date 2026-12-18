@@ -79,7 +79,11 @@ function convertObject(
   objects: readonly MapObjectData[],
 ): RuntimeMapEntity | RuntimeMapEntity[] | undefined {
   if (object.kind === "group") {
-    return { id: object.id, kind: "group", parentId: object.parentId, team: resolveMapObjectTeam(objects, object.id) };
+    return {
+      id: object.id, kind: "group",
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
+      parentId: object.parentId, team: resolveMapObjectTeam(objects, object.id),
+    };
   }
   if (object.kind === "asset") {
     const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
