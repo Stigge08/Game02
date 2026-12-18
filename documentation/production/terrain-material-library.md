@@ -5,16 +5,16 @@ canonical Map Editor terrain channels: grass, dirt, rock, sand and snow.
 
 ## Generate the source and textures
 
-From the repository root, with Blender available on `PATH`:
+From the repository root, with Blender's command-line executable available on `PATH`:
 
 ```sh
-blender --background --python-exit-code 1 --python scripts/blender/build_terrain_materials.py
+npm run terrain:materials
 ```
 
 For higher-resolution source maps:
 
 ```sh
-blender --background --python-exit-code 1 --python scripts/blender/build_terrain_materials.py -- --resolution 2048
+npm run terrain:materials -- --resolution 2048
 ```
 
 The generator writes:

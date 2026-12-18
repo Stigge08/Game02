@@ -29,6 +29,7 @@ For another device on the same network, run `npm run start:lan` instead and open
 | `npm run check` | Type-check client and server |
 | `npm run build` | Type-check and create production build |
 | `npm run preview` | Preview the production build |
+| `npm run terrain:materials` | Generate the Blender terrain material library and texture maps |
 
 ## Play modes
 
