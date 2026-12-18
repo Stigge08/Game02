@@ -38,7 +38,7 @@ describe("custom map file data", () => {
   it("migrates version 2 team spawn markers to unified spawn points", () => {
     const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
   });
@@ -59,7 +59,7 @@ describe("custom map file data", () => {
   it("migrates version 5 maps and supplies automatic playable bounds", () => {
     const legacy = { formatVersion: 5, id: "v5", name: "Version five", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
@@ -108,7 +108,7 @@ describe("custom map file data", () => {
   it("migrates version 3 maps to the nested-group format", () => {
     const legacy = { formatVersion: 3, id: "v3", name: "Version three", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
   });
@@ -123,7 +123,7 @@ describe("custom map file data", () => {
       }],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].teamOwner).toBe(2);
     expect(resolveMapObjectTeam(migrated.objects, "hq")).toBe(2);
   });
