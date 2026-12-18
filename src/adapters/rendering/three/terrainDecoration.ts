@@ -52,8 +52,10 @@ async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrai
 function instanceMatrix(instance: { x: number; y: number; z: number; yaw: number; scale: number }): THREE.Matrix4 {
   const up = new THREE.Vector3(0, 1, 0);
   const position = new THREE.Vector3(instance.x, instance.y, instance.z);
-  const yaw = new THREE.Quaternion().setFromAxisAngle(up, instance.yaw);
-  const orientation = new THREE.Quaternion().copy(yaw);
+  const normal = new THREE.Vector3(instance.normalX, instance.normalY, instance.normalZ).normalize();
+  const alignment = new THREE.Quaternion().setFromUnitVectors(up, normal);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(normal, instance.yaw);
+  const orientation = alignment.multiply(yaw);
   return new THREE.Matrix4().compose(position, orientation, new THREE.Vector3(instance.scale, instance.scale, instance.scale));
 }
 
