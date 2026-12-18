@@ -4290,10 +4290,32 @@ function addPhysicsMesh(index: number) {
     attachAuthoredBarrel(mesh, barrel);
     mesh.position.set(position.x, position.y, position.z);
     scene.add(mesh);
+    const objectId = physicsSandbox.boxIds[index];
     worldInspector.register(mesh, {
-      objectId: physicsSandbox.boxIds[index],
+      objectId,
+      displayName: barrel === "explosive" ? "Explosive Barrel" : "Wooden Barrel",
       materialId: physicsSandbox.boxMaterials[index],
       clonedMaterial: false,
+      diagnostics: () => {
+        const snapshot = serverBoxes.get(objectId);
+        const body = physicsSandbox?.bodies[index];
+        const state = [
+          "PHYSICS  Dynamic rigid body",
+          "COLLIDER  Cylinder",
+          `MASS  ${body?.mass().toFixed(2) ?? "unavailable"} kg`,
+          `ACTIVE  ${snapshot?.active === false ? "No" : "Yes"}`,
+          `HELD BY  ${snapshot?.holder || "Nobody"}`,
+        ];
+        if (barrel === "explosive") state.push(
+          `DAMAGE MODEL  ${EXPLOSIVE_BARREL.maxHealth} HP maximum`,
+          `BLAST DAMAGE  ${EXPLOSIVE_BARREL.blastDamage}`,
+          `BLAST IMPULSE MULTIPLIER  ${EXPLOSIVE_BARREL.blastImpulseMultiplier}`,
+          `BURNING  ${snapshot?.burning ? "Yes" : "No"}`,
+          `BURN FUSE  ${snapshot?.burnFuseTenths !== undefined ? (snapshot.burnFuseTenths / 10).toFixed(1) + " s" : "Not burning / unavailable"}`,
+          "CURRENT HP  Not replicated to clients",
+        );
+        return state;
+      },
     });
     shotBlockers.push(mesh);
     physicsMeshes.push(mesh);
