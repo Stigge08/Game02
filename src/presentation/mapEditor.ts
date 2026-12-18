@@ -522,6 +522,7 @@ export class MapEditor {
     if (!previous) {
       this.terrainBrushLastPoint = point;
       this.applyTerrainBrushStamp(point);
+      this.updateTerrainVisuals();
       return;
     }
     const radius = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-radius]")!.value);
