@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
-import { createProceduralStructurePreview } from "./mapEditor.js";
+import { createMapTerrainGeometry, createProceduralStructurePreview } from "./mapEditor.js";
 
 describe("Map Editor procedural structural assets", () => {
   it("reconstructs the saved TEST WALL and TEST COLLAPSE ASSET without GLB files", () => {
@@ -16,5 +16,45 @@ describe("Map Editor procedural structural assets", () => {
       "test-collapse-wall-a", "test-collapse-wall-b", "test-collapse-roof",
     ]);
     expect(collapsePreview.children[2].position.y).toBe(3.1);
+  });
+});
+
+
+describe("Map Editor authored terrain geometry", () => {
+  it("creates a correctly oriented indexed mesh from Z-major height samples", () => {
+    const geometry = createMapTerrainGeometry({
+      originX: -10, originZ: 5, width: 20, depth: 10,
+      resolutionX: 2, resolutionZ: 2,
+      heights: [0, 1, 2, 3], materialId: "grass",
+    });
+    const positions = geometry.getAttribute("position");
+    expect(positions.count).toBe(4);
+    expect(positions.getX(0)).toBe(-10);
+    expect(positions.getY(0)).toBe(0);
+    expect(positions.getZ(0)).toBe(5);
+    expect(positions.getX(1)).toBe(10);
+    expect(positions.getY(1)).toBe(1);
+    expect(positions.getX(2)).toBe(-10);
+    expect(positions.getY(2)).toBe(2);
+    expect(positions.getZ(2)).toBe(15);
+    expect(Array.from(geometry.getIndex()!.array)).toEqual([0, 2, 1, 1, 2, 3]);
+    const normals = geometry.getAttribute("normal");
+    for (let index = 0; index < normals.count; index++) {
+      expect(normals.getY(index)).toBeGreaterThan(0);
+    }
+    geometry.dispose();
+  });
+
+  it("supports the maximum editor heightfield resolution without expanding into per-cell objects", () => {
+    const resolution = 257;
+    const geometry = createMapTerrainGeometry({
+      originX: -128, originZ: -128, width: 256, depth: 256,
+      resolutionX: resolution, resolutionZ: resolution,
+      heights: Array.from({ length: resolution * resolution }, (_, index) => Math.sin(index / 100) * 4),
+      materialId: "rock",
+    });
+    expect(geometry.getAttribute("position").count).toBe(resolution * resolution);
+    expect(geometry.getIndex()!.count).toBe((resolution - 1) * (resolution - 1) * 6);
+    geometry.dispose();
   });
 });
