@@ -18,7 +18,7 @@ import { NetworkClient } from "../../src/net/networkClient.js";
 import { NetSimulator } from "../../src/net/netConditions.js";
 import { GameRoom } from "./GameRoom.js";
 import { WEAPON_RULES, type ExplosionMessage, type FractureMessage, type WeaponEffectMessage } from "../../shared/protocol.js";
-import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, firearmBrickDamage, structuralBlastDamage } from "../../shared/fracture.js";
+import { ARENA_BRICKS, BRICK_DESTROYED, BRICK_DETACHED, MAX_FRACTURE_PIECES, firearmBrickDamage, structuralBlastDamage } from "../../shared/fracture.js";
 import { TARGET_DEFS, TARGET_RULES } from "../../shared/targets.js";
 import { EXPLOSIVE_BARREL } from "../../shared/barrels.js";
 import { EXPLOSIVE_RULES, GRENADE_CAPACITY, PROXIMITY_BOMB, STRUCTURAL_BLAST_MULTIPLIERS } from "../../shared/explosives.js";
@@ -41,6 +41,11 @@ import { SENTRY, type SentryFeedback } from "../../shared/sentry.js";
 import { canEarlyRespawnPlayer, downPlayerState, REVIVE_DURATION_SECONDS, REVIVE_HEALTH } from "../application/playerLifecycle.js";
 import { getDefaultSoldierLoadout } from "../../shared/soldierLoadouts.js";
 import RAPIER from "@dimforge/rapier3d-compat";
+import * as THREE from "three";
+import { FractureDebris } from "../../src/game/fractureDebris.js";
+import { FracturePieceRenderer } from "../../src/adapters/rendering/three/fractureRenderer.js";
+import { RuntimeMapFractureClient } from "../../src/game/runtimeMapFractureClient.js";
+import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { ClassLoadoutConfirmedMessage, HqLadderIntent, HqLadderPose } from "../../shared/protocol.js";
 import { BASE_HQ_LADDERS } from "../../shared/baseHqLadders.js";
 import { parseCustomMap } from "../../src/presentation/mapEditorData.js";
@@ -476,6 +481,107 @@ describe("game room", () => {
       )).toBe(true);
     } finally {
       await host.leave();
+    }
+  });
+
+  it("replicates saved editor-map shot damage into rendered chips and a falling roof island", async () => {
+    const editorMap = parseCustomMap(JSON.parse(readFileSync(
+      new URL("../../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
+    )));
+    const runtimeMap = convertCustomMapToRuntime(editorMap, "training-range");
+    const host = await new Client(`http://localhost:${PORT}`).create<GameState>(GAME_ROOM, { runtimeMap });
+    host.onMessage("*", () => {});
+    const local = matchMaker.getLocalRoomById(host.roomId);
+    if (!(local instanceof GameRoom)) throw new Error("Missing authoritative editor-map room");
+
+    await RAPIER.init();
+    const clientWorld = buildRuntimeMapWorld(runtimeMap);
+    const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const debris = new FractureDebris(physics, ARENA_BRICKS);
+    const registeredBricks = debris.registerBricks(clientWorld.bricks);
+    const fractureClient = new RuntimeMapFractureClient(
+      clientWorld, debris, registeredBricks.map(({ index }) => index),
+    );
+    const renderer = new FracturePieceRenderer(
+      new THREE.Scene(),
+      () => 0xc3b295,
+      new THREE.MeshBasicMaterial(),
+      new THREE.MeshBasicMaterial(),
+      ARENA_BRICKS.length + MAX_FRACTURE_PIECES * 4,
+      MAX_FRACTURE_PIECES * 4,
+    );
+    let brickBatches = 0;
+    let fractureMessages = 0;
+    const network = new NetworkClient(`http://localhost:${PORT}`, {
+      onBricks: (updates) => { brickBatches += 1; fractureClient.onBricks(updates); },
+      onFracture: (impact) => { fractureMessages += 1; fractureClient.onFracture(impact); },
+    }, new NetSimulator({ latencyMs: 0, jitterMs: 0, loss: 0 }), GAME_ROOM, {
+      scenario: "standard",
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    });
+    network.setRuntimeMap(runtimeMap);
+
+    try {
+      await network.connect();
+      expect(network.status).toBe("online");
+
+      // Exercise the server's real firearm ray-hit resolver; NetworkClient receives
+      // the resulting state patch and fracture message through the normal Colyseus path.
+      const wallBrick = local.bricks.bricks.find(({ componentId }) => componentId === "test-wall-panel");
+      expect(wallBrick).toBeDefined();
+      for (let shot = 0; shot < 12 && local.bricks.isIntact(wallBrick!.index); shot += 1) {
+        local["resolveFirearmRay"](
+          { x: wallBrick!.position[0], y: wallBrick!.position[1], z: 8 },
+          { x: 0, y: 0, z: -1 },
+          30,
+          { damage: 100, boxImpulse: 0 },
+          host.sessionId,
+        );
+      }
+      expect(local.bricks.isIntact(wallBrick!.index)).toBe(false);
+      await expect.poll(() => debris.size).toBeGreaterThan(0);
+      await expect.poll(() => fractureMessages).toBeGreaterThan(0);
+      renderer.update(debris.values());
+      expect(renderer.drawnCount).toBeGreaterThan(0);
+      expect([...debris.values()].every(({ body }) => body.isDynamic() && body.numColliders() > 0)).toBe(true);
+
+      // Destroy both supports through the authoritative room physics. The roof must
+      // arrive as a compound dynamic island, not merely disappear from the brick mesh.
+      const supports = local.bricks.bricks.filter(({ componentId }) =>
+        componentId === "test-collapse-wall-a" || componentId === "test-collapse-wall-b");
+      const roof = local.bricks.bricks.filter(({ componentId }) => componentId === "test-collapse-roof");
+      expect(supports.length).toBeGreaterThan(0);
+      expect(roof.length).toBeGreaterThan(0);
+      const collapseChanges = local.damageBricks(
+        supports.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })),
+        { x: 6, y: 1.5, z: 0 },
+        3,
+      );
+      expect(collapseChanges.some(({ index, value }) =>
+        local.bricks.bricks[index].componentId === "test-collapse-roof" && value === BRICK_DETACHED,
+      )).toBe(true);
+      await expect.poll(() => [...debris.values()].some((piece) =>
+        piece.islandSource !== undefined && piece.parts.length > 1,
+      )).toBe(true);
+      await expect.poll(() => fractureMessages).toBeGreaterThan(1);
+
+      renderer.update(debris.values());
+      expect(renderer.drawnCount).toBeGreaterThan(0);
+      const roofIsland = [...debris.values()].find((piece) =>
+        piece.islandSource !== undefined && piece.parts.length > 1,
+      );
+      expect(roofIsland).toBeDefined();
+      const startY = roofIsland!.body.translation().y;
+      for (let step = 0; step < 20; step += 1) physics.step();
+      expect(roofIsland!.body.translation().y).toBeLessThan(startY - 0.1);
+      expect(brickBatches).toBeGreaterThan(0);
+    } finally {
+      await network.disconnect();
+      await host.leave();
+      fractureClient.clear();
+      debris.clear();
+      renderer.dispose();
+      physics.free();
     }
   });
 
