@@ -35,6 +35,22 @@ function addTargetCollider(world: RAPIER.World, z = TARGET.z): RAPIER.Collider {
 }
 
 describe("SentryPhysics", () => {
+  it("uses the current world bounds for aimed placement and restores legacy bounds on exit", () => {
+    const { world } = createWorld();
+    const eye = { x: 100, y: 1.6, z: 0 };
+    world.createCollider(RAPIER.ColliderDesc.cuboid(5, 0.1, 5).setTranslation(100, -0.1, 0));
+    const authored = { minX: 96, maxX: 104, minZ: -4, maxZ: 4 };
+    let bounds: typeof authored | undefined = authored;
+    const sentries = new SentryPhysics(world, undefined, undefined, () => bounds);
+    const aim = { x: 0, y: -1, z: -0.5 };
+    expect(sentries.findPlacement(eye, aim, 0).reason).toBeUndefined();
+    expect(sentries.validatePlacement({ ...eye, x: 103 }, { x: 104, y: 0, z: 0 }, 0)).toBe("out-of-bounds");
+    bounds = undefined;
+    expect(sentries.findPlacement(eye, aim, 0).reason).toBe("out-of-bounds");
+    expect(sentries.findPlacement(EYE, aim, 0).reason).toBeUndefined();
+    world.free();
+  });
+
   it("accepts fully supported ground and rejects moving, sloped, overlapped, and out-of-arena placements", () => {
     const { world, sentries } = createWorld();
     expect(sentries.validatePlacement(EYE, { x: 0, y: 0, z: 0 }, 0)).toBeUndefined();

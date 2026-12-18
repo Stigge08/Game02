@@ -16,6 +16,7 @@ This file is the required entry point for every AI-assisted change.
 - Keep changes small, reversible and within the requested scope.
 - Preserve existing behavior unless the task explicitly changes it.
 - Start every new or replacement 3D game asset in Blender, including the first prototype. Use an editable `.blend` blockout instead of a code-built stand-in. Follow the [Blender-first asset authoring workflow](documentation/production/assets-and-licenses.md#blender-first-asset-authoring).
+- Start all new maps in the Map Editor using shared Asset Library assets. Use Available Modes to check the required spawns, objectives, and team-owned structures for the intended modes. Save a normal Map Editor JSON export and import it in Deploy to test it. Only put owner-approved exports in [`maps/official/`](maps/official/README.md); restart the game server and reload Deploy to pick up changes. Do not hardcode new official arenas, migrate the built-in Legacy arenas, or retire them without owner direction.
 - Keep online gameplay outcomes server-authoritative. Treat client requests as untrusted.
 - Keep `shared/` cross-runtime and free of DOM, Three.js, Rapier and Colyseus-specific types.
 - Reuse canonical gameplay tuning/configuration. Do not scatter duplicate constants.

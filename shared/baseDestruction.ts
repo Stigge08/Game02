@@ -1,15 +1,19 @@
 import { colors as outpostColors, components as outpost } from "../art/environment/field-outpost/field-outpost.structure.js";
 import { colors as hqColors, components as hq } from "../art/environment/radar-hq/radar-hq.structure.js";
+import { colors as ladderColors, ladderAnchors } from "../art/environment/field-ladder/field-ladder.structure.js";
 import { supplyStationBox } from "./arena.js";
 import { SUPPLY_STATION_SIZE } from "./ammoCrate.js";
 import { barrel } from "./barrels.js";
 import { brickAdjacency, fractureMapStructures } from "./fracture.js";
+import { FIELD_LADDER_COMPONENTS } from "./mapLadders.js";
 import { TEAMS, type Team } from "./playSession.js";
+import type { RuntimeMapTransform } from "./runtimeMap.js";
+import { transformStructureComponents } from "./structureTransforms.js";
 import type { StructuralComponent } from "./structures.js";
 
 export const BASE_DESTRUCTION_MAP = {
   id: "base-destruction-main",
-  name: "Base Destruction Arena",
+  name: "Base Destruction Arena (Legacy)",
   description: "Fight through six destructible buildings on each side, from supply outposts to rooftop positions.",
   summary: "2V2 · MIRRORED BASES · STRUCTURAL DESTRUCTION",
   preview: "base-destruction",
@@ -17,7 +21,7 @@ export const BASE_DESTRUCTION_MAP = {
 
 export const BASE_LOSS_PERCENT = 75;
 export const BASE_DRAW = 3;
-export const BASE_AUTHORED_COLORS = { ...outpostColors, ...hqColors };
+export const BASE_AUTHORED_COLORS = { ...outpostColors, ...hqColors, ...ladderColors };
 const sides = [-1, 1] as const;
 const direction = (team: Team) => team === 1 ? -1 : 1;
 const point = (x: number, z: number) => ({ x, y: 0, z });
@@ -101,6 +105,24 @@ function building(team: Team, site: typeof sites[number]) {
 }
 
 export const BASE_BUILDINGS = TEAMS.flatMap((team) => sites.map((site) => building(team, site)));
+export const BASE_FIELD_LADDER_PLACEMENTS = BASE_BUILDINGS.filter(({ site }) => site.name === "ammo").map(({ id, roofId, parts }) => {
+  const roof = parts.find((part) => part.id === roofId);
+  if (!roof) throw new Error(`Missing Field Ladder landing: ${roofId}`);
+  const [x, y, z] = roof.position;
+  const deckEdgeX = x + roof.size[0] / 2;
+  const top = y + roof.size[1] / 2;
+  const [, ladderTop, deckEdgeZ] = ladderAnchors["deck-edge"];
+  const transform: RuntimeMapTransform = {
+    position: [deckEdgeX - deckEdgeZ, 0, z],
+    rotation: [0, Math.PI / 2, 0],
+    scale: [1, top / ladderTop, 1],
+  };
+  const ladderId = `${id}-field-ladder`;
+  const components = transformStructureComponents(FIELD_LADDER_COMPONENTS, transform)
+    .map((part) => ({ ...part, id: `${ladderId}-${part.id}` }));
+  return { id: ladderId, roofId, transform, components };
+});
+
 export const BASE_MAX_FEET_Y = 9;
 const neutral = sides.flatMap((side) => [
   component(`base-boundary-x-${side}`, "wall", [side * 18, 0.75, 0], [0.5, 1.5, 36], "material-boundary", 220),
@@ -116,7 +138,7 @@ export const BASE_BARRELS = TEAMS.flatMap((team) => [
 export const BASE_TEAM_BY_BRICK: (Team | undefined)[] = [];
 export const BASE_BRICKS = [
   ...BASE_BUILDINGS.map(({ parts, team }) => ({ parts, team })),
-  { parts: neutral, team: undefined },
+  { parts: [...neutral, ...BASE_FIELD_LADDER_PLACEMENTS.flatMap(({ components }) => components)], team: undefined },
 ].flatMap(({ parts, team }) => {
   const bricks = fractureMapStructures(parts, BASE_TEAM_BY_BRICK.length);
   for (const _ of bricks) BASE_TEAM_BY_BRICK.push(team);

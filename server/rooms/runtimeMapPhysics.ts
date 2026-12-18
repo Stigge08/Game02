@@ -5,6 +5,8 @@ import type { BrickChange, BrickHit } from "../../shared/fracture.js";
 import type { Team } from "../../shared/playSession.js";
 import { BoxSim } from "./boxSim.js";
 import { runtimeMapGroundColliders } from "../../shared/runtimeMapGround.js";
+import { runtimeMapCollapsedTeams, runtimeMapSupplyBounds, runtimeMapSupplyStanding, runtimeMapSupplyStation } from "../../shared/runtimeMapSupply.js";
+import type { ResupplyStation } from "../../shared/ammoCrate.js";
 import { TRAINING_BARRELS } from "../../shared/trainingRange.js";
 import type { BoxDef } from "../../shared/physicsBoxes.js";
 import { PHYSICS_ASSET_TUNING as ASSET } from "../../shared/physicsAssetTuning.js";
@@ -14,6 +16,8 @@ export type RuntimeMapPhysics = Readonly<{
   boxes: BoxSim;
   staticBlockers: readonly Aabb[];
   shotBlockers: readonly Aabb[];
+  supplyStations: readonly ResupplyStation[];
+  refreshSupplyBlockers(): Aabb[];
   teamRemaining(team: Team): number;
   teamTotal(team: Team): number;
   reset(): BrickChange[];
@@ -44,13 +48,27 @@ export async function createRuntimeMapPhysics(
     restitution: ASSET.barrels.restitution,
     materialId: ASSET.barrels.materialId[barrel.kind],
   }));
-  const shotBlockers = [...staticColliders, ...world.brickColliders];
+  const supplyBounds = world.supplies.map(runtimeMapSupplyBounds);
+  const supplyStations = world.supplies.map((supply, index) => runtimeMapSupplyStation(supply, supplyBounds[index]));
+  const shotBlockers = [...staticColliders, ...supplyBounds, ...world.brickColliders];
   const groundColliders = runtimeMapGroundColliders(definition.bounds);
-  const physicsArena = [...staticColliders, ...groundColliders];
+  const physicsArena = [...staticColliders, ...supplyBounds, ...groundColliders];
   const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders,
     [...runtimeBarrels, ...(includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : [])]);
   const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
   const teamRemaining = { ...teamTotal };
+  const refreshSupplyBlockers = () => {
+    if (supplyBounds.length === 0) return [];
+    const collapsed = runtimeMapCollapsedTeams(world);
+    const active = supplyBounds.filter((_, index) => {
+      const standing = runtimeMapSupplyStanding(world, world.supplies[index], collapsed);
+      boxes.sandbox.setStaticColliderEnabled(staticColliders.length + index, standing);
+      return standing;
+    });
+    shotBlockers.splice(0, shotBlockers.length, ...staticColliders, ...active,
+      ...world.brickColliders.filter((_, index) => world.integrity.isIntact(index)));
+    return active;
+  };
   const publishChanges = (changes: readonly BrickChange[]) => {
     for (const change of changes) {
       const brick = world.bricks[change.index];
@@ -60,6 +78,7 @@ export async function createRuntimeMapPhysics(
       }
       boxes.setBrickIntact(change.index, change.value > 0);
     }
+    if (changes.length && supplyBounds.length) refreshSupplyBlockers();
     return [...changes];
   };
   return {
@@ -67,11 +86,14 @@ export async function createRuntimeMapPhysics(
     boxes,
     staticBlockers: [...staticColliders],
     shotBlockers,
+    supplyStations,
+    refreshSupplyBlockers,
     teamRemaining: (team) => teamRemaining[team],
     teamTotal: (team) => teamTotal[team],
     reset: () => {
       const changes = world.integrity.restore([]);
       for (const change of changes) boxes.setBrickIntact(change.index, true);
+      if (supplyBounds.length) refreshSupplyBlockers();
       teamRemaining[1] = teamTotal[1];
       teamRemaining[2] = teamTotal[2];
       for (const { id, position, size } of runtimeBarrels) {

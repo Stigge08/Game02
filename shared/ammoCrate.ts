@@ -1,9 +1,9 @@
-import { PORTABLE_PACK, type PackVariant, type SupplyOrigin } from "./portablePacks.js";
+import { PORTABLE_PACK, SUPPLY_CHARGE_SECONDS, type PackVariant, type SupplyOrigin } from "./portablePacks.js";
 
 export const AMMO_CRATE = {
   ...PORTABLE_PACK,
   radius: 2,
-  chargeSeconds: 2,
+  chargeSeconds: SUPPLY_CHARGE_SECONDS,
   capacity: { standard: 1, upgraded: 3 },
 } as const;
 
@@ -24,11 +24,11 @@ export type AmmoSupplyMessage = {
   origin?: SupplyOrigin;
 };
 
-export type ResupplyStation = Readonly<{ id: string; x: number; y: number; z: number }>;
+export type ResupplyStation = Readonly<{ id: string; x: number; y: number; z: number; supplyPoint?: SupplyOrigin }>;
 export const SUPPLY_STATION_SIZE = [0.94, 1.12, 0.72] as const;
 
 export function stationSupplyPoint(station: ResupplyStation): SupplyOrigin {
-  return { x: station.x, y: station.y + SUPPLY_STATION_SIZE[1] + 0.02, z: station.z };
+  return station.supplyPoint ?? { x: station.x, y: station.y + SUPPLY_STATION_SIZE[1] + 0.02, z: station.z };
 }
 
 export type RefillableWeapon = {

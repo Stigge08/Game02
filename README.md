@@ -32,7 +32,7 @@ For another device on the same network, run `npm run start:lan` instead and open
 
 ## Play modes
 
-The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode has an official authored map, previewed using its actual shared gameplay geometry. Imported custom maps appear as additional map options and never replace the official map.
+The Deploy menu keeps game modes in a persistent sidebar. Choose a mode, select its map from the map gallery, then configure a class and its loadout. The gallery collapses to a compact map summary after selection. Each mode's built-in arena is labeled **Legacy** and remains playable. Create new maps in the Map Editor; approved exports in the [server's official map folder](maps/official/README.md) appear in compatible modes. Browser imports remain separate and never replace an official map.
 
 The Map Editor saves local JSON files. Use **Import Custom Map JSON** in Deploy to add a map to the browser’s local custom-map library. Imported maps remain available across page navigation and appear in every mode they support; incompatible modes are clearly disabled. Selecting a map does not interrupt the current room. Deploy starts a new server-backed session for that map, and the server validates it again before the immutable session begins. Base Destruction maps need Blender-authored structural profiles assigned to both teams.
 
@@ -67,7 +67,7 @@ Connection failure blocks gameplay and offers Retry. Temporary loss automaticall
 | I (hold) | Inspect the object under the crosshair |
 | Tab (hold) | Show the live match scoreboard; release to dismiss in every mode |
 | T | Toggle Training Range controls panel (Training Range only) |
-| B | Start/cancel the fixed 10-second benchmark |
+| B | Start/cancel the fixed 10-second benchmark; completed runs download a JSON report |
 | Esc | Open Deploy / Settings |
 
 During active gameplay, Tab is captured by the scoreboard and does not move focus through browser-page controls. Deploy, Settings and dialogs retain normal Tab navigation.

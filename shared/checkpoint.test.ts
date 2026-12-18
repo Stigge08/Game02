@@ -70,8 +70,27 @@ describe("Checkpoint round", () => {
     expect(round.step(captureSeconds / 2, [second])).toMatchObject({
       owner: 2, capturingTeam: 0, scores: { 1: 1, 2: 0 },
     });
-    expect(round.step(scoreIntervalSeconds / 2, [])).toMatchObject({ scores: { 1: 1, 2: 0 } });
-    expect(round.step(scoreIntervalSeconds / 2, [])).toMatchObject({ scores: { 1: 1, 2: 1 } });
+    expect(round.step(scoreIntervalSeconds / 2, [second])).toMatchObject({ scores: { 1: 1, 2: 0 } });
+    expect(round.step(scoreIntervalSeconds / 2, [second])).toMatchObject({ scores: { 1: 1, 2: 1 } });
+  });
+
+  it("keeps ownership but pauses scoring when no standing teammate occupies the point", () => {
+    const round = new CheckpointRound();
+    const standing = actor(1);
+    round.step(captureSeconds + scoreIntervalSeconds / 2, [standing]);
+    expect(round.step(5 * scoreIntervalSeconds, [])).toMatchObject({ owner: 1, scores: { 1: 0, 2: 0 } });
+    expect(round.step(5 * scoreIntervalSeconds, [actor(1, { downed: true })])).toMatchObject({
+      owner: 1, scores: { 1: 0, 2: 0 },
+    });
+    expect(round.step(scoreIntervalSeconds / 2, [standing])).toMatchObject({ scores: { 1: 1, 2: 0 } });
+  });
+
+  it.each([[1, 2], [2, 3], [3, 4], [4, 4]])("scores with %i standing teammates at the capped rate", (count, points) => {
+    const round = new CheckpointRound();
+    const actors = [...Array.from({ length: count }, () => actor(1)), actor(1, { downed: true })];
+    expect(round.step(captureSeconds / 2, actors)).toMatchObject({ owner: 0, captureProgress: 0.5 });
+    expect(round.step(captureSeconds / 2, actors)).toMatchObject({ owner: 1, scores: { 1: 0, 2: 0 } });
+    expect(round.step(2 * scoreIntervalSeconds, actors)).toMatchObject({ scores: { 1: points, 2: 0 } });
   });
 
   it("caps score, freezes the round, and explicitly starts fresh", () => {

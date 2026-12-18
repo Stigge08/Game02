@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { listen, matchMaker } from "colyseus";
+import { matchMaker } from "colyseus";
 import { NetworkClient, resolveServerUrl, clearStoredSession, type SessionStorage, type NetworkStatus, type PlayerClassLoadoutSnapshot } from "../src/net/networkClient.js";
 import { Client, type Room } from "@colyseus/sdk";
 import {
@@ -11,7 +11,7 @@ import type { SessionSnapshot } from "../shared/session.js";
 import type { RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { NetSimulator } from "../src/net/netConditions.js";
 import { server } from "./app.config.js";
-import { GameRoom } from "./rooms/GameRoom.js";
+import { CheckpointRoom, GameRoom } from "./rooms/GameRoom.js";
 import { SessionWorldLoad } from "../src/game/sessionWorldLoad.js";
 import { BRICK_DESTROYED, BrickIntegrity } from "../shared/fracture.js";
 import { EYE_HEIGHT, GAME_ROOM, MESSAGES } from "../shared/protocol.js";
@@ -22,9 +22,12 @@ import { PlayerView } from "../src/presentation/playerView.js";
 import type { WeaponEffectMessage } from "../shared/protocol.js";
 import { convertCustomMapToRuntime } from "../src/adapters/runtimeMapConversion.js";
 import { parseCustomMap } from "../src/presentation/mapEditorData.js";
+import { OFFICIAL_MAP_ROOM_PREFIX } from "../shared/officialMaps.js";
+import * as officialMaps from "./officialMaps.js";
+import { fetchOfficialMapCatalog } from "../src/net/officialMapCatalog.js";
 
-const PORT = 2598;
-const URL = `http://localhost:${PORT}`;
+let port: number;
+let URL: string;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
 const transport = (client: NetworkClient) => (client as unknown as { room: Room<GameState> }).room;
@@ -60,7 +63,11 @@ describe("network client", () => {
   beforeAll(async () => {
     GameRoom.targetsFire = false;
     GameRoom.seedTraining = false;
-    await listen(server, PORT);
+    await server.listen(0);
+    const address = server.transport.server?.address();
+    if (!address || typeof address === "string") throw new Error("Missing test server address");
+    port = address.port;
+    URL = `http://localhost:${port}`;
   });
   afterAll(async () => {
     await server.gracefullyShutdown(false);
@@ -76,6 +83,70 @@ describe("network client", () => {
       expect(client.snapshot!.scenario).toBe("standard");
       expect(client.remotePlayerCount).toBe(1);
     } finally { await client.disconnect(); await raw.leave(); }
+  });
+
+  it("uses the server's official definition and keeps its room and recovery separate from an identical import", async () => {
+    const editorMap = parseCustomMap(JSON.parse(readFileSync(
+      new globalThis.URL("../tests/fixtures/destruction-test-map.game02map.json", import.meta.url), "utf8",
+    )));
+    const map = convertCustomMapToRuntime(editorMap, "training-range");
+    const roomKey = `${OFFICIAL_MAP_ROOM_PREFIX}${"a".repeat(64)}`;
+    const staleKey = `${OFFICIAL_MAP_ROOM_PREFIX}${"b".repeat(64)}`;
+    const catalogSpy = vi.spyOn(officialMaps, "officialMapCatalog").mockReturnValue([{ roomKey, map }]);
+    const storage = memoryStorage();
+    const client = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
+    const peer = new NetworkClient(URL);
+    let imported: NetworkClient | undefined;
+    let reloaded: NetworkClient | undefined;
+    try {
+      const entries = await fetchOfficialMapCatalog(URL.replace("http:", "ws:"));
+      expect(entries).toEqual([{ roomKey, map }]);
+      await expect(new GameRoom().onCreate({ runtimeMapId: roomKey, runtimeMap: map })).rejects.toThrow("not by a client map payload");
+      await expect(new GameRoom().onCreate({ runtimeMapId: staleKey })).rejects.toThrow("unavailable or has changed");
+      await expect(new CheckpointRoom().onCreate({ runtimeMapId: roomKey })).rejects.toThrow("unavailable or has changed");
+
+      client.setRuntimeMap(entries[0].map, entries[0].roomKey);
+      await client.connect();
+      expect(client.activeMapKey).toBe(roomKey);
+      expect(client.snapshot?.runtimeMap).toEqual(map);
+      const originalRoom = transport(client);
+      const originalPlayer = client.localId;
+      peer.setRuntimeMap(map, roomKey);
+      await peer.connect();
+      expect(transport(peer).roomId).toBe(originalRoom.roomId);
+
+      imported = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage: memoryStorage(storage.values) });
+      imported.setRuntimeMap(map);
+      await imported.connect();
+      expect(imported.resumed).toBe(false);
+      expect(imported.snapshot?.runtimeMap).toEqual(map);
+      expect(transport(imported).roomId).not.toBe(originalRoom.roomId);
+
+      reloaded = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage: memoryStorage(storage.values) });
+      reloaded.setRuntimeMap(map, roomKey);
+      originalRoom.reconnection.enabled = false;
+      originalRoom.connection.close();
+      await expect.poll(() => client.status).toBe("ended");
+      await reloaded.connect();
+      expect(reloaded.resumed).toBe(true);
+      expect(reloaded.localId).toBe(originalPlayer);
+      expect(transport(reloaded).roomId).toBe(originalRoom.roomId);
+
+      reloaded.setRuntimeMap(undefined);
+      await reloaded.connectFresh();
+      expect(reloaded.snapshot?.runtimeMap).toBeUndefined();
+      expect(transport(reloaded).roomId).not.toBe(originalRoom.roomId);
+      reloaded.setRuntimeMap(map, roomKey);
+      await reloaded.connectFresh();
+      expect(reloaded.snapshot?.runtimeMap).toEqual(map);
+      expect(transport(reloaded).roomId).toBe(originalRoom.roomId);
+    } finally {
+      await reloaded?.disconnect();
+      await imported?.disconnect();
+      await peer.disconnect();
+      await client.disconnect();
+      catalogSpy.mockRestore();
+    }
   });
 
   it("keeps a default NetworkClient out of an existing physics scenario room", async () => {
@@ -555,7 +626,7 @@ describe("network client", () => {
 
     const storage = memoryStorage();
     const original = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
-    const other = new NetworkClient(`http://127.0.0.1:${PORT}`, {}, undefined, GAME_ROOM, { storage });
+    const other = new NetworkClient(`http://127.0.0.1:${port}`, {}, undefined, GAME_ROOM, { storage });
     try {
       await original.connect();
       await other.connect();

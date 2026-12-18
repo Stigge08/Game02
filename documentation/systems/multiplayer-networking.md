@@ -11,6 +11,7 @@
 - Client pose updates are sent at up to 20 Hz and only when changed; remote players are smoothed/interpolated.
 - Local camera look updates every render frame; camera position interpolates between fixed movement steps without changing the gameplay pose. Health patches synchronize health directly. Incapacitation gates movement without discarding held movement keys; menu/focus/connection loss still clears input. Human spawn/teleport cylinders retain the controller's 1 cm contact gap to avoid intermittent ground-sweep stalls.
 - Server validates pose/movement and weapon requests; owns damage, target state, physical boxes/explosives, structural brick state and ragdoll triggers in every mode.
+- Before replication, the server clamps incoming player X/Z positions to the active authored map's playable bounds, or the Legacy arena limits when no authored map is installed. The browser's movement clamp is not required for server enforcement.
 - Local testing and remote play use the same rooms and authority. Missing or dropped connections block gameplay; no offline fallback exists.
 - Remote blockout avatars use the same animated ragdoll rig as training targets. Clients derive/blend locomotion locally from accepted root poses and validated cosmetic movement/aim/equipment metadata; bone transforms are not streamed.
 - There is no authentication/production security model. Temporary tunnel links are trusted testing only.

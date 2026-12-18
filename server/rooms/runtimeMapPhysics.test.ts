@@ -29,6 +29,35 @@ const yawedWall: RuntimeMapDefinition = {
 };
 
 describe("runtime map server physics", () => {
+  it("blocks rays with authored supply collision and removes only the attached locker on collapse", async () => {
+    const physics = await createRuntimeMapPhysics({
+      ...yawedWall,
+      entities: [
+        ...yawedWall.entities,
+        { id: "attached", kind: "supply", supplyType: "ammo", variant: "standard", visualAsset: "supply-locker",
+          attachmentParentId: "wall", transform: { position: [3, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } },
+        { id: "standalone", kind: "supply", supplyType: "medical", variant: "standard",
+          transform: { position: [-3, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } },
+      ],
+    });
+    try {
+      const { world } = physics.boxes.sandbox;
+      const hit = (x: number, y: number) => {
+        world.step();
+        return world.castRay(new RAPIER.Ray({ x, y, z: -2 }, { x: 0, y: 0, z: 1 }), 4, true);
+      };
+      expect(hit(3, 0.7)).not.toBeNull();
+      expect(hit(-3, 0.1)).not.toBeNull();
+      expect(physics.refreshSupplyBlockers()).toHaveLength(2);
+      physics.detachTeam(1);
+      expect(hit(3, 0.7)).toBeNull();
+      expect(hit(-3, 0.1)).not.toBeNull();
+      expect(physics.refreshSupplyBlockers()).toHaveLength(1);
+      physics.reset();
+      expect(hit(3, 0.7)).not.toBeNull();
+    } finally { physics.dispose(); }
+  });
+
   it("adds the disabled training barrel pool only when requested", async () => {
     const physics = await createRuntimeMapPhysics({
       formatVersion: 1,

@@ -15,7 +15,7 @@ type Waypoint = Readonly<{ x: number; y: number; z: number }>;
 
 export const CHECKPOINT_MAP = {
   id: "checkpoint-main",
-  name: "Checkpoint Arena",
+  name: "Checkpoint Arena (Legacy)",
   description: "A compact 36 × 36 m arena built around one central capture point.",
   summary: "2V2 · 36 × 36 M · CENTRAL OBJECTIVE",
   preview: "checkpoint",
@@ -27,6 +27,8 @@ export const CHECKPOINT_RULES = {
   scoreLimit: 60,
   captureSeconds: 2,
   scoreIntervalSeconds: 1,
+  scoreBonusPerExtraTeammate: 0.5,
+  maxScoreMultiplier: 2,
   occupancyHeight: 2,
   botApproachOffset: 0.75,
 } as const;
@@ -169,27 +171,26 @@ export class CheckpointRound {
   step(deltaSeconds: number, actors: Iterable<CheckpointActor>): CheckpointSnapshot {
     if (this.winner !== 0 || !Number.isFinite(deltaSeconds) || deltaSeconds < 0) return this.snapshot();
 
-    let team1Present = false;
-    let team2Present = false;
+    let team1Count = 0;
+    let team2Count = 0;
     for (const actor of actors) {
       if (actor.downed || !Number.isFinite(actor.health) || actor.health <= 0 ||
           !(Math.abs(actor.y - this.objective.y) <= this.objective.occupancyHeight) ||
           !(Math.hypot(actor.x - this.objective.x, actor.z - this.objective.z) <= this.objective.radius)) {
         continue;
       }
-      if (actor.team === 1) team1Present = true;
-      if (actor.team === 2) team2Present = true;
-      if (team1Present && team2Present) break;
+      if (actor.team === 1) team1Count++;
+      if (actor.team === 2) team2Count++;
+      if (team1Count > 0 && team2Count > 0) break;
     }
 
-    this.contested = team1Present && team2Present;
-    const present = this.contested ? 0 : team1Present ? 1 : team2Present ? 2 : 0;
+    this.contested = team1Count > 0 && team2Count > 0;
+    const present = this.contested ? 0 : team1Count > 0 ? 1 : team2Count > 0 ? 2 : 0;
     const attacker = present !== this.owner ? present : 0;
     if (attacker === 0 || attacker !== this.capturingTeam) this.captureTime = 0;
     this.capturingTeam = attacker;
 
-    // Contest or absence interrupts a capture. Ownership scores with no enemy
-    // present, and an ownership change discards partial score time.
+    // Contest or absence interrupts a capture; an ownership change discards partial score time.
     if (this.contested) return this.snapshot();
     if (attacker !== 0) {
       this.captureTime += deltaSeconds;
@@ -200,8 +201,10 @@ export class CheckpointRound {
       this.captureTime = this.scoreTime = 0;
     }
 
-    if (this.owner !== 0) {
-      this.scoreTime += deltaSeconds;
+    if (this.owner !== 0 && this.owner === present) {
+      const count = this.owner === 1 ? team1Count : team2Count;
+      const multiplier = Math.min(CHECKPOINT_RULES.maxScoreMultiplier, 1 + (count - 1) * CHECKPOINT_RULES.scoreBonusPerExtraTeammate);
+      this.scoreTime += deltaSeconds * multiplier;
       const earned = Math.floor((this.scoreTime + CLOCK_EPSILON) / CHECKPOINT_RULES.scoreIntervalSeconds);
       this.scoreTime = Math.max(0, this.scoreTime - earned * CHECKPOINT_RULES.scoreIntervalSeconds);
       this.scores[this.owner] = Math.min(CHECKPOINT_RULES.scoreLimit, this.scores[this.owner] + earned);

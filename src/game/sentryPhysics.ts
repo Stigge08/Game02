@@ -17,6 +17,7 @@ import {
 } from "../../shared/portableDeployables.js";
 import { PHYSICS_ASSET_TUNING } from "../../shared/physicsAssetTuning.js";
 import { RANGE_PERIMETER } from "../../shared/structures.js";
+import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
 import { GRAB_REACH } from "../../shared/protocol.js";
 import {
   ENEMY_PROJECTILE_GROUP,
@@ -200,6 +201,7 @@ export class SentryPhysics {
     private readonly world: RAPIER.World,
     private readonly isColliderEnabled: (handle: number) => boolean = () => true,
     private readonly isActorCollider: (actorId: string, colliderHandle: number) => boolean = () => false,
+    private readonly activeBounds?: () => RuntimeMapDefinition["bounds"] | undefined,
   ) {}
 
   private refreshSpatialIndex(): void {
@@ -403,11 +405,12 @@ export class SentryPhysics {
     if (!isFiniteVector(eye) || !isFiniteVector(point) || !Number.isFinite(yaw)) {
       return { reason: "invalid-position" };
     }
+    const bounds = this.activeBounds?.() ?? ARENA;
     if (
-      point.x - halfExtents.x < ARENA.minX ||
-      point.x + halfExtents.x > ARENA.maxX ||
-      point.z - halfExtents.z < ARENA.minZ ||
-      point.z + halfExtents.z > ARENA.maxZ
+      point.x - halfExtents.x < bounds.minX ||
+      point.x + halfExtents.x > bounds.maxX ||
+      point.z - halfExtents.z < bounds.minZ ||
+      point.z + halfExtents.z > bounds.maxZ
     ) return { reason: "out-of-bounds" };
     if (distance(eye, point) > SENTRY.placementReach) return { reason: "out-of-range" };
     if (!this.visibleCurrent(eye, point, ignoreId, actorId, fixedSightOnly)) return { reason: "blocked" };

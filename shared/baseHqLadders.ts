@@ -1,19 +1,10 @@
-import { BASE_BRICKS, BASE_BUILDINGS } from "./baseDestruction.js";
+import { BASE_BRICKS, BASE_BUILDINGS, BASE_FIELD_LADDER_PLACEMENTS } from "./baseDestruction.js";
 import { brickBounds } from "./fracture.js";
+import { resolveFieldLadder, type MapLadder } from "./mapLadders.js";
 import { PLAYER_BODY_RADIUS } from "./protocol.js";
 import type { StructuralComponent } from "./structures.js";
 
-export type HqLadder = {
-  id: string;
-  x: number;
-  z: number;
-  top: number;
-  deckEdge: number;
-  exitX: number;
-  supports: readonly number[];
-};
-
-function hqLadder(id: string, parts: readonly StructuralComponent[]): HqLadder {
+function hqLadder(id: string, parts: readonly StructuralComponent[]): MapLadder {
   const part = (name: string) => {
     const component = parts.find((value) => value.id === `${id}-${name}`);
     if (!component) throw new Error(`Missing ${id} ladder geometry: ${name}`);
@@ -33,13 +24,18 @@ function hqLadder(id: string, parts: readonly StructuralComponent[]): HqLadder {
     return exitX + PLAYER_BODY_RADIUS > minX && exitX - PLAYER_BODY_RADIUS < maxX &&
       z + PLAYER_BODY_RADIUS > minZ && z - PLAYER_BODY_RADIUS < maxZ;
   }).map(({ index }) => index);
-  return { id, x, z, top, deckEdge, exitX, supports };
+  return { id, mount: { x, y: 0, z }, exit: { x: exitX, y: top, z },
+    outward: { x: 1, z: 0 }, edgeDistance: deckEdge - x, supports };
 }
 
 export const BASE_HQ_LADDERS = BASE_BUILDINGS
   .filter(({ site }) => site.name === "hq")
   .map(({ id, parts }) => hqLadder(id, parts));
 
-export function nearHqLadder(ladder: HqLadder, feet: { x: number; z: number }): boolean {
-  return feet.x >= ladder.exitX - 0.12 && feet.x <= ladder.x + 0.5 && Math.abs(feet.z - ladder.z) < 0.30;
-}
+export const BASE_DESTRUCTION_LADDERS = [...BASE_HQ_LADDERS, ...BASE_FIELD_LADDER_PLACEMENTS.map(({ id, roofId, transform, components }) => {
+  const componentIds = new Set(components.map((component) => component.id));
+  const rails = BASE_BRICKS.filter((brick) => componentIds.has(brick.componentId)).map(({ index }) => index);
+  const ladder = resolveFieldLadder(id, transform, rails, BASE_BRICKS.filter((brick) => brick.componentId === roofId));
+  if (!ladder?.landingSupports?.length) throw new Error(`Missing Field Ladder landing: ${id}`);
+  return ladder;
+})];

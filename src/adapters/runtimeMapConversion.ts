@@ -1,15 +1,46 @@
-import { ASSET_CATALOG } from "../presentation/assetBrowserCatalog.js";
+import { AUTHORED_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
+import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
 import {
   defaultMarkerConfig,
+  evaluateMapModeCompatibility,
+  mapAssetRequiresYaw,
+  parseCustomMap,
   resolveMapObjectTeam,
   resolveMapSpawnPoint,
   type CustomMapData,
   type MapObjectData,
+  type MapModeCompatibility,
 } from "../presentation/mapEditorData.js";
 import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode, RuntimeMapTransform } from "../../shared/runtimeMap.js";
-import { validateRuntimeMap } from "../../shared/runtimeMap.js";
+import { RUNTIME_MAP_LIMITS, validateRuntimeMap } from "../../shared/runtimeMap.js";
 import { validateRuntimeMapEligibility } from "../../shared/runtimeMapEligibility.js";
+
+const encoder = new TextEncoder();
+
+export function evaluateMapPlayability(map: CustomMapData): MapModeCompatibility[] {
+  let exported: CustomMapData;
+  try {
+    const json = JSON.stringify(map, null, 2);
+    if (encoder.encode(json).byteLength > RUNTIME_MAP_LIMITS.maxSerializedBytes) {
+      throw new Error("Map file exceeds the configured size limit. Remove objects or shorten labels before testing it in Deploy.");
+    }
+    exported = parseCustomMap(JSON.parse(json));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return evaluateMapModeCompatibility([]).map((mode) => ({ ...mode, missingRequirements: [message] }));
+  }
+  return evaluateMapModeCompatibility(exported.objects).map((mode) => {
+    if (!mode.compatible) return mode;
+    try {
+      convertCustomMapToRuntime(exported, mode.id);
+      return mode;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { ...mode, compatible: false, missingRequirements: [message] };
+    }
+  });
+}
 
 /**
  * Converts the editor's versioned authoring document into the stable shared runtime contract.
@@ -28,6 +59,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
           kind: "supply",
           supplyType: attachment.kind,
           variant: "standard",
+          visualAsset: "supply-locker",
           transform: { position: [...attachment.position], rotation: [...attachment.rotation], scale: [...attachment.scale] },
           team: resolveMapObjectTeam(map.objects, object.id),
           parentId: object.parentId,
@@ -47,6 +79,9 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
   };
   validateRuntimeMap(definition);
   validateRuntimeMapEligibility(definition);
+  if (encoder.encode(JSON.stringify(definition)).byteLength > RUNTIME_MAP_LIMITS.maxSerializedBytes) {
+    throw new Error("Converted map exceeds the configured size limit. Remove objects or shorten labels before testing it in Deploy.");
+  }
   return definition;
 }
 
@@ -75,17 +110,22 @@ function convertObject(
     };
   }
   if (object.kind === "asset") {
-    const entry = ASSET_CATALOG.find((asset) => asset.id === object.assetId);
-    const profile = AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""];
-    if (!entry || (!entry.url && !profile)) throw new Error("Map references an unavailable authored asset: " + object.assetId);
-    const upright = entry.category === "buildings";
+    const assetId = object.assetId ?? "";
+    const hasArt = AUTHORED_ASSET_IDS.has(assetId);
+    const profile = Object.hasOwn(AUTHORED_STRUCTURE_PROFILES, assetId) ? AUTHORED_STRUCTURE_PROFILES[assetId] : undefined;
+    if (!hasArt && !profile) throw new Error("Map references an unavailable authored asset: " + object.assetId);
     const resolvedTeam = resolveMapObjectTeam(objects, object.id);
-    const team = profile && mode !== "base-destruction" ? null : resolvedTeam;
+    const team = profile && (mode !== "base-destruction" || profile.id === FIELD_LADDER_ASSET_ID) ? null : resolvedTeam;
     const transform: RuntimeMapTransform = { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] };
-    const assetEntity: RuntimeMapEntity = {
-      id: object.id, kind: "asset", assetId: object.assetId!,
+    if (assetId === "supply-locker") return {
+      id: object.id, kind: "supply", supplyType: "ammo", variant: "standard", visualAsset: assetId,
       ...(object.name?.trim() ? { name: object.name.trim() } : {}),
-      transform, parentId: object.parentId, team, rotationConstraint: upright ? "yaw" : "free",
+      transform, parentId: object.parentId, team,
+    };
+    const assetEntity: RuntimeMapEntity = {
+      id: object.id, kind: "asset", assetId,
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
+      transform, parentId: object.parentId, team, rotationConstraint: mapAssetRequiresYaw(assetId) ? "yaw" : "free",
     };
     if (!profile) return assetEntity;
     const structureEntity: RuntimeMapEntity = {
@@ -93,12 +133,12 @@ function convertObject(
       ...(object.name?.trim() ? { name: object.name.trim() } : {}),
       transform: { position: [...object.position], rotation: [0, object.rotation[1], 0], scale: [...object.scale] },
       parentId: object.parentId, team,
-      ...(entry.url ? { visualEntityId: object.id } : {}),
+      ...(hasArt ? { visualEntityId: object.id } : {}),
       components: profile.components.map((component) => ({
         ...component, position: [...component.position], size: [...component.size],
       })),
     };
-    return entry.url ? [assetEntity, structureEntity] : structureEntity;
+    return hasArt ? [assetEntity, structureEntity] : structureEntity;
   }
   if (object.kind === "structure-group") {
     const group = object.structureGroup;

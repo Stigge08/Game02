@@ -47,7 +47,8 @@ import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot,
 import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
 import { BASE_AMMO_STATIONS, BASE_AUTHORED_COLORS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, baseStationStanding, getBaseBrickAdjacency } from "../shared/baseDestruction";
-import { BASE_HQ_LADDERS, nearHqLadder } from "../shared/baseHqLadders";
+import { BASE_DESTRUCTION_LADDERS } from "../shared/baseHqLadders";
+import { nearMapLadder } from "../shared/mapLadders";
 import type { BaseBuildingArt } from "./adapters/rendering/three/baseBuildingArt";
 import { limitHorizontalMovement } from "../shared/mapMovementBounds";
 import { BASE_DESTRUCTION_ROOM, CHECKPOINT_ROOM } from "../shared/playSession";
@@ -68,8 +69,9 @@ import { BLAST_RADIUS, EXPLOSIVE_RULES, isAdhesiveBomb } from "../shared/explosi
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMapWorld.js";
 import { RuntimeMapFractureClient } from "./game/runtimeMapFractureClient.js";
 import { createRuntimeMapStructureInspectionProxy, disposeRuntimeMapStructureInspectionProxy } from "./game/runtimeMapInspection.js";
-import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
+import type { RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
+import { runtimeMapCollapsedTeams, runtimeMapSupplyBounds, runtimeMapSupplyStanding } from "../shared/runtimeMapSupply.js";
 import { buildRuntimeMapScene, collectOfficialMapObjects, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
 import { RuntimeMapBuildingArt } from "./adapters/rendering/three/runtimeMapBuildingArt.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
@@ -92,6 +94,7 @@ import {
 import { RemotePlayers } from "./game/remotePlayers";
 import { SessionWorldLoad } from "./game/sessionWorldLoad";
 import { networkLabel } from "./net/networkStatus";
+import { fetchOfficialMapCatalog } from "./net/officialMapCatalog.js";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
 import { GameHud } from "./presentation/hud";
@@ -888,7 +891,7 @@ network = serverUrl
         updateHud();
       },
       onHqLadderPose: ({ x, y, z, mounted }) => {
-        if (!baseDestruction || playerHealth.dead || network?.localState.downed) return;
+        if (!gameplayReady() || playerHealth.dead || network?.localState.downed) return;
         if (!mounted) hqLadderState = "free";
         else if (hqLadderState !== "releasing") hqLadderState = "mounted";
         player.velocity.set(0, 0, 0);
@@ -1030,7 +1033,9 @@ let sessionMenuReady = false;
 sessionMenu = new PlaySessionMenu(getElement, playMode,
   () => roundTransitions.returnToDeploy(), () => roundTransitions.requestRestart(), () => {
     if (sessionMenuReady) updateConnectionControls();
-  }, (runtimeMap) => network?.setRuntimeMap(runtimeMap));
+  }, (runtimeMap, officialMapKey) => {
+    if (!pendingSession) network?.setRuntimeMap(runtimeMap, officialMapKey);
+  });
 sessionMenuReady = true;
 let physicsSandbox: PhysicsSandbox | undefined;
 let cosmeticEvents: import("@dimforge/rapier3d-compat").EventQueue | undefined;
@@ -1403,9 +1408,7 @@ async function deployFromMenu(): Promise<void> {
   const href = pendingSession;
   if (!sessionMenu.mapSelected || sessionSwitchInProgress) return;
   if (!href) {
-    const selectedMapKey = runtimeMapRoomKey(sessionMenu.runtimeMap);
-    const activeMapKey = runtimeMapRoomKey(network?.snapshot?.runtimeMap);
-    if (selectedMapKey === activeMapKey) {
+    if (sessionMenu.runtimeMapKey === network?.activeMapKey) {
       requestPointerLock();
       return;
     }
@@ -1548,6 +1551,21 @@ function applyPlayerViewMode(mode: "first-person" | "third-person"): void {
 const performanceMonitor = new PerformanceMonitor(
   performanceReadout,
   benchmarkStatus,
+  (result) => {
+    const mode = baseDestruction ? "base-destruction" : checkpoint ? "checkpoint" : "training-range";
+    const mapName = runtimeMapDefinition?.name ?? developmentScenario.id;
+    const exportedAt = new Date().toISOString();
+    const safeName = mapName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "map";
+    const filename = `benchmark-${mode}-${safeName}-${exportedAt.replace(/[:.]/g, "-")}.json`;
+    try {
+      downloadJson(filename, { schemaVersion: 1, exportedAt, mode, map: { name: mapName, bounds: runtimeMapDefinition?.bounds },
+        viewport: { width: canvas.width, height: canvas.height }, result });
+      setToast(`BENCHMARK EXPORTED: ${filename}`, 3);
+    } catch (error: unknown) {
+      console.error("Could not export performance benchmark", error);
+      setToast("BENCHMARK EXPORT FAILED");
+    }
+  },
 );
 
 const {
@@ -1647,6 +1665,7 @@ let runtimeMapMeshes = new Set<THREE.Object3D>();
 let runtimeMapInspectionRoots: THREE.Object3D[] = [];
 const ragdollInspectionRoots = new Map<string, THREE.Mesh[]>();
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
+const runtimeSupplyColliders = new Map<string, ReturnType<PhysicsSandbox["addStaticBoxCollider"]>>();
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
 const packActorId = () => network?.status === "online" ? network.localId : LOCAL_RAGDOLL_ID;
 const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", packActorId, () => syncWeaponPresentation());
@@ -1936,15 +1955,17 @@ function isObjectEffectivelyVisible(object: THREE.Object3D): boolean {
   return true;
 }
 
-function syncRuntimeMapStructureVisibility(): void {
+function syncRuntimeMapStructureVisibility(playExplosion = false): void {
   if (!runtimeMapWorld || !runtimeMapScene) return;
-  
-  for (const supply of runtimeMapDefinition?.entities ?? []) {
-    if (supply.kind !== "supply" || !supply.attachmentParentId) continue;
-    const components = runtimeMapWorld.componentBrickIds.get(supply.attachmentParentId);
-    const standing = !!components && [...components.values()].some((indexes) =>
-      indexes.some((index) => runtimeMapWorld!.bricks[index].kind !== "pane" && runtimeMapWorld!.integrity.isIntact(index)));
+  const collapsed = runtimeMapCollapsedTeams(runtimeMapWorld);
+  for (const supply of runtimeMapWorld.supplies) {
+    const standing = runtimeMapSupplyStanding(runtimeMapWorld, supply, collapsed);
+    const root = runtimeMapScene.roots.get(supply.id);
+    if (playExplosion && root?.visible && !standing && supply.team && collapsed.has(supply.team)) {
+      explosionEffects.play(root.position);
+    }
     runtimeMapScene.setEntityVisible(supply.id, standing);
+    runtimeSupplyColliders.get(supply.id)?.setEnabled(standing);
   }
   const nonMapBlockers = shotBlockers.filter((blocker) => !runtimeMapMeshes.has(blocker));
   shotBlockers.splice(0, shotBlockers.length, ...nonMapBlockers,
@@ -2084,6 +2105,7 @@ function clearRuntimeMap(): void {
   }
   runtimeMapMeshes.clear();
   for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
+  runtimeSupplyColliders.clear();
 }
 
 function restoreOfficialMap(): void {
@@ -2125,7 +2147,7 @@ async function applyRuntimeMap(
         runtimeMapBrickRenderer?.setBrick(change.index, change.value);
         runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
       },
-      onChangesApplied: () => syncRuntimeMapStructureVisibility(),
+      onChangesApplied: () => syncRuntimeMapStructureVisibility(true),
     });
     const stagedRoot = new THREE.Group();
     const nextScene = await buildRuntimeMapScene(map, stagedRoot);
@@ -2193,6 +2215,18 @@ async function applyRuntimeMap(
         { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
       );
       if (collider) runtimeMapColliders.push(collider);
+    }
+    const collapsed = runtimeMapCollapsedTeams(nextWorld);
+    for (const supply of nextWorld.supplies) {
+      const bounds = runtimeMapSupplyBounds(supply);
+      const collider = physicsSandbox?.addStaticBoxCollider(
+        { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2, z: (bounds.minZ + bounds.maxZ) / 2 },
+        { x: bounds.maxX - bounds.minX, y: bounds.maxY - bounds.minY, z: bounds.maxZ - bounds.minZ },
+      );
+      if (!collider) continue;
+      collider.setEnabled(runtimeMapSupplyStanding(nextWorld, supply, collapsed));
+      runtimeMapColliders.push(collider);
+      runtimeSupplyColliders.set(supply.id, collider);
     }
     const mapMeshes = new Set<THREE.Object3D>();
     for (const root of new Set(nextScene.roots.values())) {
@@ -3076,13 +3110,13 @@ function resumeAfterRespawn(): void {
 }
 
 function hqLadderIntent(): HqLadderIntent | undefined {
-  if (!baseDestruction) return;
   if (hqLadderState === "releasing") return "release";
   const mounted = hqLadderState === "mounted";
   if (!pointerLocked || artilleryView.owner || browserInput.keys.has(CONTROL_CODES.jump)) {
     return mounted ? "release" : undefined;
   }
-  if (!mounted && !BASE_HQ_LADDERS.some((ladder) => nearHqLadder(ladder, player.position))) return;
+  const ladders = runtimeMapWorld?.ladders ?? (baseDestruction ? BASE_DESTRUCTION_LADDERS : []);
+  if (!mounted && !ladders.some((ladder) => nearMapLadder(ladder, player.position))) return;
   const forward = Number(browserInput.keys.has(CONTROL_CODES.moveForward)) -
     Number(browserInput.keys.has(CONTROL_CODES.moveBackward));
   return forward > 0 ? "up" : forward < 0 ? "down" : mounted ? "hold" : undefined;
@@ -3678,6 +3712,21 @@ function clearInspection() {
   inspectionReadout.textContent = "";
 }
 
+function downloadJson(filename: string, data: object): void {
+  const blob = new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
 function exportCurrentInspection() {
   const details = worldInspector.inspect(camera);
   if (!details) {
@@ -3688,16 +3737,9 @@ function exportCurrentInspection() {
     const exported = createInspectionExport(details);
     const safeName = exported.object.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "object";
     const timestamp = exported.exportedAt.replace(/[:.]/g, "-");
-    const blob = new Blob([`${JSON.stringify(exported, null, 2)}\n`], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `inspection-${safeName}-${timestamp}.json`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setToast(`INSPECTION EXPORTED: ${link.download}`, 3);
+    const filename = `inspection-${safeName}-${timestamp}.json`;
+    downloadJson(filename, exported);
+    setToast(`INSPECTION EXPORTED: ${filename}`, 3);
   } catch (error: unknown) {
     console.error("Could not export world inspection", error);
     setToast("INSPECTION EXPORT FAILED");
@@ -4175,7 +4217,7 @@ function animate(now: number) {
   runtimeMapFractureClient?.flushExpired(now, fractureImpactWaitMs);
   const victory = sessionMenu.baseVictory;
   if (!victory) victoryCamera.end();
-  else if (!victoryCamera.active && network) victoryCamera.begin(victory, network.movementNeighbors());
+  else if (!victoryCamera.active) victoryCamera.begin(runtimeMapDefinition?.bounds);
   const victoryShot = victoryCamera.active;
   game.classList.toggle("victory-shot", victoryShot);
   const scope = !victoryShot && authoredWeaponViews.get("bolt-action-rifle")?.sightRaised ? requestedBoltScope() : undefined;
@@ -4392,9 +4434,11 @@ function animate(now: number) {
     valid: !preview.reason, heldOwner: artilleryView.moving ? artilleryView.owner : undefined } : undefined);
   spotMarkers.update(now);
   if (victoryShot) {
-    victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect, [...shotBlockers, ...cameraSurfaces]);
+    victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect);
+    victoryCamera.render(scene, renderer);
+  } else {
+    renderer.render(scene, camera);
   }
-  renderer.render(scene, victoryShot ? victoryCamera.camera : camera);
 }
 let physicsReadoutTimer = 0;
 
@@ -4594,14 +4638,21 @@ function updatePhysicsReadout(delta: number) {
 }
 
 async function start() {
+  if (serverUrl) {
+    try {
+      sessionMenu.setOfficialMaps(await fetchOfficialMapCatalog(serverUrl));
+    } catch (error) {
+      console.warn("Could not load the server's official maps", error);
+      sessionMenu.showNotice("Could not load the server's official maps. Built-in and imported maps are still listed. Reload to try again.");
+    }
+  }
   const arrivalUrl = new URL(window.location.href);
   const arrivalMap = arrivalUrl.searchParams.get("deployMap");
   if (arrivalMap !== null) {
-    sessionMenu.selectMap(arrivalMap);
-    deployOnArrival = sessionMenu.mapSelected;
+    deployOnArrival = !pendingSession && sessionMenu.selectMap(arrivalMap);
     if (!deployOnArrival) {
       finishDeployArrival();
-      sessionMenu.showNotice("The selected map is unavailable in this mode. Choose a map to continue.");
+      if (!pendingSession) sessionMenu.showNotice("The selected map is unavailable in this mode. Choose a map to continue.");
     }
     arrivalUrl.searchParams.delete("deployMap");
     window.history.replaceState(window.history.state, "", arrivalUrl);
@@ -4620,7 +4671,8 @@ async function start() {
   artilleryPhysics = new ArtilleryPhysics(physicsSandbox.world, (handle) => physicsSandbox!.isColliderEnabled(handle));
   sentryClient.physics = new SentryPhysics(physicsSandbox.world,
     (handle) => physicsSandbox!.isColliderEnabled(handle),
-    (actorId, handle) => actorId === network?.localId && (physicsPlayer?.isCollider(handle) ?? false));
+    (actorId, handle) => actorId === network?.localId && (physicsPlayer?.isCollider(handle) ?? false),
+    () => runtimeMapDefinition?.bounds);
   fractureDebris = new FractureDebris(physicsSandbox.world, ARENA_BRICKS);
   ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createCharacterHeldWeapon, (id) => {
     const local = id === LOCAL_RAGDOLL_ID || id === PRACTICE_TARGET_ID;

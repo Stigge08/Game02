@@ -11,7 +11,7 @@ The Training Range is the main systems test environment for movement, weapons, b
 - WASD/mouse first-person movement with optional third-person camera view.
 - Pushable, throwable and inspectable physics objects.
 - Firearms, launcher rounds, hand grenades and class-specific equipment.
-- A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after two seconds in visible proximity.
+- A static ammunition station at the southwest edge of the range replenishes reserves and eligible explosives after 0.5 seconds in visible proximity.
 - Fresh rooms place each human at a server-selected inherited Training Range spawn point. Respawns use the same shared spawn-point resolver and spawn set. Standard seeded sessions still add one teammate, two enemies and three mixed barrels at randomized, checked locations; starter bot classes are random. Humans share the teammate's side once training combat begins. The host can also add teammate/enemy bots and props at validated world positions; those sandbox placement actions are separate from player spawn selection.
 - Buildings, cover, the gate and perimeter walls use fine brick grids that take firearm/explosive damage and can lose support. Falling pieces are nonblocking; settled rubble can be stood on or shot apart.
 - Server-owned development scenarios for physics/stress/dummy/cover checks, legacy tuning export and isolated animation inspection.
@@ -23,6 +23,7 @@ The Training Range is the main systems test environment for movement, weapons, b
 - Both the Deploy and T views show the selected class and its equipment first, with the other classes below in their usual order.
 - The host can add a **Teammate**, **Enemy**, **Enemy standing still**, **Mirror Player**, **Wooden barrel**, or **Explosive barrel**. These controls are available in both the official Training Range and imported Training Range maps. Choose a class or **Random** for soldiers. **Spawn ahead** finds the closest open placement in a fan in front of you. Repeat it without moving until there is no more space or you hit the item limit. **Place in world** arms a preview: after capturing the mouse, aim and left-click to place or right-click to cancel. The server validates both placement paths.
 - **Freeze bots** holds the living bots' poses, movement, aim, and firing. They can still be damaged, downed, or killed. A standing enemy remains idle when the other bots are unfrozen.
+- Both placement controls use the active map's playable bounds, including on imported and folder-official maps outside the legacy arena. A spot still needs clear, supported space for the whole item. Starting a new placement clears the previous placement notice.
 - **Mirror Player** places a single marked, non-combat mirror. It copies each viewer's own movement, stance, aim and held weapon locally; it does not block movement or shots.
 - **No enemies / Clear** removes all spawned bots, the mirror, and spawned barrels, including burning barrels. In imported maps this includes bots created from Bot-only spawn markers; it does not remove authored map assets, supplies, structures, or human players.
 - The first player is the host. Control transfers when the host finally leaves; brief reconnects keep the host slot. The range supports eight bots and six spawned barrels of each kind.

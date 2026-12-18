@@ -1,0 +1,91 @@
+{
+  "formatVersion": 6,
+  "id": "5b90732d-b6af-4691-ac71-43eccc04f5e3",
+  "name": "Checkpoint-Official",
+  "objects": [
+    {
+      "id": "8538676e-e81a-4176-8072-771319f841ab",
+      "kind": "marker",
+      "markerType": "objective",
+      "name": "Objective_Point_1",
+      "markerConfig": {
+        "kind": "objective",
+        "radius": 3,
+        "occupancyHeight": 2
+      },
+      "position": [
+        0.017266971781843665,
+        0,
+        0.06447281919344938
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "e68c3534-dd1e-4d68-9d28-48bb3c456071",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_1",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "team-2"
+      },
+      "position": [
+        -9.177516627590073,
+        -0.019999996423721217,
+        0.37636297311644995
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "6fbe2edd-f7f5-4102-bae3-1cc75af55be4",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_2",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "team-1"
+      },
+      "position": [
+        7.5,
+        0.010000003576278865,
+        0.37636297311644995
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "bounds": {
+    "mode": "auto",
+    "minX": -40.83875831379504,
+    "maxX": 39.16124168620496,
+    "minZ": -39.93552718080655,
+    "maxZ": 40.06447281919345,
+    "padding": 20
+  }
+}

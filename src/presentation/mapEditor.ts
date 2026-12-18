@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCatalogEntry, type AssetCategory } from "./assetBrowserCatalog.js";
-import { createEmptyMap, defaultMarkerConfig, evaluateMapModeCompatibility, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
+import { createEmptyMap, defaultMarkerConfig, fieldLadderPlacementWarning, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
+import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
+import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
@@ -70,6 +72,7 @@ export class MapEditor {
   private readonly library: HTMLElement;
   private readonly hierarchy: HTMLElement;
   private readonly compatibility: HTMLElement;
+  private compatibilityTimer?: ReturnType<typeof setTimeout>;
   private readonly inspector: HTMLElement;
   private readonly status: HTMLElement;
   private readonly search: HTMLInputElement;
@@ -191,8 +194,8 @@ export class MapEditor {
         '</aside>' +
       '</div>' +
       '<section class="map-editor-modebar map-editor-collapsible" data-collapsible="available-modes">' +
-        '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP CONTENT CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
-        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Content readiness only. Custom maps are not yet loadable in gameplay.</p></section></div>' +
+        '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP PLAYABILITY CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
+        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Save drafts at any time. To playtest, save the JSON and use Import Custom Map JSON in Deploy. For official maps, copy an approved export to maps/official/, restart the server, and reload Deploy.</p></section></div>' +
       '</section>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>';
     document.body.append(this.root);
@@ -874,6 +877,13 @@ export class MapEditor {
       assetName.textContent = "ASSET: " + (assetEntry?.name ?? selected.data.assetId);
       this.inspector.append(assetName);
       this.renderObjectNameConfig(selected);
+      if (selected.data.assetId === FIELD_LADDER_ASSET_ID) {
+        const warning = document.createElement("p");
+        warning.dataset.ladderWarning = "";
+        warning.setAttribute("role", "status");
+        this.inspector.append(warning);
+        this.refreshLadderWarning();
+      }
     }
     const yawOnly = requiresYawOnlyRotation(this.getMapObjects(), selected.data.id);
     if (yawOnly) {
@@ -1305,9 +1315,18 @@ export class MapEditor {
     this.updatePlayableBounds();
     this.status.textContent = (this.map.name || "UNTITLED MAP").toUpperCase() + " · " + this.objects.size + " OBJECTS";
     this.root.querySelector("[data-object-count]")!.textContent = this.objects.size + " OBJECTS";
-    this.renderModeCompatibility();
+    this.scheduleModeCompatibility();
+    this.refreshLadderWarning();
   }
 
+  private refreshLadderWarning(): void {
+    const warning = this.inspector.querySelector<HTMLElement>("[data-ladder-warning]");
+    const ladder = this.selectedId ? this.objects.get(this.selectedId)?.data : undefined;
+    if (!warning || !ladder || ladder.assetId !== FIELD_LADDER_ASSET_ID) return;
+    const message = fieldLadderPlacementWarning(ladder, this.getMapObjects(), this.map.bounds);
+    warning.textContent = message;
+    warning.hidden = !message;
+  }
 
   private updatePlayableBounds(forcePanel = false): void {
     const bounds = this.map.bounds;
@@ -1361,6 +1380,7 @@ export class MapEditor {
     this.map.bounds.padding = padding;
     this.map.bounds.mode = "auto";
     this.updatePlayableBounds(true);
+    this.scheduleModeCompatibility();
     this.recordHistory();
     this.setStatus("PLAYABLE BOUNDS AUTO-FIT");
   }
@@ -1378,21 +1398,30 @@ export class MapEditor {
     }
     this.map.bounds = { mode: "manual", minX, maxX, minZ, maxZ, padding };
     this.updatePlayableBounds(true);
+    this.scheduleModeCompatibility();
     this.recordHistory();
     this.setStatus("PLAYABLE BOUNDS UPDATED");
   }
 
+  private scheduleModeCompatibility(): void {
+    clearTimeout(this.compatibilityTimer);
+    this.compatibility.setAttribute("aria-busy", "true");
+    this.compatibilityTimer = setTimeout(() => {
+      this.renderModeCompatibility();
+      this.compatibility.setAttribute("aria-busy", "false");
+    }, 200);
+  }
+
   private renderModeCompatibility(): void {
     this.compatibility.replaceChildren();
-    const objects = [...this.objects.values()].map(({ data }) => data);
-    for (const mode of evaluateMapModeCompatibility(objects)) {
+    for (const mode of evaluateMapPlayability(this.getMapExport())) {
       const item = document.createElement("div");
       item.className = "map-editor-mode-status";
       const heading = document.createElement("strong");
       heading.textContent = mode.label;
       const state = document.createElement("span");
       state.className = mode.compatible ? "is-compatible" : "is-incomplete";
-      state.textContent = mode.compatible ? "CONTENT READY" : "INCOMPLETE";
+      state.textContent = mode.compatible ? "READY TO PLAYTEST" : "NOT READY";
       item.append(heading, state);
       if (mode.missingRequirements.length) {
         const details = document.createElement("small");
@@ -1473,19 +1502,26 @@ export class MapEditor {
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory();
   }
 
+  private getMapExport(): CustomMapData {
+    return {
+      ...this.map,
+      name: this.mapName.value.trim() || "Untitled Map",
+      objects: [...this.objects.values()].map(({ data, root }) => ({
+        ...data,
+        position: vectorTuple(root.position),
+        rotation: vectorTuple(root.rotation),
+        scale: vectorTuple(root.scale),
+      })),
+    };
+  }
+
   private async saveMap(): Promise<void> {
     for (const [object, fall] of this.fallingObjects) {
       object.root.position.y = fall.targetY;
       this.fallingObjects.delete(object);
       this.syncData(object);
     }
-    this.map.name = this.mapName.value.trim() || "Untitled Map";
-    this.map.objects = [...this.objects.values()].map(({ data, root }) => ({
-      ...data,
-      position: vectorTuple(root.position),
-      rotation: vectorTuple(root.rotation),
-      scale: vectorTuple(root.scale),
-    }));
+    this.map = this.getMapExport();
     const blob = new Blob([JSON.stringify(this.map, null, 2)], { type: "application/json" });
     const filename = this.map.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".game02map.json";
     try {
@@ -2220,6 +2256,7 @@ export class MapEditor {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    clearTimeout(this.compatibilityTimer);
     this.abort.abort();
     this.cancelPendingPlacement();
     this.transformControls.dispose(); this.scene.remove(this.transformPivot);

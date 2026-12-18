@@ -1,0 +1,48 @@
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { expect, it, vi } from "vitest";
+import { isOfficialMapRoomKey } from "../shared/officialMaps.js";
+import { convertCustomMapToRuntime } from "../src/adapters/runtimeMapConversion.js";
+import { parseCustomMap } from "../src/presentation/mapEditorData.js";
+import { loadOfficialMaps } from "./officialMaps.js";
+
+it("loads compatible modes, skips bad or duplicate files, and versions maps by converted content", () => {
+  const folder = pathToFileURL(mkdtempSync(join(tmpdir(), "game02-official-maps-")) + "/");
+  const authored = {
+    formatVersion: 6, id: "folder-test", name: "Folder test",
+    objects: [{
+      id: "spawn", kind: "marker", markerType: "spawn-point",
+      position: [1, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    }],
+  };
+  const files = {
+    "01-valid.json": JSON.stringify(authored),
+    "02-duplicate.json": JSON.stringify({ ...authored, name: "Duplicate" }),
+    "03-broken.json": "{",
+    "notes.txt": "ignored",
+  };
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const [file, text] of Object.entries(files)) writeFileSync(new URL(file, folder), text);
+    const [entry, ...others] = loadOfficialMaps(folder);
+    expect(others).toEqual([]);
+    expect(entry.map).toEqual(convertCustomMapToRuntime(parseCustomMap(authored), "training-range"));
+    expect(isOfficialMapRoomKey(entry.roomKey)).toBe(true);
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining('Skipping official map "02-duplicate.json": Duplicate map ID'),
+      expect.stringContaining('Skipping official map "03-broken.json"'),
+    ]);
+
+    const file = new URL("01-valid.json", folder);
+    writeFileSync(file, JSON.stringify(authored, null, 2));
+    expect(loadOfficialMaps(folder)[0].roomKey).toBe(entry.roomKey);
+    writeFileSync(file, JSON.stringify({ ...authored, name: "New revision" }));
+    expect(loadOfficialMaps(folder)[0].roomKey).not.toBe(entry.roomKey);
+  } finally {
+    warn.mockRestore();
+    for (const file of Object.keys(files)) unlinkSync(new URL(file, folder));
+    rmdirSync(folder);
+  }
+});

@@ -1,9 +1,11 @@
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
-import { ASSET_CATALOG } from "./assetBrowserCatalog.js";
+import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
 import { CHECKPOINT_POINT, CHECKPOINT_RULES } from "../../shared/checkpoint.js";
 import { components as radarHqComponents } from "../../art/environment/radar-hq/radar-hq.structure.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
+import { FIELD_LADDER_ASSET_ID, fieldLadderAnchors, findFieldLadderLanding, insideLadderBounds } from "../../shared/mapLadders.js";
+import { transformStructureComponents } from "../../shared/structureTransforms.js";
 import type { RuntimeMapMode } from "../../shared/runtimeMap.js";
 import { missingMapModeRequirements } from "../../shared/runtimeMapEligibility.js";
 import type { SpawnPoint } from "../../shared/spawnPoints.js";
@@ -86,13 +88,17 @@ export function requiresYawOnlyRotation(objects: readonly MapObjectData[], objec
     visited.add(object.id);
     if (object.kind === "structure-group") return true;
     if (object.kind === "asset") {
-      return ASSET_CATALOG.some((asset) => asset.id === object.assetId && asset.category === "buildings");
+      return mapAssetRequiresYaw(object.assetId ?? "");
     }
     if (object.kind !== "group") return false;
     return objects.some((child) => child.parentId === object.id && requires(child, visited));
   };
   const object = byId.get(objectId);
   return object ? requires(object, new Set()) : false;
+}
+
+export function mapAssetRequiresYaw(assetId: string): boolean {
+  return AUTHORED_BUILDING_ASSET_IDS.has(assetId) || Object.hasOwn(AUTHORED_STRUCTURE_PROFILES, assetId);
 }
 
 export function resolveMapObjectTeam(objects: readonly MapObjectData[], objectId: string): 1 | 2 | null {
@@ -191,6 +197,7 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
       if (type === "objective") objectiveCount++;
       continue;
     }
+    if (object.kind === "asset" && object.assetId === FIELD_LADDER_ASSET_ID) continue;
     const components = object.kind === "structure-group" ? object.structureGroup?.components
       : object.kind === "asset" ? AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""]?.components : undefined;
     if (components?.some(({ kind }) => kind !== "pane")) {
@@ -208,6 +215,20 @@ export function evaluateMapModeCompatibility(objects: readonly MapObjectData[]):
     compatibility("checkpoint", "Checkpoint"),
     compatibility("base-destruction", "Base Destruction"),
   ];
+}
+
+export function fieldLadderPlacementWarning(ladder: MapObjectData, objects: readonly MapObjectData[], bounds: MapBoundsData): string {
+  const anchors = fieldLadderAnchors(ladder);
+  if (!anchors) return "Field Ladders must use positive scale on all axes.";
+  if (!insideLadderBounds(anchors.mount, bounds)) return "Move the ladder approach inside the playable bounds to climb it.";
+  const surfaces = objects.flatMap((object) => {
+    if (object.assetId === FIELD_LADDER_ASSET_ID) return [];
+    const components = object.kind === "structure-group" ? object.structureGroup?.components
+      : object.kind === "asset" ? AUTHORED_STRUCTURE_PROFILES[object.assetId ?? ""]?.components : undefined;
+    return components ? transformStructureComponents(components, object) : [];
+  });
+  return insideLadderBounds(anchors.exit, bounds) && findFieldLadderLanding(anchors.exit, surfaces) ? ""
+    : "No usable landing. Players can climb this ladder but cannot step off at the top.";
 }
 
 export function createEmptyMap(name = "Untitled Map"): CustomMapData {

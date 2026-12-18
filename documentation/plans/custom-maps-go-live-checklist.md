@@ -62,46 +62,65 @@ Owner acceptance: Section 3 was completed through Deploy-flow browser testing. T
 - [x] Browser checks confirmed ground support in Training Range, Checkpoint and Base Destruction, and the official map ground remains unchanged.
 - [x] Save/export, reload and re-import a map, then verify the default ground is regenerated without being serialized as an authored object.
 - [x] Verify player movement, jumping, crouching, falling and respawning across the complete playable area.
-- [ ] Verify dynamic props, explosives, projectiles and settled rubble interact correctly with imported-map ground.
-- [ ] Verify the server enforces the saved playable bounds and clients cannot gain an authority advantage by moving outside them.
-- [ ] Verify maps with small, large, offset and negative-coordinate bounds.
-- [ ] Verify ground, physics and bounds remain correct after switching maps and starting a fresh session.
+- [x] Owner verified barrel placement and detonation, projectile impacts, and settled rubble support on imported Training Range ground.
+- [x] Server-room tests sent out-of-bounds poses directly, without browser movement prediction. The server clamped both X/Z edges to the saved imported bounds or Legacy limits before exposing the accepted position to the other client. Server pose-validation tests also cover the Base Destruction boundary and speed limits.
+- [x] Owner verified movement limits on a small negative-coordinate import and a large import extending beyond the Legacy bounds, then verified the small map's limits again after switching back. An earlier owner retest also covered an offset Base Destruction import.
+- [x] Owner verified the ground edge and prop physics when switching between an import and a Legacy arena, and confirmed old barrels and rubble did not carry over to a fresh session.
 - [x] Confirm the accepted edge behavior: walking beyond the physical ground edge can result in falling. Perimeter walls/barriers are not part of this release unless separately approved.
 
 ## 5. Gameplay markers and mode behavior
 
 ### Training Range
-- [ ] Human initial deployment and respawn use only eligible authored Spawn Points.
+- [x] Owner confirmed initial deployment and respawn use the authored player spawn rather than the separate Bot-only point.
 - [x] Inherit, Team 1 and Team 2 points are usable; Bot-only points are not selected for human players (automated eligibility tests and owner-confirmed Team 2-only deployment).
-- [ ] Empty or invalid eligible spawn sets fail safely rather than silently using an unrelated hardcoded spawn.
-- [ ] Bots and host-controlled props/tools continue to work on imported maps.
+- [x] Owner confirmed a Bot-only draft remains saveable but is not ready for Training Range and cannot deploy using a Legacy fallback.
+- [x] Owner confirmed the host can add an enemy bot and a barrel, freeze and unfreeze the bot, and clear spawned entities without removing authored objects on an imported map.
+- [x] Owner retested **Spawn ahead** and **Place in world** after the placement-bounds fix and confirmed the reported issue was resolved.
 
 ### Checkpoint
+- [x] Owner verified an editor-authored Checkpoint export through Available Modes, save/reopen, imported deployment, and official-folder deployment, including capture and scoring plus an imported round restart.
 - [ ] Team 1 and Team 2 authored spawn assignments resolve correctly for humans and bots.
-- [ ] Objective marker position, capture radius and occupancy height are applied by the live mode.
-- [ ] Capture, scoring, round completion, respawn and bot replacement work on imported maps.
+- [x] Owner confirmed the imported objective uses its authored position and 6 m capture radius, not the old position or default 3 m radius.
+- [x] Owner confirmed the authored occupancy height: standing below the platform did not capture, standing on it captured and scored, and returning below paused scoring without losing ownership.
+- [x] Owner confirmed both clients see the same winner and final score at 60, scoring stops, restart resets the point and score, and the other team can capture and score in the next round.
+- [x] Owner confirmed a joining human replaces one Checkpoint bot without awarding a kill and respawns at their team's authored spawn on the imported map.
 - [x] Missing or invalid objective/spawn content is rejected before the match starts (automated editor, Deploy and server admission tests).
 
 ### Base Destruction
-- [ ] Team 1 and Team 2 spawn assignments resolve correctly.
-- [ ] Team-owned structural profiles create the expected server-authoritative destructible collision and client visuals.
-- [ ] Damage, integrity aggregation, collapse threshold, respawn lockout and round completion use the existing canonical Base Destruction rules.
-- [ ] Team ownership inheritance and overrides produce the correct team aggregation.
-- [ ] Attached supplies follow their parent structure lifecycle; standalone supplies remain independent.
-- [ ] Maps without valid team structures or required spawns are rejected as incompatible.
+- [x] Owner passed imported Radar HQ glass checks: the first shot stopped and shattered the pane, the follow-up passed through, glass alone did not reduce base integrity, and restart restored the pane.
+- [x] Owner confirmed both teams deploy at their authored spawn points.
+- [x] Owner confirmed the team-owned HQs start intact, and damage and collapse are visible in the imported match.
+- [x] Owner confirmed damage affects the correct team's integrity, collapse occurs at 75% structural loss without killing survivors, the losing team's respawn locks, both clients see the win, and restart restores the HQs and deployment.
+- [x] Owner accepted the corrected imported results overview for now; closer framing is deferred. On Legacy, the owner confirmed reduced motion holds the overview still, disabling it resumes orbit, and restarting restores the player camera, HUD and gameplay fog.
+- [x] Owner confirmed damage to an inherited building reduced Team 1 integrity, while damage to a building explicitly overridden to Team 2 reduced only Team 2 integrity.
+- [x] Owner confirmed the authored supply collision and ammo resupply fix.
+- [x] Owner passed the authored supply-collapse and restart playtest: fallen-team supplies explode cosmetically, neutral and opposing supplies remain, and restart restores the fallen team's supplies. Automated room coverage verifies collision and resupply lifecycle; the editor attachment control remains limited to legacy HQ structure groups.
+- [x] Owner confirmed both a missing team spawn and a missing team-owned structure are flagged in the editor and prevent Base Destruction deployment without a Legacy fallback.
+
+Owner acceptance: Base Destruction passed the owner's gameplay review. Remaining authoring edge cases and detailed supply-collapse assertions are tracked separately above.
 
 ## 6. Multiplayer, replication and recovery
 
+- [x] Owner confirmed both clients joined the same imported Checkpoint session, saw both players and the objective, and reconnected after a mid-round reload without resetting the round.
+- [x] Owner confirmed scoring works in the two-tab browser retest on their two-spawn import. The automated two-client test also verified both clients receive the same objective owner and score.
+- [x] Owner confirmed late join shows the current objective owner and score on imported Checkpoint without resetting the round.
+- [x] Owner confirmed a late joiner on imported Base Destruction sees existing structural damage and matching team integrity, can walk through the breach, and receives subsequent damage updates.
+- [x] Owner passed the imported Checkpoint scoring retest: the score paused when the sole occupant went down and resumed when a standing teammate returned without recapturing. Automated tests cover the full scoring bonus through the 2× cap.
 - [ ] Two clients joining the same imported-map session see the same map, spawn locations, structures and gameplay markers.
 - [ ] Server authority is preserved for movement validation, collision, damage, objectives, structure state and match outcomes.
 - [ ] Late join/session state includes the complete runtime map and current mutable gameplay state.
 - [ ] Map data is validated and bounded before allocating physics/rendering resources; oversized or pathological files cannot cause unbounded work.
-- [ ] Disconnect, reconnect, cancelled join and expired-session paths do not leave stale map or room state.
+- [x] Disconnect, reconnect, cancelled join and expired-session paths do not leave stale map or room state.
+  - [x] Owner confirmed cancelling a pending join returns to Deploy, does not install the cancelled map, and allows a clean deployment to another map.
+  - [x] Owner confirmed an expired reconnect offers **Start New Session** and a fresh deployment on a different map does not carry over old room state or interrupt the observer's match.
 - [ ] Switching to another map starts a clean session and does not leak colliders, meshes, listeners or replicated state from the previous map.
+  - [x] Owner passed three import-to-Legacy-to-import cycles without reloading: clean score and structure state, correct collision, no duplicate objects, and no sustained FPS drop. Internal listener/resource leaks were not measured.
 
 ## 7. Performance, stability and accessibility
 
 - [ ] Test a small representative map and a large, dense map with many assets, structures and markers.
+- [x] Owner verified benchmark JSON downloads and compared identical 240 × 240 m bounds at 1720 × 1226: dense Base-Big averaged 46.9 FPS (29.2 FPS 1% low), while Base-Big with fewer assets averaged 60.1 FPS (57.1 FPS 1% low). A small-map benchmark remains separate.
+- Owner reported noticeable lag and about 40 FPS on Base-Big with 16 destructible Radar HQs, and about 60 FPS after reducing the asset count. Keep the dense version as a stress case; formal performance verification remains open.
 - [ ] Measure startup/load time, frame rate, memory and server simulation cost; agree acceptable budgets before release.
 - [ ] Repeatedly import, start, leave and switch maps to check for resource leaks or steadily degrading performance.
 - [ ] Map Editor controls and import errors are understandable without relying on developer console output.

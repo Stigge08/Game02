@@ -58,10 +58,11 @@ export interface NetworkPort {
   readonly localState: LocalPlayerSnapshot;
   readonly remotePlayerCount: number;
   readonly simulated: boolean;
+  readonly activeMapKey: string | undefined;
   /** Latest server snapshot, when the network adapter exposes session details. */
   readonly snapshot?: SessionSnapshot;
   getScoreboardSnapshot(): ScoreboardSource | undefined;
-  setRuntimeMap(map: RuntimeMapDefinition | undefined): void;
+  setRuntimeMap(map: RuntimeMapDefinition | undefined, officialMapKey?: string): void;
   connect(): Promise<void>;
   connectFresh(): Promise<void>;
   disconnect(): Promise<void>;

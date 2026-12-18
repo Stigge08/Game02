@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { BASE_BRICKS, BASE_BUILDINGS } from "../../../../shared/baseDestruction";
+import { BASE_BRICKS, BASE_BUILDINGS, BASE_FIELD_LADDER_PLACEMENTS } from "../../../../shared/baseDestruction";
+import { FIELD_LADDER_COMPONENTS } from "../../../../shared/mapLadders";
+import type { StructuralComponent } from "../../../../shared/structures";
 
 const outpostUrl = new URL("../../../../art/environment/field-outpost/field-outpost.glb", import.meta.url).href;
 const hqUrl = new URL("../../../../art/environment/radar-hq/radar-hq.glb", import.meta.url).href;
+const ladderUrl = new URL("../../../../art/environment/field-ladder/field-ladder.glb", import.meta.url).href;
 const teamTrim = { 1: 0x4c83a8, 2: 0xb66056 };
 
 function createTemplate(name: string, geometry: THREE.BufferGeometry, materialName = "Facade",
@@ -77,15 +80,23 @@ export class BaseBuildingArt {
   static async load(scene: THREE.Scene, material: ArtMaterial,
     isIntact: (index: number) => boolean): Promise<BaseBuildingArt> {
     const loader = new GLTFLoader();
-    const [outpost, hq] = await Promise.all([outpostUrl, hqUrl].map((url) => loader.loadAsync(url)));
-    return new BaseBuildingArt(scene, createBaseFacadeKit(), material, isIntact, { hq: hq.scene, outpost: outpost.scene });
+    const [outpost, hq, ladder] = await Promise.all([outpostUrl, hqUrl, ladderUrl].map((url) => loader.loadAsync(url)));
+    return new BaseBuildingArt(scene, createBaseFacadeKit(), material, isIntact, { hq: hq.scene, outpost: outpost.scene }, ladder.scene);
   }
 
   constructor(scene: THREE.Scene, asset: THREE.Group, material: ArtMaterial,
-    isIntact: (index: number) => boolean, authored: AuthoredBuildings = {}) {
+    isIntact: (index: number) => boolean, authored: AuthoredBuildings = {}, ladder?: THREE.Group) {
     for (const site of ["hq", "outpost"] as const) {
       const source = authored[site];
       if (source) this.attachBuildingDetails(site, scene, source, material, isIntact);
+    }
+    if (ladder) for (const { id, transform, components } of BASE_FIELD_LADDER_PLACEMENTS) {
+      const group = new THREE.Group();
+      group.name = `${id}-details`;
+      group.position.set(...transform.position);
+      group.rotation.set(...transform.rotation);
+      group.scale.set(...transform.scale);
+      this.attachBrickDetails(scene, group, ladder, components, FIELD_LADDER_COMPONENTS.map(({ id }) => id), material, isIntact);
     }
     const templates = new Map<string, Placement[]>();
     const frame = new THREE.Object3D();
@@ -190,50 +201,57 @@ export class BaseBuildingArt {
 
   private attachBuildingDetails(siteName: keyof AuthoredBuildings, scene: THREE.Scene, asset: THREE.Group, material: ArtMaterial,
     isIntact: (index: number) => boolean): void {
-    asset.updateMatrixWorld(true);
-    const center = new THREE.Vector3();
-    const anchor = new THREE.Vector3();
     for (const { id, site, team, parts } of BASE_BUILDINGS) {
       if (site.name !== siteName) continue;
       const side = team === 1 ? -1 : 1;
-      const toon = (source: THREE.Material) => {
-        if (!(source instanceof THREE.MeshStandardMaterial)) throw new Error(`Unsupported building detail material: ${source.name}`);
-        const color = source.name === "TeamTrim" ? teamTrim[team] : source.color;
-        return material(color, source.emissive.getHex() === 0 ? undefined : {
-          emissive: source.emissive,
-          emissiveIntensity: source.emissiveIntensity,
-        });
-      };
       const group = new THREE.Group();
       group.name = `${id}-details`;
       group.position.set(site.x, 0, side * site.z);
       group.scale.z = side;
-      for (const part of parts) {
-        const source = asset.getObjectByName(part.id.slice(id.length + 1));
-        if (!source) throw new Error(`Missing authored building part: ${part.id}`);
-        const bricks = BASE_BRICKS.filter(({ componentId }) => componentId === part.id);
-        for (const child of source.children) {
-          // Draw the structural mesh as bricks, and attach each authored detail to its nearest brick.
-          group.localToWorld(child.getWorldPosition(anchor));
-          const brick = bricks.reduce((best, candidate) =>
-            center.set(...candidate.position).distanceToSquared(anchor) < center.set(...best.position).distanceToSquared(anchor)
-              ? candidate : best);
-          const detail = child.clone();
-          detail.matrix.copy(child.matrixWorld);
-          detail.matrixAutoUpdate = false;
-          detail.visible = isIntact(brick.index);
-          detail.traverse((node) => {
-            if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(toon) : toon(node.material);
-          });
-          group.add(detail);
-          const attachments = this.attached.get(brick.index);
-          if (attachments) attachments.push(detail);
-          else this.attached.set(brick.index, [detail]);
-        }
-      }
-      scene.add(group);
-      this.roots.push(group);
+      this.attachBrickDetails(scene, group, asset, parts, parts.map((part) => part.id.slice(id.length + 1)),
+        material, isIntact, teamTrim[team]);
     }
+  }
+
+  private attachBrickDetails(scene: THREE.Scene, group: THREE.Group, asset: THREE.Group,
+    parts: readonly StructuralComponent[], nodeNames: readonly string[], material: ArtMaterial,
+    isIntact: (index: number) => boolean, trim?: number): void {
+    asset.updateMatrixWorld(true);
+    const center = new THREE.Vector3();
+    const anchor = new THREE.Vector3();
+    const toon = (source: THREE.Material) => {
+      if (!(source instanceof THREE.MeshStandardMaterial)) throw new Error(`Unsupported building detail material: ${source.name}`);
+      const color = source.name === "TeamTrim" ? trim ?? source.color : source.color;
+      return material(color, source.emissive.getHex() === 0 ? undefined : {
+        emissive: source.emissive,
+        emissiveIntensity: source.emissiveIntensity,
+      });
+    };
+    for (const [index, part] of parts.entries()) {
+      const source = asset.getObjectByName(nodeNames[index]);
+      if (!source) throw new Error(`Missing authored building part: ${part.id}`);
+      const bricks = BASE_BRICKS.filter(({ componentId }) => componentId === part.id);
+      for (const child of source.children) {
+        // Draw the structural mesh as bricks, and attach each authored detail to its nearest brick.
+        group.localToWorld(child.getWorldPosition(anchor));
+        const brick = bricks.reduce((best, candidate) =>
+          center.set(...candidate.position).distanceToSquared(anchor) < center.set(...best.position).distanceToSquared(anchor)
+            ? candidate : best);
+        const detail = child.clone();
+        detail.matrix.copy(child.matrixWorld);
+        detail.matrixAutoUpdate = false;
+        detail.visible = isIntact(brick.index);
+        detail.traverse((node) => {
+          if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(toon) : toon(node.material);
+        });
+        group.add(detail);
+        const attachments = this.attached.get(brick.index);
+        if (attachments) attachments.push(detail);
+        else this.attached.set(brick.index, [detail]);
+      }
+    }
+    scene.add(group);
+    this.roots.push(group);
   }
 
   setVisible(visible: boolean): void {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createEmptyMap, createStructureGroupData, parseCustomMap, type MapObjectData } from "../presentation/mapEditorData.js";
-import { convertCustomMapToRuntime } from "./runtimeMapConversion.js";
+import { createEmptyMap, createStructureGroupData, evaluateMapModeCompatibility, fieldLadderPlacementWarning, parseCustomMap, type MapObjectData } from "../presentation/mapEditorData.js";
+import { convertCustomMapToRuntime, evaluateMapPlayability } from "./runtimeMapConversion.js";
 import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
+import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
 
 const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1"): MapObjectData => ({
   id, kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment },
@@ -9,6 +10,63 @@ const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1
 });
 
 describe("editor to runtime map conversion", () => {
+  it("reports runtime blockers even when the map has the required markers", () => {
+    const map = createEmptyMap("Offset draft");
+    map.objects.push(spawn("player"));
+    map.bounds = { ...map.bounds, mode: "manual", minX: 10_001, maxX: 10_051 };
+    const [range] = evaluateMapPlayability(map);
+    expect(range).toMatchObject({
+      id: "training-range", compatible: false, missingRequirements: [expect.stringContaining("Use Playable Bounds")],
+    });
+
+    map.bounds.minX = -25;
+    map.bounds.maxX = 25;
+    expect(evaluateMapPlayability(map)).toEqual([
+      expect.objectContaining({ id: "training-range", compatible: true, missingRequirements: [] }),
+      expect.objectContaining({ id: "checkpoint", compatible: false, missingRequirements: expect.arrayContaining(["Checkpoint requires exactly one capture objective."]) }),
+      expect.objectContaining({ id: "base-destruction", compatible: false, missingRequirements: expect.arrayContaining(["Assign at least one Blender-authored structural building to Team 1."]) }),
+    ]);
+  });
+
+  it("shows a file error for every mode when the draft cannot be imported", () => {
+    const map = createEmptyMap("Large draft");
+    map.objects.push({ ...spawn("player"), name: "é".repeat(550_000) });
+    expect(evaluateMapPlayability(map).map(({ compatible, missingRequirements }) => [compatible, missingRequirements[0]]))
+      .toEqual(Array.from({ length: 3 }, () => [false, expect.stringContaining("Map file exceeds the configured size limit")]));
+  });
+
+  it("warns about a missing landing without disabling the ladder or counting it as a base", () => {
+    const map = createEmptyMap("Standalone Field Ladder");
+    map.objects.push(
+      spawn("spawn-one", "team-1"),
+      spawn("spawn-two", "team-2"),
+      { id: "ladder", kind: "asset", assetId: FIELD_LADDER_ASSET_ID, teamOwner: 1,
+        position: [1, 0, 3], rotation: [0, Math.PI / 3, 0], scale: [1, 1, 1] },
+    );
+    const conversion = convertCustomMapToRuntime(map, "training-range");
+    expect(conversion.entities.find(({ id }) => id === "ladder:structure"))
+      .toMatchObject({ kind: "structure", visualEntityId: "ladder", team: null });
+    const world = buildRuntimeMapWorld(conversion);
+    expect(world.componentBrickIds.get("ladder:structure")?.get("rail-left")?.length).toBeGreaterThan(0);
+    expect(world.ladders).toEqual([expect.objectContaining({ id: "ladder:structure", landingSupports: [] })]);
+    expect(fieldLadderPlacementWarning(map.objects[2], map.objects, map.bounds)).toContain("No usable landing");
+    expect(evaluateMapModeCompatibility(map.objects).find(({ id }) => id === "base-destruction")?.missingRequirements)
+      .toContain("Assign at least one Blender-authored structural building to Team 1.");
+    expect(() => convertCustomMapToRuntime(map, "base-destruction")).toThrow("Assign at least one Blender-authored structural building to Team 1.");
+  });
+
+  it("recognizes the Base03 canopy landing in both the editor and the imported world", () => {
+    const map = createEmptyMap("Canopy ladder");
+    const ladder: MapObjectData = { id: "ladder", kind: "asset", assetId: FIELD_LADDER_ASSET_ID,
+      position: [18.5, 0, 16.5], rotation: [0, Math.PI / 2, 0], scale: [1, 1, 1] };
+    map.objects.push(spawn("spawn"), ladder, { id: "outpost", kind: "asset", assetId: "field-outpost",
+      position: [16, 0, 16], rotation: [0, 0, 0], scale: [1, 1, 1] });
+    const world = buildRuntimeMapWorld(convertCustomMapToRuntime(map, "training-range"));
+    expect(world.ladders[0].landingSupports?.length).toBeGreaterThan(0);
+    expect(world.ladders[0].landingSupports?.every((index) => world.bricks[index].componentId === "side-canopy")).toBe(true);
+    expect(fieldLadderPlacementWarning(ladder, map.objects, map.bounds)).toBe("");
+  });
+
   it("converts spawn points, objective zones and supplies without engine types", () => {
     const map = createEmptyMap("Checkpoint conversion");
     map.objects.push(

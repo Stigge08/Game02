@@ -1,0 +1,678 @@
+{
+  "formatVersion": 6,
+  "id": "47120959-b819-4f7a-ae78-529ceb09df32",
+  "name": "Training-Official",
+  "objects": [
+    {
+      "id": "b45237fd-2cab-4030-8d88-d99dadaa598d",
+      "kind": "asset",
+      "assetId": "test-collapse-structure",
+      "name": "TEST_COLLAPSE_ASSET_1",
+      "position": [
+        5.073121386163258,
+        -0.03000000000000025,
+        1.1246302031301267
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "7277f197-e231-4cf1-903d-d3fe9271bea3",
+      "kind": "asset",
+      "assetId": "test-collapse-structure",
+      "name": "TEST_COLLAPSE_ASSET_2",
+      "position": [
+        6.573121386163258,
+        -8.326672684688674e-17,
+        -5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "509dbcd5-59e6-42ef-b412-a439226ec7de",
+      "kind": "asset",
+      "assetId": "test-wall",
+      "name": "TEST_WALL_ASSET_1",
+      "position": [
+        7,
+        9.367506770274758e-17,
+        7.986456868436843
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "3af5538f-7d0a-4580-b29b-12162df7d001",
+      "kind": "asset",
+      "assetId": "test-wall",
+      "name": "TEST_WALL_ASSET_2",
+      "position": [
+        15.052897873253245,
+        -0.03000000000000171,
+        7.986456868436843
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "5d8cb67b-ed03-456b-9fce-c67891528a8a",
+      "kind": "asset",
+      "assetId": "test-wall",
+      "name": "TEST_WALL_ASSET_3",
+      "position": [
+        16.552897873253244,
+        -0.030000000000001678,
+        7.986456868436843
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "187895ea-3129-4326-a9d0-184abca9ec78",
+      "kind": "asset",
+      "assetId": "test-wall",
+      "name": "TEST_WALL_ASSET_4",
+      "position": [
+        24,
+        -3.469446951953614e-17,
+        7.986456868436843
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "5e95e02e-07c1-408d-94c7-d4c994b98207",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_1",
+      "position": [
+        23.860569759035776,
+        0.46000000953674147,
+        7.282140826058525
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "2a059d74-097c-4d50-ba8e-eec4ca563b05",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_2",
+      "position": [
+        25,
+        0.49000000953674316,
+        7.282140826058525
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "a9990dd8-0ede-4231-a14d-362ba23173d0"
+    },
+    {
+      "id": "a7c53dc8-6e43-4da4-9a66-5d67f713a4a7",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_3",
+      "position": [
+        26,
+        0.49000000953674316,
+        7.282140826058525
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "a9990dd8-0ede-4231-a14d-362ba23173d0"
+    },
+    {
+      "id": "6fe755a0-3885-4d8d-b817-6481e1f1a100",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_4",
+      "position": [
+        16,
+        0.49000000953674316,
+        7.282140826058525
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "16e7d661-caf9-49fb-be71-e37799fdbae2",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_5",
+      "position": [
+        25.5,
+        1.4600200320407732,
+        7.282140826058525
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "a9990dd8-0ede-4231-a14d-362ba23173d0"
+    },
+    {
+      "id": "a9990dd8-0ede-4231-a14d-362ba23173d0",
+      "kind": "group",
+      "name": "Group_1",
+      "teamOwner": null,
+      "position": [
+        25.5,
+        0.9884300112165503,
+        7.280631702111053
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "78133021-14d6-478c-ae68-f9193303a337",
+      "kind": "group",
+      "name": "Group_2",
+      "teamOwner": null,
+      "position": [
+        6.5,
+        0.9884300112165503,
+        -1.5
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "8cc2e120-4d69-4246-a762-e67e21fe0058",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_6",
+      "position": [
+        6.501509123947471,
+        0.49000000953674316,
+        -1.5
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "78133021-14d6-478c-ae68-f9193303a337"
+    },
+    {
+      "id": "8031b058-c68a-45af-ba6c-a6fdbd1c4de3",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_7",
+      "position": [
+        6.501509123947471,
+        0.49000000953674316,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "78133021-14d6-478c-ae68-f9193303a337"
+    },
+    {
+      "id": "3a3d4d70-e4f4-4a4a-baf7-2971d82f84aa",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_8",
+      "position": [
+        6.501509123947471,
+        1.4600200320407732,
+        -2
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "78133021-14d6-478c-ae68-f9193303a337"
+    },
+    {
+      "id": "d838f857-4260-4024-806a-aaec49e30d58",
+      "kind": "group",
+      "name": "Group_3",
+      "teamOwner": null,
+      "position": [
+        1.4964846487446302,
+        5.229752956751125,
+        -18.335163022617806
+      ],
+      "rotation": [
+        -3.141592653589793,
+        1.3089969389957472,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "d2e6ab59-7bcb-4428-bb6c-51d3c700fdbb",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_9",
+      "position": [
+        6.674323252590979,
+        4.731322955071318,
+        0.9829629131445339
+      ],
+      "rotation": [
+        -3.141592653589793,
+        1.3089969389957472,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "d838f857-4260-4024-806a-aaec49e30d58"
+    },
+    {
+      "id": "fc293618-3dee-4f76-96ad-bf17dbd21615",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_10",
+      "position": [
+        6.415504207488457,
+        4.731322955071318,
+        0.017037086855466232
+      ],
+      "rotation": [
+        -3.141592653589793,
+        1.3089969389957472,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "d838f857-4260-4024-806a-aaec49e30d58"
+    },
+    {
+      "id": "4453ac7f-4802-49a3-a59f-b1383f62e256",
+      "kind": "asset",
+      "assetId": "barrel-explosive",
+      "name": "Barrel_Explosive_11",
+      "position": [
+        6.544913730039719,
+        5.701342977575347,
+        0.4999999999999992
+      ],
+      "rotation": [
+        -3.141592653589793,
+        1.3089969389957472,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "parentId": "d838f857-4260-4024-806a-aaec49e30d58"
+    },
+    {
+      "id": "3767ce2c-e99e-4186-9a35-d2adad008fed",
+      "kind": "asset",
+      "assetId": "barrel-wooden",
+      "name": "Barrel_Wooden_1",
+      "position": [
+        7.383765361818838,
+        3.7150000095367433,
+        -5.558142183189062
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "e0c56387-efb0-4484-82ff-9a20613a84b9",
+      "kind": "asset",
+      "assetId": "barrel-wooden",
+      "name": "Barrel_Wooden_2",
+      "position": [
+        4.558117319090581,
+        0.49000000953674316,
+        -5.558142183189062
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "7827f558-8c5d-43af-8769-b5177783ff53",
+      "kind": "asset",
+      "assetId": "barrel-wooden",
+      "name": "Barrel_Wooden_3",
+      "position": [
+        6.5,
+        3.7150000095367433,
+        -5.558142183189062
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "9470505b-e6e3-4325-84f5-e154e3b5c512",
+      "kind": "asset",
+      "assetId": "barrel-wooden",
+      "name": "Barrel_Wooden_4",
+      "position": [
+        7.441882680909419,
+        0.49000000953674316,
+        -5.558142183189062
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "d828ed0c-540a-4490-abed-c936d4de0455",
+      "kind": "asset",
+      "assetId": "field-outpost",
+      "name": "Outpost_1",
+      "position": [
+        6.9093515083063295,
+        -0.029999999999997362,
+        -11.375587570916059
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "7431e832-7805-4a8c-a0a6-dcb2e4fa9240",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_1",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "team-1"
+      },
+      "position": [
+        22.47894803647818,
+        -0.019999996423719864,
+        -5.711000874457431
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "8b74d2cf-5800-4ae1-9efa-ff4d3e31d692",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_2",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "bot",
+        "botTeam": 1,
+        "classId": "assault"
+      },
+      "position": [
+        6.362769976047918,
+        -0.01999999642372227,
+        5.128287999617918
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "e7fa87ec-09f7-410e-a38f-09e4bbea63bc",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_3",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "bot",
+        "botTeam": 1,
+        "classId": "assault"
+      },
+      "position": [
+        6.998684615039721,
+        0.010000003576278869,
+        -8.516197763650133
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "917f39dc-86fe-4a1a-9915-984e4db4befe",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_4",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "team-2"
+      },
+      "position": [
+        25.205571260264456,
+        -0.01999999642372114,
+        0.054226219781249085
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "ac449b4c-0283-4626-9d2a-fc0f06f8dd41",
+      "kind": "marker",
+      "markerType": "spawn-point",
+      "name": "Spawn_Point_5",
+      "markerConfig": {
+        "kind": "spawn-point",
+        "assignment": "team-2"
+      },
+      "position": [
+        18.729449216958482,
+        -0.019999996423718573,
+        -11.54822905857268
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "bounds": {
+    "mode": "auto",
+    "minX": -25.013439259234655,
+    "maxX": 54.98656074076534,
+    "minZ": -42.47456536733286,
+    "maxZ": 37.52543463266714,
+    "padding": 20
+  }
+}

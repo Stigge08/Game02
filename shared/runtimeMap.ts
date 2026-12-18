@@ -1,6 +1,7 @@
 import type { StructuralComponent } from "./structures.js";
 import { getSoldierClassDefinition } from "./soldierClasses.js";
 import { AUTHORED_ASSET_IDS } from "./authoredAssetIds.js";
+import { FIELD_LADDER_ASSET_ID, FIELD_LADDER_COMPONENTS, MAX_FIELD_LADDERS } from "./mapLadders.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 
 export const RUNTIME_MAP_FORMAT_VERSION = 1;
@@ -35,7 +36,7 @@ export type RuntimeMapEntity =
   | Readonly<{ id: string; kind: "asset"; assetId: string; name?: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; rotationConstraint: "free" | "yaw" }>
   | Readonly<{ id: string; kind: "structure"; profileId: string; name?: string; transform: RuntimeMapTransform; parentId?: string; team?: 1 | 2 | null; visualEntityId?: string; components: readonly StructuralComponent[] }>
   | Readonly<{ id: string; kind: "spawn-point"; spawn: SpawnPoint; parentId?: string }>
-  | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; name?: string; transform: RuntimeMapTransform; team?: 1 | 2 | null; parentId?: string; attachmentParentId?: string }>
+  | Readonly<{ id: string; kind: "supply"; supplyType: "ammo" | "medical"; variant: "standard" | "upgraded"; visualAsset?: "supply-locker"; name?: string; transform: RuntimeMapTransform; team?: 1 | 2 | null; parentId?: string; attachmentParentId?: string }>
   | Readonly<{ id: string; kind: "objective"; name?: string; position: readonly [number, number, number]; radius: number; occupancyHeight: number; parentId?: string }>;
 
 export type RuntimeMapDefinition = Readonly<{
@@ -63,6 +64,10 @@ function finiteVector(value: unknown): value is readonly number[] {
   return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 }
 
+function sameVector(a: readonly number[], b: readonly number[]): boolean {
+  return a.every((value, index) => value === b[index]);
+}
+
 /** Validates the shared map contract before either runtime constructs world state. */
 export function validateRuntimeMap(map: RuntimeMapDefinition): void {
   if (!map || typeof map !== "object" || Array.isArray(map) ||
@@ -78,13 +83,14 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
   if (![minX, maxX, minZ, maxZ].every(Number.isFinite) || minX >= maxX || minZ >= maxZ ||
       maxX - minX > RUNTIME_MAP_LIMITS.maxBoundsExtent || maxZ - minZ > RUNTIME_MAP_LIMITS.maxBoundsExtent ||
       [minX, maxX, minZ, maxZ].some((value) => Math.abs(value) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude)) {
-    throw new Error("Runtime map bounds are invalid.");
+    throw new Error(`Runtime map bounds are invalid. Use Playable Bounds to keep the X/Z edges within +/-${RUNTIME_MAP_LIMITS.maxCoordinateMagnitude} m, with a positive width and depth no larger than ${RUNTIME_MAP_LIMITS.maxBoundsExtent} m.`);
   }
   const botSpawnCount = map.entities.filter((entity) =>
     !!entity && typeof entity === "object" && entity.kind === "spawn-point" &&
     !!entity.spawn && entity.spawn.assignment === "bot-only").length;
   if (botSpawnCount > RUNTIME_MAP_LIMITS.maxBots) throw new Error("Runtime map exceeds the configured bot spawn limit.");
   const byId = new Map<string, RuntimeMapEntity>();
+  const ladderVisuals = new Set<string>();
   for (const entity of map.entities) {
     if (!entity || typeof entity !== "object" || Array.isArray(entity) ||
         typeof entity.kind !== "string" ||
@@ -133,7 +139,8 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
     }
     if (entity.kind === "asset" && (typeof entity.assetId !== "string" || !AUTHORED_ASSET_IDS.has(entity.assetId) ||
         !["free", "yaw"].includes(entity.rotationConstraint))) throw new Error("Runtime asset ID is invalid.");
-    if (entity.kind === "supply" && (!["ammo", "medical"].includes(entity.supplyType) || !["standard", "upgraded"].includes(entity.variant))) throw new Error("Runtime supply variant is invalid.");
+    if (entity.kind === "supply" && (!["ammo", "medical"].includes(entity.supplyType) || !["standard", "upgraded"].includes(entity.variant) ||
+        (entity.visualAsset !== undefined && entity.visualAsset !== "supply-locker"))) throw new Error("Runtime supply variant or visual asset is invalid.");
     if (entity.kind === "structure") {
       if (typeof entity.profileId !== "string" || !entity.profileId.trim() || entity.profileId.length > RUNTIME_MAP_LIMITS.maxIdLength || !Array.isArray(entity.components) ||
           entity.components.length === 0 || entity.components.length > RUNTIME_MAP_LIMITS.maxStructuralComponents) {
@@ -157,11 +164,29 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       throw new Error("Runtime objective dimensions are invalid.");
     }
   }
-  for (const entity of map.entities) {
+  for (const entity of byId.values()) {
     if (entity.parentId && !byId.has(entity.parentId)) throw new Error("Runtime map entity references a missing parent.");
     if (entity.kind === "structure" && entity.visualEntityId) {
       const visual = byId.get(entity.visualEntityId);
       if (!visual || visual.kind !== "asset") throw new Error("Structural visuals must reference an authored asset entity.");
+    }
+    if (entity.kind === "structure" && entity.profileId === FIELD_LADDER_ASSET_ID) {
+      const visual = entity.visualEntityId ? byId.get(entity.visualEntityId) : undefined;
+      if (visual?.kind !== "asset" || visual.assetId !== FIELD_LADDER_ASSET_ID || visual.rotationConstraint !== "yaw" ||
+          ladderVisuals.has(visual.id) || entity.team != null || entity.transform.scale.some((scale) => scale <= 0) ||
+          !sameVector(visual.transform.position, entity.transform.position) ||
+          !sameVector(visual.transform.rotation, entity.transform.rotation) ||
+          !sameVector(visual.transform.scale, entity.transform.scale) ||
+          entity.components.length !== FIELD_LADDER_COMPONENTS.length ||
+          !FIELD_LADDER_COMPONENTS.every((rail) => entity.components.some((component) =>
+            component.id === rail.id && component.kind === rail.kind && component.materialId === rail.materialId &&
+            component.maxIntegrity === rail.maxIntegrity && component.anchored === rail.anchored &&
+            !component.roll && !component.yaw &&
+            sameVector(component.position, rail.position) && sameVector(component.size, rail.size)))) {
+        throw new Error("Field Ladder placements must use the authored rails and an upright, positively scaled visual.");
+      }
+      ladderVisuals.add(visual.id);
+      if (ladderVisuals.size > MAX_FIELD_LADDERS) throw new Error("Map exceeds the Field Ladder placement limit.");
     }
     if (entity.kind === "supply" && entity.attachmentParentId) {
       const parent = byId.get(entity.attachmentParentId);
@@ -174,5 +199,9 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       visited.add(parentId);
       parentId = byId.get(parentId)?.parentId;
     }
+  }
+  if (map.entities.some((entity) =>
+    entity.kind === "asset" && entity.assetId === FIELD_LADDER_ASSET_ID && !ladderVisuals.has(entity.id))) {
+    throw new Error("Field Ladder visuals must have a matching authored structure.");
   }
 }
