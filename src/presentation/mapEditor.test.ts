@@ -3,6 +3,10 @@ import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
 import { createMapTerrainGeometry, createProceduralStructurePreview } from "./mapEditor.js";
 
 describe("Map Editor procedural structural assets", () => {
+  it("keeps renderer-only terrain foliage out of the placeable asset catalogue", () => {
+    expect(getMapEditorCatalog().some((entry) => entry.id === "terrain-foliage")).toBe(false);
+  });
+
   it("reconstructs the saved TEST WALL and TEST COLLAPSE ASSET without GLB files", () => {
     const wall = getMapEditorCatalog().find((entry) => entry.id === "test-wall");
     const collapse = getMapEditorCatalog().find((entry) => entry.id === "test-collapse-structure");
