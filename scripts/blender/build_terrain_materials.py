@@ -177,39 +177,10 @@ def add_physical_surface_details(material_id, rgb, height, roughness, rng, grass
     """Paint actual blade and stone silhouettes into the seamless texture maps."""
     size = rgb.shape[0]
     if material_id == "grass":
-        # Distribute blade fans across the continuous grassy surface, not at
-        # cellular crown centres. This removes the round, polka-dot turf motif.
-        if grass_coverage is not None:
-            grass_y, grass_x = np.nonzero(grass_coverage > 0.45)
-        else:
-            grass_y = grass_x = None
-        for _ in range(760):
-            if grass_x is not None and grass_x.size:
-                candidate = int(rng.integers(0, grass_x.size))
-                cx, cy = int(grass_x[candidate]), int(grass_y[candidate])
-            else:
-                cx = int(rng.integers(0, size))
-                cy = int(rng.integers(0, size))
-            count = int(rng.integers(3, 7))
-            for _blade in range(count):
-                angle = float(rng.uniform(-math.pi, math.pi))
-                length = float(rng.uniform(size * 0.015, size * 0.039))
-                direction_change = float(rng.uniform(-0.48, 0.48))
-                x1 = cx + math.cos(angle + direction_change) * length
-                y1 = cy + math.sin(angle + direction_change) * length
-                curve = float(rng.uniform(-0.18, 0.18) * length)
-                width = float(rng.uniform(1.4, 2.8))
-                palette = (
-                    (0.105, 0.185, 0.052),
-                    (0.135, 0.235, 0.065),
-                    (0.165, 0.275, 0.078),
-                    (0.195, 0.265, 0.074),
-                    (0.215, 0.225, 0.072),
-                )
-                color = np.asarray(palette[int(rng.integers(0, len(palette)))], dtype=np.float32)
-                shade = float(rng.uniform(0.88, 1.14))
-                stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width,
-                            np.clip(color * shade, 0.0, 1.0), curve=curve)
+        # Grass detail is generated as non-directional, fine-scale surface
+        # variation in build_maps. Do not stamp individual blade strokes here:
+        # their elongated silhouettes read as drawn lines in the gameplay view.
+        pass
     elif material_id in ("dirt", "rock"):
         # Individually shaded stones with varied size, orientation and mineral colour.
         count = 520 if material_id == "dirt" else 760
@@ -258,18 +229,10 @@ def build_maps(material_id, settings, size, output_dir):
         tuft_coverage = 0.78 + patch_density * 0.18
         tuft_coverage *= np.clip(0.96 + fine * 0.06, 0.90, 1.0)
 
-        # Fine directional leaf rhythm is deliberately subtle; individual blades
-        # are also stamped below so the albedo does not depend on noise alone.
-        warp = (mottling - 0.5) * 0.11 + (macro - 0.5) * 0.055
-        blade_phase = yy * 118.0 + warp * 7.0 + (elongated - 0.5) * 0.32
-        blade_rhythm = np.power(
-            np.clip((np.sin(2.0 * math.pi * blade_phase) + 1.0) * 0.5, 0.0, 1.0),
-            9.0,
-        )
-        broad_leaf = np.power(
-            np.clip((np.sin(2.0 * math.pi * (yy * 46.0 + warp * 2.5)) + 1.0) * 0.5, 0.0, 1.0),
-            4.0,
-        )
+        # Non-directional fine-scale mottling gives the turf a soft, organic
+        # grain without visible parallel streaks or individual drawn blades.
+        blade_rhythm = np.clip((fine - 0.48) * 1.8, 0.0, 1.0)
+        broad_leaf = np.clip((medium * 0.65 + mottling * 0.35 - 0.52) * 1.6, 0.0, 1.0)
         exposed_thatch = 1.0 - tuft_coverage
         dry_fleck = np.clip((grain - 0.70) * 3.2, 0.0, 1.0) * exposed_thatch
 
@@ -290,15 +253,15 @@ def build_maps(material_id, settings, size, output_dir):
             + turf_tone * tuft_coverage[..., None]
             + dry_tone[None, None, :] * dry_fleck[..., None] * 0.42
         )
-        # No circular crown highlights: keep the base turf continuous and let
-        # the overlapping blade silhouettes provide the readable grass detail.
+        # Keep the turf continuous; its detail comes from soft, non-directional
+        # colour and height variation rather than visible blade strokes.
         height = ((macro - 0.5) * 0.040 + (mottling - 0.5) * 0.018
                   + tuft_coverage * 0.030 + blade_rhythm * 0.010
                   + broad_leaf * 0.008 + (grain - 0.5) * 0.004)
         variation = 0.84 + macro * 0.22 + mottling * 0.14
         tint = np.ones((size, size, 3), dtype=np.float32)
         rough_detail = tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
-        profile = "v6-continuous-turf-overlapping-blade-detail"
+        profile = "v7-continuous-turf-soft-nondirectional-grain"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)

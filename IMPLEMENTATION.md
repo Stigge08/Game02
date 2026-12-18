@@ -1216,3 +1216,11 @@ Implemented on `feature/global-unified-spawn-system`.
 - Replaced them with continuous turf coverage shaped by overlapping periodic noise fields. Blade fans are distributed across the grassy surface rather than concentrated at circular crown centres, increasing blade coverage while retaining warm, limited thatch gaps.
 - Updated the grass profile identifier, manifest contract test and authoring documentation. Other materials, runtime shader, geometry and map data are unchanged.
 - Blender regeneration, automated tests, CI and in-game verification are pending.
+
+
+## Grass line-detail removal — 2026-12-18
+
+- Removed individually stamped elongated blade strokes from the grass material and removed the directional sine-wave leaf rhythms that could read as parallel lines.
+- Replaced those details with non-directional fine-scale noise in albedo, height and roughness, preserving continuous turf and broad colour variation without drawn line motifs.
+- Other material profiles, runtime shader, geometry and map data remain unchanged. Updated grass profile identifier, manifest test and material documentation.
+- Blender regeneration, automated tests, CI and in-game verification are pending.

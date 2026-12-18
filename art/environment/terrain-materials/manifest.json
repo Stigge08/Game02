@@ -13,7 +13,7 @@
       "roughness": "textures/grass_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "v6-continuous-turf-overlapping-blade-detail"
+      "detailProfile": "v7-continuous-turf-soft-nondirectional-grain"
     },
     {
       "id": "dirt",
