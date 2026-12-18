@@ -930,14 +930,19 @@ Implemented on `feature/global-unified-spawn-system`.
 - Automated CI and owner browser verification are pending. Do not treat debris, glass-shard, collapse or three-mode parity as verified until playtested.
 
 
-## Custom-map procedural destruction fixtures
+## Custom-map procedural destruction test map — 2026-12-18
 
-Added two Map Editor Buildings entries for isolating destruction from Blender content: **TEST WALL ASSET** (single structural wall panel) and **TEST COLLAPSE ASSET** (two wall supports with a bridging roof). Both convert directly to structural runtime entities and deliberately have no GLB visual. Automated conversion coverage checks their runtime profiles and generated fracture bricks; browser verification of chips, roof detachment and physical collapse is still pending.
+- Added two Map Editor Buildings entries for isolating destruction from Blender content: **TEST WALL ASSET** (single structural wall panel) and **TEST COLLAPSE ASSET** (two wall supports with a bridging roof). Both convert directly to structural runtime entities and deliberately have no GLB visual.
+- Added `tests/fixtures/destruction-test-map.game02map.json`, a version-6 Map Editor export-format fixture containing a spawn, TEST WALL and TEST COLLAPSE ASSET.
+- Fixed Map Editor reopen: saved procedural structural assets are rebuilt from their shared structural profiles instead of being rejected for having no GLB URL.
+- Added a Map Editor preview reconstruction test for both fixtures.
+- Added a real `GameRoom` integration test that reads the saved map JSON, parses it through `parseCustomMap`, converts it through `convertCustomMapToRuntime`, starts a server-backed Training Range room, damages the TEST WALL and destroys both TEST COLLAPSE supports. It verifies the wall's authoritative damage replication and that the roof is detached and included in the fracture message.
+- The fixture uses the exact versioned data shape emitted by `MapEditor.saveMap()`; it has not yet been created and re-saved through a live browser editor session. Owner browser save/reopen and visual debris/collapse verification remain necessary.
 
+### Runtime-map fracture impact ordering — 2026-12-18
 
-### Runtime-map fracture recovery when state patches arrive first — 2026-12-18
+- Both the authoritative brick-state patch and the fracture impact message apply updates through the same `BrickIntegrity.assign` gate, preventing duplicate debris.
+- When state arrives first, the client briefly queues the cosmetic transition so the matching fracture message can supply its impact impulse. If the message never arrives within the configured network-delay window, it falls back to spawning debris without that impulse.
+- Added tests for both callback orders, duplicate suppression and actual Rapier debris bodies/rendered instances using the TEST WALL structural profile.
 
-- Fixed the fallback path for imported-map destruction. Both the authoritative brick-state patch and the fracture impact message now apply updates through the same `BrickIntegrity.assign` gate.
-- Whichever event arrives first owns the real integrity transition and spawns destroyed-brick chips or detached-island debris. The second event observes no new transition and cannot create duplicate debris.
-- State-patch-first delivery no longer hides destroyed bricks without spawning fragments merely because the separate fracture message is late, absent or missing its transition payload. In this fallback path fragments still receive normal Rapier gravity/collision and deterministic chip velocities; impact-directed launch is used when the fracture message wins the race.
-- Added tests for both callback orders and duplicate suppression. CI and browser playtesting remain pending.
+**Verification:** Focused CI passed on commit `29928a1`: 40 tests across six destruction/runtime-map/Map Editor files, plus five selected `GameRoom` integration tests; type-check and production build passed. Browser verification of visible chips and physical collapse is still pending.
