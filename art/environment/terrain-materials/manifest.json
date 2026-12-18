@@ -7,57 +7,57 @@
     {
       "id": "grass",
       "label": "Temperate grass",
-      "tileSizeMeters": 8,
+      "tileSizeMeters": 8.0,
       "baseColor": "textures/grass_albedo.png",
       "normal": "textures/grass_normal.png",
       "roughness": "textures/grass_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "turf-patches-and-blades"
+      "detailProfile": "visible-grass-blades-tufts-and-turf-patches"
     },
     {
       "id": "dirt",
       "label": "Packed earth",
-      "tileSizeMeters": 6,
+      "tileSizeMeters": 6.0,
       "baseColor": "textures/dirt_albedo.png",
       "normal": "textures/dirt_normal.png",
       "roughness": "textures/dirt_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "earth-clods-and-grit"
+      "detailProfile": "individual-earth-clods-pebbles-and-compacted-seams"
     },
     {
       "id": "rock",
       "label": "Weathered stone",
-      "tileSizeMeters": 5,
+      "tileSizeMeters": 5.0,
       "baseColor": "textures/rock_albedo.png",
       "normal": "textures/rock_normal.png",
       "roughness": "textures/rock_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "weathered-strata-and-fractures"
+      "detailProfile": "broken-rock-strata-fractures-and-chipped-mineral-faces"
     },
     {
       "id": "sand",
       "label": "Dry sand",
-      "tileSizeMeters": 7,
+      "tileSizeMeters": 7.0,
       "baseColor": "textures/sand_albedo.png",
       "normal": "textures/sand_normal.png",
       "roughness": "textures/sand_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "wind-ripples-and-sand-grain"
+      "detailProfile": "wind-shaped-sand-ridges-secondary-ripples-and-grains"
     },
     {
       "id": "snow",
       "label": "Packed alpine snow",
-      "tileSizeMeters": 9,
+      "tileSizeMeters": 9.0,
       "baseColor": "textures/snow_albedo.png",
       "normal": "textures/snow_normal.png",
       "roughness": "textures/snow_roughness.png",
       "baseColorSpace": "srgb",
       "dataMapColorSpace": "linear",
-      "detailProfile": "wind-packed-snow-and-crystal-grain"
+      "detailProfile": "wind-sculpted-snow-drifts-compression-ridges-and-ice-grain"
     }
   ]
 }
