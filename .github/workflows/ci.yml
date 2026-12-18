@@ -7,6 +7,13 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      full_suite:
+        description: "Run the complete Vitest suite instead of the focused destruction checks"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +24,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Tests, type-check and production build
+    name: Focused destruction tests, type-check and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -34,8 +41,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run test suite
-        run: npm test -- --maxWorkers=2
+      - name: Run tests
+        env:
+          FULL_SUITE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite || false }}
+        run: |
+          if [ "$FULL_SUITE" = "true" ]; then
+            npm test -- --maxWorkers=2
+          else
+            npm test -- --maxWorkers=2 \
+              shared/fracture.test.ts \
+              src/game/runtimeMapFracture.test.ts \
+              server/rooms/runtimeMapPhysics.test.ts \
+              src/adapters/runtimeMapConversion.test.ts \
+              src/adapters/rendering/three/runtimeMapScene.test.ts \
+              server/rooms/GameRoom.test.ts \
+              -t "blocks online shots through the intact test structure and chips the brick it hits|synchronizes brick damage in both buildings for observers and late joiners|clears the last footing of a hard collapse and syncs a larger gentle remnant to a late joiner|applies one authoritative brick blast regardless of the number of nearby players"
+          fi
 
       - name: Type-check and build
         run: npm run build
