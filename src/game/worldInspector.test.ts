@@ -74,6 +74,23 @@ describe("world inspector", () => {
     visible.dispose();
   });
 
+  it("inspects a registered invisible proxy when its authored visual disables raycasting", () => {
+    const inspector = new WorldInspector();
+    const camera = new PerspectiveCamera();
+    const proxy = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ visible: false }));
+    proxy.position.z = -3;
+    inspector.register(proxy, {
+      objectId: "barrel-wood-1",
+      displayName: "Wooden Barrel",
+      materialId: "barrel-wood",
+      clonedMaterial: false,
+      allowInvisibleProxy: true,
+    });
+    inspector.setHeld(true);
+    expect(inspector.inspect(camera)?.objectId).toBe("barrel-wood-1");
+    inspector.unregister(proxy);
+  });
+
   it("inspects descendants of a registered object root and returns its diagnostics", () => {
     const inspector = new WorldInspector();
     const camera = new PerspectiveCamera();
