@@ -53,7 +53,7 @@ jobs:
               shared/fracture.test.ts \
               src/game/runtimeMapFracture.test.ts \
               server/rooms/runtimeMapPhysics.test.ts \
-    src/game/physicsSandbox.test.ts \
+              src/game/physicsSandbox.test.ts \
               src/adapters/runtimeMapConversion.test.ts \
               src/adapters/rendering/three/runtimeMapScene.test.ts \
               src/presentation/mapEditor.test.ts \
