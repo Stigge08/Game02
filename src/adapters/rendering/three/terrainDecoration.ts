@@ -49,10 +49,15 @@ async function loadPrototypes(loader: GLTFLoader): Promise<ReadonlyMap<MapTerrai
   return prototypePromise;
 }
 
-function instanceMatrix(instance: { x: number; y: number; z: number; yaw: number; scale: number; normalX: number; normalY: number; normalZ: number }): THREE.Matrix4 {
+const GRASS_GROUND_CLEARANCE = 0.08;
+
+function instanceMatrix(instance: { kind: MapTerrainDecorationKind; x: number; y: number; z: number; yaw: number; scale: number; normalX: number; normalY: number; normalZ: number }): THREE.Matrix4 {
   const up = new THREE.Vector3(0, 1, 0);
-  const position = new THREE.Vector3(instance.x, instance.y, instance.z);
   const normal = new THREE.Vector3(instance.normalX, instance.normalY, instance.normalZ).normalize();
+  const position = new THREE.Vector3(instance.x, instance.y, instance.z);
+  // Lift the whole grass tuft slightly along the terrain normal so its lower
+  // blades do not disappear into the terrain surface at shallow camera angles.
+  if (instance.kind === "grass") position.addScaledVector(normal, GRASS_GROUND_CLEARANCE);
   const alignment = new THREE.Quaternion().setFromUnitVectors(up, normal);
   const yaw = new THREE.Quaternion().setFromAxisAngle(up, instance.yaw);
   const orientation = alignment.multiply(yaw);
