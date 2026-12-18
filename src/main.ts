@@ -69,6 +69,7 @@ import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../shared/runtimeMap
 import { runtimeMapRoomKey, type RuntimeMapDefinition } from "../shared/runtimeMap.js";
 import { runtimeMapGroundColliders } from "../shared/runtimeMapGround.js";
 import { buildRuntimeMapScene, type RuntimeMapScene } from "./adapters/rendering/three/runtimeMapScene.js";
+import { BrickRenderer } from "./adapters/rendering/three/fractureRenderer.js";
 import { attachHandGrenadeModel, createBombModel, deployHeldBombModel, disposeFieldProjectile, updateBombModel, updateHeldBombModel } from "./presentation/bombModel";
 import { HeldFieldAsset, hideFieldSurface } from "./presentation/fieldAssets";
 import { BARREL_HEIGHT, BARREL_RADIUS, EXPLOSIVE_BARREL } from "../shared/barrels";
@@ -823,6 +824,7 @@ network = serverUrl
         if (runtimeMapWorld) {
           for (const update of updates) runtimeMapColliders[update.index]?.setEnabled(update.value > 0);
           const changes = runtimeMapWorld.integrity.assign(updates);
+          for (const change of changes) runtimeMapBrickRenderer?.setBrick(change.index, change.value);
           const now = performance.now();
           const impacts = recentFractureImpacts.filter((candidate) => now - candidate.at < FRACTURE_IMPACT_WINDOW_MS);
           const impact = impacts.at(-1);
@@ -1609,6 +1611,7 @@ let officialShotBlockers: THREE.Object3D[] = [];
 let runtimeMapWorld: RuntimeMapWorld | undefined;
 let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
+let runtimeMapBrickRenderer: BrickRenderer | undefined;
 let runtimeMapLoadGeneration = 0;
 let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapBarrelIndexes: number[] = [];
@@ -1907,12 +1910,7 @@ function isObjectEffectivelyVisible(object: THREE.Object3D): boolean {
 
 function syncRuntimeMapStructureVisibility(): void {
   if (!runtimeMapWorld || !runtimeMapScene) return;
-  for (const [entityId, components] of runtimeMapWorld.componentBrickIds) {
-    for (const [componentId, indexes] of components) {
-      const intact = indexes.some((index) => runtimeMapWorld!.integrity.isIntact(index));
-      runtimeMapScene.setStructuralComponentVisible(entityId, componentId, intact);
-    }
-  }
+  
   for (const supply of runtimeMapDefinition?.entities ?? []) {
     if (supply.kind !== "supply" || !supply.attachmentParentId) continue;
     const components = runtimeMapWorld.componentBrickIds.get(supply.attachmentParentId);
@@ -2033,11 +2031,15 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
   clearRuntimeMapBarrelBodies();
   if (runtimeMapDebrisIndexes.length) fractureDebris?.unregisterBricks(runtimeMapDebrisIndexes);
   runtimeMapDebrisIndexes = [];
+  runtimeMapBrickRenderer?.dispose();
+  runtimeMapBrickRenderer = undefined;
   if (!map) {
     clearRuntimeMapInspection();
     clearRuntimeMapInspection();
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
+    runtimeMapBrickRenderer?.dispose();
+    runtimeMapBrickRenderer = undefined;
     runtimeMapWorld = undefined;
     runtimeMapDefinition = undefined;
     runtimeMapMeshes.clear();
@@ -2072,6 +2074,17 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     runtimeMapScene = nextScene;
     registerRuntimeMapInspection(map, nextScene.roots);
     runtimeMapWorld = nextWorld;
+    runtimeMapBrickRenderer = new BrickRenderer(
+      scene,
+      nextWorld.bricks,
+      (materialId) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295,
+      brickRenderer?.mesh.material ?? toonMaterial(0xffffff),
+      brickRenderer?.paneMesh?.material ?? toonMaterial(0xffffff, { transparent: true, opacity: 0.42, depthWrite: false }),
+    );
+    for (const components of nextScene.structuralComponents.values()) {
+      for (const component of components.values()) component.visible = false;
+    }
+    for (const { index, value } of nextWorld.integrity.snapshot()) runtimeMapBrickRenderer.setBrick(index, value);
     for (const object of officialMapObjects) object.visible = false;
     baseBuildingArt?.setVisible(false);
     for (const target of targets) {
@@ -2149,6 +2162,8 @@ async function applyRuntimeMap(map: RuntimeMapDefinition | undefined,
     runtimeMapDebrisIndexes = [];
     runtimeMapScene?.dispose();
     runtimeMapScene = undefined;
+    runtimeMapBrickRenderer?.dispose();
+    runtimeMapBrickRenderer = undefined;
     runtimeMapWorld = undefined;
     runtimeMapDefinition = undefined;
     runtimeMapMeshes.clear();
