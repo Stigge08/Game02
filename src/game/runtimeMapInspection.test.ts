@@ -10,11 +10,11 @@ describe("runtime map structure inspection", () => {
       id: "custom-hq",
       kind: "structure",
       profileId: "radar-hq",
-      transform: { position: [0, 0, 0], rotation: [0, Math.PI / 4, 0], scale: [1, 1, 1] },
+      transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
       components: [{
         id: "front-wall",
         kind: "wall",
-        position: [0, 1, -3],
+        position: [0, 0, -3],
         size: [3, 2, 0.25],
         materialId: "material-radar-hq-lime-plaster",
         maxIntegrity: 100,
