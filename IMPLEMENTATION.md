@@ -5,7 +5,7 @@
 - Runtime map definitions now carry optional validated terrain. Playable bounds must be fully covered by the terrain footprint, preventing maps from silently extending beyond the collision surface.
 - Runtime Three.js scenes render the shared Z-major samples as an indexed terrain mesh with computed normals and a material-ID base tint. The legacy flat plane is omitted for terrain maps; maps without terrain retain it.
 - Server runtime physics installs the same samples as a Rapier static heightfield and omits runtime flat ground colliders for terrain maps. The sandbox legacy floor remains masked within the heightfield footprint.
-- Editor-to-runtime conversion and client runtime physics/map-switch integration are deliberately still pending. Deployment remains blocked. Textures, splat painting and M1 performance validation remain future work.
+- Editor-to-runtime conversion now preserves terrain and raises world-space entity anchors using bilinear height samples. Client map switching replaces the physics sandbox ground with the same Rapier heightfield and restores the legacy floor when clearing or reverting to a legacy map. Duplicate flat runtime ground colliders are skipped for terrain maps. Deployment remains blocked pending full in-game verification. Textures, splat painting and M1 performance validation remain future work.
 - Focused tests added for mesh geometry/visibility and server heightfield raycasts. CI verification is pending.
 
 ## Map Editor terrain sculpting — 2026-12-18

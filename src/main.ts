@@ -2086,6 +2086,7 @@ function clearRuntimeMapBarrelBodies(): void {
 }
 
 function clearRuntimeMap(): void {
+  physicsSandbox?.setTerrain();
   clearRuntimeMapBarrelBodies();
   runtimeMapFractureClient?.clear();
   runtimeMapFractureClient = undefined;
@@ -2155,6 +2156,7 @@ async function applyRuntimeMap(
       nextScene.dispose();
       return;
     }
+    physicsSandbox?.setTerrain(map.terrain);
     runtimeMapScene = {
       ...nextScene,
       dispose: () => {
@@ -2209,7 +2211,7 @@ async function applyRuntimeMap(
     }
     // Keep brick colliders at the start of this array because replicated brick
     // indexes address runtimeMapColliders directly.
-    for (const ground of runtimeMapGroundColliders(map.bounds)) {
+    for (const ground of map.terrain ? [] : runtimeMapGroundColliders(map.bounds)) {
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
         { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },

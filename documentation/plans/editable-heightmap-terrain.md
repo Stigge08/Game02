@@ -45,7 +45,7 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Add terrain to the editor document, runtime map definition and server validation with strict sample-count/size limits.
 - Preserve terrain through JSON save/load, runtime conversion, room identity and map switching.
 - Keep terrain optional so existing custom maps and every official map retain the old floor path.
-- Terrain-bearing maps remain blocked from deployment until client-side physics and map-switching are wired to the same runtime heightfield. Never silently render terrain while client movement treats it as flat.
+- Terrain-bearing maps remain blocked from deployment until in-game verification confirms client movement, server collision and entity placement all use the same heightfield. Never silently render terrain while client movement treats it as flat.
 
 ### 2. Editor terrain authoring
 
@@ -61,7 +61,8 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 - [x] Add an optional Rapier heightfield to the shared physics sandbox and mask the legacy floor only within its footprint; preserve the original floor for maps without terrain.
 - [x] Add server runtime heightfield collision and client runtime terrain rendering using the shared samples.
-- [ ] Carry terrain through editor-to-runtime conversion and enable client physics/map switching only after the remaining integration checks.\n- Convert the same validated terrain data into client rendering and server collision.
+- [x] Carry terrain through editor-to-runtime conversion and enable client physics/map switching with the same heightfield; restore the legacy floor when clearing or reverting to a legacy map.
+- [x] Elevate runtime assets, structures, supplies, objectives and spawn points using bilinear terrain sampling; reject entities outside the terrain footprint.\n- Convert the same validated terrain data into client rendering and server collision.
 - Use Rapier's static heightfield collider for regular terrain grids; verify constructor ordering, scale, orientation, origin offset and edge behavior against the installed package declarations and official documentation before implementation.
 - Remove or mask the old flat floor only over the terrain footprint, without duplicate coplanar collision. Keep legacy floor behavior outside/for maps without terrain.
 - Ensure movement, raycasts, shots, physics props, pickups, ladders and support checks use the terrain surface.

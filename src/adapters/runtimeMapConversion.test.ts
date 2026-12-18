@@ -10,17 +10,28 @@ const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1
 });
 
 describe("editor to runtime map conversion", () => {
-  it("blocks terrain-bearing editor maps until runtime terrain collision is available", () => {
+  it("preserves terrain and elevates runtime entity anchors to the sampled ground height", () => {
     const map = createEmptyMap("Terrain draft");
     map.objects.push(spawn("player"));
     map.terrain = {
       originX: -25, originZ: -25, width: 50, depth: 50,
       resolutionX: 2, resolutionZ: 2, heights: [0, 0, 0, 0], materialId: "grass",
     };
-    expect(() => convertCustomMapToRuntime(map, "training-range"))
-      .toThrow("terrain rendering and authoritative collision are not enabled yet");
+    map.terrain = { ...map.terrain!, heights: [2, 2, 2, 2] };
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    expect(runtime.terrain).toEqual(map.terrain);
+    expect(runtime.entities.find((entity) => entity.kind === "spawn-point"))
+      .toMatchObject({ kind: "spawn-point", spawn: { position: { x: 0, y: 2, z: 0 } } });
     expect(evaluateMapPlayability(map).find((mode) => mode.id === "training-range"))
-      .toMatchObject({ compatible: false, missingRequirements: [expect.stringContaining("terrain rendering and authoritative collision")] });
+      .toMatchObject({ compatible: true, missingRequirements: [] });
+  });
+
+  it("rejects runtime entities outside the terrain footprint instead of inventing a ground height", () => {
+    const map = createEmptyMap("Out-of-footprint entity");
+    map.objects.push({ ...spawn("player"), position: [40, 0, 0] });
+    map.terrain = { originX: -25, originZ: -25, width: 50, depth: 50, resolutionX: 2, resolutionZ: 2,
+      heights: [0, 0, 0, 0], materialId: "grass" };
+    expect(() => convertCustomMapToRuntime(map, "training-range")).toThrow(/outside the authored terrain footprint/);
   });
 
   it("reports runtime blockers even when the map has the required markers", () => {
