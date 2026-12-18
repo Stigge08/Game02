@@ -91,6 +91,7 @@ function convertObject(
       id: object.id,
       kind: "asset",
       assetId: object.assetId!,
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
       transform,
       parentId: object.parentId,
       team,
@@ -102,6 +103,7 @@ function convertObject(
       id: object.id + ":structure",
       kind: "structure",
       profileId: profile.id,
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
       transform: {
         position: [...object.position],
         rotation: [0, object.rotation[1], 0],
@@ -125,6 +127,7 @@ function convertObject(
       id: object.id,
       kind: "structure",
       profileId: group.profileId,
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
       transform: {
         position: [...object.position],
         rotation: [0, object.rotation[1], 0],
@@ -164,6 +167,7 @@ function convertObject(
       id: object.id,
       kind: "supply",
       supplyType: type === "ammo-crate" ? "ammo" : "medical",
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
       variant: config.variant,
       transform: { position: [...object.position], rotation: [...object.rotation], scale: [...object.scale] },
       team: resolveMapObjectTeam(objects, object.id),
@@ -175,6 +179,7 @@ function convertObject(
     return {
       id: object.id,
       kind: "objective",
+      ...(object.name?.trim() ? { name: object.name.trim() } : {}),
       position: [...object.position],
       radius: config.radius,
       occupancyHeight: config.occupancyHeight,
