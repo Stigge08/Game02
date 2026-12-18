@@ -60,7 +60,7 @@ describe("runtime map fracture event ordering", () => {
   });
 
   it("spawns destroyed chips only once when the fracture message arrives first", () => {
-    const { bricks, integrity, debrisIndexes, index } = fixture();
+    const { integrity, debrisIndexes, index } = fixture();
     const messageFirst = applyRuntimeMapFractureUpdate(integrity,
       [{ index, value: 0 }],
       integrity.adjacency, debrisIndexes, new Set());
