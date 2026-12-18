@@ -434,7 +434,10 @@ export class MapEditor {
     sculpt.disabled = !terrain;
     paint.disabled = !terrain;
     const material = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]");
-    if (material && terrain && !this.terrainPaintActive) material.value = terrain.materialId;
+    if (material && terrain) {
+      if (!this.terrainPaintActive) material.value = terrain.materialId;
+      material.disabled = !!terrain.materialWeights && !this.terrainPaintActive;
+    }
     const width = this.root.querySelector<HTMLInputElement>("[data-terrain-width]");
     const depth = this.root.querySelector<HTMLInputElement>("[data-terrain-depth]");
     const resolution = this.root.querySelector<HTMLSelectElement>("[data-terrain-resolution]");
@@ -481,10 +484,13 @@ export class MapEditor {
   private resetTerrainHeights(): void {
     const terrain = this.map.terrain;
     if (!terrain) return;
-    this.map.terrain = createFlatMapTerrain(
+    const resetTerrain = createFlatMapTerrain(
       { originX: terrain.originX, originZ: terrain.originZ, width: terrain.width, depth: terrain.depth },
       { resolutionX: terrain.resolutionX, resolutionZ: terrain.resolutionZ, elevation: 0, materialId: terrain.materialId },
     );
+    this.map.terrain = terrain.materialWeights
+      ? { ...resetTerrain, materialWeights: [...terrain.materialWeights] }
+      : resetTerrain;
     this.setTerrainBrushActive(false);
     this.updateTerrainVisuals();
     this.refreshTerrainPanel();
