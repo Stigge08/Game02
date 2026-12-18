@@ -1,3 +1,11 @@
+## Shared terrain albedo texture integration — 2026-12-18
+
+- Added a Vite-backed browser asset loader for the five generated albedo PNGs. Each texture is loaded lazily, cached once per browser session, configured for sRGB sampling and repeat tiling, and shared across terrain material instances.
+- Updated the shared editor/runtime terrain shader to blend the real albedo maps per pixel using the existing splat weights. Sampling uses world-space XZ coordinates and the manifest's per-material tile size, so terrain texture scale is stable across terrain resolutions and map dimensions.
+- Preserved the palette colours as a fallback while assets load or if a texture is unavailable. Existing map files and painted material weights are unchanged.
+- Shared albedo textures are not disposed with individual map scenes; per-material splat textures and materials continue to be disposed through the existing lifecycle.
+- This is albedo integration only. Normal-map and roughness-map blending plus actual M1 frame-time profiling remain outstanding. Automated checks and owner browser verification have not yet been run for this increment.
+
 ## Map Editor terrain shader UV declaration fix — 2026-12-18
 
 - Fixed terrain shader compilation by removing the duplicate `attribute vec2 uv;` declaration from the custom vertex-shader injection. Three.js already declares the geometry UV attribute for this material configuration; the terrain shader now only adds its own varying and copies the existing UV into it.

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MAP_TERRAIN_MATERIALS, type MapTerrainData } from "../../../../shared/mapTerrain.js";
+import { loadTerrainAlbedoTextures, TERRAIN_ALBEDO_TILE_SIZE_METERS } from "./terrainMaterialLibrary.js";
 
 const TERRAIN_PALETTE = [0x788b55, 0x806447, 0x777a78, 0xb9a477, 0xd7e0e5] as const;
 type TerrainMaterial = THREE.MeshToonMaterial | THREE.MeshStandardMaterial;
@@ -76,6 +77,9 @@ export function createTerrainSplatMaterial(
     shader.uniforms.terrainSplatExtra = { value: material.userData.terrainSplatExtra };
     TERRAIN_PALETTE.forEach((hex, index) => {
       shader.uniforms[`terrainMaterialColor${index}`] = { value: new THREE.Color(hex) };
+      shader.uniforms[`terrainAlbedo${index}`] = { value: null };
+      shader.uniforms[`terrainAlbedoReady${index}`] = { value: 0 };
+      shader.uniforms[`terrainAlbedoTileSize${index}`] = { value: TERRAIN_ALBEDO_TILE_SIZE_METERS[MAP_TERRAIN_MATERIALS[index]!] };
     });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vTerrainMaterialUv;")
@@ -84,7 +88,13 @@ export function createTerrainSplatMaterial(
       "uniform sampler2D terrainSplatMap;",
       "uniform sampler2D terrainSplatExtra;",
       "varying vec2 vTerrainMaterialUv;",
-      ...TERRAIN_PALETTE.map((_hex, index) => `uniform vec3 terrainMaterialColor${index};`),
+      "varying vec3 vTerrainWorldPosition;",
+      ...TERRAIN_PALETTE.flatMap((_hex, index) => [
+        `uniform vec3 terrainMaterialColor${index};`,
+        `uniform sampler2D terrainAlbedo${index};`,
+        `uniform float terrainAlbedoReady${index};`,
+        `uniform float terrainAlbedoTileSize${index};`,
+      ]),
     ].join("\n");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + fragmentUniforms)
@@ -92,14 +102,30 @@ export function createTerrainSplatMaterial(
         vec4 terrainWeights = texture2D(terrainSplatMap, vTerrainMaterialUv);
         float terrainWeight4 = texture2D(terrainSplatExtra, vTerrainMaterialUv).r;
         float terrainWeightSum = dot(terrainWeights, vec4(1.0)) + terrainWeight4;
+        vec2 terrainWorldUv = vTerrainWorldPosition.xz;
+        vec3 terrainColor0 = terrainAlbedoReady0 > 0.5 ? texture2D(terrainAlbedo0, terrainWorldUv / terrainAlbedoTileSize0).rgb : terrainMaterialColor0;
+        vec3 terrainColor1 = terrainAlbedoReady1 > 0.5 ? texture2D(terrainAlbedo1, terrainWorldUv / terrainAlbedoTileSize1).rgb : terrainMaterialColor1;
+        vec3 terrainColor2 = terrainAlbedoReady2 > 0.5 ? texture2D(terrainAlbedo2, terrainWorldUv / terrainAlbedoTileSize2).rgb : terrainMaterialColor2;
+        vec3 terrainColor3 = terrainAlbedoReady3 > 0.5 ? texture2D(terrainAlbedo3, terrainWorldUv / terrainAlbedoTileSize3).rgb : terrainMaterialColor3;
+        vec3 terrainColor4 = terrainAlbedoReady4 > 0.5 ? texture2D(terrainAlbedo4, terrainWorldUv / terrainAlbedoTileSize4).rgb : terrainMaterialColor4;
         vec3 terrainBlendedColor =
-          terrainMaterialColor0 * terrainWeights.r +
-          terrainMaterialColor1 * terrainWeights.g +
-          terrainMaterialColor2 * terrainWeights.b +
-          terrainMaterialColor3 * terrainWeights.a +
-          terrainMaterialColor4 * terrainWeight4;
-        diffuseColor.rgb = terrainWeightSum > 0.0001 ? terrainBlendedColor / terrainWeightSum : terrainMaterialColor0;`);
+          terrainColor0 * terrainWeights.r +
+          terrainColor1 * terrainWeights.g +
+          terrainColor2 * terrainWeights.b +
+          terrainColor3 * terrainWeights.a +
+          terrainColor4 * terrainWeight4;
+        diffuseColor.rgb = terrainWeightSum > 0.0001 ? terrainBlendedColor / terrainWeightSum : terrainColor0;`);
     material.userData.terrainSplatShader = shader as unknown as { uniforms: Record<string, { value: unknown }> };
+    void loadTerrainAlbedoTextures().then((textures) => {
+      const activeShader = material.userData.terrainSplatShader as { uniforms: Record<string, { value: unknown }> } | undefined;
+      if (!activeShader || material.userData.terrainDisposed) return;
+      textures.forEach((texture, index) => {
+        activeShader.uniforms[`terrainAlbedo${index}`].value = texture;
+        activeShader.uniforms[`terrainAlbedoReady${index}`].value = 1;
+      });
+    }).catch((error: unknown) => {
+      console.warn("Terrain albedo library unavailable; retaining palette terrain materials.", error);
+    });
   };
   material.customProgramCacheKey = () => "game02-terrain-splat-v1-" + style;
   return material;
@@ -107,6 +133,7 @@ export function createTerrainSplatMaterial(
 
 /** Releases GPU resources owned by a terrain material. */
 export function disposeTerrainSplatMaterial(material: THREE.Material): void {
+  material.userData.terrainDisposed = true;
   const textures = material.userData.terrainSplatTextures as THREE.Texture[] | undefined;
   textures?.forEach((texture) => texture.dispose());
   delete material.userData.terrainSplatTextures;

@@ -42,8 +42,15 @@ existing per-sample blend weights. Texture paths and material appearance are an 
 library concern, not map-authored data, so changing a texture set will not invalidate
 or rewrite saved maps.
 
-The manifest is intentionally independent of the current palette shader. The palette
-renderer remains the fallback until a later implementation adds shared browser loading,
-PBR texture blending and explicit disposal on map/session changes. That integration
-must preserve the editor/runtime shared adapter, official/custom map parity, and the
-M1 60 FPS target. No terrain rendering behavior changes in this asset-authoring step.
+The browser now loads the five sRGB albedo maps through a shared Vite asset module. The
+textures are cached once per browser session and reused by both the Map Editor and runtime
+because both create their terrain material through the same adapter. The shader blends
+albedo per pixel using the existing splat weights and samples each texture in world-space
+metres using the manifest tile size. If an asset fails to load, the existing palette remains
+visible. Shared albedo textures are intentionally not disposed by an individual map scene;
+per-map splat textures and materials retain their existing disposal path.
+
+This is the first runtime texture-integration slice, not the complete PBR pass: tangent-space
+normal and roughness blending, anisotropy/device calibration and M1 frame-time profiling
+remain outstanding. Saved maps are unchanged because material IDs, tile sizes and texture
+paths remain asset-library concerns.
