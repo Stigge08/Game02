@@ -448,8 +448,17 @@ export class BrickIntegrity {
 
     const supported = new Set<number>();
     const supportQueue: number[] = [];
+    // Panes are non-load-bearing, but remain attached while any adjacent structural
+    // support (such as a sill) is intact. They never enter the structural support queue.
     for (const index of candidates) {
-      if (!this.bricks[index].grounded || this.values[index] <= 0) continue;
+      if (this.values[index] <= 0) continue;
+      if (this.bricks[index].kind === "pane") {
+        if (this.adjacency[index].some((neighbor) =>
+          this.values[neighbor] > 0 && this.bricks[neighbor].kind !== "pane",
+        )) supported.add(index);
+        continue;
+      }
+      if (!this.bricks[index].grounded) continue;
       supported.add(index);
       supportQueue.push(index);
     }
