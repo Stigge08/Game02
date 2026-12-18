@@ -542,8 +542,19 @@ describe("game room", () => {
         direction: { x: 0, y: 0, z: -1 },
       };
       for (let shotIndex = 0; shotIndex < 12 && local.bricks.isIntact(wallBrick!.index); shotIndex += 1) {
+        const launchesBefore = shotEffects.filter(({ kind }) => kind === "firearm-launch").length;
+        const impactsBefore = shotEffects.filter(({ kind }) => kind === "firearm").length;
         host.send(MESSAGES.shot, shot);
-        await wait(200);
+        await expect.poll(() => shotEffects.filter(({ kind }) => kind === "firearm-launch").length)
+          .toBe(launchesBefore + 1);
+        // Advance the authoritative projectile simulation deterministically in this room test.
+        for (let step = 0; step < 30 &&
+          shotEffects.filter(({ kind }) => kind === "firearm").length === impactsBefore; step += 1) {
+          local["stepFirearmProjectiles"](1 / 60);
+        }
+        await expect.poll(() => shotEffects.filter(({ kind }) => kind === "firearm").length)
+          .toBeGreaterThan(impactsBefore);
+        await wait(150);
       }
       expect(shotEffects.some(({ kind }) => kind === "firearm-launch")).toBe(true);
       expect(local.bricks.isIntact(wallBrick!.index)).toBe(false);
