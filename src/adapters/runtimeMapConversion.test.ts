@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "./runtimeMapConversion.js";
+import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 
 const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1"): MapObjectData => ({
   id, kind: "marker", markerType: "spawn-point", markerConfig: { kind: "spawn-point", assignment },
@@ -43,6 +44,24 @@ describe("editor to runtime map conversion", () => {
 
     expect(structure).toMatchObject({ kind: "structure", team: null });
     expect(visual).toMatchObject({ kind: "asset", team: null });
+  });
+
+  it("keeps an authored HQ standing after a single brick is destroyed in Training Range", () => {
+    const map = createEmptyMap("Single-hit structure test");
+    map.objects.push(
+      spawn("range-spawn"),
+      { id: "range-hq", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(1),
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    const world = buildRuntimeMapWorld(runtime);
+    const footing = world.bricks.find((brick) => brick.grounded && brick.kind !== "pane")!;
+
+    const changes = world.integrity.applyDamages([{ index: footing.index, damage: footing.maxIntegrity }]);
+
+    expect(changes.some(({ index, value }) => index === footing.index && value === 0)).toBe(true);
+    expect(world.integrity.intactCount).toBeGreaterThan(world.bricks.length * 0.75);
   });
 
   it("converts team-owned structural groups and preserves upright yaw", () => {
