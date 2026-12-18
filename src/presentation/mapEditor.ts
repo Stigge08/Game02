@@ -5,6 +5,7 @@ import { ASSET_CATALOG, getAssetVariantGroup, getMapEditorCatalog, type AssetCat
 import { createEmptyMap, defaultMarkerConfig, fieldLadderPlacementWarning, parseCustomMap, requiresYawOnlyRotation, resolveMapObjectTeam, type CustomMapData, type MapObjectData, type GameplayMarkerType, type MapMarkerConfig, type StructureAttachment, type MapTeamOwner } from "./mapEditorData.js";
 import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
 import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
+import { DEFAULT_PROCEDURAL_MAP_SETTINGS, generateProceduralMap, type ProceduralMapSettings } from "./proceduralMapGenerator.js";
 import { SOLDIER_CLASSES } from "../../shared/soldierClasses.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from "./mapEditorSelection.js";
@@ -117,6 +118,7 @@ export class MapEditor {
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
   private saveFileHandle?: MapSaveFileHandle;
+  private lastGeneration?: { settings: ProceduralMapSettings; seed: string };
   private savedSnapshot = "";
   private historyCurrent?: MapEditorHistoryState;
   private readonly undoHistory: MapEditorHistoryState[] = [];
@@ -135,7 +137,7 @@ export class MapEditor {
         '<div class="map-editor-brand"><span class="map-editor-mark">M</span><div><strong>MAP EDITOR</strong><small>LOCAL CUSTOM MAP</small></div></div>' +
         '<label class="map-editor-map-name">MAP NAME <input data-map-name value="Untitled Map" maxlength="64"></label>' +
         '<div class="map-editor-actions">' +
-          '<button type="button" data-action="new">NEW</button><button type="button" data-action="open">OPEN</button>' +
+          '<button type="button" data-action="generate" class="is-primary">GENERATE MAP</button><button type="button" data-action="new">NEW</button><button type="button" data-action="open">OPEN</button>' +
           '<button type="button" data-action="save" class="is-primary">SAVE MAP</button><button type="button" data-action="undo" disabled title="Undo (Ctrl+Z)">UNDO</button><button type="button" data-action="redo" disabled title="Redo (Ctrl+Y)">REDO</button><span class="map-editor-separator"></span>' +
           '<button type="button" data-action="close">CLOSE EDITOR</button>' +
         '</div>' +
@@ -197,7 +199,24 @@ export class MapEditor {
         '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP PLAYABILITY CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
         '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Save drafts at any time. To playtest, save the JSON and use Import Custom Map JSON in Deploy. For official maps, copy an approved export to maps/official/, restart the server, and reload Deploy.</p></section></div>' +
       '</section>' +
-      '<input data-file-input type="file" accept=".json,application/json" hidden>';
+      '<input data-file-input type="file" accept=".json,application/json" hidden>' +
+      '<dialog class="map-editor-generator-dialog" data-generator-dialog aria-labelledby="generator-title">' +
+        '<form data-generator-form>' +
+          '<header><div><strong id="generator-title">GENERATE MAP</strong><small>CREATE A NEW EDITABLE MAP</small></div><button type="button" data-generator-cancel aria-label="Close">×</button></header>' +
+          '<div class="map-editor-generator-fields">' +
+            '<label>GAME MODE<select name="mode"><option value="training-range">Training Range</option><option value="checkpoint">Checkpoint</option><option value="base-destruction">Base Destruction</option></select></label>' +
+            '<label>PLANNED PLAYERS<input name="plannedPlayers" type="number" min="2" max="64" step="1" value="8" required></label>' +
+            '<label>MAP SIZE<select name="size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>' +
+            '<label>BUILDING DENSITY<select name="buildingDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
+            '<label>COVER DENSITY<select name="coverDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
+            '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
+            '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
+            '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat (current support)</option></select></label>' +
+          '</div>' +
+          '<p data-generator-status role="status">The same settings and seed always generate the same layout.</p>' +
+          '<footer><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
+        '</form>' +
+      '</dialog>';
     document.body.append(this.root);
     this.canvas = this.root.querySelector(".map-editor-viewport canvas")!;
     this.canvas.tabIndex = 0;
@@ -1643,6 +1662,55 @@ export class MapEditor {
     this.refreshStatus();
   }
 
+  private openGeneratorDialog(): void {
+    const dialog = this.root.querySelector<HTMLDialogElement>("[data-generator-dialog]")!;
+    const form = dialog.querySelector<HTMLFormElement>("[data-generator-form]")!;
+    const values = this.lastGeneration;
+    (form.elements.namedItem("mode") as HTMLSelectElement).value = values?.settings.mode ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.mode;
+    (form.elements.namedItem("plannedPlayers") as HTMLInputElement).value = String(values?.settings.plannedPlayers ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.plannedPlayers);
+    (form.elements.namedItem("size") as HTMLSelectElement).value = values?.settings.size ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.size;
+    (form.elements.namedItem("buildingDensity") as HTMLSelectElement).value = values?.settings.buildingDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.buildingDensity;
+    (form.elements.namedItem("coverDensity") as HTMLSelectElement).value = values?.settings.coverDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.coverDensity;
+    (form.elements.namedItem("teamLayout") as HTMLSelectElement).value = values?.settings.teamLayout ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.teamLayout;
+    (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = "flat";
+    (form.elements.namedItem("seed") as HTMLInputElement).value = values?.seed ?? crypto.randomUUID().slice(0, 8);
+    dialog.querySelector<HTMLElement>("[data-generator-status]")!.textContent = "The same settings and seed always generate the same layout.";
+    dialog.showModal();
+  }
+
+  private async generateMapFromDialog(): Promise<void> {
+    const dialog = this.root.querySelector<HTMLDialogElement>("[data-generator-dialog]")!;
+    const form = dialog.querySelector<HTMLFormElement>("[data-generator-form]")!;
+    const formData = new FormData(form);
+    const value = (name: string): string => String(formData.get(name) ?? "");
+    const settings: ProceduralMapSettings = {
+      mode: value("mode") as ProceduralMapSettings["mode"],
+      plannedPlayers: Number(value("plannedPlayers")),
+      size: value("size") as ProceduralMapSettings["size"],
+      buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
+      coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
+      teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
+      terrainStyle: "flat",
+    };
+    const seed = value("seed").trim();
+    const status = dialog.querySelector<HTMLElement>("[data-generator-status]")!;
+    try {
+      const result = generateProceduralMap(settings, seed, getMapEditorCatalog());
+      const validated = parseCustomMap(JSON.parse(JSON.stringify(result.map)));
+      if (this.getMapSnapshot() !== this.savedSnapshot &&
+          !window.confirm("Generating a map will replace the current unsaved layout. Continue?")) return;
+      this.lastGeneration = { settings: { ...settings }, seed };
+      validated.name = "Generated " + settings.mode.replaceAll("-", " ") + " · " + seed.slice(0, 18);
+      dialog.close();
+      const generatedFile = new File([JSON.stringify(validated)], "generated-map.game02map.json", { type: "application/json" });
+      await this.loadMapFile(generatedFile);
+      this.setStatus("GENERATED " + settings.mode.toUpperCase() + " · SEED " + seed + " · " +
+        result.summary.buildings + " BUILDINGS · " + result.summary.props + " PROPS");
+    } catch (error) {
+      status.textContent = String(error);
+    }
+  }
+
   private bind(): void {
     this.root.querySelectorAll<HTMLButtonElement>("[data-collapse-toggle]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -1664,6 +1732,10 @@ export class MapEditor {
     });
     this.root.querySelector('[data-action="close"]')!.addEventListener("click", () => this.requestClose());
     this.root.querySelector('[data-action="save"]')!.addEventListener("click", () => this.saveMap());
+    this.root.querySelector('[data-action="generate"]')!.addEventListener("click", () => this.openGeneratorDialog());
+    const generatorDialog = this.root.querySelector<HTMLDialogElement>("[data-generator-dialog]")!;
+    for (const button of generatorDialog.querySelectorAll<HTMLButtonElement>("[data-generator-cancel]")) button.addEventListener("click", () => generatorDialog.close(), { signal: this.abort.signal });
+    generatorDialog.querySelector<HTMLFormElement>("[data-generator-form]")!.addEventListener("submit", (event) => { event.preventDefault(); void this.generateMapFromDialog(); }, { signal: this.abort.signal });
     this.root.querySelector('[data-action="undo"]')!.addEventListener("click", () => this.undo());
     this.root.querySelector('[data-action="redo"]')!.addEventListener("click", () => this.redo());
     this.root.querySelector('[data-action="new"]')!.addEventListener("click", () => {
