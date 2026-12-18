@@ -28,6 +28,23 @@ describe("editor to runtime map conversion", () => {
     });
   });
 
+  it("keeps Training Range structure groups neutral regardless of editor team defaults", () => {
+    const map = createEmptyMap("Neutral structure test");
+    map.objects.push(
+      spawn("range-spawn"),
+      { id: "range-hq", kind: "structure-group", assetId: "radar-hq",
+        structureGroup: createStructureGroupData(1), teamOwner: 1,
+        position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    );
+
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    const structure = runtime.entities.find((entity) => entity.kind === "structure");
+    const visual = runtime.entities.find((entity) => entity.id === "range-hq:visual");
+
+    expect(structure).toMatchObject({ kind: "structure", team: null });
+    expect(visual).toMatchObject({ kind: "asset", team: null });
+  });
+
   it("converts team-owned structural groups and preserves upright yaw", () => {
     const map = createEmptyMap("Base conversion");
     map.objects.push(
