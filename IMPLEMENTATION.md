@@ -1294,3 +1294,10 @@ Implemented on `feature/global-unified-spawn-system`.
 
 - Darkened the Blender-authored boulder material from light grey to a natural medium-dark stone grey and reduced the brightness/range of vertex-colour modulation. This prevents the three-rock cluster from reading as white under the runtime toon lighting while preserving its accepted silhouette, surface detail, placement and shadows.
 - Regenerate the local editable source and runtime GLB with `npm run terrain:foliage`, then inspect the rocks in-game under daylight and shadow. Blender export and visual verification have not been run for this source-only change.
+
+## Terrain bush silhouette and foliage colour revision — 2026-12-19
+
+- Replaced the sparse, outward-fanning twig-and-leaf silhouette with a compact, rounded shrub crown made from 260 overlapping faceted leaves. A restrained woody framework remains mostly inside the foliage so the plant reads as a bush rather than a bare plant.
+- Added separate Blender material slots for deep forest green, natural green, olive, yellow-green and muted bronze leaves, plus dark woody stems. Colour distribution is weighted toward natural greens, with smaller warm/earthy accents; no flowers or flower-like clusters are generated.
+- Preserved the `terrain-bush` object name, GLB loader contract, instanced runtime path, deterministic placement, shadows, grass and rock source geometry. Regenerate the local editable source and runtime GLB with `npm run terrain:foliage`.
+- Blender generation, automated checks and in-game appearance have not been verified here; inspect the shrub at close and normal gameplay distances after regeneration.
