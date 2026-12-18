@@ -1,0 +1,141 @@
+export const MAP_TERRAIN_LIMITS = Object.freeze({
+  minResolution: 2,
+  maxResolution: 257,
+  maxSamples: 66_049,
+  maxFootprintExtent: 10_000,
+  maxCoordinateMagnitude: 10_000,
+  maxElevationMagnitude: 500,
+});
+
+export const MAP_TERRAIN_MATERIALS = ["grass", "dirt", "rock", "sand", "snow"] as const;
+export type MapTerrainMaterialId = typeof MAP_TERRAIN_MATERIALS[number];
+
+/**
+ * Engine-neutral authored heightfield. Heights are world-space metres, stored
+ * as Z-major rows with X changing fastest: heights[z * resolutionX + x].
+ * The footprint is independent from the map's playable X/Z bounds.
+ */
+export type MapTerrainData = Readonly<{
+  originX: number;
+  originZ: number;
+  width: number;
+  depth: number;
+  resolutionX: number;
+  resolutionZ: number;
+  heights: readonly number[];
+  materialId: MapTerrainMaterialId;
+}>;
+
+export type MapTerrainFootprint = Readonly<{
+  originX: number;
+  originZ: number;
+  width: number;
+  depth: number;
+}>;
+
+export function createFlatMapTerrain(
+  footprint: MapTerrainFootprint,
+  options: Readonly<{
+    resolutionX?: number;
+    resolutionZ?: number;
+    elevation?: number;
+    materialId?: MapTerrainMaterialId;
+  }> = {},
+): MapTerrainData {
+  const resolutionX = options.resolutionX ?? 33;
+  const resolutionZ = options.resolutionZ ?? 33;
+  const elevation = options.elevation ?? 0;
+  const terrain: MapTerrainData = {
+    ...footprint,
+    resolutionX,
+    resolutionZ,
+    heights: Array.from({ length: resolutionX * resolutionZ }, () => elevation),
+    materialId: options.materialId ?? "grass",
+  };
+  return validateMapTerrain(terrain);
+}
+
+/** Validates and clones untrusted map terrain before it reaches rendering or physics. */
+export function validateMapTerrain(value: unknown): MapTerrainData {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Map terrain must be an object.");
+  }
+  const candidate = value as Record<string, unknown>;
+  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights, materialId } = candidate;
+  if (![originX, originZ, width, depth].every((part) => typeof part === "number" && Number.isFinite(part)) ||
+      (originX as number) < -MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
+      (originZ as number) < -MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
+      (originX as number) + (width as number) > MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
+      (originZ as number) + (depth as number) > MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
+      (originX as number) > MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
+      (originZ as number) > MAP_TERRAIN_LIMITS.maxCoordinateMagnitude ||
+      (width as number) <= 0 || (depth as number) <= 0 ||
+      (width as number) > MAP_TERRAIN_LIMITS.maxFootprintExtent ||
+      (depth as number) > MAP_TERRAIN_LIMITS.maxFootprintExtent) {
+    throw new Error("Map terrain footprint is invalid or exceeds the supported world limits.");
+  }
+  if (!Number.isInteger(resolutionX) || !Number.isInteger(resolutionZ) ||
+      (resolutionX as number) < MAP_TERRAIN_LIMITS.minResolution ||
+      (resolutionZ as number) < MAP_TERRAIN_LIMITS.minResolution ||
+      (resolutionX as number) > MAP_TERRAIN_LIMITS.maxResolution ||
+      (resolutionZ as number) > MAP_TERRAIN_LIMITS.maxResolution ||
+      (resolutionX as number) * (resolutionZ as number) > MAP_TERRAIN_LIMITS.maxSamples) {
+    throw new Error("Map terrain resolution is invalid or exceeds the supported sample limit.");
+  }
+  if (!Array.isArray(heights) || heights.length !== (resolutionX as number) * (resolutionZ as number) ||
+      heights.some((height) => typeof height !== "number" || !Number.isFinite(height) ||
+        Math.abs(height) > MAP_TERRAIN_LIMITS.maxElevationMagnitude)) {
+    throw new Error("Map terrain height samples are invalid or exceed the supported elevation range.");
+  }
+  if (!MAP_TERRAIN_MATERIALS.includes(materialId as MapTerrainMaterialId)) {
+    throw new Error("Map terrain material is unsupported.");
+  }
+  return {
+    originX: originX as number,
+    originZ: originZ as number,
+    width: width as number,
+    depth: depth as number,
+    resolutionX: resolutionX as number,
+    resolutionZ: resolutionZ as number,
+    heights: [...heights] as number[],
+    materialId: materialId as MapTerrainMaterialId,
+  };
+}
+
+/**
+ * Samples the regular grid with bilinear interpolation. Returns undefined
+ * outside the terrain footprint so callers cannot accidentally clamp actors
+ * onto an unrelated edge.
+ */
+export function sampleMapTerrainHeight(
+  terrain: MapTerrainData,
+  x: number,
+  z: number,
+): number | undefined {
+  if (!Number.isFinite(x) || !Number.isFinite(z) ||
+      x < terrain.originX || x > terrain.originX + terrain.width ||
+      z < terrain.originZ || z > terrain.originZ + terrain.depth) return undefined;
+
+  const gridX = ((x - terrain.originX) / terrain.width) * (terrain.resolutionX - 1);
+  const gridZ = ((z - terrain.originZ) / terrain.depth) * (terrain.resolutionZ - 1);
+  const x0 = Math.min(Math.floor(gridX), terrain.resolutionX - 2);
+  const z0 = Math.min(Math.floor(gridZ), terrain.resolutionZ - 2);
+  const tx = gridX - x0;
+  const tz = gridZ - z0;
+  const at = (sampleX: number, sampleZ: number): number =>
+    terrain.heights[sampleZ * terrain.resolutionX + sampleX];
+  const near = at(x0, z0) * (1 - tx) + at(x0 + 1, z0) * tx;
+  const far = at(x0, z0 + 1) * (1 - tx) + at(x0 + 1, z0 + 1) * tx;
+  return near * (1 - tz) + far * tz;
+}
+
+/** Rapier's 3D heightfield expects column-major samples (Z varies fastest). */
+export function mapTerrainHeightsForRapier(terrain: MapTerrainData): Float32Array {
+  const ordered = new Float32Array(terrain.heights.length);
+  for (let x = 0; x < terrain.resolutionX; x++) {
+    for (let z = 0; z < terrain.resolutionZ; z++) {
+      ordered[x * terrain.resolutionZ + z] = terrain.heights[z * terrain.resolutionX + x];
+    }
+  }
+  return ordered;
+}
