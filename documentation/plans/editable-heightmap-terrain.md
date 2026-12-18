@@ -87,6 +87,13 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 - Place assets by sampling terrain height and slope; avoid placing structural buildings on unsafe slopes unless a later foundation/flattening tool is implemented.
 - Keep generated maps as ordinary editable Map Editor documents and persist generation settings/seed.
 
+### 6. Terrain surface decoration
+
+- [x] Generate deterministic, terrain-derived placement points for grass clumps, rock clusters and bushes. Placement follows local terrain normals, respects material blend weights and slope limits, and avoids authored object/marker clearance zones.
+- [x] Render the same generated layout in the Map Editor preview and custom-map runtime using instanced meshes; decorations are client-side presentation only and do not create physics colliders or saved map entities.
+- [ ] Generate and commit the editable Blender source scene and runtime GLB using `npm run terrain:foliage`; inspect the exported silhouettes and materials in-game.
+- [ ] Profile instance counts and frame time on the M1 MacBook at close and normal gameplay distances; tune density only from measured results.
+
 ## Acceptance criteria
 
 - Versions 1–6 load and preserve current flat-ground behavior.
@@ -105,6 +112,6 @@ Keep the contract engine-neutral in shared/. Add shared helpers for validation, 
 
 - Voxel caves or overhangs; heightfields cannot represent multiple surfaces at one X/Z coordinate.
 - Destructible terrain.
-- Water simulation, foliage scattering or biome painting.
+- Water simulation or runtime biome painting.
 - Arbitrary imported heightmap image files.
 - Runtime terrain editing or multiplayer terrain mutation.
