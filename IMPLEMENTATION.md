@@ -1,5 +1,14 @@
 # Implementation Status
 
+## Map Editor authored heightmap rendering — 2026-12-18
+
+- Added indexed Three.js terrain-mesh generation from the validated version-7 heightfield. Vertex coordinates use the authored world-space footprint and Z-major samples; triangle winding produces upward-facing terrain normals.
+- Terrain maps now display the authored mesh instead of the legacy flat editor plane, and hide the flat editor grid. Maps without terrain retain the original flat plane and grid.
+- Map Editor pointer placement, drag positioning, object support/drop rays and objective-marker elevation now use the terrain surface. Elevation lookup reuses the shared bilinear height sampler.
+- Added focused geometry tests for sample placement, index winding, upward-facing normals and the maximum supported 257 × 257 grid.
+- Terrain sculpting/material UI and runtime rendering/collision remain unimplemented. Terrain maps remain blocked from Deploy; this increment does not enable non-flat terrain gameplay.
+- Automated CI, type-check and production build are pending for the current branch head. Browser verification of terrain-map open/save, object placement and legacy flat-map behavior remains required.
+
 ## Procedural map generation — initial implementation
 
 - Created the `feature/procedural-map-generation` branch from `main`.
