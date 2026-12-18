@@ -101,8 +101,8 @@ def periodic_cellular(size, cells, rng):
             cy = (iy + oy) % cells
             fx = ix + ox + jitter_x[np.zeros((size, 1), dtype=np.int32), cx[0]]
             fy = iy + oy + jitter_y[cy[:, 0], np.zeros((1, size), dtype=np.int32)]
-            dx = np.abs(px - fx)
-            dy = np.abs(py - fy)
+            dx = np.mod(np.abs(px - fx), cells)
+            dy = np.mod(np.abs(py - fy), cells)
             dx = np.minimum(dx, cells - dx)
             dy = np.minimum(dy, cells - dy)
             distance = np.sqrt(dx * dx + dy * dy)
