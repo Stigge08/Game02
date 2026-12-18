@@ -8,7 +8,7 @@ Use Blender for authored terrain features (cliffs, rocks, bridges, caves, roads 
 
 ## Current baseline
 
-- Map Editor files use format version 6. They store authored objects and X/Z playable bounds, but no terrain.
+- Map Editor files use format version 7. The optional `terrain` field stores a validated engine-neutral heightfield; versions 1–6 migrate without terrain and retain the existing flat ground. Terrain can round-trip through the file parser, Map Editor export/save snapshots and editor undo/redo state, but no terrain authoring UI or terrain rendering exists yet.
 - The Map Editor displays a fixed 500 × 500 flat plane at Y=0. It has no terrain sculpting or material painting.
 - Runtime custom maps carry bounds and entities only.
 - Imported-map server physics creates flat ground colliders outside the shared sandbox floor. Client physics also creates a fixed flat sandbox floor.
