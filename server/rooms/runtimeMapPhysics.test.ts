@@ -30,7 +30,7 @@ const yawedWall: RuntimeMapDefinition = {
 
 describe("runtime map server physics", () => {
   it("uses the authored terrain heightfield as authoritative ground", async () => {
-    const physics = await createRuntimeMapPhysics({ ...yawedWall, terrain: {
+    const physics = await createRuntimeMapPhysics({ ...yawedWall, entities: [], terrain: {
       originX: -10, originZ: -10, width: 20, depth: 20, resolutionX: 3, resolutionZ: 3,
       heights: [0, 0, 0, 0, 2, 0, 0, 0, 0], materialId: "grass",
     } });
