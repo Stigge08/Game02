@@ -1,3 +1,9 @@
+## Temperate field-grass material prototype — 2026-12-18
+
+- Replaced the previous grass-only noise profile with a distinct temperate field-grass composition: separated turf crowns, exposed thatch/soil, dry organic flecks, broad coverage variation and individually stamped blades with varied lengths, widths and colours.
+- The grass height field now follows the clump and blade structure so its tangent normal map is derived from the same physical forms represented in albedo. The grass remains a seamless 8 m tile; the other four material generators, material IDs, tile sizes, runtime shader and map data are unchanged.
+- Updated the manifest profile contract and authoring documentation. Blender generation, texture inspection and gameplay-distance review have not been run in this environment. Regenerate with `npm run terrain:materials`; inspect the grass swatch and in-game terrain before accepting or tuning the result.
+
 ## Terrain material readability pass — 2026-12-18
 
 - Revised the deterministic Blender texture generator to make physical surface features read at normal gameplay distance: grass tufts and blades are larger and denser, dirt clods and rock fragments are larger, and the sand/snow profiles are explicitly versioned as v2 while retaining their procedural ripple and crystal fields.

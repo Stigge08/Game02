@@ -178,14 +178,21 @@ def add_physical_surface_details(material_id, rgb, height, roughness, rng):
             count = int(rng.integers(5, 10))
             for _blade in range(count):
                 angle = float(rng.uniform(-math.pi, math.pi))
-                length = float(rng.uniform(size * 0.009, size * 0.030))
-                bend = float(rng.uniform(-0.45, 0.45))
-                x1 = cx + math.cos(angle) * length + math.cos(angle + bend) * length * 0.25
-                y1 = cy + math.sin(angle) * length + math.sin(angle + bend) * length * 0.25
-                width = float(rng.uniform(1.1, 2.6))
-                shade = float(rng.uniform(0.72, 1.32))
-                color = np.clip(np.asarray((0.20, 0.31, 0.105), dtype=np.float32) * shade, 0.0, 1.0)
-                stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width, color)
+                length = float(rng.uniform(size * 0.012, size * 0.034))
+                bend = float(rng.uniform(-0.55, 0.55))
+                x1 = cx + math.cos(angle) * length + math.cos(angle + bend) * length * 0.28
+                y1 = cy + math.sin(angle) * length + math.sin(angle + bend) * length * 0.28
+                width = float(rng.uniform(1.5, 3.2))
+                palette = (
+                    (0.105, 0.205, 0.050),
+                    (0.145, 0.285, 0.065),
+                    (0.185, 0.335, 0.085),
+                    (0.225, 0.315, 0.075),
+                    (0.245, 0.255, 0.075),
+                )
+                color = np.asarray(palette[int(rng.integers(0, len(palette)))], dtype=np.float32)
+                shade = float(rng.uniform(0.88, 1.14))
+                stamp_blade(rgb, height, roughness, cx, cy, x1, y1, width, np.clip(color * shade, 0.0, 1.0))
     elif material_id in ("dirt", "rock"):
         # Individually shaded stones with varied size, orientation and mineral colour.
         count = 520 if material_id == "dirt" else 760
@@ -225,20 +232,58 @@ def build_maps(material_id, settings, size, output_dir):
     base = np.asarray(settings["base"], dtype=np.float32)
 
     if material_id == "grass":
-        # Curved blade ribbons, clustered turf crowns and broad irregular patches.
-        warp = (mottling - 0.5) * 0.075 + (macro - 0.5) * 0.035
-        blade_phase = yy * 92.0 + warp * 5.0 + (elongated - 0.5) * 0.20
-        blades = np.power(np.clip((np.sin(2.0 * math.pi * blade_phase) + 1.0) * 0.5, 0.0, 1.0), 12.0)
-        blade_broad = np.power(np.clip((np.sin(2.0 * math.pi * (yy * 43.0 + warp * 2.0)) + 1.0) * 0.5, 0.0, 1.0), 5.0)
-        crowns = cell_core * np.clip((medium - 0.42) * 2.4 + 0.35, 0.0, 1.0)
-        height = ((macro - 0.5) * 0.060 + (mottling - 0.5) * 0.035
-                  + blades * 0.018 + blade_broad * 0.010 + crowns * 0.020
-                  + (grain - 0.5) * 0.006)
-        variation = 0.78 + macro * 0.32 + mottling * 0.25 + blades * 0.34 + crowns * 0.22
-        variation += (grain - 0.5) * 0.20
-        tint = np.stack((1.0 - crowns * 0.12, 0.88 + blades * 0.18, 0.72 + macro * 0.32), axis=-1)
-        rough_detail = blades * 0.10 + (medium - 0.5) * 0.08
-        profile = "v2-larger-grass-blades-dense-tufts-and-turf-patches"
+        # Temperate field grass: separated turf crowns, exposed thatch/soil and
+        # broad, irregular coverage. Distances are in cellular feature-space;
+        # at an 8 m tile this produces clumps roughly 10-20 cm across.
+        tuft_nearest, _ = periodic_cellular(size, 38, rng)
+        tuft_radius = np.clip((0.46 - tuft_nearest) / 0.31, 0.0, 1.0)
+        tuft_coverage = tuft_radius * tuft_radius * (3.0 - 2.0 * tuft_radius)
+        tuft_coverage *= np.clip(0.72 + macro * 0.34 + (mottling - 0.5) * 0.22, 0.48, 1.0)
+
+        # Fine directional leaf rhythm is deliberately subtle; individual blades
+        # are also stamped below so the albedo does not depend on noise alone.
+        warp = (mottling - 0.5) * 0.11 + (macro - 0.5) * 0.055
+        blade_phase = yy * 118.0 + warp * 7.0 + (elongated - 0.5) * 0.32
+        blade_rhythm = np.power(
+            np.clip((np.sin(2.0 * math.pi * blade_phase) + 1.0) * 0.5, 0.0, 1.0),
+            9.0,
+        )
+        broad_leaf = np.power(
+            np.clip((np.sin(2.0 * math.pi * (yy * 46.0 + warp * 2.5)) + 1.0) * 0.5, 0.0, 1.0),
+            4.0,
+        )
+        exposed_thatch = 1.0 - tuft_coverage
+        dry_fleck = np.clip((grain - 0.70) * 3.2, 0.0, 1.0) * exposed_thatch
+
+        soil_tone = np.stack((
+            0.105 + mottling * 0.030,
+            0.090 + macro * 0.025,
+            0.047 + fine * 0.018,
+        ), axis=-1)
+        turf_variation = 0.78 + macro * 0.28 + medium * 0.16 + blade_rhythm * 0.12
+        turf_tone = np.stack((
+            0.135 * turf_variation,
+            0.245 * turf_variation,
+            0.062 * turf_variation,
+        ), axis=-1)
+        dry_tone = np.asarray((0.205, 0.165, 0.075), dtype=np.float32)
+        grass_albedo = (
+            soil_tone * exposed_thatch[..., None] * (1.0 - dry_fleck[..., None] * 0.42)
+            + turf_tone * tuft_coverage[..., None]
+            + dry_tone[None, None, :] * dry_fleck[..., None] * 0.42
+        )
+        # A brighter crown and darker perimeter give each tuft a readable shape.
+        crown = np.clip((0.22 - tuft_nearest) / 0.22, 0.0, 1.0)
+        crown_light = np.stack((1.04 + crown * 0.10, 1.06 + crown * 0.10, 0.92 + crown * 0.05), axis=-1)
+        grass_albedo = np.clip(grass_albedo * crown_light, 0.0, 1.0)
+
+        height = ((macro - 0.5) * 0.040 + (mottling - 0.5) * 0.018
+                  + tuft_coverage * 0.030 + blade_rhythm * 0.010
+                  + broad_leaf * 0.008 + (grain - 0.5) * 0.004)
+        variation = 0.84 + macro * 0.22 + mottling * 0.14
+        tint = np.ones((size, size, 3), dtype=np.float32)
+        rough_detail = tuft_coverage * 0.12 + blade_rhythm * 0.08 + dry_fleck * 0.10
+        profile = "v3-field-grass-separated-turf-crowns-exposed-thatch-and-blade-clusters"
     elif material_id == "dirt":
         # Raised irregular clods with darker seams and individually readable embedded grit.
         clods = np.clip((0.64 - nearest) * 2.2, 0.0, 1.0)
@@ -297,7 +342,10 @@ def build_maps(material_id, settings, size, output_dir):
         rough_detail = compressed * 0.10 + crystals * 0.12
         profile = "v2-wind-sculpted-snow-drifts-compression-ridges-and-ice-crystals"
 
-    rgb = np.clip(base[None, None, :] * variation[..., None] * tint, 0.0, 1.0)
+    if material_id == "grass":
+        rgb = np.clip(grass_albedo * variation[..., None], 0.0, 1.0)
+    else:
+        rgb = np.clip(base[None, None, :] * variation[..., None] * tint, 0.0, 1.0)
     roughness = np.clip(settings["roughness"] + (macro - 0.5) * settings["roughness_range"]
                         + rough_detail, 0.12, 1.0)
 

@@ -26,7 +26,7 @@ describe("terrain material asset manifest", () => {
     expect(manifest.version).toBe(1);
     expect(manifest.materials.map((material) => material.id)).toEqual([...MAP_TERRAIN_MATERIALS]);
     expect(manifest.materials.map((material) => material.detailProfile)).toEqual([
-      "v2-larger-grass-blades-dense-tufts-and-turf-patches",
+      "v3-field-grass-separated-turf-crowns-exposed-thatch-and-blade-clusters",
       "v2-larger-earth-clods-pebbles-and-compacted-seams",
       "v2-larger-broken-rock-plates-strata-fractures-and-chipped-mineral-faces",
       "v2-wind-shaped-sand-ridges-secondary-ripples-and-visible-grains",
