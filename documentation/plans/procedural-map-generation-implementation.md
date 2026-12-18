@@ -1,0 +1,75 @@
+# Procedural Map Generation — Implementation Plan
+
+## Goal
+
+Add a **Generate Map** workflow to the full-screen Map Editor. A generated result is an ordinary editable custom map, not a separate runtime map type. It must use the existing authored asset catalogue, map-file contract, marker configuration, mode eligibility checks, and server-validated custom-map deployment path.
+
+## Current baseline
+
+- Map Editor data format is version 6.
+- Map bounds are supported and can be saved as automatic or manual bounds.
+- Existing gameplay markers are unified spawn points, ammo crates, medical crates and objectives.
+- Team ownership is explicit or inherited through groups.
+- Base Destruction eligibility requires team-owned Blender-authored structural buildings on both teams and a team spawn for each side.
+- Checkpoint eligibility requires team spawns for both teams and an objective.
+- Editable heightmap terrain and matching authoritative runtime terrain collision are not implemented.
+- Current playable mode capacities are smaller than the proposed 64-player generation ceiling. Generation player count is a layout-planning input, not a promise that every mode currently supports that many connected players.
+
+## User-facing settings
+
+- Game mode: Training Range, Checkpoint, Base Destruction.
+- Planned players: 2–64.
+- Map size: Small, Medium, Large.
+- Building density: Low, Medium, High.
+- Cover density: Low, Medium, High.
+- Team layout: Balanced/Mirrored, Semi-random, Fully random.
+- Terrain style: Flat, Rolling, Hilly, Mountainous. Until terrain data and runtime collision exist, this setting must be clearly disabled or marked as a future phase; do not silently pretend to generate terrain.
+
+The seed is generated automatically and can be replaced by a user-entered seed. The UI must show the seed and allow regeneration from the same seed and settings.
+
+## Generation contract
+
+Implement a pure, deterministic generator that accepts validated settings, a seed and the available Map Editor asset catalogue. It returns a valid version-6 custom map plus generation metadata for the editor UI. Do not use Math.random, wall-clock time or crypto-generated object IDs inside the generation algorithm.
+
+The generator must:
+
+1. Derive map dimensions and playable bounds from size and planned player count.
+2. Place structures and props in intentional clusters rather than uniform scatter.
+3. Reserve clear routes and spacing between clusters.
+4. Place spawn markers with safe clearance from structures and map edges.
+5. For Checkpoint, place team spawns on opposing approaches and an objective near the centre.
+6. For Base Destruction, place team spawns and at least one supported Blender-authored structural building per team. Prefer mirrored placement for balanced layouts.
+7. For Training Range, create a useful open practice area with targets/cover and a player-usable spawn.
+8. Add supply markers only where they are useful and not overlapping structures.
+9. Use stable IDs and a deterministic PRNG so the same seed and settings produce byte-for-byte equivalent map data (apart from any explicitly excluded display metadata).
+10. Run the existing parser and mode eligibility/runtime conversion checks before accepting the result. If validation fails, return a useful error rather than a partially valid map.
+
+## Validation
+
+- No duplicate IDs.
+- No non-finite transforms.
+- No objects outside playable bounds.
+- No overlapping building footprints or spawn markers inside structure footprints.
+- Team ownership and spawn assignments satisfy the selected mode.
+- Checkpoint objective is reachable from both sides with reasonable approach spacing.
+- Base Destruction has a valid structural asset assigned to each team.
+- Generated map opens in the editor, remains editable, saves as JSON, reloads, imports in Deploy and starts a fresh server-backed session.
+
+## Implementation sequence
+
+1. **Generator core:** deterministic PRNG, settings validation, dimensions, layout primitives and map-object generation. Unit-test determinism, each mode's requirements, density/size effects, spacing and invalid settings.
+2. **Editor workflow:** add a compact Generate Map dialog with the settings above, seed display/input, Generate, Regenerate and Cancel. Keep the existing map untouched until generation and validation succeed. Generated content becomes the active editable map and is recorded as one undoable history operation.
+3. **Map metadata:** persist seed and generation settings in the versioned map document so reopening a generated map retains its provenance and can reproduce the layout. This requires a deliberate map-format migration; do not hide metadata in the map name.
+4. **Terrain phase:** implement editable heightmap data, editor rendering, save/load, runtime conversion and server-authoritative collision before enabling non-flat terrain styles.
+5. **Playtest and parity:** verify generated maps in Training Range, Checkpoint and Base Destruction as applicable, with official-map behavior unchanged. Confirm client and server use the same validated runtime definition.
+
+## Acceptance criteria
+
+- Same settings + same seed always produce the same map.
+- Different seeds produce meaningfully different layouts.
+- A generated map is a normal editable Map Editor document.
+- Existing maps and official maps are not modified.
+- All selected-mode requirements pass existing eligibility and runtime validation.
+- Save/reopen/import/deploy works through the existing workflow.
+- Automated tests cover the pure generator and mode-specific validation.
+- Browser gameplay verification remains an explicit owner playtest; automated tests alone do not claim visual or gameplay quality.
