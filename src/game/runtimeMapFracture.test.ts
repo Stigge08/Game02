@@ -137,7 +137,7 @@ describe("runtime map glass fracture", () => {
     const update = applyRuntimeMapFractureUpdate(
       clientIntegrity,
       changes.map(({ index, value }) => ({ index, value })),
-      integrity.adjacency,
+      clientIntegrity.adjacency,
       registered.map(({ index }) => index),
       new Set(),
     );
