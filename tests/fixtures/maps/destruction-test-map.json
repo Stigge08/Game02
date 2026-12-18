@@ -1,0 +1,36 @@
+{
+  "formatVersion": 6,
+  "id": "b72cf3e8-e6ac-4648-a7ae-d68d0dd0440a",
+  "name": "destruction-test-map",
+  "objects": [
+    {
+      "id": "b44bf63e-cd1b-4dfd-91cb-7ebdae4d3ff6",
+      "kind": "asset",
+      "assetId": "test-wall",
+      "name": "TEST_WALL_ASSET_1",
+      "position": [
+        0.08697236957456056,
+        -0.030000000000000464,
+        2.0869723695745623
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "bounds": {
+    "mode": "auto",
+    "minX": -39.91302763042544,
+    "maxX": 40.08697236957456,
+    "minZ": -37.91302763042544,
+    "maxZ": 42.08697236957456,
+    "padding": 20
+  }
+}
