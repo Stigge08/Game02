@@ -1,7 +1,6 @@
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
-import { CHECKPOINT_POINT } from "../../shared/checkpoint.js";
 import { MAP_FILE_FORMAT_VERSION, defaultMarkerConfig, evaluateMapModeCompatibility, type CustomMapData, type MapObjectData, type MapModeId } from "./mapEditorData.js";
 import type { AssetCatalogEntry } from "./assetBrowserCatalog.js";
 
@@ -110,17 +109,12 @@ export function generateProceduralMap(
     bounds,
   };
   let nextId = 0;
-  const add = (object: Omit<MapObjectData, "id">): MapObjectData => {
-    const value = { ...object, id: objectId(seedHash, nextId++) } as MapObjectData;
-    map.objects.push(value);
-    return value;
-  };
-  const spawn = (position: [number, number, number], team?: 1 | 2): void => {
-    add(makeMarker(objectId(seedHash, nextId++), "spawn-point", position,
-      team === 1 ? "team-1" : team === 2 ? "team-2" : undefined));
+  const add = (object: MapObjectData): MapObjectData => {
+    map.objects.push(object);
+    return object;
   };
 
-  const buildingAssets = assets.filter((asset) => asset.category === "buildings" && asset.url || asset.structureProfileId);
+  const buildingAssets = assets.filter((asset) => asset.category === "buildings" && Boolean(asset.url || asset.structureProfileId));
   const structuralAssets = buildingAssets.filter((asset) =>
     AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID &&
     Boolean(AUTHORED_STRUCTURE_PROFILES[asset.id]));
@@ -149,7 +143,7 @@ export function generateProceduralMap(
 
   const placeAsset = (asset: AssetCatalogEntry, position: [number, number, number], teamOwner?: 1 | 2): void => {
     add({
-      kind: "asset", assetId: asset.id, name: asset.name,
+      id: objectId(seedHash, nextId++), kind: "asset", assetId: asset.id, name: asset.name,
       ...(teamOwner ? { teamOwner } : {}),
       position, rotation: [0, random() * Math.PI * 2, 0], scale: [...UNIT_SCALE],
     });
