@@ -2,13 +2,13 @@
 
 Hold Tab during gameplay, use the touch hold control, or open the scoreboard from Deploy. Training Range shows a session roster. Checkpoint shows team capture scores separately from personal contribution scores. Base Destruction shows standing integrity against the initial totals for the active map. Player and bot labels use stable session IDs because the game has no replicated display names.
 
-Training Range marks a downed actor and shows the remaining server bleed-out time. Damage can raise the score before the kill or death is confirmed. Clearing a bot from the range removes it without awarding a kill.
+Training Range marks a downed actor and shows the remaining server bleed-out time. An enemy down immediately awards a kill and its points. Clearing a bot does not grant another kill.
 
 ## What earns credit
 
 | Stat | Server attribution |
 |---|---|
-| Kills and deaths | Confirmed deaths only. The hostile actor who caused the down receives the kill when the death completes. |
+| Kills and deaths | The hostile actor receives the kill when the enemy is downed. If a revive succeeds, the attacker keeps the kill and loses 25% of its point award. Deaths count on bleed-out or early respawn. |
 | Assists | Other hostile attackers who applied damage during the ten seconds before the down get one assist on confirmed death. A revive clears the hit history without awarding assists. |
 | Damage | Effective health lost after protection and the zero-health clamp. Self damage, friendly damage, range target fixtures and hits on already downed actors earn no credit. |
 | Healing | Effective health restored by a deployed medical pack to another eligible player. Fixed stations, overheal and self-healing earn no points. |

@@ -87,7 +87,7 @@ export function buildScoreboardModel(
       title: "TRAINING RANGE",
       summary: `LIVE SANDBOX · SESSION STATS · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
       groups: [{ id: "range", label: "Range roster", rows }],
-      note: "Damage earns score immediately. Kills and deaths count after bleed-out or early respawn. Revived players do not count as deaths.",
+      note: "A down counts as a kill. A revive removes 25% of that kill’s points. Deaths count on bleed-out or early respawn.",
     };
   }
 

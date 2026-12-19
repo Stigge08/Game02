@@ -24,6 +24,7 @@ const scoreboardFields = {
 
 export const PlayerState = schema({
   ...scoreboardFields,
+  revivedEnemyDowns: t.uint32().default(0),
   toolOptionIds: t.array("string"),
   primaryWeaponId: t.string().default("arc-carbine"),
   launcherId: t.string().default("grenade-launcher"),

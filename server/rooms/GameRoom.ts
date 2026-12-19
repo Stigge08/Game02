@@ -1306,6 +1306,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const appliedDamage = previousHealth - victim.health;
     if (source && source.id !== victim.id && appliedDamage > 0) {
       source.damageDealt = Math.min(Number.MAX_SAFE_INTEGER, source.damageDealt + appliedDamage);
+      if (wasDowned) source.kills += 1;
       source.contributionScore = contributionScore(source);
       const hits = this.lastHostileHits.get(victim.id) ?? new Map<string, number>();
       hits.set(source.id, Date.now());
@@ -1336,11 +1337,6 @@ export class GameRoom extends Room<{ state: GameState }> {
   private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
     if (!finishDownedPlayerState(victim)) return;
     this.cancelRevivesFor(victim.id);
-    const killer = this.state.players.get(killerId);
-    if (killer && killer.id !== victim.id && !areAllies(killer.team, victim.team)) {
-      killer.kills += 1;
-      killer.contributionScore = contributionScore(killer);
-    }
     for (const id of this.lastHostileHits.get(victim.id)?.keys() ?? []) {
       const assister = this.state.players.get(id);
       if (assister && id !== killerId && !areAllies(assister.team, victim.team)) {
@@ -1469,7 +1465,13 @@ export class GameRoom extends Room<{ state: GameState }> {
       const progress = (this.reviveProgress.get(reviverId) ?? 0) + deltaSeconds;
       if (progress >= REVIVE_DURATION_SECONDS) {
         if (revivePlayerState(victim)) {
+          const attackerId = this.downedKillers.get(victim.id);
+          const attacker = attackerId && attackerId !== victim.id ? this.state.players.get(attackerId) : undefined;
           this.downedKillers.delete(victim.id);
+          if (attacker) {
+            attacker.revivedEnemyDowns += 1;
+            attacker.contributionScore = contributionScore(attacker);
+          }
           this.lastHostileHits.delete(victim.id);
           reviver.revives = Math.min(0xffffffff, reviver.revives + 1);
           reviver.contributionScore = contributionScore(reviver);
@@ -2555,7 +2557,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const spawn = this.actorSpawns.get(player.id);
       if (!spawn) throw new Error("Missing objective mode spawn");
       this.cancelRevivesFor(player.id);
-      Object.assign(player, spawn, { alive: true, health: PLAYER_MAX_HEALTH, deaths: 0, kills: 0, assists: 0, damageDealt: 0, revives: 0, healingDone: 0, ammoSupplied: 0, repairsDone: 0, contributionScore: 0, objectivePoints: 0, captures: 0, structureDamage: 0 });
+      Object.assign(player, spawn, { alive: true, health: PLAYER_MAX_HEALTH, deaths: 0, kills: 0, revivedEnemyDowns: 0, assists: 0, damageDealt: 0, revives: 0, healingDone: 0, ammoSupplied: 0, repairsDone: 0, contributionScore: 0, objectivePoints: 0, captures: 0, structureDamage: 0 });
       this.firearmAmmo.get(player.id)?.reset();
       this.finishRespawn(player, spawn);
     }

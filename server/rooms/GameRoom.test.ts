@@ -1,3 +1,4 @@
+import { CONTRIBUTION_WEIGHTS } from "../application/contributionScore.js";
 // @vitest-environment node
 import { Client } from "@colyseus/sdk";
 import { readFileSync } from "node:fs";
@@ -1036,11 +1037,11 @@ describe("game room", () => {
         const attacker = local.state.players.get(host.sessionId)!;
         local["damagePlayer"](bot, PLAYER_MAX_HEALTH, attacker.id);
         await expect.poll(() => guest.state.players.get(bot.id)).toMatchObject({ downed: true, deaths: 0 });
-        expect(guest.state.players.get(attacker.id)).toMatchObject({ kills: 0, damageDealt: PLAYER_MAX_HEALTH });
+        expect(guest.state.players.get(attacker.id)).toMatchObject({ kills: 1, damageDealt: PLAYER_MAX_HEALTH });
         local["tickPlayerLifecycle"](bot.bleedoutRemaining);
         local["tickPlayerLifecycle"](1);
-        await expect.poll(() => guest.state.players.get(attacker.id)?.kills).toBe(1);
-        expect(guest.state.players.get(bot.id)?.deaths).toBe(1);
+        await expect.poll(() => guest.state.players.get(bot.id)?.deaths).toBe(1);
+        expect(guest.state.players.get(attacker.id)?.kills).toBe(1);
       } finally {
         botStep.mockRestore();
       }
@@ -2058,7 +2059,7 @@ describe("game room", () => {
     const downed = shooter.state.players.get(victim.sessionId)!;
     expect(downed).toMatchObject({ alive: true, downed: true, health: 0, deaths: 0 });
     expect(knockoffs).toHaveLength(1);
-    expect(shooter.state.players.get(shooter.sessionId)).toMatchObject({ kills: 0, damageDealt: PLAYER_MAX_HEALTH });
+    expect(shooter.state.players.get(shooter.sessionId)).toMatchObject({ kills: 1, damageDealt: PLAYER_MAX_HEALTH });
 
     // A downed player cannot move or be targeted again.
     victim.send(MESSAGES.pose, { ...pose, x: -3, z: 5 });
@@ -2109,6 +2110,10 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
+      const downScore = Math.floor(CONTRIBUTION_WEIGHTS.kills + PLAYER_MAX_HEALTH * CONTRIBUTION_WEIGHTS.damageDealt);
+      expect(reviver.state.players.get(reviver.sessionId)).toMatchObject({
+        kills: 1, revivedEnemyDowns: 0, contributionScore: downScore,
+      });
       await wait(300);
       expect(reviveStatuses).toHaveLength(0);
       reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
@@ -2125,11 +2130,15 @@ describe("game room", () => {
       });
 
       expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "damaged" });
+      expect(reviver.state.players.get(reviver.sessionId)?.contributionScore).toBe(downScore);
       reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
       await expect.poll(() => revived.length, { timeout: 3500 }).toBe(1);
       await expect.poll(() => victim.state.players.get(victim.sessionId)?.downed).toBe(false);
       await expect.poll(() => victim.state.players.get(reviver.sessionId)?.revives).toBe(1);
-      expect(victim.state.players.get(reviver.sessionId)?.damageDealt).toBe(PLAYER_MAX_HEALTH);
+      expect(victim.state.players.get(reviver.sessionId)).toMatchObject({
+        damageDealt: PLAYER_MAX_HEALTH, kills: 1, revivedEnemyDowns: 1,
+        contributionScore: Math.floor(downScore - CONTRIBUTION_WEIGHTS.kills * 0.25 + CONTRIBUTION_WEIGHTS.revives),
+      });
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: false, health: 80, deaths: 0, helmetEquipped: false,
       });

@@ -12,10 +12,15 @@ export const CONTRIBUTION_WEIGHTS = {
   structureDamage: 0.1,
 } as const;
 
-export function contributionScore(stats: Readonly<Record<keyof typeof CONTRIBUTION_WEIGHTS, number>>): number {
+export const REVIVED_KILL_POINT_REDUCTION = 0.25;
+
+type ContributionStats = Readonly<Record<keyof typeof CONTRIBUTION_WEIGHTS, number> & { revivedEnemyDowns: number }>;
+
+export function contributionScore(stats: ContributionStats): number {
   let total = 0;
   for (const key of Object.keys(CONTRIBUTION_WEIGHTS) as (keyof typeof CONTRIBUTION_WEIGHTS)[]) {
     total += stats[key] * CONTRIBUTION_WEIGHTS[key];
   }
-  return Math.min(0xffffffff, Math.floor(total));
+  total -= stats.revivedEnemyDowns * CONTRIBUTION_WEIGHTS.kills * REVIVED_KILL_POINT_REDUCTION;
+  return Math.max(0, Math.min(0xffffffff, Math.floor(total)));
 }
