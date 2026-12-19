@@ -8,6 +8,7 @@ This file is the required entry point for every AI-assisted change.
 2. Inspect the current source and tests. Source code is the authority for implemented behavior; documentation must not override it.
 3. Load only the task-specific documents listed in the [context-loading guide](documentation/DEVELOPMENT_GUIDELINES.md#task-specific-context). Do not read every specification for an unrelated task.
 4. Confirm the current branch and preserve unrelated changes.
+5. Check all branches for unfinished features and suggest to finish those first or close/delete them if not needed anymore.
 
 ## Non-negotiable rules
 
