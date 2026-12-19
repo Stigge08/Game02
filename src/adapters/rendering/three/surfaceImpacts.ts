@@ -1,4 +1,7 @@
 import * as T from "three";
+import { GroundEffects } from "./groundEffects";
+import { dryGround } from "../../../../shared/groundImpact";
+import type { WeaponEffectMessage } from "../../../../shared/protocol";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import url from "../../../../art/effects/impact.glb?url";
 import { waterContact } from "../../../../shared/waterContact";
@@ -22,6 +25,15 @@ export function impactScale(damage:number) {
 type Burst = { point:Point; size:number; age:number; duration:number; blast:boolean };
 export class SurfaceImpacts {
   private bursts:Burst[]=[];
+  private ground = new GroundEffects();
+
+  loadGround(root?:T.Object3D) {
+    return this.ground.load(this.scene,quality.high.bursts*quality.high.drops,root);
+  }
+
+  surface(hit:Extract<WeaponEffectMessage,{kind:"surface-impact"}>) {
+    this.ground.emit(hit,impactScale(hit.damage),false,quality[this.level].bursts);
+  }
   private batches:T.InstancedMesh[]=[];
   private transform=new T.Object3D();
   level:keyof typeof quality="medium";
@@ -54,6 +66,7 @@ export class SurfaceImpacts {
   }
 
   clear() {
+    this.ground.clear();
     this.bursts.length=0;
     for (const batch of this.batches) batch.count=0;
   }
@@ -66,6 +79,12 @@ export class SurfaceImpacts {
     const size=event.visualPreset==="barrel"?3.6:event.visualPreset==="launcher"?2.8:2.1;
     const point=waterContact(map,event,event,time,size*2);
     if (point) this.emit(point,size*(1-Math.abs(point.y-event.y)/(size*2)),true);
+    else {
+      const ground=dryGround(map,event.x,event.z,time);
+      if (!ground || Math.abs(event.y-ground.point.y)>=size) return;
+      this.ground.emit({...ground,kind:"surface-impact",shooterId:"",direction:{x:0,y:-1,z:0},damage:0},
+        size-Math.abs(event.y-ground.point.y),true,quality[this.level].bursts);
+    }
   }
 
   private emit(point:Point,size:number,blast:boolean) {
@@ -83,6 +102,7 @@ export class SurfaceImpacts {
   }
 
   update(dt:number) {
+    this.ground.update(dt,quality[this.level].drops);
     if (!this.bursts.length || this.batches.length!==3) return;
     const [crown,foam,drop]=this.batches;
     for (const batch of this.batches) batch.count=0;

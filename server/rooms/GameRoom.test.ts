@@ -815,6 +815,7 @@ describe("game room", () => {
         await wait(150);
       }
       expect(shotEffects.some(({ kind }) => kind === "firearm-launch")).toBe(true);
+      expect(shotEffects.some(({ kind }) => kind === "surface-impact")).toBe(true);
       expect(wallBricks.some(({ index }) => !local.bricks.isIntact(index)), JSON.stringify({
         aim: { index: wallBrick!.index, position: wallBrick!.position },
         projectileEnds: shotEffects.filter((effect) => effect.kind === "firearm").map((effect) => effect.end),
@@ -2383,7 +2384,8 @@ describe("game room", () => {
       expect(fractures[0].changes).toEqual(expect.arrayContaining([
         expect.objectContaining({ index: brick.index, value: brick.maxIntegrity - firearmBrickDamage(WEAPON_RULES[1].damage) }),
       ]));
-      expect(effects).toHaveLength(6);
+      expect(effects).toHaveLength(7);
+      expect(effects[6]).toMatchObject({ kind: "surface-impact", damage: WEAPON_RULES[1].damage });
       expect(effects[3].kind).toBe("helmet-knockoff");
       expect(effects[4]).toMatchObject({ kind: "firearm-launch", slot: 1 });
       expect(effects[5].kind).toBe("firearm");

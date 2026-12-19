@@ -103,6 +103,7 @@ import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
 import { FirearmProjectiles } from "./firearmProjectiles.js";
+import { groundCrossing, solidMaterial, type ImpactMaterial } from "../../shared/groundImpact.js";
 import { waterContact } from "../../shared/waterContact.js";
 import { launcherRoundSnapshot } from "./projectilePresentation.js";
 import { SENTRY, sentryVariantForTool, type SentryFeedback, type SentryResult } from "../../shared/sentry.js";
@@ -977,7 +978,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private resolveFirearmRay(
     origin: Vec3, direction: Vec3, range: number, rule: { damage: number; boxImpulse: number },
     ownerId: string, client?: Client, sentryId?: string, finish?: (distance: number) => void, melee = false,
-  ): { hit: boolean; distance: number } {
+  ): { hit: boolean; distance: number; material?: ImpactMaterial } {
     const candidates: ShotTarget[] = [];
     for (const player of this.state.players.values()) {
       if (player.alive && (sentryId || (player.id !== ownerId && !player.downed))) {
@@ -1025,11 +1026,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (hit || blocked) finish?.(distance);
     if (!melee && artillery && artillery.distance <= Math.min(boxHit?.distance ?? reach, device?.distance ?? reach)) {
       this.fieldTools.damage(artillery.owner, rule.damage);
-      return { hit: true, distance };
+      return { hit: true, distance, material: "metal" };
     }
     if (!melee && device && device.distance <= (boxHit?.distance ?? reach)) {
       this.sentries?.damage(device.id, rule.damage);
-      return { hit: true, distance };
+      return { hit: true, distance, material: "metal" };
     }
     if (!melee && this.boxes && boxHit) {
       const result = this.boxes.applyShotImpulse(boxHit.index, direction, rule.boxImpulse, ownerId);
@@ -1039,13 +1040,16 @@ export class GameRoom extends Room<{ state: GameState }> {
         ...result,
         ...(health === undefined ? {} : { health }),
       } satisfies BoxHitMessage);
-      return { hit: true, distance };
+      const sandbox = this.boxes.sandbox;
+      const material = sandbox.boxExplosives[boxHit.index] ? "metal"
+        : solidMaterial(sandbox.boxMaterials[boxHit.index] ?? "", "wood");
+      return { hit: true, distance, material };
     }
     if (!hit) {
       const rubble = this.rubble.cast(origin, direction, reach);
       if (rubble !== undefined && this.boxes) {
         this.damageRubble([[rubble, firearmBrickDamage(rule.damage)]], this.boxes);
-        return { hit: true, distance };
+        return { hit: true, distance, material: "concrete" };
       }
       const brick = this.firstBrickOnRay(origin, direction, reach);
       if (brick) {
@@ -1055,7 +1059,9 @@ export class GameRoom extends Room<{ state: GameState }> {
           z: origin.z + direction.z * brick.distance,
         }, BULLET_FRACTURE_STRENGTH, ownerId);
       }
-      return { hit: staticDistance <= range, distance };
+      const part = brick && this.bricks.bricks[brick.index];
+      const material = part?.kind === "pane" ? "glass" : solidMaterial(part?.materialId ?? "");
+      return { hit: staticDistance <= range, distance, material: staticDistance <= range ? material : undefined };
     }
 
     if (melee) this.broadcastPunchImpact(ownerId, origin, direction, hit.distance,
@@ -2078,6 +2084,16 @@ export class GameRoom extends Room<{ state: GameState }> {
         });
       if (!bullet.splashed && this.runtimeMapDefinition?.waterBodies?.length) {
         bullet.splashed = this.waterEntry(origin, rayPoint(origin, direction, travel), bullet.shooterId, bullet.damage);
+      }
+      if (!bullet.groundEffect) {
+        const point = rayPoint(origin, direction, travel);
+        const contact = groundCrossing(this.runtimeMapDefinition, origin, point, this.state.waterTimeMs / 1000)
+          ?? (result.material && { point, material: result.material });
+        if (contact) {
+          this.broadcast(MESSAGES.weaponEffect, { kind: "surface-impact", shooterId: bullet.shooterId,
+            ...contact, direction, damage: bullet.damage } satisfies WeaponEffectMessage);
+          bullet.groundEffect = true;
+        }
       }
       if (floorHit && !result.hit) finish(ground);
     }, (bullet, end, flightTime) => this.broadcast(MESSAGES.weaponEffect, {

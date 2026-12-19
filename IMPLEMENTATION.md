@@ -1413,3 +1413,9 @@ Started the first water milestone on `feature/procedural-map-generation`.
 Added damage-scaled firearm splashes and proximity-scaled explosion presets with three quality levels. Blender reopened the editable source and Three.js loaded the GLB. The focused impact, projectile, official loader and custom conversion suites passed 21 tests. Type checks and production build passed. Browser appearance, multiplayer timing and M1 frame rate remain unverified.
 
 The server now reports firearm and launcher water entry during flight. Launcher detonation remains independent. Five focused suites passed 70 tests including launcher entry before detonation. Type checks and production build passed. Visual timing still needs a playtest.
+
+## Ground and solid weapon impacts
+
+The visual refinement adds rising, fading smoke-textured dust, higher debris arcs and double the particle budget for wood hits. Seven focused tests, type checks and production build passed. Browser shader appearance and performance remain unverified.
+
+Server firearm sweeps now report cosmetic surface contacts. Added nine dry material profiles, Blender meshes and ground bursts for nearby explosions. Blender reopened the source and Three.js loaded the export. 23 focused tests and two room tests passed, including built-in and imported structural hits. Type checks and production build passed. Owner review remains for appearance, timing and sustained M1 frame rate.

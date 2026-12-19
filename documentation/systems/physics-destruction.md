@@ -1,5 +1,11 @@
 # Core Physics and Structural Destruction
 
+## Cosmetic weapon impacts
+
+The server sends one dry surface event per firearm projectile using its travelled segment, direction and damage. Painted terrain uses its strongest interpolated grass, dirt, sand, snow or rock weight. Submerged terrain suppresses dust. Panes use glass, equipment uses metal, unidentified boxes default to wood and unidentified static surfaces default to concrete. Flat ground uses concrete. Material IDs refine these defaults. Terrain sampling leaves existing bullet stopping and damage rules unchanged, so a shot stopped at the legacy zero-height floor can miss lower terrain.
+
+The client uses four instanced meshes from `art/effects/ground-impact.blend` for fragments and sparks. Wood hits mix extra shards and splinters. Dust rises in a fifth batch of camera-facing layers using the explosion smoke texture. Nearby explosions project a larger burst onto the ground beneath them. Quality follows the water impact setting. Map changes clear both effects.
+
 **Scope:** current prototype physics, explosives and structural destruction. Character locomotion and ragdoll presentation are documented separately in [Character Animation and Ragdolls](character-animation-ragdolls.md). Delivery status is tracked in [IMPLEMENTATION.md](../../IMPLEMENTATION.md); sequencing is in [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.md).
 
 **Map authoring rule:** Buildings, structural cover and authored perimeter walls must be destructible. For more durable structures, use stronger destructible components rather than invulnerable geometry. Terrain and out-of-bounds limits are not structures. Training Range, Checkpoint and Base Destruction all follow this rule. Standalone supply lockers are equipment, not structural cover.

@@ -635,6 +635,10 @@ network = serverUrl
         remotePlayers?.setDowned(id, downed);
       },
       onWeaponEffect: (effect) => {
+        if (effect.kind === "surface-impact") {
+          impacts.surface(effect);
+          return;
+        }
         if (effect.kind === "water-entry") {
           impacts.entry(effect.point, effect.strength);
           return;
@@ -1747,6 +1751,7 @@ const ammoCrateVisuals = new SupplyPackVisuals(scene, shotBlockers, "ammo", pack
 const supplyTransfers = new SupplyTransferEffects(scene);
 const explosionEffects = new ExplosionEffects(scene);
 const impacts = new SurfaceImpacts(scene);
+void impacts.loadGround().catch(error => console.warn("Ground impact assets unavailable", error));
 void impacts.load().catch(error => console.warn("Water impact assets unavailable", error));
 const muzzleEffects = new MuzzleEffects(scene);
 const supplyRecipient = new THREE.Vector3();
