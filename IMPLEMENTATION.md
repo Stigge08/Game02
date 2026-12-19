@@ -1442,3 +1442,8 @@ Generate Map now supports None for building density. It removes ordinary density
 
 Generated Base Destruction team spawns now anchor to their own team-building group and select a clear position just outside the base footprint. The generator checks candidate spawn positions against generated sites and map bounds. Focused procedural generator and Map Editor tests passed 35 tests, and type checks passed.
 
+
+
+### Deploy preview performance
+
+Gallery runtime maps use bounded in-memory cached 320 × 180 schematic thumbnails. Interactive previews are explicitly opened and limited to one renderer, 30 FPS, pixel ratio 1 and 640 × 360 maximum render resolution. Legacy maps use an on-demand preview button without a schematic thumbnail. Gameplay rendering is unchanged. Routine tests, type-check, build and owner visual/performance acceptance remain unverified; no browser playtest was performed.
