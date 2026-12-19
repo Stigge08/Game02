@@ -85,7 +85,7 @@ it("generates editable, swimmable lakes with dry banks and unchanged object plac
       const { map } = generateProceduralMap(options, seed, assets);
       expect(generateProceduralMap(options, seed, assets).map).toEqual(map);
       const dry = generateProceduralMap({ ...options, terrainStyle: "flat" }, seed, assets).map;
-      expect(dry.terrain).toBeUndefined();
+      expect(dry.terrain?.heights.every(height => height === 0)).toBe(true);
       expect(dry.waterBodies).toBeUndefined();
       expect(map.objects).toEqual(dry.objects);
       const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
@@ -201,12 +201,38 @@ it("reserves the central avenue and flanks across layouts, seeds and high densit
       const { map } = generateProceduralMap(settings({ mode, teamLayout, size: "small",
         plannedPlayers: 32, buildingDensity: "high", coverDensity: "high", islands: "pair",
         terrainStyle: "mountainous" }), mode + teamLayout, assets);
-      expect(streets(map.bounds.maxX)).toHaveLength(6);
+      expect(streets(map.bounds.maxX, map.generation).length).toBeGreaterThan(6);
       expect(new Set(map.objects.map(o => o.id)).size).toBe(map.objects.length);
       expect(() => verifyStreets(map, map.bounds.maxX)).not.toThrow();
       const prop = map.objects.find(o => o.assetId === "barrel-wooden")!;
       prop.position = [12, 0, 0];
       expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
     }
+  }
+});
+
+it("retains classic recipes without painted roads and rejects unknown layouts", () => {
+  const { map } = generateProceduralMap(settings({ settlement: undefined }), "classic", assets);
+  expect(map.terrain).toBeUndefined();
+  expect(streets(map.bounds.maxX, map.generation)).toHaveLength(6);
+  expect(() => generateProceduralMap(settings({ settlement: "bad" as never }), "bad", assets)).toThrow(/settlement/);
+});
+
+it.each(["village", "urban", "military"] as const)("exports playable %s streets and clustered lots", settlement => {
+  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+    const options = settings({ mode, settlement, size: "small", terrainStyle: "hilly", islands: "pair" });
+    const { map, summary } = generateProceduralMap(options, "district", assets);
+    const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+    expect(saved.generation?.settings.settlement).toBe(settlement);
+    expect(summary.layout).toBe(settlement);
+    expect(summary.buildings).toBeGreaterThanOrEqual(4);
+    const terrain = convertCustomMapToRuntime(saved, mode).terrain!;
+    expect(terrain.materialWeights).toEqual(map.terrain?.materialWeights);
+    const center = (terrain.heights.length - 1) / 2 * 5;
+    expect(terrain.materialWeights![center + 1]).toBeGreaterThan(0);
+    expect(terrain.materialWeights![center + 2]).toBe(settlement === "village" ? 0 : settlement === "urban" ? 217 : 115);
+    const lanes = streets(map.bounds.maxX, saved.generation);
+    expect(lanes.some(lane => lane.z > map.bounds.maxX * 0.245 && lane.x > 0)).toBe(settlement !== "urban");
+    expect(() => verifyStreets(saved, map.bounds.maxX)).not.toThrow();
   }
 });

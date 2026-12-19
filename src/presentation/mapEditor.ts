@@ -309,6 +309,7 @@ export class MapEditor {
             '<label>MAP SIZE<select name="size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>' +
             '<label>BUILDING DENSITY<select name="buildingDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
             '<label>COVER DENSITY<select name="coverDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
+            '<label>LAYOUT<select name="settlement"><option value="auto">Auto (by seed)</option><option value="village">Village</option><option value="urban">Urban</option><option value="military">Military compound</option><option value="classic">Classic grid</option></select></label>' +
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
             '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
             '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="rolling">Rolling</option><option value="hilly">Hilly</option><option value="mountainous">Mountainous</option></select></label>' +
@@ -2216,6 +2217,7 @@ export class MapEditor {
     (form.elements.namedItem("buildingDensity") as HTMLSelectElement).value = values?.settings.buildingDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.buildingDensity;
     (form.elements.namedItem("coverDensity") as HTMLSelectElement).value = values?.settings.coverDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.coverDensity;
     (form.elements.namedItem("teamLayout") as HTMLSelectElement).value = values?.settings.teamLayout ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.teamLayout;
+    (form.elements.namedItem("settlement") as HTMLSelectElement).value = values ? values.settings.settlement ?? "classic" : "auto";
     const terrain = values?.settings.terrainStyle ?? "flat";
     (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = terrain === "lake" ? "flat" : terrain;
     (form.elements.namedItem("water") as HTMLSelectElement).value = values?.settings.islands ??
@@ -2242,6 +2244,7 @@ export class MapEditor {
       size: value("size") as ProceduralMapSettings["size"],
       buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
       coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
+      ...(value("settlement") === "classic" ? {} : { settlement: value("settlement") as ProceduralMapSettings["settlement"] }),
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
       includeLake: water === "lake",
       ...(water === "single" || water === "pair" ? { islands: water } : {}),
@@ -2255,11 +2258,11 @@ export class MapEditor {
       if (this.getMapSnapshot() !== this.savedSnapshot &&
           !window.confirm("Generating a map will replace the current unsaved layout. Continue?")) return;
       this.lastGeneration = { settings: { ...settings }, seed };
-      validated.name = "Generated " + settings.mode.replaceAll("-", " ") + " · " + seed.slice(0, 18);
+      validated.name = result.summary.layout + " · " + settings.mode.replaceAll("-", " ") + " · " + seed.slice(0, 18);
       dialog.close();
       const generatedFile = new File([JSON.stringify(validated)], "generated-map.game02map.json", { type: "application/json" });
       await this.loadMapFile(generatedFile);
-      this.setStatus("GENERATED " + settings.mode.toUpperCase() + " · SEED " + seed + " · " +
+      this.setStatus("GENERATED " + result.summary.layout.toUpperCase() + " · " + settings.mode.toUpperCase() + " · SEED " + seed + " · " +
         result.summary.buildings + " BUILDINGS · " + result.summary.props + " PROPS");
     } catch (error) {
       status.textContent = String(error);

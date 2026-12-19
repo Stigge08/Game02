@@ -1,5 +1,5 @@
 import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
-import { padRadius, planSites, streets, verifyStreets } from "./proceduralLayout.js";
+import { hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
 import { validateMapWaterBodies } from "../../shared/mapWater.js";
 import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
@@ -15,20 +15,11 @@ export type ProceduralMapResult = {
   map: CustomMapData;
   seed: string;
   settings: ProceduralMapSettings;
-  summary: { buildings: number; props: number; markers: number };
+  summary: { layout: string; buildings: number; props: number; markers: number };
 };
 
 const IDENTITY: [number, number, number] = [0, 0, 0];
 const UNIT_SCALE: [number, number, number] = [1, 1, 1];
-
-function hashSeed(seed: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < seed.length; index++) {
-    hash ^= seed.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
 
 function createRandom(seed: string): () => number {
   let state = hashSeed(seed) || 0x6d2b79f5;
@@ -83,7 +74,7 @@ function addRelief(map: CustomMapData, half: number, seed: string,
   const step = half / mid;
   const peak = { rolling: 0.045, hilly: 0.105, mountainous: 0.21 }[style] * half;
   const grade = { rolling: 0.16, hilly: 0.29, mountainous: 0.45 }[style];
-  const roads = streets(half);
+  const roads = streets(half, map.generation);
   const lakeZ = map.waterBodies?.[0]?.polygon[0][1];
   const heights = Array.from({ length: n * n }, (_, i) => {
     const x = Math.abs(i % n - mid) / mid;
@@ -240,7 +231,7 @@ export function generateProceduralMap(
       : "The asset catalogue has no placeable building assets.");
   }
 
-  const sites = planSites(settings, half, random, usableBuildings, propAssets, buildingCount, coverCount);
+  const sites = planSites(settings, half, random, usableBuildings, propAssets, buildingCount, coverCount, map.generation);
   for (const { marker, asset, x, z, yaw, team, mirror } of sites) {
     const id = objectId(seedHash, nextId++);
     if (marker) add(makeMarker(id, marker, [x, 0, z]));
@@ -257,6 +248,7 @@ export function generateProceduralMap(
 
   if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
 
+  paintRoads(map, half);
   verifyStreets(map, half);
   const compatibility = evaluateMapPlayability(map).find((mode) => mode.id === settings.mode);
   if (!compatibility?.compatible) {
@@ -269,6 +261,7 @@ export function generateProceduralMap(
     seed: normalizedSeed,
     settings: { ...settings },
     summary: {
+      layout: settlementStyle(map.generation),
       buildings: map.objects.filter((object) => object.kind === "asset" && usableBuildings.some((asset) => asset.id === object.assetId)).length,
       props: map.objects.filter((object) => object.kind === "asset" && propAssets.some((asset) => asset.id === object.assetId)).length,
       markers: map.objects.filter((object) => object.kind === "marker").length,
@@ -283,5 +276,6 @@ export const DEFAULT_PROCEDURAL_MAP_SETTINGS: ProceduralMapSettings = {
   buildingDensity: "medium",
   coverDensity: "medium",
   teamLayout: "balanced",
+  settlement: "auto",
   terrainStyle: "flat",
 };
