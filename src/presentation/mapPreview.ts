@@ -51,14 +51,14 @@ export class MapPreview {
   private lastTime = 0;
   private disposed = false;
 
-  constructor(private readonly host: HTMLElement, mode: string | undefined) {
+  constructor(private readonly host: HTMLElement, mode: string | undefined, still = false) {
     const data = geometryForMode(mode);
     this.canvas = document.createElement("canvas");
     this.canvas.style.touchAction = "none";
     this.canvas.setAttribute("aria-label", `${mode === CHECKPOINT_ROOM ? CHECKPOINT_MAP.name : mode === BASE_DESTRUCTION_ROOM ? BASE_DESTRUCTION_MAP.name : TRAINING_RANGE_MAP.name} rotating 3D map preview`);
     this.host.replaceChildren(this.canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: "low-power" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "low-power" });
+    this.renderer.setPixelRatio(1);
     this.renderer.setClearColor("#111b1b", 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -136,7 +136,7 @@ export class MapPreview {
     window.addEventListener("pagehide", this.dispose, { once: true, signal: this.abort.signal });
     document.addEventListener("visibilitychange", this.onVisibilityChange, { signal: this.abort.signal });
     this.resize();
-    this.frame = requestAnimationFrame(this.animate);
+    if (!still) this.frame = requestAnimationFrame(this.animate);
   }
 
   private readonly onPointerDown = (event: PointerEvent) => {
@@ -164,6 +164,10 @@ export class MapPreview {
 
   private readonly animate = (time: number) => {
     if (this.disposed) return;
+    if (this.lastTime && time - this.lastTime < 1000 / 30) {
+      this.frame = requestAnimationFrame(this.animate);
+      return;
+    }
     const delta = this.lastTime ? Math.min((time-this.lastTime)/1000, 0.05) : 0;
     this.lastTime = time;
     if (!document.hidden && this.host.getBoundingClientRect().width > 0) {
@@ -176,6 +180,16 @@ export class MapPreview {
     }
     this.frame = requestAnimationFrame(this.animate);
   };
+
+  async captureThumbnail(): Promise<string> {
+    if (this.disposed) throw new Error("Preview disposed");
+    this.camera.aspect = 320 / 180;
+    this.camera.updateProjectionMatrix();
+    this.updateCamera();
+    this.renderer.setSize(320, 180, false);
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas.toDataURL();
+  }
 
   private updateCamera(): void {
     const horizontal = Math.cos(this.elevation)*this.radius;
@@ -191,7 +205,8 @@ export class MapPreview {
     if (this.disposed) return;
     const { width, height } = this.host.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
-    this.renderer.setSize(Math.floor(width), Math.floor(height), false);
+    const scale = Math.min(1, 640 / width, 360 / height);
+    this.renderer.setSize(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), false);
     this.camera.aspect = width/height;
     this.camera.updateProjectionMatrix();
   }

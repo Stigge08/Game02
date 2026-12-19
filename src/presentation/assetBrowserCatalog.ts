@@ -48,7 +48,9 @@ export function getAssetClassIds(assetId: string): SoldierClassId[] {
 }
 
 const authoredEntries: AssetCatalogEntry[] = Object.entries(glbUrls).map(([source, url]) => {
-  const id = source.split("/").at(-2) ?? source.split("/").at(-1)!.replace(/\.glb$/i, "");
+  const id = source.includes("/effects/")
+    ? source.split("/").at(-1)!.replace(/\.glb$/i, "")
+    : source.split("/").at(-2)!;
   const cleanSource = source.replace(/^\.\.\//, "");
   return { id, name: id.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" "),
     category: getAssetCategory(id, source), source: cleanSource, url, description: `Authored GLB asset · ${cleanSource}` };

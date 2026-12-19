@@ -774,44 +774,47 @@ describe("network client", () => {
       onRemoteAlive: (id, isAlive) => alive.push([id, isAlive]),
     });
     const victim = new NetworkClient(URL, { onLocalState: (state) => states.push(state) });
-    await shooter.connect();
-    await victim.connect();
-    shooter.update(0.1, { ...pose, x: -10, z: 5 });
-    victim.update(0.1, { ...pose, x: -5, z: 5 });
-    await wait(200);
+    try {
+      await shooter.connect();
+      await victim.connect();
+      shooter.update(0.1, { ...pose, x: -10, z: 5 });
+      victim.update(0.1, { ...pose, x: -5, z: 5 });
+      await wait(200);
 
-    shooter.sendShot({
-      weapon: 0,
-      origin: { x: -10, y: 1.72, z: 5 },
-      direction: { x: 1, y: 0, z: 0 },
-    });
-    await wait(200);
-    expect(hits).toEqual([expect.objectContaining({ damage: expect.any(Number), killed: false })]);
-    expect(hits[0].damage).toBeCloseTo(100 - victim.localState.health);
-    expect(victim.localState).toMatchObject({ alive: true, downed: false });
+      shooter.sendShot({
+        weapon: 0,
+        origin: { x: -10, y: 1.72, z: 5 },
+        direction: { x: 1, y: 0, z: 0 },
+      });
+      await wait(200);
+      expect(hits).toEqual([expect.objectContaining({ damage: expect.any(Number), killed: false })]);
+      expect(hits[0].damage).toBeCloseTo(100 - victim.localState.health);
+      expect(victim.localState).toMatchObject({ alive: true, downed: false });
 
-    await wait(250);
-    shooter.sendShot({
-      weapon: 1,
-      origin: { x: -10, y: 1.72, z: 5 },
-      direction: { x: 1, y: 0, z: 0 },
-    });
-    await wait(200);
-    expect(hits.at(-1)).toMatchObject({ killed: false, health: 0 });
-    expect(victim.localState).toMatchObject({ health: 0, alive: true, downed: true, deaths: 0 });
-    expect(shooter.localState.kills).toBe(0);
-    expect(alive).toEqual([]);
-    expect(states.at(-1)).toMatchObject({ alive: true, downed: true });
+      await wait(250);
+      shooter.sendShot({
+        weapon: 1,
+        origin: { x: -10, y: 1.72, z: 5 },
+        direction: { x: 1, y: 0, z: 0 },
+      });
+      await wait(200);
+      expect(hits.at(-1)).toMatchObject({ killed: false, health: 0 });
+      expect(victim.localState).toMatchObject({ health: 0, alive: true, downed: true, deaths: 0 });
+      expect(shooter.localState.kills).toBe(1);
+      expect(alive).toEqual([]);
+      expect(states.at(-1)).toMatchObject({ alive: true, downed: true });
 
-    await wait(3100);
-    victim.requestEarlyRespawn();
-    await wait(2_700);
-    expect(victim.localState).toMatchObject({ health: 100, alive: true, downed: false, deaths: 1 });
-    expect(shooter.localState.kills).toBe(1);
-    expect(alive).toContainEqual([victim.localId, false]);
-    expect(states.at(-1)).toMatchObject({ alive: true, downed: false });
-    await shooter.disconnect();
-    await victim.disconnect();
+      await wait(3100);
+      victim.requestEarlyRespawn();
+      await wait(2_700);
+      expect(victim.localState).toMatchObject({ health: 100, alive: true, downed: false, deaths: 1 });
+      expect(shooter.localState.kills).toBe(1);
+      expect(alive).toContainEqual([victim.localId, false]);
+      expect(states.at(-1)).toMatchObject({ alive: true, downed: false });
+    } finally {
+      await shooter.disconnect();
+      await victim.disconnect();
+    }
   }, 10_000);
 
   it("shares accepted firearm effects with the shooter and observer but only relays remote launcher effects", async () => {

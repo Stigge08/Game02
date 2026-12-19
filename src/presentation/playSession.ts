@@ -109,7 +109,7 @@ export class PlaySessionMenu {
   private selection = new DeploySelectionState([]);
   private readonly onDeployAvailabilityChange?: () => void;
   private mapPreview?: { dispose(): void };
-  private customMapPreviews: RuntimeMapPreview[] = [];
+
   readonly browseMode: (mode: string | undefined) => void;
   readonly setOfficialMaps: (maps: readonly OfficialMapEntry[]) => void;
   private baseRound?: GameState["round"];
@@ -225,7 +225,7 @@ export class PlaySessionMenu {
       }));
     };
     const renderRuntimeMapList = (previewMode: string | undefined) => {
-      this.disposeCustomMapPreviews();
+
       this.runtimeMapChoices.clear();
       this.customMapList.replaceChildren();
       const renderRuntimeMapCard = (
@@ -251,11 +251,11 @@ export class PlaySessionMenu {
         previewHost.className = "map-preview-canvas";
         previewHost.setAttribute("role", "img");
         previewHost.setAttribute("aria-label", runtime
-          ? `${map.name} rotating 3D map preview`
+          ? `${map.name} static map preview`
           : `${map.name} preview unavailable in this mode`);
         if (runtime) {
           try {
-            this.customMapPreviews.push(new RuntimeMapPreview(previewHost, runtime));
+            this.offerPreview(previewHost, (target, still) => new RuntimeMapPreview(target, runtime, still), JSON.stringify(runtime));
           } catch (error) {
             previewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
           }
@@ -264,7 +264,7 @@ export class PlaySessionMenu {
         }
         const caption = document.createElement("span");
         caption.className = "map-preview-caption";
-        caption.textContent = runtime ? "3D MAP PREVIEW · DRAG TO ORBIT" : "MAP PREVIEW UNAVAILABLE";
+        caption.textContent = runtime ? "MAP OVERVIEW · CLICK TO PREVIEW" : "MAP PREVIEW UNAVAILABLE";
         previewFrame.append(previewHost, caption);
         const details = document.createElement("div");
         details.className = "map-card-details";
@@ -425,7 +425,7 @@ export class PlaySessionMenu {
       this.mapPreview?.dispose();
       this.mapPreview = undefined;
       try {
-        this.mapPreview = new MapPreview(this.mapPreviewHost, previewMode);
+        this.offerPreview(this.mapPreviewHost, (target, still) => new MapPreview(target, previewMode, still), `legacy:${previewMode}`);
       } catch (error) {
         this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
       }
@@ -499,16 +499,12 @@ export class PlaySessionMenu {
     this.restart.onclick = restartRound;
   }
 
-  private disposeCustomMapPreviews(): void {
-    for (const preview of this.customMapPreviews) preview.dispose();
-    this.customMapPreviews = [];
-  }
 
   selectMap(mapId: string, focusClass = true): boolean {
     if (!this.selection.selectMap(mapId)) return false;
     this.selectedRuntimeMap = this.runtimeMapChoices.get(mapId);
     if (this.selectedRuntimeMap) this.showRuntimeMapDetails(this.selectedRuntimeMap);
-    this.disposeCustomMapPreviews();
+
     this.mapSelection.classList.add("has-selection");
     this.customMapList.hidden = true;
     this.mapSelectionTitle.textContent = "Selected map";
@@ -527,6 +523,64 @@ export class PlaySessionMenu {
     return true;
   }
 
+  private readonly thumbnails = new Map<string, string>();
+  private thumbnailQueue = Promise.resolve();
+
+  private offerPreview(
+    host: HTMLElement,
+    create: (target: HTMLElement, still: boolean) => MapPreview | RuntimeMapPreview,
+    key: string,
+  ): void {
+    const status = document.createElement("span");
+    status.textContent = "Loading map snapshot…";
+    host.replaceChildren(status);
+    this.thumbnailQueue = this.thumbnailQueue.then(async () => {
+      if (status.parentElement !== host || !host.isConnected) return;
+      let preview: MapPreview | RuntimeMapPreview | undefined;
+      try {
+        let snapshot = this.thumbnails.get(key);
+        if (!snapshot) {
+          preview = create(document.createElement("div"), true);
+          snapshot = await preview.captureThumbnail();
+          if (this.thumbnails.size >= 24) this.thumbnails.delete(this.thumbnails.keys().next().value!);
+          this.thumbnails.set(key, snapshot);
+        }
+        const image = document.createElement("img");
+        image.alt = "";
+        image.src = snapshot;
+        status.replaceWith(image);
+      } catch {
+        status.textContent = "Map snapshot unavailable";
+      } finally {
+        preview?.dispose();
+      }
+    });
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "map-thumbnail-open";
+    button.setAttribute("aria-label", "Open 3D map preview");
+    button.title = "Open 3D preview";
+    button.addEventListener("keydown", event => event.stopPropagation());
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      this.mapPreview?.dispose();
+      this.mapPreview = undefined;
+      try {
+        const thumbnail = [...host.childNodes];
+        const preview = create(host, false);
+        this.mapPreview = {
+          dispose() {
+            preview.dispose();
+            host.replaceChildren(...thumbnail);
+          },
+        };
+      } catch {
+        host.textContent = "3D preview unavailable";
+      }
+    });
+    host.append(button);
+  }
+
   private showRuntimeMapDetails({ runtime, officialMapKey }: RuntimeMapChoice): void {
     const source = officialMapKey ? "Official map" : "Imported custom map";
     this.mapName.textContent = runtime.name;
@@ -541,7 +595,7 @@ export class PlaySessionMenu {
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
     try {
-      this.mapPreview = new RuntimeMapPreview(this.mapPreviewHost, runtime);
+      this.offerPreview(this.mapPreviewHost, (target, still) => new RuntimeMapPreview(target, runtime, still), JSON.stringify(runtime));
     } catch (error) {
       this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -566,7 +620,7 @@ export class PlaySessionMenu {
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
     try {
-      this.mapPreview = new MapPreview(mapPreviewHost, mode);
+      this.offerPreview(mapPreviewHost, (target, still) => new MapPreview(target, mode, still), `legacy:${mode}`);
     } catch (error) {
       mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -582,7 +636,7 @@ export class PlaySessionMenu {
 
   dispose(): void {
     this.mapPreview?.dispose();
-    this.disposeCustomMapPreviews();
+
   }
 
   rememberMode(mode: string | undefined): void {
