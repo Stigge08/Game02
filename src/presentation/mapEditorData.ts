@@ -11,6 +11,7 @@ import { missingMapModeRequirements } from "../../shared/runtimeMapEligibility.j
 import type { SpawnPoint } from "../../shared/spawnPoints.js";
 import type { StructuralComponent } from "../../shared/structures.js";
 import { validateMapTerrain, type MapTerrainData } from "../../shared/mapTerrain.js";
+import { validateMapWaterBodies, type MapWaterBody } from "../../shared/mapWater.js";
 
 export const MAP_FILE_FORMAT_VERSION = 7;
 
@@ -61,6 +62,8 @@ export type CustomMapData = {
   bounds: MapBoundsData;
   /** Optional authored heightfield. Omitted maps retain the legacy flat ground. */
   terrain?: MapTerrainData;
+  /** Optional authored water bodies. Omitted maps retain their existing dry-world behaviour. */
+  waterBodies?: readonly MapWaterBody[];
 };
 
 export type MapModeId = RuntimeMapMode;
@@ -403,6 +406,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
     object.rotation[2] = 0;
   }
   const terrain = candidate.terrain === undefined ? undefined : validateMapTerrain(candidate.terrain);
+  const waterBodies = candidate.waterBodies === undefined ? undefined : validateMapWaterBodies(candidate.waterBodies);
   return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds,
-    ...(terrain ? { terrain } : {}) };
+    ...(terrain ? { terrain } : {}), ...(waterBodies ? { waterBodies } : {}) };
 }
