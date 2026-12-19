@@ -59,7 +59,7 @@ describe("unified asset browser catalog", () => {
     expect(getAssetCategory("assault-rifle")).toBe("weapons");
     expect(getAssetCategory("grenade-launcher")).toBe("weapons");
     expect(ASSET_CATALOG.filter((asset) => asset.category === "effects").map((asset) => asset.id)).toEqual([
-      "runtime-explosion-standard", "runtime-launcher-burst", "runtime-barrel-burst", "runtime-fire",
+      "runtime-explosion-standard", "runtime-launcher-burst", "runtime-barrel-burst", "runtime-fire", "ground-impact", "impact",
     ]);
     expect(getAssetCategory("helmet-assault")).toBe("protection");
     expect(getAssetCategory("barrel-explosive")).toBe("props");

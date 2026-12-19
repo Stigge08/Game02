@@ -8,6 +8,12 @@ import playSessionSource from "./playSession.ts?raw";
 import { getCustomMapCardFacts, getMapForMode, getMapsForMode, getPlayMode } from "./playSession";
 
 describe("mode-specific map selection", () => {
+  it("offers thumbnail activation for runtime maps and Legacy maps without automatic WebGL selection", () => {
+    expect(playSessionSource).toContain("new RuntimeMapPreview(target, runtime, still)");
+    expect(playSessionSource).toContain("new MapPreview(target, previewMode, still)");
+    expect(playSessionSource).toContain('button.setAttribute("aria-label", "Open 3D map preview")');
+    expect(playSessionSource).not.toContain('button.textContent = "OPEN 3D PREVIEW"');
+  });
   it("loads the page stylesheet from the head before mode navigation renders", () => {
     const head = pageHtml.split("</head>")[0];
     expect(head).toMatch(/<link\s+rel="stylesheet"\s+href="\/src\/style\.css"\s*\/?>/);

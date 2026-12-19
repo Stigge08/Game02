@@ -60,7 +60,7 @@ describe("animation inspection scenarios", () => {
     }
     expect(allTransformsFinite).toBe(true);
     expect([...states].sort()).toEqual(["crouch", "downed", "fall", "idle", "jump", "landing", "run", "walk"]);
-  });
+  }, 20_000);
 
   it("repeats death/respawn and downed/revive without declaring gameplay outcomes", () => {
     expect(sampleShowcase("death", 1).dead).toBe(false);

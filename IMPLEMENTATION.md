@@ -1,3 +1,13 @@
+## Rendered Deploy map snapshots
+
+- Legacy, official, and imported maps render one still frame from their 3D preview scene. Snapshot renders run sequentially and the gallery caches the resulting images. Browser visual acceptance remains pending.
+
+## Deploy thumbnail interaction repair — 2026-12-19
+
+- Official/imported runtime thumbnails open 3D only when the whole thumbnail is activated. Legacy cards now have cached SVG schematics from shared geometry. Hover/focus highlights the thumbnail; map selection no longer automatically opens 3D.
+- Fixed duplicate effect GLB catalog IDs and extended the exhaustive animation-loop test timeout. Added serial Vitest file execution to reduce shared CPU contention.
+- Verification: production build/type-check passed; 33 focused presentation/catalog/animation tests passed. The network test now expects kill credit when the opponent is downed and disconnects both clients even when an assertion fails. The focused network suite passed all 27 tests. The full serial suite passed all 1,082 tests across 136 files, and the production build and type checks passed. No browser/two-client playtest performed.
+
 ## Authoritative scoreboard and team contributions
 
 - The server now records combat, actual teammate support, Checkpoint contribution and enemy structural damage, and calculates contribution points with one policy. Completed rounds replicate a frozen scoreboard. See the [scoreboard attribution rules](documentation/systems/match-scoreboard.md).

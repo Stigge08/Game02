@@ -22,7 +22,9 @@ export class RuntimeMapPreview {
   private disposed = false;
   private runtimeScene?: RuntimeMapScene;
 
-  constructor(private readonly host: HTMLElement, map: RuntimeMapDefinition) {
+  private readonly ready: Promise<void>;
+
+  constructor(private readonly host: HTMLElement, map: RuntimeMapDefinition, still = false) {
     this.canvas = document.createElement("canvas");
     this.canvas.style.touchAction = "none";
     this.canvas.setAttribute("aria-label", `${map.name} rotating 3D custom map preview`);
@@ -67,15 +69,16 @@ export class RuntimeMapPreview {
     document.addEventListener("visibilitychange", this.onVisibilityChange, { signal: this.abort.signal });
     this.updateCamera();
     this.resize();
-    this.frame = requestAnimationFrame(this.animate);
+    if (!still) this.frame = requestAnimationFrame(this.animate);
 
-    void buildRuntimeMapScene(map, this.scene).then((runtimeScene) => {
+    this.ready = buildRuntimeMapScene(map, this.scene).then((runtimeScene) => {
       if (this.disposed) {
         runtimeScene.dispose();
         return;
       }
       this.runtimeScene = runtimeScene;
     }).catch((error: unknown) => {
+      if (still) throw error;
       if (!this.disposed) {
         const message = error instanceof Error ? error.message : String(error);
         const notice = document.createElement("p");
@@ -128,6 +131,17 @@ export class RuntimeMapPreview {
     }
     this.frame = requestAnimationFrame(this.animate);
   };
+
+  async captureThumbnail(): Promise<string> {
+    await this.ready;
+    if (this.disposed) throw new Error("Preview disposed");
+    this.camera.aspect = 320 / 180;
+    this.camera.updateProjectionMatrix();
+    this.updateCamera();
+    this.renderer.setSize(320, 180, false);
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas.toDataURL();
+  }
 
   private updateCamera(): void {
     const horizontal = Math.cos(this.elevation) * this.radius;

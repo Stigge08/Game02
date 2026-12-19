@@ -51,7 +51,7 @@ export class MapPreview {
   private lastTime = 0;
   private disposed = false;
 
-  constructor(private readonly host: HTMLElement, mode: string | undefined) {
+  constructor(private readonly host: HTMLElement, mode: string | undefined, still = false) {
     const data = geometryForMode(mode);
     this.canvas = document.createElement("canvas");
     this.canvas.style.touchAction = "none";
@@ -136,7 +136,7 @@ export class MapPreview {
     window.addEventListener("pagehide", this.dispose, { once: true, signal: this.abort.signal });
     document.addEventListener("visibilitychange", this.onVisibilityChange, { signal: this.abort.signal });
     this.resize();
-    this.frame = requestAnimationFrame(this.animate);
+    if (!still) this.frame = requestAnimationFrame(this.animate);
   }
 
   private readonly onPointerDown = (event: PointerEvent) => {
@@ -180,6 +180,16 @@ export class MapPreview {
     }
     this.frame = requestAnimationFrame(this.animate);
   };
+
+  async captureThumbnail(): Promise<string> {
+    if (this.disposed) throw new Error("Preview disposed");
+    this.camera.aspect = 320 / 180;
+    this.camera.updateProjectionMatrix();
+    this.updateCamera();
+    this.renderer.setSize(320, 180, false);
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas.toDataURL();
+  }
 
   private updateCamera(): void {
     const horizontal = Math.cos(this.elevation)*this.radius;
