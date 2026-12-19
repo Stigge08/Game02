@@ -254,7 +254,8 @@ export function verifyStreets(map: CustomMapData, half: number): void {
   for (const road of roads) {
     const horizontal = road.w > road.d;
     const length = Math.max(road.w, road.d);
-    for (const offset of [-2, 0, 2]) {
+    const width = Math.min(road.w, road.d);
+    for (const offset of [-width, 0, width]) {
       for (let i = 0; i <= Math.ceil(length * 2); i++) {
         const along = Math.min(length, i - length);
         const x = road.x + (horizontal ? along : offset);

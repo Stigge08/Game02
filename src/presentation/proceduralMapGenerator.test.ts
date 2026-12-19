@@ -227,7 +227,7 @@ it.each(["village", "urban", "military"] as const)("exports playable %s streets 
     expect(summary.layout).toBe(settlement);
     expect(summary.buildings).toBeGreaterThanOrEqual(4);
     const terrain = convertCustomMapToRuntime(saved, mode).terrain!;
-    expect(terrain.materialWeights).toEqual(map.terrain?.materialWeights);
+    expect(JSON.stringify(terrain.materialWeights)).toBe(JSON.stringify(map.terrain?.materialWeights));
     const center = (terrain.heights.length - 1) / 2 * 5;
     expect(terrain.materialWeights![center + 1]).toBeGreaterThan(0);
     expect(terrain.materialWeights![center + 2]).toBe(settlement === "village" ? 0 : settlement === "urban" ? 217 : 115);

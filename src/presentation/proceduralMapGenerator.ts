@@ -80,8 +80,8 @@ function addRelief(map: CustomMapData, half: number, seed: string,
     const x = Math.abs(i % n - mid) / mid;
     const z = (Math.floor(i / n) - mid) / mid;
     if (Math.min(x, Math.abs(z)) * half <= 4 + step) return 0;
-    if (roads.some(road => Math.abs(x * half - road.x) <= road.w + step &&
-        Math.abs(z * half - road.z) <= road.d + step)) return 0;
+    if (roads.some(road => Math.abs(x * half - road.x) <= road.w + step + 1e-6 &&
+        Math.abs(z * half - road.z) <= road.d + step + 1e-6)) return 0;
     if (lakeZ !== undefined && Math.abs(z * half - lakeZ) < half * 0.22) return 0;
     const ridge = Math.sin(6 * x + phase[0]) * Math.cos(7 * z + phase[1]);
     const detail = Math.sin(15 * x + phase[2]) * Math.cos(13 * z + phase[3]);
