@@ -16,6 +16,8 @@ The dedicated GitHub Actions workflow runs automatically on all pull requests an
 
 The benchmark runs on `ubuntu-24.04`, which Playwright 1.58.2 supports for installing Chromium and its Linux dependencies.
 
+Browser console errors include the source URL when Chromium provides it, so missing resources can be identified in the log and report.
+
 Local options (environment variables):
 
 | Variable | Default | Description |

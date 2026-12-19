@@ -102,7 +102,11 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
   const page = await context.newPage();
   page.on("pageerror", e => errors.push(e.message));
   page.on("crash", () => errors.push("Browser page crashed"));
-  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  page.on("console", message => {
+    if (message.type() !== "error") return;
+    const { url } = message.location();
+    errors.push(url ? `${message.text()} (${url})` : message.text());
+  });
   try {
     if (map) await context.addInitScript(({ key, value }) => localStorage.setItem(key, value),
       { key: CUSTOM_MAP_LIBRARY_KEY, value: JSON.stringify([map]) });
