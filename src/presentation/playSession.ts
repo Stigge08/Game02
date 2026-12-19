@@ -109,7 +109,7 @@ export class PlaySessionMenu {
   private selection = new DeploySelectionState([]);
   private readonly onDeployAvailabilityChange?: () => void;
   private mapPreview?: { dispose(): void };
-  private customMapPreviews: RuntimeMapPreview[] = [];
+
   readonly browseMode: (mode: string | undefined) => void;
   readonly setOfficialMaps: (maps: readonly OfficialMapEntry[]) => void;
   private baseRound?: GameState["round"];
@@ -225,7 +225,7 @@ export class PlaySessionMenu {
       }));
     };
     const renderRuntimeMapList = (previewMode: string | undefined) => {
-      this.disposeCustomMapPreviews();
+
       this.runtimeMapChoices.clear();
       this.customMapList.replaceChildren();
       const renderRuntimeMapCard = (
@@ -251,11 +251,11 @@ export class PlaySessionMenu {
         previewHost.className = "map-preview-canvas";
         previewHost.setAttribute("role", "img");
         previewHost.setAttribute("aria-label", runtime
-          ? `${map.name} rotating 3D map preview`
+          ? `${map.name} static map preview`
           : `${map.name} preview unavailable in this mode`);
         if (runtime) {
           try {
-            this.customMapPreviews.push(new RuntimeMapPreview(previewHost, runtime));
+            this.renderThumbnail(previewHost, runtime);
           } catch (error) {
             previewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
           }
@@ -264,7 +264,7 @@ export class PlaySessionMenu {
         }
         const caption = document.createElement("span");
         caption.className = "map-preview-caption";
-        caption.textContent = runtime ? "3D MAP PREVIEW · DRAG TO ORBIT" : "MAP PREVIEW UNAVAILABLE";
+        caption.textContent = runtime ? "MAP OVERVIEW · SELECT TO INSPECT" : "MAP PREVIEW UNAVAILABLE";
         previewFrame.append(previewHost, caption);
         const details = document.createElement("div");
         details.className = "map-card-details";
@@ -499,16 +499,12 @@ export class PlaySessionMenu {
     this.restart.onclick = restartRound;
   }
 
-  private disposeCustomMapPreviews(): void {
-    for (const preview of this.customMapPreviews) preview.dispose();
-    this.customMapPreviews = [];
-  }
 
   selectMap(mapId: string, focusClass = true): boolean {
     if (!this.selection.selectMap(mapId)) return false;
     this.selectedRuntimeMap = this.runtimeMapChoices.get(mapId);
     if (this.selectedRuntimeMap) this.showRuntimeMapDetails(this.selectedRuntimeMap);
-    this.disposeCustomMapPreviews();
+
     this.mapSelection.classList.add("has-selection");
     this.customMapList.hidden = true;
     this.mapSelectionTitle.textContent = "Selected map";
@@ -525,6 +521,45 @@ export class PlaySessionMenu {
     this.onRuntimeMapSelected?.(this.selectedRuntimeMap?.runtime, this.selectedRuntimeMap?.officialMapKey);
     this.onDeployAvailabilityChange?.();
     return true;
+  }
+
+  private readonly thumbnails = new Map<string, string>();
+
+  private renderThumbnail(host: HTMLElement, map: RuntimeMapDefinition): void {
+    const key = JSON.stringify(map);
+    let image = this.thumbnails.get(key);
+    if (!image) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 180;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#283831";
+      ctx.fillRect(0, 0, 320, 180);
+      const width = Math.max(1, map.bounds.maxX - map.bounds.minX);
+      const depth = Math.max(1, map.bounds.maxZ - map.bounds.minZ);
+      const scale = Math.min(300 / width, 160 / depth);
+      const x = (v: number) => 160 + (v - (map.bounds.minX + map.bounds.maxX) / 2) * scale;
+      const z = (v: number) => 90 + (v - (map.bounds.minZ + map.bounds.maxZ) / 2) * scale;
+      ctx.strokeStyle = "#82978b";
+      ctx.strokeRect(x(map.bounds.minX), z(map.bounds.minZ), width * scale, depth * scale);
+      for (const entity of map.entities) {
+        if (!("transform" in entity) || !entity.transform) continue;
+        const [px, , pz] = entity.transform.position;
+        const [sx, , sz] = entity.transform.scale;
+        ctx.fillStyle = entity.kind === "structure" ? "#b4b9ad" : "#71877b";
+        ctx.fillRect(x(px) - Math.max(2, sx * scale) / 2, z(pz) - Math.max(2, sz * scale) / 2,
+          Math.max(2, sx * scale), Math.max(2, sz * scale));
+      }
+      image = canvas.toDataURL();
+      if (this.thumbnails.size >= 24) this.thumbnails.clear();
+      this.thumbnails.set(key, image);
+    }
+    const img = document.createElement("img");
+    img.src = image;
+    img.alt = "";
+    img.style.cssText = "width:100%;height:100%;object-fit:contain";
+    host.replaceChildren(img);
   }
 
   private showRuntimeMapDetails({ runtime, officialMapKey }: RuntimeMapChoice): void {
@@ -582,7 +617,7 @@ export class PlaySessionMenu {
 
   dispose(): void {
     this.mapPreview?.dispose();
-    this.disposeCustomMapPreviews();
+
   }
 
   rememberMode(mode: string | undefined): void {
