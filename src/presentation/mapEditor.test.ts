@@ -1,6 +1,7 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
-import { MapEditor, createMapTerrainGeometry, createProceduralStructurePreview } from "./mapEditor.js";
+import { cloneEditorAsset, nextMapSeed, MapEditor, createMapTerrainGeometry, createProceduralStructurePreview } from "./mapEditor.js";
 
 describe("Map Editor procedural structural assets", () => {
   it("keeps renderer-only terrain foliage out of the placeable asset catalogue", () => {
@@ -114,4 +115,25 @@ it("tracks created, edited and deleted water through undo, redo and export", () 
   expect(editor["getMapSnapshot"]()).toBe(dry);
   editor["redo"]();
   expect(map.waterBodies).toHaveLength(1);
+});
+
+it.each(["barrel-wooden", "barrel-explosive"])("anchors %s at the saved ground height", (id) => {
+  const source = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1));
+  source.add(mesh);
+  for (const offset of [0, 0.5]) {
+    mesh.position.y = offset;
+    const root = cloneEditorAsset(id, source);
+    root.position.y = 3;
+    root.scale.y = 2;
+    expect(new THREE.Box3().setFromObject(root).min.y).toBeCloseTo(3);
+    expect(source.position.y).toBe(0);
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
+it("offers a different seed on reopening Generate Map", () => {
+  const previous = nextMapSeed();
+  expect(nextMapSeed(previous)).not.toBe(previous);
 });

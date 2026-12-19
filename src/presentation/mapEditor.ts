@@ -63,6 +63,20 @@ export function createMapTerrainGeometry(terrain: NonNullable<CustomMapData["ter
   return geometry;
 }
 
+// Saved barrel positions describe the base. Keep the cached GLB untouched.
+export function cloneEditorAsset(id: string, source: THREE.Object3D): THREE.Object3D {
+  const model = source.clone(true);
+  if (id !== "barrel-wooden" && id !== "barrel-explosive") return model;
+  const bounds = new THREE.Box3().setFromObject(model);
+  if (!bounds.isEmpty()) model.position.y -= bounds.min.y;
+  return new THREE.Group().add(model);
+}
+
+export function nextMapSeed(previous?: string): string {
+  const seed = crypto.randomUUID().slice(0, 8);
+  return seed === previous ? seed + "-new" : seed;
+}
+
 export function createProceduralStructurePreview(entry: AssetCatalogEntry): THREE.Group {
   const profile = entry.structureProfileId ? AUTHORED_STRUCTURE_PROFILES[entry.structureProfileId] : undefined;
   if (!profile) throw new Error("Missing procedural structure profile: " + entry.id);
@@ -300,8 +314,8 @@ export class MapEditor {
             '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="rolling">Rolling</option><option value="hilly">Hilly</option><option value="mountainous">Mountainous</option></select></label>' +
             '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="pair">Island + smaller island</option><option value="single">Single island</option></select></label>' +
           '</div>' +
-          '<p data-generator-status role="status">The same settings and seed always generate the same layout.</p>' +
-          '<footer><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
+          '<p data-generator-status role="status">Generate uses the seed shown. Each time you open this dialog you get a new seed.</p>' +
+          '<footer><button type="button" data-reuse-seed hidden>Reuse previous seed</button><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
         '</form>' +
       '</dialog>';
     document.body.append(this.root);
@@ -798,7 +812,7 @@ export class MapEditor {
       }
       if (this.disposed) return;
       this.cancelPendingPlacement();
-      const root = source.clone(true);
+      const root = cloneEditorAsset(entry.id, source);
       if (mode === "manual") {
         const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
         root.traverse((node) => {
@@ -1517,7 +1531,7 @@ export class MapEditor {
       }
       if (this.disposed || this.objects.get(selected.data.id) !== selected) return;
       selected.root.clear();
-      selected.root.add(source.clone(true));
+      selected.root.add(cloneEditorAsset(entry.id, source));
       selected.data.assetId = entry.id;
       selected.label = getAssetVariantGroup(entry.id)?.name ?? entry.name;
       selected.root.updateMatrixWorld(true);
@@ -2139,7 +2153,7 @@ export class MapEditor {
             source = (await this.loader.loadAsync(entry.url!)).scene;
             this.loadedAssets.set(entry.id, source);
           }
-          root = source.clone(true);
+          root = cloneEditorAsset(entry.id, source);
         }
         root.position.set(...data.position);
         root.rotation.set(...data.rotation);
@@ -2206,8 +2220,13 @@ export class MapEditor {
     (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = terrain === "lake" ? "flat" : terrain;
     (form.elements.namedItem("water") as HTMLSelectElement).value = values?.settings.islands ??
       (terrain === "lake" || values?.settings.includeLake ? "lake" : "dry");
-    (form.elements.namedItem("seed") as HTMLInputElement).value = values?.seed ?? crypto.randomUUID().slice(0, 8);
-    dialog.querySelector<HTMLElement>("[data-generator-status]")!.textContent = "The same settings and seed always generate the same layout.";
+    (form.elements.namedItem("seed") as HTMLInputElement).value = nextMapSeed(values?.seed);
+    const reuse = dialog.querySelector<HTMLButtonElement>("[data-reuse-seed]")!;
+    reuse.hidden = !values;
+    reuse.onclick = () => {
+      if (values) (form.elements.namedItem("seed") as HTMLInputElement).value = values.seed;
+    };
+    dialog.querySelector<HTMLElement>("[data-generator-status]")!.textContent = "Generate uses the seed shown. Each time you open this dialog you get a new seed.";
     dialog.showModal();
   }
 

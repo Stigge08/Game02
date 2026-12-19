@@ -1,3 +1,7 @@
+## Generator seed selection and barrel placement — 2026-12-19
+
+- Generate Map offers a new seed on open and retains the previous seed for replay. Editor barrel clones align their lowest point with the saved base coordinate, matching runtime physics. Existing saved coordinates are unchanged. Visual playtesting remains pending.
+
 ## Generated gameplay layouts — 2026-12-19
 
 - Added reserved approaches, conservative structure footprints, spawn screens, mirrored street-facing lots, cover groups, paired supplies and final terrain and Deploy checks. Corrected reflected component angles for mirrored structures. A local isolated layout sweep covered 300 seeds using exported component dimensions with stubbed runtime eligibility. In-game combat balance and rendering remain unverified.

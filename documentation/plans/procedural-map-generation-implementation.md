@@ -83,7 +83,7 @@ Choose **Generate Map → Terrain Style → Lake with sloping banks**. A dedicat
 
 Generate Map provides Flat, Rolling, Hilly and Mountainous terrain. Water is now a separate selector so any style can include a lake. A 97 × 97 mirrored heightfield reserves level object pads and central approaches. Grade limits apply to generated hills, with the lake carved separately. Objects stay at zero elevation. Pad sizes are estimates, so check large building footprints during playtests. Server pose limits account for local ground elevation.
 
-The optional version 1 generation record inside the version 7 map stores the normalized seed and original settings. Older documents without this record still load. Reopening restores the Generate Map controls. Regeneration rebuilds the original layout and discards manual changes after the existing unsaved-changes check.
+The optional version 1 generation record inside the version 7 map stores the normalized seed and original settings. Older documents without this record still load. Generate Map restores the settings and offers a fresh editable seed each time. Choose **Reuse previous seed** to restore the saved seed. Generating with the original settings and seed rebuilds the original layout and discards manual changes after the existing unsaved-changes check.
 
 ## Island layouts — 2026-12-19
 
