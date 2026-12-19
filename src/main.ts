@@ -1389,10 +1389,9 @@ function updateConnectionControls(): void {
   playButton.setAttribute("aria-label", actionLabel === "SELECT A MAP" ? "Select a map before deploying" : actionLabel === "RESUME" ? "Resume gameplay" : "Deploy to selected map");
   resetSceneButton.disabled = !physicsReady || !network;
   const canCancel = canCancelConnection();
-  // Keep an escape route visible even if the network client is unavailable or
-  // reports an unexpected state while the menu still says it is connecting.
-  menuCancelConnection.hidden = false;
-  menuCancelConnection.textContent = canCancel ? "CANCEL CONNECTION" : "RETURN TO DEPLOY";
+  // Only show the cancellation action while a connection can be cancelled.
+  menuCancelConnection.hidden = !canCancel;
+  menuCancelConnection.textContent = "CANCEL CONNECTION";
   retryConnection.hidden = !network || (!canCancel && status !== "error" && status !== "disconnected");
   retryConnection.textContent = canCancel ? "CANCEL CONNECTION" : "RETRY CONNECTION";
   newSession.hidden = !network || status !== "ended";
