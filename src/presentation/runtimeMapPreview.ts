@@ -27,8 +27,8 @@ export class RuntimeMapPreview {
     this.canvas.style.touchAction = "none";
     this.canvas.setAttribute("aria-label", `${map.name} rotating 3D custom map preview`);
     this.host.replaceChildren(this.canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: "low-power" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "low-power" });
+    this.renderer.setPixelRatio(1);
     this.renderer.setClearColor("#111b1b", 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -113,6 +113,10 @@ export class RuntimeMapPreview {
 
   private readonly animate = (time: number) => {
     if (this.disposed) return;
+    if (this.lastTime && time - this.lastTime < 1000 / 30) {
+      this.frame = requestAnimationFrame(this.animate);
+      return;
+    }
     const delta = this.lastTime ? Math.min((time - this.lastTime) / 1000, 0.05) : 0;
     this.lastTime = time;
     if (!document.hidden && this.host.getBoundingClientRect().width > 0) {
@@ -139,7 +143,8 @@ export class RuntimeMapPreview {
     if (this.disposed) return;
     const { width, height } = this.host.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
-    this.renderer.setSize(Math.floor(width), Math.floor(height), false);
+    const scale = Math.min(1, 640 / width, 360 / height);
+    this.renderer.setSize(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
