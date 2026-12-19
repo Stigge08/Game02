@@ -1,3 +1,7 @@
+## Generated gameplay layouts — 2026-12-19
+
+- Added reserved approaches, conservative structure footprints, spawn screens, mirrored street-facing lots, cover groups, paired supplies and final terrain and Deploy checks. Corrected reflected component angles for mirrored structures. A local isolated layout sweep covered 300 seeds using exported component dimensions with stubbed runtime eligibility. In-game combat balance and rendering remain unverified.
+
 ## Island generation — 2026-12-19
 
 - Added single and paired island layouts with editable coasts, one surrounding water body and a seeded channel crossing. Added generator coverage for dry placements, submerged perimeter, separation, save/open and runtime conversion. In-game shoreline and swimming checks remain pending.

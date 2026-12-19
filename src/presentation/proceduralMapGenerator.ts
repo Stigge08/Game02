@@ -1,9 +1,11 @@
+import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
+import { padRadius, planSites, streets, verifyStreets } from "./proceduralLayout.js";
 import { validateMapWaterBodies } from "../../shared/mapWater.js";
 import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
-import { MAP_FILE_FORMAT_VERSION, defaultMarkerConfig, evaluateMapModeCompatibility, type CustomMapData, type MapObjectData } from "./mapEditorData.js";
+import { MAP_FILE_FORMAT_VERSION, defaultMarkerConfig, type CustomMapData, type MapObjectData } from "./mapEditorData.js";
 import type { AssetCatalogEntry } from "./assetBrowserCatalog.js";
 
 import { SIZE_METRES, DENSITY_FACTOR, validateSettings, type ProceduralMapSettings } from "./generationSettings.js";
@@ -81,11 +83,14 @@ function addRelief(map: CustomMapData, half: number, seed: string,
   const step = half / mid;
   const peak = { rolling: 0.045, hilly: 0.105, mountainous: 0.21 }[style] * half;
   const grade = { rolling: 0.16, hilly: 0.29, mountainous: 0.45 }[style];
+  const roads = streets(half);
   const lakeZ = map.waterBodies?.[0]?.polygon[0][1];
   const heights = Array.from({ length: n * n }, (_, i) => {
     const x = Math.abs(i % n - mid) / mid;
     const z = (Math.floor(i / n) - mid) / mid;
     if (Math.min(x, Math.abs(z)) * half <= 4 + step) return 0;
+    if (roads.some(road => Math.abs(x * half - road.x) <= road.w + step &&
+        Math.abs(z * half - road.z) <= road.d + step)) return 0;
     if (lakeZ !== undefined && Math.abs(z * half - lakeZ) < half * 0.22) return 0;
     const ridge = Math.sin(6 * x + phase[0]) * Math.cos(7 * z + phase[1]);
     const detail = Math.sin(15 * x + phase[2]) * Math.cos(13 * z + phase[3]);
@@ -93,7 +98,7 @@ function addRelief(map: CustomMapData, half: number, seed: string,
   });
   for (const object of map.objects) {
     const [x, , z] = object.position;
-    const radius = (object.kind === "marker" ? 6 : object.teamOwner ? 14 : 8) + step * Math.SQRT2;
+    const radius = padRadius(object) + step * Math.SQRT2;
     const row = (z + half) / step;
     const col = (Math.abs(x) + half) / step;
     const reach = Math.ceil(radius / step);
@@ -212,14 +217,14 @@ export function generateProceduralMap(
   const structuralAssets = buildingAssets.filter((asset) =>
     AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID &&
     Boolean(AUTHORED_STRUCTURE_PROFILES[asset.id]));
-  const usableBuildings = settings.mode === "base-destruction" ? structuralAssets : buildingAssets;
-  const propAssets = assets.filter((asset) => asset.category === "props" && Boolean(asset.url));
+  const usableBuildings = structuralAssets;
+  const propAssets = assets.filter((asset) => asset.id === "barrel-wooden" || asset.id === "barrel-explosive");
 
   if (settings.mode === "training-range") {
     spawn([0, 0, half * 0.34]);
   } else {
-    spawn([-half * 0.34, 0, 0], 1);
-    spawn([half * 0.34, 0, 0], 2);
+    spawn([-half * 0.43, 0, half * 0.12], 1);
+    spawn([half * 0.43, 0, half * 0.12], 2);
   }
 
   if (settings.mode === "checkpoint") {
@@ -235,58 +240,15 @@ export function generateProceduralMap(
       : "The asset catalogue has no placeable building assets.");
   }
 
-  const placeAsset = (asset: AssetCatalogEntry, position: [number, number, number], teamOwner?: 1 | 2): void => {
-    add({
-      id: objectId(seedHash, nextId++), kind: "asset", assetId: asset.id, name: asset.name,
-      ...(teamOwner ? { teamOwner } : {}),
-      position, rotation: [0, random() * Math.PI * 2, 0], scale: [...UNIT_SCALE],
+  const sites = planSites(settings, half, random, usableBuildings, propAssets, buildingCount, coverCount);
+  for (const { marker, asset, x, z, yaw, team, mirror } of sites) {
+    const id = objectId(seedHash, nextId++);
+    if (marker) add(makeMarker(id, marker, [x, 0, z]));
+    else if (asset) add({
+      id, kind: "asset", assetId: asset.id, name: asset.name,
+      ...(team ? { teamOwner: team } : {}),
+      position: [x, 0, z], rotation: [0, yaw, 0], scale: mirror && AUTHORED_STRUCTURE_PROFILES[asset.id] ? [-1, 1, 1] : [...UNIT_SCALE],
     });
-  };
-
-  if (settings.mode === "base-destruction") {
-    const teamBuildings = [1, 2] as const;
-    for (const team of teamBuildings) {
-      const asset = structuralAssets[Math.floor(random() * structuralAssets.length)];
-      const x = team === 1 ? -half * 0.34 : half * 0.34;
-      placeAsset(asset, [x, 0, (random() - 0.5) * 12], team);
-    }
-    for (let index = 2; index < buildingCount; index++) {
-      const team = settings.teamLayout === "fully-random" ? (random() < 0.5 ? 1 : 2) : index % 2 === 0 ? 1 : 2;
-      const asset = structuralAssets[Math.floor(random() * structuralAssets.length)];
-      const x = (team === 1 ? -1 : 1) * (half * (0.2 + random() * 0.22));
-      const z = (random() - 0.5) * half * 0.8;
-      placeAsset(asset, [x, 0, z], team);
-    }
-  } else {
-    for (let index = 0; index < buildingCount; index++) {
-      const asset = usableBuildings[Math.floor(random() * usableBuildings.length)];
-      const cluster = index % Math.max(1, Math.ceil(buildingCount / 3));
-      const angle = (cluster / Math.max(1, Math.ceil(buildingCount / 3))) * Math.PI * 2 + (random() - 0.5) * 0.55;
-      const radius = half * (0.16 + random() * 0.28);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      const team = settings.teamLayout === "fully-random" ? (random() < 0.5 ? 1 : 2)
-        : settings.teamLayout === "balanced" ? (index % 2 === 0 ? 1 : 2) : undefined;
-      placeAsset(asset, [x, 0, z], team);
-    }
-  }
-
-  for (let index = 0; index < coverCount && propAssets.length; index++) {
-    const asset = propAssets[Math.floor(random() * propAssets.length)];
-    const angle = random() * Math.PI * 2;
-    const radius = half * (0.12 + random() * 0.34);
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
-    const team = settings.teamLayout === "fully-random" ? (random() < 0.5 ? 1 : 2) : undefined;
-    placeAsset(asset, [x, 0, z], team);
-  }
-
-  const supplyCount = Math.max(1, Math.floor(settings.plannedPlayers / 8));
-  for (let index = 0; index < supplyCount; index++) {
-    const angle = (index / supplyCount) * Math.PI * 2;
-    const radius = half * 0.24;
-    add(makeMarker(objectId(seedHash, nextId++), index % 2 ? "medical-crate" : "ammo-crate",
-      [Math.cos(angle) * radius, 0, Math.sin(angle) * radius]));
   }
 
   const style = settings.terrainStyle;
@@ -295,7 +257,8 @@ export function generateProceduralMap(
 
   if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
 
-  const compatibility = evaluateMapModeCompatibility(map.objects).find((mode) => mode.id === settings.mode);
+  verifyStreets(map, half);
+  const compatibility = evaluateMapPlayability(map).find((mode) => mode.id === settings.mode);
   if (!compatibility?.compatible) {
     throw new Error("Generated map did not satisfy " + settings.mode + " requirements: " +
       (compatibility?.missingRequirements.join(" ") ?? "mode validation failed"));

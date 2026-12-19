@@ -88,3 +88,11 @@ The optional version 1 generation record inside the version 7 map stores the nor
 ## Island layouts — 2026-12-19
 
 Choose **Generate Map → Water → Island + smaller island** for a main island and an unoccupied islet across a swimming channel. **Single island** leaves the islet out. Both work with each terrain style and preserve the original object layout. The seed sets the outline, wind and which end of the team centreline gets the islet. The existing polygon lake renderer covers the map bounds, with the heightfield defining both shores. Water ends at the playable boundary. These layouts are alternatives to the inland lake. The optional islands setting is saved in generation metadata.
+
+## Gameplay layout — 2026-12-19
+
+- Reserve a central avenue, two flanking streets, the middle cross street and two spawn streets before placing assets. The five-metre-wide corridors are open ground. Street edges and centre lines are sampled at most one metre apart after terrain generation. No road meshes or navigation graph are required.
+- Reserve six metres in each direction at spawns and the objective. Outposts screen opposing spawns. Buildings use conservative envelopes derived from exported structural components. Lots face streets and are skipped if occupied. Density is a target, with budgets of 24 buildings and 160 cover pieces.
+- Balanced layouts reflect buildings, ownership, barrel groups and supplies across X. Semi-random layouts alternate block sides and fully random layouts choose sides independently. Both retain paired spawn screens and supply stops. The Training Range has an open practice lane.
+- Place ammo and medical supplies off the routes on both sides. Stagger wooden barrel groups on lane edges, with explosives further from spawn. Verify foundations and routes before accepting the map through the Deploy eligibility and runtime conversion checks.
+- Layout changes alter regeneration of older seeds. Opening an existing saved map retains its authored objects. Verify sightlines, travel times, moving cover, bot path choices and performance in game.

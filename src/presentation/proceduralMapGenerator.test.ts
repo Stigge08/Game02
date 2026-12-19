@@ -156,3 +156,57 @@ it("surrounds dry placements with water and separates the optional islet by a sw
   }
   expect(() => generateProceduralMap(settings({ islands: "pair", includeLake: true }), "bad", assets)).toThrow(/either a lake/);
 });
+
+import { streets, verifyStreets } from "./proceduralLayout.js";
+import { transformStructureComponents } from "../../shared/structureTransforms.js";
+
+it("mirrors buildings, cover and supplies, keeping the capture routes clear", () => {
+  const { map } = generateProceduralMap(settings({ mode: "base-destruction", teamLayout: "balanced",
+    size: "small", terrainStyle: "hilly", islands: "pair" }), "paired", assets);
+  const runtime = convertCustomMapToRuntime(map, "base-destruction");
+  const buildings = runtime.entities.filter(e => e.kind === "structure");
+  expect(buildings.length).toBeGreaterThanOrEqual(2);
+  for (const left of buildings) {
+    if (left.kind !== "structure" || left.team !== 1) continue;
+    const [x, , z] = left.transform.position;
+    const right = buildings.find(b => b.kind === "structure" && b.team === 2 &&
+      b.transform.position[0] === -x && b.transform.position[2] === z);
+    if (!right || right.kind !== "structure") throw new Error("Unpaired base");
+    const a = transformStructureComponents(left.components, left.transform);
+    const b = transformStructureComponents(right.components, right.transform);
+    expect(right.profileId).toBe(left.profileId);
+    for (let i = 0; i < a.length; i++) {
+      expect(a[i].position[0]).toBeCloseTo(-b[i].position[0]);
+      expect(a[i].position[2]).toBeCloseTo(b[i].position[2]);
+      expect(a[i].roll ?? 0).toBeCloseTo(-(b[i].roll ?? 0));
+    }
+  }
+  for (const marker of ["ammo-crate", "medical-crate"]) {
+    expect(map.objects.filter(o => o.markerType === marker)).toHaveLength(2);
+  }
+  expect(map.objects.some(o => o.assetId === "barrel-wooden")).toBe(true);
+  for (const o of map.objects) {
+    const [x, , z] = o.position;
+    expect(map.objects.some(p => p.position[0] === -x && p.position[2] === z &&
+      p.assetId === o.assetId && p.markerType === o.markerType)).toBe(true);
+  }
+  const building = map.objects.find(o => o.assetId === "field-outpost")!;
+  building.position = [...map.objects[0].position];
+  expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
+});
+
+it("reserves the central avenue and flanks across layouts, seeds and high densities", () => {
+  for (const teamLayout of ["balanced", "semi-random", "fully-random"] as const) {
+    for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+      const { map } = generateProceduralMap(settings({ mode, teamLayout, size: "small",
+        plannedPlayers: 32, buildingDensity: "high", coverDensity: "high", islands: "pair",
+        terrainStyle: "mountainous" }), mode + teamLayout, assets);
+      expect(streets(map.bounds.maxX)).toHaveLength(6);
+      expect(new Set(map.objects.map(o => o.id)).size).toBe(map.objects.length);
+      expect(() => verifyStreets(map, map.bounds.maxX)).not.toThrow();
+      const prop = map.objects.find(o => o.assetId === "barrel-wooden")!;
+      prop.position = [12, 0, 0];
+      expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
+    }
+  }
+});
