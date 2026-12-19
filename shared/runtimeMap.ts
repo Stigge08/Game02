@@ -4,6 +4,7 @@ import { AUTHORED_ASSET_IDS } from "./authoredAssetIds.js";
 import { FIELD_LADDER_ASSET_ID, FIELD_LADDER_COMPONENTS, MAX_FIELD_LADDERS } from "./mapLadders.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 import { validateMapTerrain, type MapTerrainData } from "./mapTerrain.js";
+import { validateMapWaterBodies, type MapWaterBody } from "./mapWater.js";
 
 export const RUNTIME_MAP_FORMAT_VERSION = 1;
 export const RUNTIME_MAP_DEFAULTS = Object.freeze({
@@ -47,6 +48,7 @@ export type RuntimeMapDefinition = Readonly<{
   mode: RuntimeMapMode;
   bounds: Readonly<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
   terrain?: MapTerrainData;
+  waterBodies?: readonly MapWaterBody[];
   entities: readonly RuntimeMapEntity[];
 }>;
 
@@ -93,6 +95,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       throw new Error("Runtime terrain must cover the complete playable map bounds.");
     }
   }
+  if (map.waterBodies !== undefined) validateMapWaterBodies(map.waterBodies);
   const botSpawnCount = map.entities.filter((entity) =>
     !!entity && typeof entity === "object" && entity.kind === "spawn-point" &&
     !!entity.spawn && entity.spawn.assignment === "bot-only").length;
