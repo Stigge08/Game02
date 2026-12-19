@@ -235,12 +235,14 @@ Updated 2026-12-19.
 - Custom-map conversion now carries water definitions into the runtime map.
 - Added parser and conversion round-trip tests.
 - Added a reusable Three.js polygon water surface with layered animated vertex swells, subtle moving normal variation, Fresnel response and specular highlights.
+- Updated the shader to consume the validated, authored wave directions, amplitudes, wavelengths and speeds instead of using unrelated hard-coded wave parameters. Missing wave slots are explicitly zeroed, so visual surface displacement now follows the same wave profile used by shared gameplay sampling.
 - Runtime custom-map scene now creates and disposes water surface meshes.
-- Added runtime renderer/cleanup coverage.
+- Added runtime renderer/cleanup coverage, including assertions that authored wave settings reach the shader uniforms.
 
 ### Not yet implemented
 
 - Map Editor polygon drawing, selection, inspector controls, history/undo integration and visible editor preview.
+
 - Terrain-derived depth/shoreline foam and proper shallow/deep transparency.
 - Runtime synchronized simulation-time source shared with server gameplay sampling.
 - Server-authoritative water membership, buoyancy, swimming, diving and surface controls.
