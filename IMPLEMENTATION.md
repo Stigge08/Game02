@@ -2,6 +2,7 @@
 
 - The server now records combat, actual teammate support, Checkpoint contribution and enemy structural damage, and calculates contribution points with one policy. Completed rounds replicate a frozen scoreboard. See the [scoreboard attribution rules](documentation/systems/match-scoreboard.md).
 - Automated verification passed: 1,067 tests in the full suite, 32 focused tests, five targeted room tests, TypeScript checks and the production build.
+- Training Range now shows the countdown for downed actors. The follow-up passed 14 focused model and lifecycle tests, three room tests including imported Training Range, and the production build.
 - Owner acceptance remains for two clients, reconnect, mobile layout and official/imported map switching.
 
 ## Player combat tuning

@@ -29,6 +29,7 @@ export type ScoreboardRow = {
   kd: string;
   alive: boolean;
   downed: boolean;
+  lifeStatus: string;
 };
 
 export type ScoreboardModel = {
@@ -76,6 +77,9 @@ export function buildScoreboardModel(
     kd: kdRatio(player.kills, player.deaths),
     alive: player.alive,
     downed: player.downed,
+    lifeStatus: !player.alive ? "DEAD"
+      : player.downed ? source.round.winner ? "DOWNED" : `DOWNED · ${Math.ceil(Math.max(0, player.bleedoutRemaining))}s`
+      : "",
   }));
 
   if (mode === "training") {
@@ -83,7 +87,7 @@ export function buildScoreboardModel(
       title: "TRAINING RANGE",
       summary: `LIVE SANDBOX · SESSION STATS · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
       groups: [{ id: "range", label: "Range roster", rows }],
-      note: "Player labels identify the current session.",
+      note: "Damage earns score immediately. Kills and deaths count after bleed-out or early respawn. Revived players do not count as deaths.",
     };
   }
 
@@ -269,7 +273,7 @@ export class MatchScoreboard {
         name.textContent = row.name;
         const role = document.createElement("small");
         role.className = "scoreboard-player-role";
-        role.textContent = `${row.className.toUpperCase()}${row.bot ? " · BOT" : row.local ? " · YOU" : ""}`;
+        role.textContent = `${row.className.toUpperCase()}${row.bot ? " · BOT" : row.local ? " · YOU" : ""}${row.lifeStatus ? ` · ${row.lifeStatus}` : ""}`;
         identity.append(document.createElement("span"));
         const contribution = document.createElement("small");
         contribution.className = "scoreboard-player-contribution";

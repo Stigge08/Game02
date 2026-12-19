@@ -4,8 +4,8 @@ import { buildScoreboardModel, type ScoreboardSource } from "./scoreboard.js";
 
 const source: ScoreboardSource = {
   players: [
-    { id: "local", team: 1, bot: false, classId: "medic", kills: 4, deaths: 2, assists: 1, damageDealt: 230, revives: 2, healingDone: 40, ammoSupplied: 10, repairsDone: 20, contributionScore: 700, objectivePoints: 0, captures: 0, structureDamage: 0, alive: true, downed: false },
-    { id: "bot-red", team: 2, bot: true, classId: "recon", kills: 2, deaths: 3, assists: 1, damageDealt: 230, revives: 2, healingDone: 40, ammoSupplied: 10, repairsDone: 20, contributionScore: 700, objectivePoints: 0, captures: 0, structureDamage: 0, alive: true, downed: false },
+    { id: "local", team: 1, bot: false, classId: "medic", kills: 4, deaths: 2, assists: 1, damageDealt: 230, revives: 2, healingDone: 40, ammoSupplied: 10, repairsDone: 20, contributionScore: 700, objectivePoints: 0, captures: 0, structureDamage: 0, alive: true, downed: false, bleedoutRemaining: 0 },
+    { id: "bot-red", team: 2, bot: true, classId: "recon", kills: 2, deaths: 3, assists: 1, damageDealt: 230, revives: 2, healingDone: 40, ammoSupplied: 10, repairsDone: 20, contributionScore: 700, objectivePoints: 0, captures: 0, structureDamage: 0, alive: true, downed: false, bleedoutRemaining: 0 },
   ],
   round: {
     number: 7, active: true, winner: 0, blue: 18, red: 12, blueBase: BASE_BRICK_IDS[1].length,
@@ -38,6 +38,16 @@ describe("match scoreboard model", () => {
     expect(model.groups.map(group => group.id)).toEqual(["range"]);
     expect(model.summary).toContain("LIVE SANDBOX");
 
+  });
+
+  it("distinguishes a pending bleed-out from a confirmed death in Training Range", () => {
+    const [player] = source.players;
+    const pending = { ...player, downed: true, bleedoutRemaining: 12.2 };
+    const build = (actor: typeof player) =>
+      buildScoreboardModel({ ...source, players: [actor] }, "training", player.id).groups[0].rows[0];
+    expect(build(pending)).toMatchObject({ lifeStatus: "DOWNED · 13s", deaths: player.deaths, score: player.contributionScore });
+    expect(build({ ...pending, alive: false, downed: false, deaths: player.deaths + 1 }))
+      .toMatchObject({ lifeStatus: "DEAD", deaths: player.deaths + 1 });
   });
 
   it("shows replicated contributions with server-calculated points", () => {

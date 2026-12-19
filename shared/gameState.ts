@@ -7,6 +7,7 @@ const scoreboardFields = {
   classId: t.string().default("assault"),
   alive: t.boolean().default(true),
   downed: t.boolean().default(false),
+  bleedoutRemaining: t.number().default(0),
   kills: t.number().default(0),
   deaths: t.number().default(0),
   contributionScore: t.uint32().default(0),
@@ -38,7 +39,6 @@ export const PlayerState = schema({
   aiming: t.boolean().default(false),
   equippedWeapon: t.number().default(0),
   health: t.number().default(100),
-  bleedoutRemaining: t.number().default(0),
   helmetEquipped: t.boolean().default(true),
 });
 export type PlayerState = SchemaType<typeof PlayerState>;
@@ -46,8 +46,8 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 export const ScoreboardPlayerState = schema(scoreboardFields);
 
 export function scoreboardPlayer(player: SchemaType<typeof ScoreboardPlayerState>) {
-  const { id, team, bot, classId, alive, downed, kills, deaths, contributionScore, objectivePoints, captures, structureDamage, assists, damageDealt, revives, healingDone, ammoSupplied, repairsDone } = player;
-  return { id, team, bot, classId, alive, downed, kills, deaths, contributionScore, objectivePoints, captures, structureDamage, assists, damageDealt, revives, healingDone, ammoSupplied, repairsDone };
+  const { id, team, bot, classId, alive, downed, bleedoutRemaining, kills, deaths, contributionScore, objectivePoints, captures, structureDamage, assists, damageDealt, revives, healingDone, ammoSupplied, repairsDone } = player;
+  return { id, team, bot, classId, alive, downed, bleedoutRemaining, kills, deaths, contributionScore, objectivePoints, captures, structureDamage, assists, damageDealt, revives, healingDone, ammoSupplied, repairsDone };
 }
 export type ScoreboardPlayer = ReturnType<typeof scoreboardPlayer>;
 

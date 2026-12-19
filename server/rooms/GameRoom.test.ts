@@ -1032,6 +1032,15 @@ describe("game room", () => {
         const frozenSteps = botStep.mock.calls.length;
         local["tickSparring"](BOT.updateIntervalSeconds, [...local.state.players.values()]);
         expect(botStep).toHaveBeenCalledTimes(frozenSteps);
+
+        const attacker = local.state.players.get(host.sessionId)!;
+        local["damagePlayer"](bot, PLAYER_MAX_HEALTH, attacker.id);
+        await expect.poll(() => guest.state.players.get(bot.id)).toMatchObject({ downed: true, deaths: 0 });
+        expect(guest.state.players.get(attacker.id)).toMatchObject({ kills: 0, damageDealt: PLAYER_MAX_HEALTH });
+        local["tickPlayerLifecycle"](bot.bleedoutRemaining);
+        local["tickPlayerLifecycle"](1);
+        await expect.poll(() => guest.state.players.get(attacker.id)?.kills).toBe(1);
+        expect(guest.state.players.get(bot.id)?.deaths).toBe(1);
       } finally {
         botStep.mockRestore();
       }
@@ -2049,7 +2058,7 @@ describe("game room", () => {
     const downed = shooter.state.players.get(victim.sessionId)!;
     expect(downed).toMatchObject({ alive: true, downed: true, health: 0, deaths: 0 });
     expect(knockoffs).toHaveLength(1);
-    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(0);
+    expect(shooter.state.players.get(shooter.sessionId)).toMatchObject({ kills: 0, damageDealt: PLAYER_MAX_HEALTH });
 
     // A downed player cannot move or be targeted again.
     victim.send(MESSAGES.pose, { ...pose, x: -3, z: 5 });
@@ -2063,6 +2072,7 @@ describe("game room", () => {
     victim.send(MESSAGES.earlyRespawn, {});
     await wait(RESPAWN_DELAY_SECONDS * 1000 + 200);
     expect(deaths).toHaveLength(1);
+    expect(shooter.state.players.get(shooter.sessionId)?.kills).toBe(1);
     expect(respawns).toHaveLength(1);
     expect(downed).toMatchObject({ alive: true, downed: false, health: PLAYER_MAX_HEALTH, deaths: 1, helmetEquipped: true });
     expect(SPAWN_POINTS.some((spawn) => spawn.x === downed.x && spawn.z === downed.z)).toBe(true);
