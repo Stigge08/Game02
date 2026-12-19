@@ -88,6 +88,7 @@ export class BoxSim {
     attachment?: BombAttachment;
     holder?: string;
     previousVelocity: Vec3;
+    entryFrom?: Vec3;
     portableState?: PortableDeployableState;
   }>();
   private nextExplosiveId = 0;
@@ -505,6 +506,7 @@ export class BoxSim {
       remaining: config.lifetime,
       armRemaining: kind === "proximityBomb" ? PROXIMITY_BOMB.armSeconds : undefined,
       previousVelocity: velocity,
+      entryFrom: kind === "impactGrenade" ? body.translation() : undefined,
       ...(isAdhesiveBomb(kind) ? {
         portableState: {
           id,
@@ -757,6 +759,8 @@ export class BoxSim {
     }
   }
 
+  enteredWater?: (from: Vec3, to: Vec3, owner: string) => boolean;
+
   private afterStep(timestep: number, onImpact: (impact: TargetImpact) => void, onExplosion: (explosion: Explosion) => void): void {
     this.elapsed += timestep;
     const impacts = new Map<number, number>();
@@ -790,6 +794,10 @@ export class BoxSim {
       onImpact({ targetId, damage, boxId: this.boxId(index), credit: this.lastToucher[index] });
     });
     for (const [handle, explosive] of this.explosives) {
+      if (this.enteredWater && explosive.entryFrom) {
+        const to = explosive.body.translation();
+        explosive.entryFrom = this.enteredWater(explosive.entryFrom, to, explosive.owner) ? undefined : to;
+      }
       explosive.remaining -= timestep;
       if (explosive.attachment && !followBombAttachment(explosive.body, explosive.attachment,
         (collider) => this.sandbox.isColliderEnabled(collider))) {

@@ -8,6 +8,8 @@ type Bullet = {
   damage: number;
   boxImpulse: number;
   elapsed: number;
+  splashed?: boolean;
+  groundEffect?: boolean;
 };
 
 export class FirearmProjectiles {

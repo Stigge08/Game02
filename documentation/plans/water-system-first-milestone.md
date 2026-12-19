@@ -253,8 +253,19 @@ Use **Water → Draw Water** and place three or more points. **Undo Point** remo
 - The editor and deployed map triangulate each polygon with shared midpoint subdivision up to 8,192 triangles per body. Vertex bed heights sample the terrain or zero on flat ground. The shader discards depth up to 3 mm and fades over the next 37 mm. It mixes shallow and deep colours, moving shoreline foam, a sky gradient, Fresnel glints and fine ripples. Translucent surfaces depth-test against terrain without writing depth. Local movement and up to four remote swimmers create cosmetic wakes. Overlapping polygons use the first containing body for gameplay. Avoid overlaps because both surfaces still render.
 - Feet are the movement reference. Water shallower than 1.35 m at mean level slows walking. At greater depths the body must also be submerged by more than 0.55 m to swim. WASD swims, Space rises, Ctrl dives and releasing both returns to a floating draft of 1.23 m. The client tints the view when the camera is submerged. There is no oxygen timer.
 - The room advances water time, validates movement speed, integrates vertical velocity and sweeps the existing soldier collider. A swimming client reports vertical intent. The server ignores claimed swim elevation and velocity, expires old input after 350 ms, and replicates accepted positions, swimming state and simulation time. Prediction uses the shared water queries and eases toward the replicated height. Bots use buoyancy on the same maps. Both server-catalogued and imported editor maps use the same path.
-- Reload the browser and restart the game server together after updating the replicated schema. Verify entry at a sloped bank, diving under a low obstruction, observer movement and wakes, leaving the water, respawn, then switching to a dry map.
+- [x] Reload the browser and restart the game server together after updating the replicated schema. Verify entry at a sloped bank, diving under a low obstruction, observer movement and wakes, leaving the water, respawn, then switching to a dry map.
 
 ### Remaining acceptance checks
 
-Browser appearance, interactive two-device play and sustained frame rate on the M1 MacBook require owner verification. Large or intricate polygons can reach the geometry budget before fine terrain details are resolved. Sky reflection is procedural. Breaking seas, currents, buoyant vehicles, weapon splashes, rain, underwater audio, drowning and procedural rivers remain separate follow-ups.
+- [x] Browser appearance and editor authoring/save/reload/import verified by owner.
+- [x] Interactive two-device water play verified by owner.
+- [ ] Measure sustained frame rate on the target M1 MacBook.
+- [ ] Review remaining visual edge cases: large/complex polygon geometry budget and any shoreline/triangulation artefacts.
+
+Breaking seas, currents, buoyant vehicles, rain, underwater audio, drowning and procedural rivers remain later features.
+
+### Weapon splashes
+
+The server checks each firearm sweep and launcher movement segment for first downward entry and broadcasts a cosmetic splash immediately. Launcher detonation independently triggers the blast effect. Server-reported damage scales the crown, spray and foam. Standard, launcher and barrel explosions project onto water below or above their centre and weaken with vertical distance. Both map sources use the same runtime water and terrain samples.
+
+The editable source is `art/effects/impact.blend`. The client batches the three exported meshes. A future menu can set `SurfaceImpacts.level` to low, medium (default) or high for 8, 16 or 24 simultaneous bursts. Check rapid fire and explosions near banks on the M1 against the 60 FPS target. Rings approximate the surface with a flat plane and may clip through waves.
