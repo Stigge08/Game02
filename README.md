@@ -26,6 +26,7 @@ For another device on the same network, run `npm run start:lan` instead and open
 | `npm run server` | Start only the Colyseus server |
 | `npm run online:share` | Share a temporary test session through Cloudflare Quick Tunnels |
 | `npm test` | Run Vitest |
+| `npm run benchmark` | Run automated progressive performance playtest (requires Playwright Chromium) |
 | `npm run check` | Type-check client and server |
 | `npm run build` | Type-check and create production build |
 | `npm run preview` | Preview the production build |
@@ -99,3 +100,16 @@ Start at the [Documentation Index](documentation/INDEX.md). It identifies the si
 ## Test and verification
 
 Run `npm test`, `npm run check` and `npm run build` locally. GitHub Actions also runs the test suite and production build on every branch push and pull request targeting `main`. Test-file presence is not proof that tests passed; check the Actions result for the exact commit. Current evidence and limitations are tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+
+### Performance benchmark
+
+Install the benchmark browser once, then run:
+
+```sh
+npx playwright install chromium
+npm run benchmark
+```
+
+The benchmark uses a temporary production-mode client build and a loopback-only server. It first checks an official Training Range, then starts fresh imported-map sessions with 5, 10, 20, 30, 40 and 50 bots/buildings (30 seconds each). On your Mac the Chromium window runs headed by default; keep it visible and use consistent power/display settings. GitHub Actions uses headless Chromium and runs on every pull request and push to main, including merges. FPS on hosted software rendering is not comparable to the M1 60 FPS target.
+
+The GitHub Actions summary and local `benchmark-results/report.json` contain frame timing, server tick and physics timing, draw calls, triangles, body/debris counts, memory and runtime errors. Timings are informational, not pass/fail thresholds. See [Performance benchmark details](documentation/plans/performance-benchmark.md).

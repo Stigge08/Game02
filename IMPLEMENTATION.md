@@ -1442,3 +1442,11 @@ Generate Map now supports None for building density. It removes ordinary density
 
 Generated Base Destruction team spawns now anchor to their own team-building group and select a clear position just outside the base footprint. The generator checks candidate spawn positions against generated sites and map bounds. Focused procedural generator and Map Editor tests passed 35 tests, and type checks passed.
 
+
+## Lightweight automated performance playtest
+
+- Added `npm run benchmark`, a dedicated Playwright/Colyseus progressive load test, temporary normal-map import fixtures, a benchmark-only camera/capture hook and JSON/Actions summaries. The isolated benchmark server can create up to 50 genuine AI bots without changing normal authored-map limits or exposing a control endpoint.
+- Workflow runs for pull requests and pushes to main; metrics are informational. Hosted FPS must not be used as evidence of M1 frame rate.
+- Focused fixture tests (3), client/server type checks and production build passed. A short browser run passed the official Training Range and 5-bot/5-building imported stage, with real structural damage and no runtime errors. Full-duration GitHub Actions execution and hardware M1 acceptance are pending.
+- Shortened scale verification (8-second requested custom stages) completed through 40 bots / 40 buildings; the 50/50 stage was started. Server tick frequency degraded sharply as the workload increased. This run used software rendering and overlapped other verification, so its FPS/CPU numbers are not a calibrated baseline.
+- Full Vitest run: 1,076 passed, 8 failed (six in networkClient timing/replication tests and two in Asset Browser catalog tests). The two catalog failures also reproduced on the unchanged main commit. Network failures need independent retesting; no network gameplay code was changed. Do not treat the branch as fully green.

@@ -1,0 +1,65 @@
+name: Performance Benchmark
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      max_bots:
+        description: Maximum bots (5–50)
+        type: number
+        default: 50
+      max_buildings:
+        description: Maximum buildings (5–50)
+        type: number
+        default: 50
+      seconds:
+        description: Seconds per stage (2–120)
+        type: number
+        default: 30
+      seed:
+        description: Fixture seed
+        type: number
+        default: 12345
+      destruction:
+        description: Enable controlled structural destruction
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Progressive performance playtest
+        timeout-minutes: 20
+        env:
+          BENCHMARK_MAX_BOTS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.max_bots) || '50' }}
+          BENCHMARK_MAX_BUILDINGS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.max_buildings) || '50' }}
+          BENCHMARK_SECONDS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.seconds) || '30' }}
+          BENCHMARK_SEED: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.seed) || '12345' }}
+          BENCHMARK_DESTRUCTION: ${{ github.event_name == 'workflow_dispatch' && inputs.destruction == false && '0' || '1' }}
+        run: npm run benchmark
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-benchmark
+          path: benchmark-results/report.json
+          if-no-files-found: warn
+          retention-days: 14

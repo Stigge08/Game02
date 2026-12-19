@@ -101,6 +101,7 @@ import { networkLabel } from "./net/networkStatus";
 import { fetchOfficialMapCatalog } from "./net/officialMapCatalog.js";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
+import type { BenchmarkCapture, BenchmarkFrame } from "./benchmarkCapture.js";
 import { GameHud } from "./presentation/hud";
 import { GameMenu, handleRespawnShortcut } from "./presentation/menu";
 import { RoundTransitions } from "./presentation/roundTransitions";
@@ -1651,6 +1652,30 @@ const {
   renderer,
   gradientMap,
 } = createThreeWorld(canvas, window.devicePixelRatio);
+// Only the isolated benchmark build can expose the capture surface.
+const benchmarkFrames: BenchmarkFrame[] = [];
+let benchmarkStarted: number | undefined;
+let benchmarkLastFrame: number | undefined;
+const automatedBenchmark: BenchmarkCapture | undefined =
+  import.meta.env.MODE === "benchmark" && new URLSearchParams(location.search).has("benchmark")
+    ? {
+      ready: false, mapId: null, bots: 0, connected: false, renderer: "unknown", width: 0, height: 0,
+      start() {
+        benchmarkFrames.length = 0;
+        benchmarkStarted = performance.now();
+        benchmarkLastFrame = undefined;
+      },
+      stop() {
+        benchmarkStarted = undefined;
+        return benchmarkFrames.slice();
+      },
+    } : undefined;
+if (automatedBenchmark) {
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  automatedBenchmark.renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  window.__game02Benchmark = automatedBenchmark;
+}
 const toonMaterial = createToonMaterialFactory(gradientMap);
 const playerView = new PlayerView(camera);
 const lifecycleCamera = new LifecycleCamera(camera);
@@ -4554,7 +4579,40 @@ function animate(now: number) {
     victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect);
     victoryCamera.render(scene, renderer);
   } else {
+    if (automatedBenchmark && benchmarkStarted !== undefined && runtimeMapDefinition) {
+      // Repeatable spectator orbit; the real player and server simulation remain untouched.
+      const bounds = runtimeMapDefinition.bounds;
+      const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 0.32;
+      const centerX = (bounds.minX + bounds.maxX) / 2;
+      const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+      const angle = (now - benchmarkStarted) * 0.00035;
+      camera.position.set(centerX + Math.sin(angle) * radius, Math.max(12, radius * 0.45), centerZ + Math.cos(angle) * radius);
+      camera.lookAt(centerX, 2, centerZ);
+    }
     renderer.render(scene, camera);
+    if (automatedBenchmark) {
+      automatedBenchmark.connected = network?.status === "online";
+      automatedBenchmark.ready = gameplayReady() && hasDeployed;
+      automatedBenchmark.mapId = runtimeMapDefinition?.id ?? null;
+      automatedBenchmark.bots = network?.getScoreboardSnapshot()?.players.filter(actor => actor.bot).length ?? 0;
+      automatedBenchmark.width = canvas.width;
+      automatedBenchmark.height = canvas.height;
+      if (benchmarkStarted !== undefined && automatedBenchmark.ready) {
+        const renderedAt = performance.now();
+        if (benchmarkLastFrame !== undefined && renderedAt > benchmarkLastFrame && benchmarkFrames.length < 60_000) {
+          const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+          benchmarkFrames.push({
+            ms: renderedAt - benchmarkLastFrame,
+            calls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            bodies: physicsSandbox?.world.bodies.len() ?? 0,
+            debris: fractureDebris?.size ?? 0,
+            heapBytes: memory?.usedJSHeapSize ?? null,
+          });
+        }
+        benchmarkLastFrame = renderedAt;
+      }
+    }
   }
 }
 let physicsReadoutTimer = 0;
