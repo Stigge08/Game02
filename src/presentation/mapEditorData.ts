@@ -1,3 +1,4 @@
+import { parseGeneration, type GenerationRecord } from "./generationSettings.js";
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
@@ -55,6 +56,7 @@ export type MapObjectData = {
 export type MapBoundsData = { mode: "auto" | "manual"; minX: number; maxX: number; minZ: number; maxZ: number; padding: number };
 
 export type CustomMapData = {
+  generation?: GenerationRecord;
   formatVersion: number;
   id: string;
   name: string;
@@ -408,5 +410,6 @@ export function parseCustomMap(value: unknown): CustomMapData {
   const terrain = candidate.terrain === undefined ? undefined : validateMapTerrain(candidate.terrain);
   const waterBodies = candidate.waterBodies === undefined ? undefined : validateMapWaterBodies(candidate.waterBodies);
   return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds,
+    ...(candidate.generation === undefined ? {} : { generation: parseGeneration(candidate.generation) }),
     ...(terrain ? { terrain } : {}), ...(waterBodies ? { waterBodies } : {}) };
 }

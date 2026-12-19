@@ -1,3 +1,7 @@
+## Seeded relief — 2026-12-19
+
+- Added rolling, hilly and mountainous terrain with optional lakes, protected gameplay pads and a terrain-relative server pose ceiling. Generated editor exports retain their seed and settings. Added round-trip, route, pad and depth checks. Interactive collision and performance checks remain pending.
+
 ## Generated lakes — 2026-12-19
 
 - Added optional seeded lake terrain in Generate Map. Coverage checks nine mode/size combinations for reproducibility, dry object origins, dry banks, swimming depth and conversion after save/open. Browser playtesting remains pending.

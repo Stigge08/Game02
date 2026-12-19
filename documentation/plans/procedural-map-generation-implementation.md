@@ -78,3 +78,9 @@ The generator must:
 ## Optional lake terrain — 2026-12-19
 
 Choose **Generate Map → Terrain Style → Lake with sloping banks**. A dedicated seed stream carves a mirrored depression on one flank beyond the central placements and adds one editable water body. The terrain and water export normally. Flat remains the default. The terrain style does not change object placement. Check the banks, swimming and the route around the lake on a deployed map.
+
+## Seeded relief — 2026-12-19
+
+Generate Map provides Flat, Rolling, Hilly and Mountainous terrain. Water is now a separate selector so any style can include a lake. A 97 × 97 mirrored heightfield reserves level object pads and central approaches. Grade limits apply to generated hills, with the lake carved separately. Objects stay at zero elevation. Pad sizes are estimates, so check large building footprints during playtests. Server pose limits account for local ground elevation.
+
+The optional version 1 generation record inside the version 7 map stores the normalized seed and original settings. Older documents without this record still load. Reopening restores the Generate Map controls. Regeneration rebuilds the original layout and discards manual changes after the existing unsaved-changes check.

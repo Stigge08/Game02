@@ -292,16 +292,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       const hasWater = !!map?.waterBodies?.length;
       this.water.sample(map, player, this.state.waterTimeMs / 1000);
       const swimming = this.water.swimming;
-      const ground = hasWater && map?.terrain ? sampleMapTerrainHeight(map.terrain, player.x, player.z) ?? 0 : 0;
+      const ground = map?.terrain ? sampleMapTerrainHeight(map.terrain, player.x, player.z) ?? 0 : 0;
       const pose = validatePose(
         lastAt === undefined && !hasWater && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         elapsed,
         this.runtimeMapDefinition
-          ? Math.max(ARENA_LIMITS.maxY, Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
+          ? Math.max(ARENA_LIMITS.maxY + Math.max(0, ground), Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
           : this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
         map?.bounds,
-        Math.min(0, ground),
+        hasWater ? Math.min(0, ground) : 0,
         swimming ? WATER_MOVEMENT.swimSpeed : this.water.wet ? WATER_MOVEMENT.wadeSpeed : undefined,
       );
       if (hasWater) {

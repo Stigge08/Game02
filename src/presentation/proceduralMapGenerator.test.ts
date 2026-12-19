@@ -66,8 +66,8 @@ describe("generateProceduralMap", () => {
   });
 
   it("rejects unsupported terrain styles rather than silently generating flat terrain", () => {
-    expect(() => generateProceduralMap(settings({ terrainStyle: "hilly" as never }), "terrain", assets))
-      .toThrow(/Choose flat or lake/);
+    expect(() => generateProceduralMap(settings({ terrainStyle: "unknown" as never }), "terrain", assets))
+      .toThrow(/Unsupported terrain/);
   });
 
   it("rejects invalid player counts and empty seeds", () => {
@@ -95,6 +95,29 @@ it("generates editable, swimmable lakes with dry banks and unchanged object plac
       expect(sampleWaterDepth(lake, 0, lake.polygon[0][1], terrain)).toBeGreaterThan(3);
       for (const [x, z] of lake.polygon) expect(sampleWaterDepth(lake, x, z, terrain)).toBe(0);
       for (const { position: [x, , z] } of saved.objects) expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+    }
+  }
+});
+
+it("keeps seeded hills reproducible, approaches level and lake beds intact", () => {
+  for (const terrainStyle of ["rolling", "hilly", "mountainous"] as const) {
+    for (const includeLake of [false, true]) {
+      const options = settings({ terrainStyle, includeLake, mode: "checkpoint" });
+      const { map } = generateProceduralMap(options, "relief", assets);
+      const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+      const recipe = saved.generation!;
+      expect(generateProceduralMap(recipe.settings, recipe.seed, assets).map).toEqual(map);
+      expect(saved.terrain).toEqual(map.terrain);
+      const runtime = convertCustomMapToRuntime(saved, "checkpoint");
+      const terrain = runtime.terrain!;
+      expect(Math.max(...terrain.heights)).toBeGreaterThan(2);
+      for (const { position: [x, , z] } of saved.objects) expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+      for (let x = -140; x <= 140; x += 2) expect(sampleMapTerrainHeight(terrain, x, 0)).toBe(0);
+      if (includeLake) {
+        const lake = runtime.waterBodies![0];
+        expect(sampleWaterDepth(lake, 0, lake.polygon[0][1], terrain)).toBeGreaterThan(3);
+      } else expect(runtime.waterBodies).toBeUndefined();
+      expect(() => parseCustomMap({ ...saved, generation: { ...recipe, version: 2 } })).toThrow(/generation/);
     }
   }
 });

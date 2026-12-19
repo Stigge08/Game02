@@ -3,23 +3,11 @@ import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
-import { MAP_FILE_FORMAT_VERSION, defaultMarkerConfig, evaluateMapModeCompatibility, type CustomMapData, type MapObjectData, type MapModeId } from "./mapEditorData.js";
+import { MAP_FILE_FORMAT_VERSION, defaultMarkerConfig, evaluateMapModeCompatibility, type CustomMapData, type MapObjectData } from "./mapEditorData.js";
 import type { AssetCatalogEntry } from "./assetBrowserCatalog.js";
 
-export type ProceduralMapSize = "small" | "medium" | "large";
-export type ProceduralDensity = "low" | "medium" | "high";
-export type ProceduralTeamLayout = "balanced" | "semi-random" | "fully-random";
-export type ProceduralTerrainStyle = "flat" | "lake";
-
-export type ProceduralMapSettings = {
-  mode: MapModeId;
-  plannedPlayers: number;
-  size: ProceduralMapSize;
-  buildingDensity: ProceduralDensity;
-  coverDensity: ProceduralDensity;
-  teamLayout: ProceduralTeamLayout;
-  terrainStyle: ProceduralTerrainStyle;
-};
+import { SIZE_METRES, DENSITY_FACTOR, validateSettings, type ProceduralMapSettings } from "./generationSettings.js";
+export type { ProceduralMapSettings, ProceduralDensity, ProceduralMapSize, ProceduralTeamLayout, ProceduralTerrainStyle } from "./generationSettings.js";
 
 export type ProceduralMapResult = {
   map: CustomMapData;
@@ -28,8 +16,6 @@ export type ProceduralMapResult = {
   summary: { buildings: number; props: number; markers: number };
 };
 
-const SIZE_METRES: Record<ProceduralMapSize, number> = { small: 180, medium: 280, large: 420 };
-const DENSITY_FACTOR: Record<ProceduralDensity, number> = { low: 0.65, medium: 1, high: 1.45 };
 const IDENTITY: [number, number, number] = [0, 0, 0];
 const UNIT_SCALE: [number, number, number] = [1, 1, 1];
 
@@ -51,23 +37,6 @@ function createRandom(seed: string): () => number {
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function validateSettings(settings: ProceduralMapSettings): void {
-  if (!["training-range", "checkpoint", "base-destruction"].includes(settings.mode)) {
-    throw new Error("Choose a supported game mode.");
-  }
-  if (!Number.isInteger(settings.plannedPlayers) || settings.plannedPlayers < 2 || settings.plannedPlayers > 64) {
-    throw new Error("Planned player count must be between 2 and 64.");
-  }
-  if (!(settings.size in SIZE_METRES) || !(settings.buildingDensity in DENSITY_FACTOR) ||
-      !(settings.coverDensity in DENSITY_FACTOR) ||
-      !["balanced", "semi-random", "fully-random"].includes(settings.teamLayout)) {
-    throw new Error("Map generation settings contain an unsupported option.");
-  }
-  if (settings.terrainStyle !== "flat" && settings.terrainStyle !== "lake") {
-    throw new Error("Choose flat or lake terrain.");
-  }
 }
 
 /** Reserve a flank beyond the central placement area. The water polygon extends
@@ -99,6 +68,56 @@ function carveLake(map: CustomMapData, half: number, seed: string): void {
     }),
     waves: waterPreset("moderate", random() * Math.PI * 2),
   }]);
+}
+
+/** Build hills around level foundations. Two distance sweeps limit the grade
+ * away from pads, keeping the cross-map approaches connected at ground level. */
+function addRelief(map: CustomMapData, half: number, seed: string,
+  style: "rolling" | "hilly" | "mountainous"): void {
+  const random = createRandom("relief/" + seed);
+  const phase = Array.from({ length: 4 }, () => random() * Math.PI * 2);
+  const n = map.terrain?.resolutionX ?? 97;
+  const mid = (n - 1) / 2;
+  const step = half / mid;
+  const peak = { rolling: 0.045, hilly: 0.105, mountainous: 0.21 }[style] * half;
+  const grade = { rolling: 0.16, hilly: 0.29, mountainous: 0.45 }[style];
+  const lakeZ = map.waterBodies?.[0]?.polygon[0][1];
+  const heights = Array.from({ length: n * n }, (_, i) => {
+    const x = Math.abs(i % n - mid) / mid;
+    const z = (Math.floor(i / n) - mid) / mid;
+    if (Math.min(x, Math.abs(z)) * half <= 4 + step) return 0;
+    if (lakeZ !== undefined && Math.abs(z * half - lakeZ) < half * 0.22) return 0;
+    const ridge = Math.sin(6 * x + phase[0]) * Math.cos(7 * z + phase[1]);
+    const detail = Math.sin(15 * x + phase[2]) * Math.cos(13 * z + phase[3]);
+    return peak * (0.5 + 0.34 * ridge + 0.16 * detail);
+  });
+  for (const object of map.objects) {
+    const [x, , z] = object.position;
+    const radius = (object.kind === "marker" ? 6 : object.teamOwner ? 14 : 8) + step * Math.SQRT2;
+    const row = (z + half) / step;
+    const col = (Math.abs(x) + half) / step;
+    const reach = Math.ceil(radius / step);
+    for (let j = Math.max(0, Math.floor(row) - reach); j <= Math.min(n - 1, row + reach); j++) {
+      for (let k = Math.max(0, Math.floor(col) - reach); k <= Math.min(n - 1, col + reach); k++) {
+        if (Math.hypot(j - row, k - col) * step <= radius) {
+          heights[j * n + k] = heights[j * n + n - 1 - k] = 0;
+        }
+      }
+    }
+  }
+  for (const direction of [1, -1]) {
+    for (let k = 0; k < heights.length; k++) {
+      const i = direction === 1 ? k : heights.length - 1 - k;
+      const row = Math.floor(i / n);
+      if (row === Math.floor((i - direction) / n)) heights[i] = Math.min(heights[i], heights[i - direction] + grade * step);
+      const above = heights[i - direction * n];
+      if (above !== undefined) heights[i] = Math.min(heights[i], above + grade * step);
+    }
+  }
+  const bed = map.terrain?.heights;
+  map.terrain = { originX: -half, originZ: -half, width: half * 2, depth: half * 2,
+    resolutionX: n, resolutionZ: n, materialId: "grass",
+    heights: heights.map((height, i) => (bed?.[i] ?? 0) + Math.round(height * 100) / 100) };
 }
 
 function objectId(seedHash: string, index: number): string {
@@ -136,6 +155,7 @@ export function generateProceduralMap(
   const bounds = { mode: "manual" as const, minX: -half, maxX: half, minZ: -half, maxZ: half, padding: 0 };
   const map: CustomMapData = {
     formatVersion: MAP_FILE_FORMAT_VERSION,
+    generation: { version: 1, seed: normalizedSeed, settings: { ...settings } },
     id: "procedural-" + seedHash,
     name: "Generated " + settings.mode.replaceAll("-", " "),
     objects: [],
@@ -233,7 +253,9 @@ export function generateProceduralMap(
       [Math.cos(angle) * radius, 0, Math.sin(angle) * radius]));
   }
 
-  if (settings.terrainStyle === "lake") carveLake(map, half, normalizedSeed);
+  const style = settings.terrainStyle;
+  if (style === "lake" || settings.includeLake) carveLake(map, half, normalizedSeed);
+  if (style !== "flat" && style !== "lake") addRelief(map, half, normalizedSeed, style);
 
   const compatibility = evaluateMapModeCompatibility(map.objects).find((mode) => mode.id === settings.mode);
   if (!compatibility?.compatible) {
