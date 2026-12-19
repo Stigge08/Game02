@@ -27,6 +27,20 @@ describe("editor to runtime map conversion", () => {
       .toMatchObject({ compatible: true, missingRequirements: [] });
   });
 
+  it("preserves validated water bodies in the runtime map definition", () => {
+    const map = createEmptyMap("Water draft");
+    map.objects.push(spawn("player"));
+    map.waterBodies = [{
+      id: "lake-1", kind: "lake", surfaceY: 2,
+      polygon: [[-8, -8], [8, -8], [8, 8], [-8, 8]],
+      waves: [{ direction: [1, 0], amplitude: 0.25, wavelength: 12, speed: 1 }],
+    }];
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    expect(runtime.waterBodies).toEqual(map.waterBodies);
+    expect(evaluateMapPlayability(map).find((mode) => mode.id === "training-range"))
+      .toMatchObject({ compatible: true, missingRequirements: [] });
+  });
+
   it("reports runtime blockers even when the map has the required markers", () => {
     const map = createEmptyMap("Offset draft");
     map.objects.push(spawn("player"));
