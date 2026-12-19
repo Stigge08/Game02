@@ -119,7 +119,7 @@ it("tracks created, edited and deleted water through undo, redo and export", () 
 
 it.each(["barrel-wooden", "barrel-explosive"])("anchors %s at the saved ground height", (id) => {
   const source = new THREE.Group();
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1));
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1), new THREE.MeshBasicMaterial());
   source.add(mesh);
   for (const offset of [0, 0.5]) {
     mesh.position.y = offset;
