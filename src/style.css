@@ -2986,6 +2986,12 @@ button {
   font: 700 10px/1.6 var(--mono);
   letter-spacing: 0.06em;
 }
+.scoreboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .scoreboard-header button {
   min-width: 76px;
   min-height: 44px;

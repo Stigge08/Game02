@@ -1500,12 +1500,29 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private handleTrainingAction(client: Client, input: unknown): void {
     const notice = (text: string) => client.send(MESSAGES.sparringNotice, text);
-    if (!this.trainingControlsEnabled || client.sessionId !== this.state.training.host) {
-      notice("Only the Training Range host can change the range.");
-      return;
-    }
     if (!isTrainingAction(input)) {
       notice("Invalid Training Range action.");
+      return;
+    }
+    if (input.kind === "switch-team") {
+      const player = this.state.players.get(client.sessionId);
+      if (!this.trainingControlsEnabled || !player || player.bot || this.dropped.has(player.id)) return;
+      if (!player.alive || player.downed) {
+        notice("You can switch teams when you are standing.");
+        return;
+      }
+      if (player.team === input.team) return;
+      this.cancelRevivesFor(player.id);
+      this.lastHostileHits.delete(player.id);
+      for (const hits of this.lastHostileHits.values()) hits.delete(player.id);
+      for (const [key, spot] of this.spots) {
+        if (spot.observer === player.id || spot.targetId === player.id) this.spots.delete(key);
+      }
+      player.team = input.team;
+      return;
+    }
+    if (!this.trainingControlsEnabled || client.sessionId !== this.state.training.host) {
+      notice("Only the Training Range host can change the range.");
       return;
     }
     if (input.kind === "freeze") { this.state.training.frozen = input.frozen; return; }
@@ -1565,7 +1582,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.bots.size >= TRAINING_LIMITS.soldiers) return `Training Range supports up to ${TRAINING_LIMITS.soldiers} bots.`;
     if (!this.trainingCombat) {
       this.trainingCombat = true;
-      for (const actor of this.state.players.values()) if (!actor.bot) actor.team = 1;
+      for (const actor of this.state.players.values()) if (!actor.bot && actor.team === 0) actor.team = 1;
     }
     const chosen = classId ?? SOLDIER_CLASSES[Math.floor(Math.random() * SOLDIER_CLASSES.length)].id;
     this.addBot(item === "teammate" ? 1 : 2, point, chosen, item === "standing-enemy");
@@ -1758,7 +1775,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const pointRadius = objective?.kind === "objective" ? objective.radius : CHECKPOINT_POINT.radius;
       const point = this.mode === "checkpoint" && Math.hypot(actor.x - pointX, actor.z - pointZ) < pointRadius
         ? { x: pointX + (actor.team === 1 ? -CHECKPOINT_RULES.botApproachOffset : CHECKPOINT_RULES.botApproachOffset), y: 0, z: pointZ } : undefined;
-      const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed
+      const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed && leader.team === actor.team
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
       bot.move = intent.move;

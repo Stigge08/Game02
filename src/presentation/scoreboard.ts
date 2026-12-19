@@ -1,3 +1,4 @@
+import type { Team } from "../../shared/playSession.js";
 import { baseStandingPercent } from "../../shared/baseDestruction.js";
 import type { ScoreboardSource } from "../application/ports/network.js";
 import { classLabel, createClassIcon } from "./classIcons.js";
@@ -135,6 +136,14 @@ export function buildScoreboardModel(
   };
 }
 
+export function scoreboardTeamSwitch(source: ScoreboardSource | undefined, localId: string | undefined) {
+  if (!source?.trainingTeamsEnabled) return;
+  const player = source.players.find(row => row.id === localId && !row.bot);
+  if (!player) return;
+  const team: Team = player.team === 1 ? 2 : 1;
+  return { team, enabled: player.alive && !player.downed };
+}
+
 export type ScoreboardElements = {
   root: HTMLElement;
   title: HTMLElement;
@@ -142,6 +151,7 @@ export type ScoreboardElements = {
   content: HTMLElement;
   note: HTMLElement;
   closeButton: HTMLButtonElement;
+  switchTeamButton: HTMLButtonElement;
   holdButton: HTMLButtonElement;
   menuButton: HTMLButtonElement;
   menuSurface: HTMLElement;
@@ -153,14 +163,24 @@ export class MatchScoreboard {
   private pointerHeld = false;
   private openedFromMenu = false;
   private lastModel = "";
+  private switchTeam?: Team;
 
-  constructor(private readonly elements: ScoreboardElements, private readonly mode: ScoreboardMode) {
+  constructor(
+    private readonly elements: ScoreboardElements,
+    private readonly mode: ScoreboardMode,
+    requestTeamSwitch: (team: Team) => void,
+  ) {
     elements.root.hidden = true;
     elements.root.setAttribute("aria-hidden", "true");
     elements.closeButton.addEventListener("click", () => {
       const returnToMenu = this.openedFromMenu;
       this.setVisible(false);
       if (returnToMenu && this.restoreMenuSurface()) elements.menuButton.focus();
+    });
+    elements.switchTeamButton.addEventListener("click", () => {
+      if (this.openedFromMenu && this.switchTeam && !elements.switchTeamButton.disabled) {
+        requestTeamSwitch(this.switchTeam);
+      }
     });
     elements.menuButton.addEventListener("click", () => {
       this.openedFromMenu = true;
@@ -175,7 +195,10 @@ export class MatchScoreboard {
     elements.root.addEventListener("keydown", event => {
       if (!this.openedFromMenu || event.key !== "Tab") return;
       event.preventDefault();
-      elements.closeButton.focus();
+      const switchTeam = elements.switchTeamButton;
+      const onClose = elements.root.ownerDocument.activeElement === elements.closeButton;
+      if (onClose && !switchTeam.hidden && !switchTeam.disabled) switchTeam.focus();
+      else elements.closeButton.focus();
     });
     elements.holdButton.addEventListener("pointerdown", event => {
       event.preventDefault();
@@ -208,6 +231,13 @@ export class MatchScoreboard {
 
   update(source: ScoreboardSource | undefined, localId: string | undefined): void {
     if (!this.visible) return;
+    const action = this.mode === "training" && this.openedFromMenu ? scoreboardTeamSwitch(source, localId) : undefined;
+    const button = this.elements.switchTeamButton;
+    this.switchTeam = action?.team;
+    button.hidden = !action;
+    button.disabled = !action?.enabled;
+    if (action) button.textContent = action.team === 1 ? "JOIN BLUE TEAM" : "JOIN RED TEAM";
+    if ((!action || !action.enabled) && button === button.ownerDocument.activeElement) this.elements.closeButton.focus();
     const model = buildScoreboardModel(source, this.mode, localId);
     const signature = JSON.stringify(model);
     if (signature === this.lastModel) return;
@@ -320,6 +350,10 @@ export class MatchScoreboard {
   private setVisible(visible: boolean): void {
     this.visible = visible;
     this.elements.root.hidden = !visible;
+    if (!visible) {
+      this.switchTeam = undefined;
+      this.elements.switchTeamButton.hidden = true;
+    }
     this.elements.root.setAttribute("aria-hidden", String(!visible));
     if (visible) this.lastModel = "";
   }

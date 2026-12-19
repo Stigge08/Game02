@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE_BRICK_IDS, baseStandingPercent } from "../../shared/baseDestruction.js";
-import { buildScoreboardModel, type ScoreboardSource } from "./scoreboard.js";
+import { buildScoreboardModel, scoreboardTeamSwitch, type ScoreboardSource } from "./scoreboard.js";
 
 const source: ScoreboardSource = {
   players: [
@@ -48,6 +48,18 @@ describe("match scoreboard model", () => {
     expect(buildScoreboardModel({ ...source, players: [blue] }, "training", blue.id).summary)
       .toContain("1 HUMAN PLAYER · 0 BOTS");
     expect(build(1).groups.map(group => [group.id, group.rows.length])).toEqual([["blue", 2], ["red", 1]]);
+  });
+
+  it("offers the opposite Training Range team to a standing human", () => {
+    const [player] = source.players;
+    const training = { ...source, trainingTeamsEnabled: true };
+    expect(scoreboardTeamSwitch(source, player.id)).toBeUndefined();
+    expect(scoreboardTeamSwitch(training, "bot-red")).toBeUndefined();
+    expect(scoreboardTeamSwitch(training, player.id)).toEqual({ team: 2, enabled: true });
+    expect(scoreboardTeamSwitch({ ...training, players: [{ ...player, team: 2, downed: true }] }, player.id))
+      .toEqual({ team: 1, enabled: false });
+    expect(scoreboardTeamSwitch({ ...training, players: [{ ...player, team: 0 }] }, player.id))
+      .toEqual({ team: 1, enabled: true });
   });
 
   it("distinguishes a pending bleed-out from a confirmed death in Training Range", () => {

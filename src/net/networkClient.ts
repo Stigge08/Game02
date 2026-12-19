@@ -298,6 +298,7 @@ export class NetworkClient implements NetworkPort {
     const round = room.state.round;
     return {
       players: Array.from(round.winner ? room.state.finalScoreboard.values() : room.state.players.values(), scoreboardPlayer),
+      trainingTeamsEnabled: Boolean(room.state.training.host),
       round: {
         number: round.number,
         active: round.active,

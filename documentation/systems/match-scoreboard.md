@@ -4,6 +4,8 @@ Hold Tab during gameplay, use the touch hold control, or open the scoreboard fro
 
 Training Range marks a downed actor and shows the remaining server bleed-out time. An enemy down immediately awards a kill and its points. Clearing a bot does not grant another kill.
 
+In Training Range, open Deploy and choose **View Match Scoreboard**. Use **Join Blue Team** or **Join Red Team** to switch while standing. An unassigned player joins Blue first. The server updates your team in place and preserves your session stats. Both the host and guests can switch.
+
 ## What earns credit
 
 | Stat | Server attribution |

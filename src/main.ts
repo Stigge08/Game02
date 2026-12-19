@@ -307,10 +307,12 @@ const scoreboard = new MatchScoreboard({
   content: getElement<HTMLElement>("#scoreboard-content"),
   note: getElement<HTMLElement>("#scoreboard-note"),
   closeButton: getElement<HTMLButtonElement>("#scoreboard-close"),
+  switchTeamButton: getElement<HTMLButtonElement>("#scoreboard-switch-team"),
   holdButton: getElement<HTMLButtonElement>("#scoreboard-hold"),
   menuButton: getElement<HTMLButtonElement>("#scoreboard-menu-button"),
   menuSurface: getElement<HTMLElement>("#start-screen"),
-}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training");
+}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training",
+  team => network?.sendTrainingAction({ kind: "switch-team", team }));
 const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;

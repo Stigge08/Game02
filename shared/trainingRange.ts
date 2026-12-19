@@ -1,6 +1,7 @@
 import { getSoldierClassDefinition, type SoldierClassId } from "./soldierClasses.js";
 import { BOXES, type BoxDef } from "./physicsBoxes.js";
 import { BARREL_HEIGHT, BARREL_RADIUS } from "./barrels.js";
+import type { Team } from "./playSession.js";
 import { PLAYER_BODY_HEIGHT, PLAYER_BODY_RADIUS } from "./protocol.js";
 
 export const TRAINING_SPAWNS = ["teammate", "enemy", "standing-enemy", "mirror", "wooden-barrel", "explosive-barrel"] as const;
@@ -8,6 +9,7 @@ export type TrainingSpawn = typeof TRAINING_SPAWNS[number];
 export type TrainingPoint = { x: number; y: number; z: number };
 export type TrainingAction =
   | { kind: "clear" }
+  | { kind: "switch-team"; team: Team }
   | { kind: "freeze"; frozen: boolean }
   | { kind: "spawn"; item: TrainingSpawn; classId?: SoldierClassId; point?: TrainingPoint };
 
@@ -34,6 +36,7 @@ export const TRAINING_BARRELS: readonly BoxDef[] = (["wooden", "explosive"] as c
 export function isTrainingAction(input: unknown): input is TrainingAction {
   if (!input || typeof input !== "object" || !("kind" in input)) return false;
   if (input.kind === "clear") return true;
+  if (input.kind === "switch-team") return "team" in input && (input.team === 1 || input.team === 2);
   if (input.kind === "freeze") return "frozen" in input && typeof input.frozen === "boolean";
   if (input.kind !== "spawn" || !("item" in input) || !TRAINING_SPAWNS.some(item => item === input.item)) return false;
   if ("classId" in input && input.classId !== undefined &&

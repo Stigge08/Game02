@@ -983,6 +983,61 @@ describe("game room", () => {
     }
   });
 
+  it.each(["legacy", "imported"] as const)("lets a Training Range guest switch teams on a %s map", async (map) => {
+    const runtimeMap = map === "imported" ? {
+      formatVersion: 1, id: "team-switch", name: "Team switch", mode: "training-range",
+      bounds: { minX: 80, maxX: 120, minZ: -20, maxZ: 20 },
+      entities: [{ id: "spawn", kind: "spawn-point", spawn: {
+        id: "spawn", position: { x: 100, y: 0, z: 0 }, assignment: "inherit",
+      } }],
+    } : undefined;
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(GAME_ROOM, { runtimeMap });
+    const guest = await client.joinById<GameState>(host.roomId);
+    host.onMessage("*", () => {});
+    guest.onMessage("*", () => {});
+    const local = matchMaker.getLocalRoomById(host.roomId);
+    if (!(local instanceof GameRoom)) throw new Error("Missing Training Range");
+    try {
+      const actor = local.state.players.get(guest.sessionId)!;
+      const x = actor.x;
+      actor.kills = 2;
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2, playerId: host.sessionId });
+      await expect.poll(() => host.state.players.get(guest.sessionId)).toMatchObject({ team: 2, kills: 2, x });
+      expect(host.state.players.get(host.sessionId)?.team).not.toBe(2);
+
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2 });
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 3 });
+      await expect.poll(() => guest.state.players.get(guest.sessionId)?.team).toBe(2);
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 1 });
+      await expect.poll(() => host.state.players.get(guest.sessionId)?.team).toBe(1);
+
+      downPlayerState(actor);
+      const refused = vi.fn();
+      guest.onMessage(MESSAGES.sparringNotice, refused);
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2 });
+      await expect.poll(() => refused.mock.calls.length).toBe(1);
+      expect(actor.team).toBe(1);
+    } finally {
+      await guest.leave();
+      await host.leave();
+    }
+  });
+
+  it("rejects Training Range team requests in Checkpoint", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);
+    room.onMessage("*", () => {});
+    try {
+      await expect.poll(() => room.state.players.get(room.sessionId)?.team).toBe(1);
+      room.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2 });
+      const sync = vi.fn();
+      room.onMessage(SESSION_MESSAGES.snapshot, sync);
+      room.send(SESSION_MESSAGES.synchronize, {});
+      await expect.poll(() => sync.mock.calls.length).toBe(1);
+      expect(room.state.players.get(room.sessionId)?.team).toBe(1);
+    } finally { await room.leave(); }
+  });
+
   it("places training items and transfers host controls on an offset imported Training Range", async () => {
     const runtimeMap = {
       formatVersion: 1 as const,

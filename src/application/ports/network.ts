@@ -29,6 +29,7 @@ export type LocalPlayerSnapshot = {
 
 export type ScoreboardSource = {
   players: readonly ScoreboardPlayer[];
+  trainingTeamsEnabled?: boolean;
   round: {
     number: number;
     active: boolean;
