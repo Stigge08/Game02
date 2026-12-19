@@ -113,6 +113,16 @@ export class RagdollSystem {
     return true;
   }
 
+  setBodyColor(id: string, color: THREE.ColorRepresentation): void {
+    const visual = this.visuals.get(id);
+    if (!visual) return;
+    for (const [part, { material, base }] of visual.tinted) {
+      if (part === "head") continue;
+      base.set(color);
+      if (visual.flash <= 0) material.color.copy(base);
+    }
+  }
+
   meshes(id: string): readonly THREE.Mesh[] {
     return [...(this.visuals.get(id)?.meshes.values() ?? [])];
   }

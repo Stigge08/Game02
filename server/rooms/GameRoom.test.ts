@@ -1,3 +1,4 @@
+import { CONTRIBUTION_WEIGHTS } from "../application/contributionScore.js";
 // @vitest-environment node
 import { Client } from "@colyseus/sdk";
 import { readFileSync } from "node:fs";
@@ -498,8 +499,13 @@ describe("game room", () => {
         return weapon.reserveAmmo;
       };
       expect(trySupply(-6)).toBe(weapon.reserve);
+      const enemyIndex = runtimePhysics.world.teamBrickIds[2][0];
+      const damage = Math.min(10, local.bricks.bricks[enemyIndex].maxIntegrity - 1);
+      local.damageBricks([{ index: enemyIndex, damage }], actor, 3, actor.id);
+      expect(actor.structureDamage).toBe(damage);
       const teamBricks = runtimePhysics.world.teamBrickIds[1];
-      local.damageBricks(teamBricks.map((index) => ({ index, damage: local.bricks.bricks[index].maxIntegrity })), actor, 3);
+      local.damageBricks(teamBricks.map((index) => ({ index, damage: local.bricks.bricks[index].maxIntegrity })), actor, 3, actor.id);
+      expect(actor.structureDamage).toBe(damage);
       expect(local.state.round.blueBase).toBe(0);
       expect(trySupply(-6)).toBe(0);
       expect(trySupply(0)).toBe(weapon.reserve);
@@ -977,6 +983,61 @@ describe("game room", () => {
     }
   });
 
+  it.each(["legacy", "imported"] as const)("lets a Training Range guest switch teams on a %s map", async (map) => {
+    const runtimeMap = map === "imported" ? {
+      formatVersion: 1, id: "team-switch", name: "Team switch", mode: "training-range",
+      bounds: { minX: 80, maxX: 120, minZ: -20, maxZ: 20 },
+      entities: [{ id: "spawn", kind: "spawn-point", spawn: {
+        id: "spawn", position: { x: 100, y: 0, z: 0 }, assignment: "inherit",
+      } }],
+    } : undefined;
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(GAME_ROOM, { runtimeMap });
+    const guest = await client.joinById<GameState>(host.roomId);
+    host.onMessage("*", () => {});
+    guest.onMessage("*", () => {});
+    const local = matchMaker.getLocalRoomById(host.roomId);
+    if (!(local instanceof GameRoom)) throw new Error("Missing Training Range");
+    try {
+      const actor = local.state.players.get(guest.sessionId)!;
+      const x = actor.x;
+      actor.kills = 2;
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2, playerId: host.sessionId });
+      await expect.poll(() => host.state.players.get(guest.sessionId)).toMatchObject({ team: 2, kills: 2, x });
+      expect(host.state.players.get(host.sessionId)?.team).not.toBe(2);
+
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2 });
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 3 });
+      await expect.poll(() => guest.state.players.get(guest.sessionId)?.team).toBe(2);
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 1 });
+      await expect.poll(() => host.state.players.get(guest.sessionId)?.team).toBe(1);
+
+      downPlayerState(actor);
+      const refused = vi.fn();
+      guest.onMessage(MESSAGES.sparringNotice, refused);
+      guest.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2 });
+      await expect.poll(() => refused.mock.calls.length).toBe(1);
+      expect(actor.team).toBe(1);
+    } finally {
+      await guest.leave();
+      await host.leave();
+    }
+  });
+
+  it("rejects Training Range team requests in Checkpoint", async () => {
+    const room = await new Client(`http://localhost:${PORT}`).create<GameState>(CHECKPOINT_ROOM);
+    room.onMessage("*", () => {});
+    try {
+      await expect.poll(() => room.state.players.get(room.sessionId)?.team).toBe(1);
+      room.send(MESSAGES.trainingAction, { kind: "switch-team", team: 2 });
+      const sync = vi.fn();
+      room.onMessage(SESSION_MESSAGES.snapshot, sync);
+      room.send(SESSION_MESSAGES.synchronize, {});
+      await expect.poll(() => sync.mock.calls.length).toBe(1);
+      expect(room.state.players.get(room.sessionId)?.team).toBe(1);
+    } finally { await room.leave(); }
+  });
+
   it("places training items and transfers host controls on an offset imported Training Range", async () => {
     const runtimeMap = {
       formatVersion: 1 as const,
@@ -1027,6 +1088,15 @@ describe("game room", () => {
         const frozenSteps = botStep.mock.calls.length;
         local["tickSparring"](BOT.updateIntervalSeconds, [...local.state.players.values()]);
         expect(botStep).toHaveBeenCalledTimes(frozenSteps);
+
+        const attacker = local.state.players.get(host.sessionId)!;
+        local["damagePlayer"](bot, PLAYER_MAX_HEALTH, attacker.id);
+        await expect.poll(() => guest.state.players.get(bot.id)).toMatchObject({ downed: true, deaths: 0 });
+        expect(guest.state.players.get(attacker.id)).toMatchObject({ kills: 1, damageDealt: PLAYER_MAX_HEALTH });
+        local["tickPlayerLifecycle"](bot.bleedoutRemaining);
+        local["tickPlayerLifecycle"](1);
+        await expect.poll(() => guest.state.players.get(bot.id)?.deaths).toBe(1);
+        expect(guest.state.players.get(attacker.id)?.kills).toBe(1);
       } finally {
         botStep.mockRestore();
       }
@@ -1314,6 +1384,8 @@ describe("game room", () => {
       // Put the actor at the point without waiting for a full human traversal.
       Object.assign(host, { x: CHECKPOINT_POINT.x, z: CHECKPOINT_POINT.z });
       await expect.poll(() => room.state.round.blue, { timeout: 5000 }).toBeGreaterThan(0);
+      await expect.poll(() => room.state.players.get(host.id)?.objectivePoints).toBeGreaterThan(0);
+      expect(room.state.players.get(host.id)?.captures).toBe(1);
       const screen = CHECKPOINT_BRICKS.find(({ componentId }) => componentId === "checkpoint-spawn-screen-1")!;
       const damaged = [CHECKPOINT_BRICKS[0], screen];
       local.damageBricks(damaged.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })), { x: 6, y: 1, z: 0 }, 3);
@@ -1331,6 +1403,8 @@ describe("game room", () => {
       const snapshots: SessionSnapshot[] = [];
       room.onMessage(SESSION_MESSAGES.snapshot, (value) => snapshots.push(value));
       host.kills += 1;
+      await expect.poll(() => room.state.finalScoreboard.get(host.id)?.kills)
+        .toBe(results[0].players.find(player => player.id === host.id)?.kills);
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots[0]?.result).toEqual(results[0]);
       guest = await new Client(`http://localhost:${PORT}`).joinById<GameState>(room.roomId);
@@ -1351,6 +1425,7 @@ describe("game room", () => {
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots.length).toBe(2);
       expect(snapshots[1].result).toBeUndefined();
+      expect(room.state.finalScoreboard.size).toBe(0);
     } finally {
       await guest?.leave();
       await room.leave();
@@ -2039,7 +2114,7 @@ describe("game room", () => {
     const downed = shooter.state.players.get(victim.sessionId)!;
     expect(downed).toMatchObject({ alive: true, downed: true, health: 0, deaths: 0 });
     expect(knockoffs).toHaveLength(1);
-    expect(shooter.state.players.get(shooter.sessionId)!.kills).toBe(0);
+    expect(shooter.state.players.get(shooter.sessionId)).toMatchObject({ kills: 1, damageDealt: PLAYER_MAX_HEALTH });
 
     // A downed player cannot move or be targeted again.
     victim.send(MESSAGES.pose, { ...pose, x: -3, z: 5 });
@@ -2053,6 +2128,7 @@ describe("game room", () => {
     victim.send(MESSAGES.earlyRespawn, {});
     await wait(RESPAWN_DELAY_SECONDS * 1000 + 200);
     expect(deaths).toHaveLength(1);
+    expect(shooter.state.players.get(shooter.sessionId)?.kills).toBe(1);
     expect(respawns).toHaveLength(1);
     expect(downed).toMatchObject({ alive: true, downed: false, health: PLAYER_MAX_HEALTH, deaths: 1, helmetEquipped: true });
     expect(SPAWN_POINTS.some((spawn) => spawn.x === downed.x && spawn.z === downed.z)).toBe(true);
@@ -2089,6 +2165,10 @@ describe("game room", () => {
         alive: true, downed: true, health: 0,
       });
 
+      const downScore = Math.floor(CONTRIBUTION_WEIGHTS.kills + PLAYER_MAX_HEALTH * CONTRIBUTION_WEIGHTS.damageDealt);
+      expect(reviver.state.players.get(reviver.sessionId)).toMatchObject({
+        kills: 1, revivedEnemyDowns: 0, contributionScore: downScore,
+      });
       await wait(300);
       expect(reviveStatuses).toHaveLength(0);
       reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
@@ -2105,9 +2185,15 @@ describe("game room", () => {
       });
 
       expect(reviveStatuses.at(-1)).toMatchObject({ active: false, reason: "damaged" });
+      expect(reviver.state.players.get(reviver.sessionId)?.contributionScore).toBe(downScore);
       reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
       await expect.poll(() => revived.length, { timeout: 3500 }).toBe(1);
       await expect.poll(() => victim.state.players.get(victim.sessionId)?.downed).toBe(false);
+      await expect.poll(() => victim.state.players.get(reviver.sessionId)?.revives).toBe(1);
+      expect(victim.state.players.get(reviver.sessionId)).toMatchObject({
+        damageDealt: PLAYER_MAX_HEALTH, kills: 1, revivedEnemyDowns: 1,
+        contributionScore: Math.floor(downScore - CONTRIBUTION_WEIGHTS.kills * 0.25 + CONTRIBUTION_WEIGHTS.revives),
+      });
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: false, health: 80, deaths: 0, helmetEquipped: false,
       });
@@ -2906,6 +2992,7 @@ describe("game room", () => {
         expect(owner.state.medicalKits.get(kit.id)?.remaining).toBeCloseTo(MEDICAL_KIT.capacity.standard - 5);
       }, { timeout: 2000, interval: 25 });
       expect(mover.state.medicalKits.get(kit.id)?.supplyFraction).toBeCloseTo((MEDICAL_KIT.capacity.standard - 5) / MEDICAL_KIT.capacity.standard);
+      await expect.poll(() => mover.state.players.get(owner.sessionId)?.healingDone).toBeCloseTo(5);
       expect(feedback.find((status) => status?.state === "healing" && status.origin)?.origin)
         .toMatchObject({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) });
       expect(ownerFeedback.some((status) => status?.origin)).toBe(false);
@@ -3028,6 +3115,7 @@ describe("game room", () => {
       }
       expect([...suppliesA, ...suppliesB, ...suppliesC].some(({ result, origin }) => result !== "resupplied" && origin)).toBe(false);
       expect(suppliesB.find(({ result }) => result === "resupplied")?.stickyAmmo).toBe(STICKY_BOMB_CAPACITY);
+      await expect.poll(() => mover.state.players.get(owner.sessionId)?.ammoSupplied).toBe(2);
       expect(suppliesA.find(({ result }) => result === "resupplied")?.stickyAmmo).toBeUndefined();
       const roundsPerLoadout = PERSONAL_WEAPONS.reduce((total, weapon) => total + weapon.reserve, 0) +
         STICKY_BOMB_CAPACITY + GRENADE_CAPACITY;

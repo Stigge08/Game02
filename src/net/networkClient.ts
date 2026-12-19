@@ -1,3 +1,4 @@
+import { scoreboardPlayer } from "../../shared/gameState.js";
 import { Callbacks, Client, type Room } from "@colyseus/sdk";
 import type { ExplosiveNetState, GameState, PlayerState, ProjectileNetState, RagdollNetState } from "../../shared/gameState.js";
 import type { RubbleChunk } from "../../shared/rubble.js";
@@ -154,6 +155,7 @@ export type NetworkEvents = {
   onHqLadderPose?: (pose: HqLadderPose) => void;
   /** Current helmet visibility for local and remote soldiers, replayed on world sync. */
   onPlayerHelmet?: (id: string, equipped: boolean) => void;
+  onPlayerTeam?: (id: string, team: number) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
   onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
@@ -296,16 +298,8 @@ export class NetworkClient implements NetworkPort {
     if (!room || this.statusValue !== "online") return undefined;
     const round = room.state.round;
     return {
-      players: Array.from(room.state.players, ([id, player]) => ({
-        id,
-        team: player.team,
-        bot: player.bot,
-        classId: player.classId,
-        kills: player.kills,
-        deaths: player.deaths,
-        alive: player.alive,
-        downed: player.downed,
-      })),
+      players: Array.from(round.winner ? room.state.finalScoreboard.values() : room.state.players.values(), scoreboardPlayer),
+      trainingTeamsEnabled: Boolean(room.state.training.host),
       round: {
         number: round.number,
         active: round.active,
@@ -313,6 +307,8 @@ export class NetworkClient implements NetworkPort {
         blue: round.blue,
         red: round.red,
         blueBase: round.blueBase,
+        blueBaseTotal: round.blueBaseTotal,
+        redBaseTotal: round.redBaseTotal,
         redBase: round.redBase,
         owner: round.owner,
         contested: round.contested,
@@ -704,6 +700,7 @@ export class NetworkClient implements NetworkPort {
       emitClassLoadout();
       const emitHelmet = (equipped: boolean) => this.events.onPlayerHelmet?.(id, equipped);
       callbacks.listen(player, "helmetEquipped", emitHelmet, false);
+      callbacks.listen(player, "team", (team) => this.events.onPlayerTeam?.(id, team), false);
       if (id === room.sessionId) {
         emitHelmet(player.helmetEquipped);
         callbacks.onChange(player, () => {
@@ -938,6 +935,7 @@ export class NetworkClient implements NetworkPort {
         const loadout = classLoadoutOf(player);
         if (id === room.sessionId) {
           this.events.onLocalClassLoadout?.(loadout);
+          this.events.onPlayerTeam?.(id, player.team);
           this.events.onPlayerHelmet?.(id, player.helmetEquipped);
           continue;
         }

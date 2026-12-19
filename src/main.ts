@@ -93,7 +93,8 @@ import {
   TARGET_YAW,
   type TargetDef,
 } from "../shared/targets";
-import { RemotePlayers } from "./game/remotePlayers";
+import { avatarColor, RemotePlayers } from "./game/remotePlayers";
+import { soldierTeamColor } from "./presentation/soldierPalette";
 import { SessionWorldLoad } from "./game/sessionWorldLoad";
 import { networkLabel } from "./net/networkStatus";
 import { fetchOfficialMapCatalog } from "./net/officialMapCatalog.js";
@@ -199,6 +200,24 @@ function resetWater(): void {
 }
 
 let network: NetworkPort | undefined;
+const killFeed = getElement<HTMLElement>("#kill-feed");
+const killFeedEntries: HTMLElement[] = [];
+function showKillFeed(message: { victim: string; killer: string; weapon?: string; revived?: boolean }): void {
+  const players = network?.getScoreboardSnapshot()?.players ?? [];
+  const label = (id: string) => players.find((player) => player.id === id)?.bot ? `BOT ${id.slice(0, 5)}` :
+    (id === network?.localId ? "YOU" : id.slice(0, 8));
+  const killer = label(message.killer), victim = label(message.victim);
+  const entry = document.createElement("div");
+  entry.className = `kill-feed-entry${message.killer === message.victim ? " self" : ""}`;
+  entry.innerHTML = message.revived
+    ? `<span class="victim">${victim}</span> was revived by <span class="killer">${killer}</span>`
+    : message.killer === message.victim
+    ? `<span class="killer">${killer}</span> committed suicide${message.weapon ? ` with ${message.weapon.toLowerCase()}` : ""}`
+    : `<span class="killer">${killer}</span> killed <span class="victim">${victim}</span>${message.weapon ? ` with ${message.weapon.toLowerCase()}` : ""}`;
+  killFeed.prepend(entry); killFeedEntries.unshift(entry);
+  while (killFeedEntries.length > 4) killFeedEntries.pop()?.remove();
+  window.setTimeout(() => { entry.remove(); const index = killFeedEntries.indexOf(entry); if (index >= 0) killFeedEntries.splice(index, 1); }, 5000);
+}
 const clientIncarnation = crypto.getRandomValues(new Uint32Array(4)).join("-");
 const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
@@ -307,10 +326,12 @@ const scoreboard = new MatchScoreboard({
   content: getElement<HTMLElement>("#scoreboard-content"),
   note: getElement<HTMLElement>("#scoreboard-note"),
   closeButton: getElement<HTMLButtonElement>("#scoreboard-close"),
+  switchTeamButton: getElement<HTMLButtonElement>("#scoreboard-switch-team"),
   holdButton: getElement<HTMLButtonElement>("#scoreboard-hold"),
   menuButton: getElement<HTMLButtonElement>("#scoreboard-menu-button"),
   menuSurface: getElement<HTMLElement>("#start-screen"),
-}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training");
+}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training",
+  team => network?.sendTrainingAction({ kind: "switch-team", team }));
 const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;
@@ -562,6 +583,17 @@ network = serverUrl
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team, actor?.bot);
         registerRagdollInspection(id, "player", actor?.team ?? 0);
+      },
+      onPlayerTeam: (id, team) => {
+        if (id === network?.localId) {
+          const color = soldierTeamColor(team);
+          ragdollSystem?.setBodyColor(LOCAL_RAGDOLL_ID, color);
+          if (trainingState?.mirror) ragdollSystem?.setBodyColor(PRACTICE_TARGET_ID, color);
+          registerRagdollInspection(LOCAL_RAGDOLL_ID, "player", team);
+        } else {
+          remotePlayers?.setTeam(id, team);
+          registerRagdollInspection(id, "player", team);
+        }
       },
       onRemotePose: (id, pose, swimming) => {
         const previous = remotePlayerPositions.get(id);
@@ -947,6 +979,8 @@ network = serverUrl
         }
       },
       onDowned: (message) => {
+        // A down is the immediate combat outcome; announce it without waiting for bleed-out.
+        showKillFeed(message);
         if (message.victim === network?.localId) {
           beginLifecycleCamera(message.killer);
           beginLocalDownedPresentation();
@@ -958,6 +992,7 @@ network = serverUrl
         }
       },
       onRevived: (message) => {
+        showKillFeed({ victim: message.victim, killer: message.reviver, revived: true });
         downedRemotePlayers.delete(message.victim);
         remotePlayers?.setDowned(message.victim, false);
         if (message.victim === network?.localId) {
@@ -1041,7 +1076,9 @@ network = serverUrl
           velocity: local ? localPlayerVelocity() : replay ? { x: snapshot.vx, y: snapshot.vy, z: snapshot.vz } : undefined,
           impulse: replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined,
           remaining: snapshot.remaining,
-        }, snapshot.weaponSlot);
+        }, snapshot.weaponSlot, snapshot.kind === "player"
+          ? soldierTeamColor(network?.teamOf(snapshot.id) ?? 0, local ? undefined : avatarColor(snapshot.id))
+          : undefined);
         registerRagdollInspection(ragdollId, snapshot.kind, network?.teamOf(snapshot.id) ?? 0);
       },
       onRagdollRemove: (id) => {
@@ -3103,6 +3140,10 @@ function beginLifecycleCamera(attacker?: string): void {
   lifecycleCamera.begin(player.yaw, valid ? attacker : undefined);
 }
 
+function localSoldierColor(): number {
+  return soldierTeamColor(network?.localId ? network.teamOf(network.localId) : 0);
+}
+
 function beginLocalDownedPresentation(): void {
   hqLadderState = "free";
   if (!ragdollSystem) return;
@@ -3110,7 +3151,7 @@ function beginLocalDownedPresentation(): void {
     localRigWeapon = localWeaponSlot();
     ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", {
       position: player.position, yaw: player.yaw, velocity: localPlayerVelocity(), powered: true,
-    }, localRigWeapon);
+    }, localRigWeapon, localSoldierColor());
   }
   ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, {
     velocity: localPlayerVelocity(), yaw: player.yaw, grounded: player.grounded, downed: true,
@@ -3514,7 +3555,7 @@ function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   }
   const { slot, movement } = localLivingRigPose();
   if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
-    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot);
+    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot, localSoldierColor());
     localRigWeapon = slot;
     registerRagdollInspection(LOCAL_RAGDOLL_ID, "player",
       network?.localId ? network.teamOf(network.localId) : 0);
@@ -3541,7 +3582,7 @@ function updateTrainingMirror(delta: number): void {
   const yaw = player.yaw + Math.PI;
   const position = { x, y, z };
   if (!ragdollSystem.has(PRACTICE_TARGET_ID)) {
-    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot);
+    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot, localSoldierColor());
     mirrorWeapon = slot;
   } else if (mirrorWeapon !== slot) {
     ragdollSystem.setHeldWeapon(PRACTICE_TARGET_ID, slot);

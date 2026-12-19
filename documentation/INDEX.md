@@ -27,6 +27,7 @@ Use this page to find the one document that owns a topic. Read only the document
 | Character locomotion, foot planting and ragdolls | [systems/character-animation-ragdolls.md](systems/character-animation-ragdolls.md) |
 | Class roles, loadouts, weapons and planned armor | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
 | Physics, explosives and destruction | [systems/physics-destruction.md](systems/physics-destruction.md) |
+| Match scoreboard and contribution scoring | [Match scoreboard](systems/match-scoreboard.md) |
 | Multiplayer authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | 3D asset authoring, origins and licensing | [Blender-first asset authoring](production/assets-and-licenses.md#blender-first-asset-authoring) and [asset provenance](production/assets-and-licenses.md) |

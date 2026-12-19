@@ -1,10 +1,30 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 
-export const PlayerState = schema({
+const scoreboardFields = {
   id: t.string(),
   team: t.uint8().default(0),
   bot: t.boolean().default(false),
   classId: t.string().default("assault"),
+  alive: t.boolean().default(true),
+  downed: t.boolean().default(false),
+  bleedoutRemaining: t.number().default(0),
+  kills: t.number().default(0),
+  deaths: t.number().default(0),
+  contributionScore: t.uint32().default(0),
+  objectivePoints: t.number().default(0),
+  captures: t.uint32().default(0),
+  structureDamage: t.number().default(0),
+  assists: t.uint32().default(0),
+  damageDealt: t.number().default(0),
+  revives: t.uint32().default(0),
+  healingDone: t.number().default(0),
+  ammoSupplied: t.number().default(0),
+  repairsDone: t.number().default(0),
+};
+
+export const PlayerState = schema({
+  ...scoreboardFields,
+  revivedEnemyDowns: t.uint32().default(0),
   toolOptionIds: t.array("string"),
   primaryWeaponId: t.string().default("arc-carbine"),
   launcherId: t.string().default("grenade-launcher"),
@@ -20,14 +40,17 @@ export const PlayerState = schema({
   aiming: t.boolean().default(false),
   equippedWeapon: t.number().default(0),
   health: t.number().default(100),
-  alive: t.boolean().default(true),
-  downed: t.boolean().default(false),
-  bleedoutRemaining: t.number().default(0),
-  kills: t.number().default(0),
-  deaths: t.number().default(0),
   helmetEquipped: t.boolean().default(true),
 });
 export type PlayerState = SchemaType<typeof PlayerState>;
+
+export const ScoreboardPlayerState = schema(scoreboardFields);
+
+export function scoreboardPlayer(player: SchemaType<typeof ScoreboardPlayerState>) {
+  const { id, team, bot, classId, alive, downed, bleedoutRemaining, kills, deaths, contributionScore, objectivePoints, captures, structureDamage, assists, damageDealt, revives, healingDone, ammoSupplied, repairsDone } = player;
+  return { id, team, bot, classId, alive, downed, bleedoutRemaining, kills, deaths, contributionScore, objectivePoints, captures, structureDamage, assists, damageDealt, revives, healingDone, ammoSupplied, repairsDone };
+}
+export type ScoreboardPlayer = ReturnType<typeof scoreboardPlayer>;
 
 
 export const TargetNetState = schema({
@@ -174,6 +197,7 @@ export const GameState = schema({
     mirrorZ: t.number().default(0),
   }),
   players: t.map(PlayerState),
+  finalScoreboard: t.map(ScoreboardPlayerState),
   targets: t.map(TargetNetState),
   projectiles: t.map(ProjectileNetState),
   explosives: t.map(ExplosiveNetState),

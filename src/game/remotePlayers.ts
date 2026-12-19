@@ -1,3 +1,4 @@
+import { soldierTeamColor } from "../presentation/soldierPalette";
 import type { PoseMessage } from "../../shared/protocol";
 import { PUNCH } from "../../shared/melee";
 import type { RagdollSystem } from "./ragdoll";
@@ -33,7 +34,10 @@ export class RemotePlayers {
   }
 
   add(id: string, pose: PoseMessage, time: number, team = 0, bot = false): void {
-    if (this.avatars.has(id)) return;
+    if (this.avatars.has(id)) {
+      this.setTeam(id, team);
+      return;
+    }
     const track = new PoseTrack();
     track.push(pose, time);
     this.avatars.set(id, { track, alive: true, downed: false, team, bot });
@@ -42,6 +46,13 @@ export class RemotePlayers {
 
   pushPose(id: string, pose: PoseMessage, time: number): void {
     this.avatars.get(id)?.track.push(pose, time);
+  }
+
+  setTeam(id: string, team: number): void {
+    const avatar = this.avatars.get(id);
+    if (!avatar || avatar.team === team) return;
+    avatar.team = team;
+    this.getRagdolls()?.setBodyColor(id, soldierTeamColor(team, avatarColor(id)));
   }
 
   setAlive(id: string, alive: boolean): void {
@@ -110,9 +121,9 @@ export class RemotePlayers {
       yaw: pose.yaw,
       powered: true,
     };
-    const team = this.avatars.get(id)?.team;
+    const team = this.avatars.get(id)?.team ?? 0;
     return ragdolls.spawn(id, "player", start, pose.equippedWeapon ?? 0,
-      team === 1 ? 0x4aa3df : team === 2 ? 0xe15d59 : avatarColor(id));
+      soldierTeamColor(team, avatarColor(id)));
   }
 
   update(time: number, delta = 1 / 60, freezeBots = false): void {
