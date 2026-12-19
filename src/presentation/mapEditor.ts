@@ -1959,7 +1959,14 @@ export class MapEditor {
 
   private updateSelectedWater(patch: Partial<Pick<MapWaterBody, "surfaceY" | "waves">>): void {
     if (!this.selectedWaterId) return;
-    this.map.waterBodies = (this.map.waterBodies ?? []).map((b) => b.id === this.selectedWaterId ? { ...b, ...patch } : b);
+    const candidate = (this.map.waterBodies ?? []).map((b) => b.id === this.selectedWaterId ? { ...b, ...patch } : b);
+    try { this.map.waterBodies = validateMapWaterBodies(candidate); }
+    catch (error) {
+      const info = this.root.querySelector<HTMLElement>("[data-water-info]");
+      if (info) info.textContent = "INVALID WATER SETTINGS · " + String(error);
+      this.updateWaterMeshes();
+      return;
+    }
     this.updateWaterMeshes(); this.recordHistory(); this.refreshStatus();
   }
 
@@ -2874,6 +2881,7 @@ export class MapEditor {
     this.terrainDecoration = undefined;
     for (const mesh of this.waterMeshes.values()) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
     this.waterMeshes.clear();
+    if (this.waterDraftLine) { this.scene.remove(this.waterDraftLine); this.waterDraftLine.geometry.dispose(); this.waterDraftLine.material.dispose(); this.waterDraftLine = undefined; }
     this.transformControls.dispose(); this.scene.remove(this.transformPivot);
     this.renderer.dispose();
     this.previewRenderer?.dispose();
