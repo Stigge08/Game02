@@ -4,6 +4,7 @@
 - Automated verification passed: 1,067 tests in the full suite, 32 focused tests, five targeted room tests, TypeScript checks and the production build.
 - Training Range now shows the countdown for downed actors. The follow-up passed 14 focused model and lifecycle tests, three room tests including imported Training Range, and the production build.
 - A hostile down now awards a kill immediately. A completed revive deducts 25% of that kill's point award and keeps the kill. Seven focused scoring and scoreboard tests, three Training Range room tests, and the production build passed.
+- The Training Range roster groups by Blue, Red and Unassigned from replicated team assignments on both map paths. Six scoreboard model tests and the production build passed.
 - Owner acceptance remains for two clients, reconnect, mobile layout and official/imported map switching.
 
 ## Player combat tuning

@@ -1,6 +1,6 @@
 # Authoritative match scoreboard
 
-Hold Tab during gameplay, use the touch hold control, or open the scoreboard from Deploy. Training Range shows a session roster. Checkpoint shows team capture scores separately from personal contribution scores. Base Destruction shows standing integrity against the initial totals for the active map. Player and bot labels use stable session IDs because the game has no replicated display names.
+Hold Tab during gameplay, use the touch hold control, or open the scoreboard from Deploy. Training Range groups its session roster by Blue, Red and Unassigned, using the current server team assignment. Checkpoint shows team capture scores separately from personal contribution scores. Base Destruction shows standing integrity against the initial totals for the active map. Player and bot labels use stable session IDs because the game has no replicated display names.
 
 Training Range marks a downed actor and shows the remaining server bleed-out time. An enemy down immediately awards a kill and its points. Clearing a bot does not grant another kill.
 

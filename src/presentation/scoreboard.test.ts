@@ -33,11 +33,19 @@ describe("match scoreboard model", () => {
     expect(model.summary).not.toContain("— 0 RED");
   });
 
-  it("keeps Training Range as a non-competitive roster", () => {
-    const model = buildScoreboardModel(source, "training", "local");
-    expect(model.groups.map(group => group.id)).toEqual(["range"]);
+  it("groups Training Range by live team assignment without team scores", () => {
+    const [blue, red] = source.players;
+    const build = (team: number) => buildScoreboardModel({
+      ...source,
+      players: [blue, red, { ...blue, id: "guest", team }],
+    }, "training", blue.id);
+    const model = build(0);
+    expect(model.groups.map(group => [group.id, group.rows.map(row => row.id)])).toEqual([
+      ["blue", [blue.id]], ["red", [red.id]], ["range", ["guest"]],
+    ]);
+    expect(model.groups.every(group => group.score === undefined)).toBe(true);
     expect(model.summary).toContain("LIVE SANDBOX");
-
+    expect(build(1).groups.map(group => [group.id, group.rows.length])).toEqual([["blue", 2], ["red", 1]]);
   });
 
   it("distinguishes a pending bleed-out from a confirmed death in Training Range", () => {

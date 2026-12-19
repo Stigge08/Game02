@@ -83,10 +83,15 @@ export function buildScoreboardModel(
   }));
 
   if (mode === "training") {
+    const groups: ScoreboardModel["groups"] = [
+      { id: "blue", label: "Blue team", rows: rows.filter(row => row.team === 1) },
+      { id: "red", label: "Red team", rows: rows.filter(row => row.team === 2) },
+      { id: "range", label: "Unassigned", rows: rows.filter(row => row.team !== 1 && row.team !== 2) },
+    ];
     return {
       title: "TRAINING RANGE",
       summary: `LIVE SANDBOX · SESSION STATS · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
-      groups: [{ id: "range", label: "Range roster", rows }],
+      groups: rows.length ? groups.filter(group => group.rows.length > 0) : [groups[2]],
       note: "A down counts as a kill. A revive removes 25% of that kill’s points. Deaths count on bleed-out or early respawn.",
     };
   }

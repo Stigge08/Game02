@@ -3015,7 +3015,8 @@ button {
 }
 .scoreboard-team--blue { border-top: 2px solid #55aaff; }
 .scoreboard-team--red { border-top: 2px solid #ff6a63; }
-.scoreboard-team--range { grid-column: 1 / -1; }
+.scoreboard-team--range,
+.scoreboard-team:only-child { grid-column: 1 / -1; }
 .scoreboard-team > header {
   display: flex;
   align-items: baseline;
