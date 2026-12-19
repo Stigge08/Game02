@@ -220,3 +220,31 @@ The first playable milestone is complete only when all of the following are true
 - Underwater post-processing, caustics, particles, sound muffling, bubbles and breathing/drowning.
 - Runtime or multiplayer editing of water.
 - Procedural generation of rivers, lakes and coastlines (the water data contract should make this possible later).
+
+
+## Implementation progress
+
+Updated 2026-12-19.
+
+### Implemented in the first code slice
+
+- Added `shared/mapWater.ts`: engine-neutral water-body types, bounded validation, polygon self-intersection checks, deterministic point containment/lookup, deterministic low-frequency wave-height sampling, and terrain-relative depth sampling.
+- Added focused shared tests for validation, normalized wave directions, polygon containment, deterministic lookup/wave sampling and terrain depth.
+- Added optional `waterBodies` to the Map Editor custom-map data contract. Existing maps without water remain unchanged; parser validates and preserves authored water data.
+- Added optional water data to the runtime map contract and runtime validation.
+- Custom-map conversion now carries water definitions into the runtime map.
+- Added parser and conversion round-trip tests.
+- Added a reusable Three.js polygon water surface with layered animated vertex swells, subtle moving normal variation, Fresnel response and specular highlights.
+- Runtime custom-map scene now creates and disposes water surface meshes.
+- Added runtime renderer/cleanup coverage.
+
+### Not yet implemented
+
+- Map Editor polygon drawing, selection, inspector controls, history/undo integration and visible editor preview.
+- Terrain-derived depth/shoreline foam and proper shallow/deep transparency.
+- Runtime synchronized simulation-time source shared with server gameplay sampling.
+- Server-authoritative water membership, buoyancy, swimming, diving and surface controls.
+- Client presentation/interpolation for swimming.
+- Full automated suite, type-check, production build and browser/two-client playtest.
+
+The code slice is a foundation, not completion of the first playable milestone. Do not mark the milestone accepted until every acceptance criterion above has been verified.
