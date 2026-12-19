@@ -181,3 +181,65 @@ describe("runtime map scene", () => {
     expect(scene.children).toHaveLength(0);
   });
 });
+
+it.each(["signal-hq", "relay-outpost", "orchard-farmhouse", "garrison-barracks", "courtyard-house"])(
+  "loads %s with destructible windows and usable circulation", async assetId => {
+    const map = createEmptyMap(assetId);
+    map.objects.push({ ...spawn("spawn", "team-1"), position: [-12, 0, -12] },
+      { id: "building", kind: "asset", assetId, position: [1, 0, 3], rotation: [0, Math.PI/2, 0], scale: [1,1,1] });
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    const world = buildRuntimeMapWorld(runtime);
+    const building = runtime.entities.find(e => e.kind === "structure");
+    if (!building || building.kind !== "structure") throw new Error("Missing building");
+    const parts = world.componentBrickIds.get(building.id)!;
+    const windows = building.components.filter(c => c.kind === "pane");
+    expect(windows.length).toBeGreaterThan(1);
+    for (const window of windows) {
+      const ids = parts.get(window.id)!;
+      expect(ids).toHaveLength(1);
+      expect(world.bricks[ids[0]].kind).toBe("pane");
+    }
+    if (assetId === "signal-hq" || assetId === "courtyard-house") {
+      const stairs = building.components.find(c => c.id.includes("stair"))!;
+      const angle = stairs.roll!;
+      const top = stairs.position[1] + Math.cos(angle)*stairs.size[1]/2;
+      expect(top - Math.sin(angle)*stairs.size[0]/2).toBeCloseTo(3);
+      expect(top + Math.sin(angle)*stairs.size[0]/2).toBeCloseTo(0);
+      expect(parts.get(stairs.id)!.length).toBeGreaterThan(1);
+    }
+    if (assetId !== "orchard-farmhouse" && assetId !== "courtyard-house") {
+      expect(world.ladders).toHaveLength(1);
+      const ladder = world.ladders[0];
+      expect(ladder.landingSupports?.length).toBeGreaterThan(0);
+      expect(ladder.supports).toEqual([...parts.get("rail-left")!, ...parts.get("rail-right")!]);
+      expect(ladder.outward.x).toBeCloseTo(1);
+      expect(ladder.exit.y).toBeGreaterThan(3);
+    }
+    if (assetId !== "signal-hq") return;
+    const source = new THREE.Group();
+    const texture = new THREE.Texture();
+    const fitting = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: texture }));
+    const anchor = new THREE.Group();
+    anchor.name = windows[0].id;
+    anchor.add(fitting, fitting.clone());
+    source.add(anchor);
+    const scene = new THREE.Scene();
+    const loader = { loadAsync: async () => ({ scene: source }) } as unknown as GLTFLoader;
+    const built = await buildRuntimeMapScene(runtime, scene, loader);
+    const art = new RuntimeMapBuildingArt(scene, runtime, world, built,
+      (color, extra) => new THREE.MeshToonMaterial({ color, ...extra }), () => true);
+    const batch = scene.children.find(obj => obj instanceof THREE.InstancedMesh && obj.name.startsWith("runtime-map-fittings:")) as THREE.InstancedMesh;
+    expect(batch.count).toBe(2);
+    expect((batch.material as THREE.MeshToonMaterial).map).toBe(texture);
+    const matrix = new THREE.Matrix4();
+    const brick = parts.get(anchor.name)![0];
+    art.setBrick(brick, false);
+    batch.getMatrixAt(0, matrix);
+    expect(matrix.determinant()).toBe(0);
+    art.setBrick(brick, true);
+    batch.getMatrixAt(0, matrix);
+    expect(matrix.determinant()).toBeCloseTo(1);
+    art.dispose();
+    built.dispose();
+    expect(scene.children).toHaveLength(0);
+  });

@@ -53,6 +53,15 @@ it("loads compatible modes, skips bad or duplicate files, and versions maps by c
     const [bridgeEntry] = loadOfficialMaps(folder);
     expect(bridgeEntry.map).toEqual(convertCustomMapToRuntime(parseCustomMap(crossing), "training-range"));
     expect(bridgeEntry.map.entities.some(e => e.kind === "structure" && e.profileId === "field-bridge")).toBe(true);
+    for (const assetId of ["signal-hq", "relay-outpost", "orchard-farmhouse", "garrison-barracks", "courtyard-house"]) {
+      const site = { ...authored, objects: [...authored.objects, {
+        id: "site", kind: "asset", assetId, position: [10, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+      }] };
+      writeFileSync(file, JSON.stringify(site));
+      const [official] = loadOfficialMaps(folder);
+      expect(official.map).toEqual(convertCustomMapToRuntime(parseCustomMap(site), "training-range"));
+      expect(official.map.entities.some(e => e.kind === "structure" && e.profileId === assetId)).toBe(true);
+    }
     writeFileSync(file, JSON.stringify({ ...authored, name: "New revision" }));
     expect(loadOfficialMaps(folder)[0].roomKey).not.toBe(entry.roomKey);
   } finally {

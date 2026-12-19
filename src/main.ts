@@ -47,6 +47,7 @@ import { createInspectionExport, formatInspectionReport } from "./game/inspectio
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
 import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
+import { FIELD_COLORS } from "../shared/fieldBuildings.js";
 import { BASE_AMMO_STATIONS, BASE_AUTHORED_COLORS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, baseStationStanding, getBaseBrickAdjacency } from "../shared/baseDestruction";
 import { BASE_DESTRUCTION_LADDERS } from "../shared/baseHqLadders";
 import { nearMapLadder } from "../shared/mapLadders";
@@ -1638,6 +1639,7 @@ type VectorTuple = [number, number, number];
 
 const WORLD_MATERIALS = {
   ...BASE_AUTHORED_COLORS,
+  ...FIELD_COLORS,
   "material-base-1": 0x898375,
   "material-base-2": 0x898375,
   "material-base-hq": 0x989080,

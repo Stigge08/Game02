@@ -1,3 +1,4 @@
+import { BUILDING_LADDERS } from "./fieldBuildings.js";
 import type { Aabb } from "./arena.js";
 import { brickAdjacency, brickColliderBounds, BrickIntegrity, fractureMapStructures, type Brick } from "./fracture.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "./runtimeMap.js";
@@ -40,7 +41,12 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     }
     componentBrickIds.set(entity.id, componentIds);
     bricks.push(...structureBricks);
-    if (entity.profileId !== FIELD_LADDER_ASSET_ID) landingBricks.push(...structureBricks);
+    if (entity.profileId !== FIELD_LADDER_ASSET_ID) {
+      const embedded = BUILDING_LADDERS.has(entity.profileId);
+      for (const brick of structureBricks) {
+        if (!embedded || (brick.componentId !== "rail-left" && brick.componentId !== "rail-right")) landingBricks.push(brick);
+      }
+    }
     for (const brick of structureBricks) teamByBrick.push(entity.team === 1 || entity.team === 2 ? entity.team : undefined);
   }
   const teamAllBrickIds = {
@@ -65,9 +71,12 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
     supplies: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "supply" }> => entity.kind === "supply"),
     assets: map.entities.filter((entity): entity is Extract<RuntimeMapEntity, { kind: "asset" }> => entity.kind === "asset"),
     ladders: map.entities.flatMap((entity) => {
-      if (entity.kind !== "structure" || entity.profileId !== FIELD_LADDER_ASSET_ID) return [];
-      const rails = [...(componentBrickIds.get(entity.id)?.values() ?? [])].flat();
-      const ladder = resolveFieldLadder(entity.id, entity.transform, rails, landingBricks, map.bounds);
+      if (entity.kind !== "structure") return [];
+      const anchors = BUILDING_LADDERS.get(entity.profileId);
+      if (!anchors && entity.profileId !== FIELD_LADDER_ASSET_ID) return [];
+      const parts = componentBrickIds.get(entity.id)!;
+      const rails = [...(parts.get("rail-left") ?? []), ...(parts.get("rail-right") ?? [])];
+      const ladder = resolveFieldLadder(entity.id, entity.transform, rails, landingBricks, map.bounds, anchors);
       return ladder ? [ladder] : [];
     }),
     barrels: map.entities.flatMap((entity) => {
