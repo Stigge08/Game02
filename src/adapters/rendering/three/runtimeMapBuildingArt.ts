@@ -40,17 +40,28 @@ export class RuntimeMapBuildingArt {
       if (!visual || !components || !brickIds) continue;
       visual.updateMatrixWorld(true);
 
-      const batches = new Map<string, Array<{ source: THREE.Mesh; brick: number }>>();
+      const batches = new Map<string, Array<{ source: THREE.Mesh; surface: THREE.Material; brick: number }>>();
       const batchDetails = FIELD_BUILDINGS.has(structure.profileId);
+      const surfaces = new Map<THREE.Material, THREE.Material>();
       const toon = (source: THREE.Material): THREE.Material => {
-        if (!(source instanceof THREE.MeshStandardMaterial)) return source.clone();
+        const cached = surfaces.get(source);
+        if (cached) return cached;
+        if (!(source instanceof THREE.MeshStandardMaterial)) {
+          const copy = source.clone();
+          surfaces.set(source, copy);
+          this.materials.push(copy);
+          return copy;
+        }
         const color = source.name === "TeamTrim" && (structure.team === 1 || structure.team === 2)
           ? TEAM_TRIM[structure.team] : source.color;
+        // The global factory caches by serialized parameters. Keep map-specific
+        // textures off that cache and dispose only our local clones.
         const replacement = material(color, {
-          map: source.map,
           emissive: source.emissive,
           emissiveIntensity: source.emissiveIntensity,
-        });
+        }).clone();
+        if (replacement instanceof THREE.MeshToonMaterial) replacement.map = source.map;
+        surfaces.set(source, replacement);
         this.materials.push(replacement);
         return replacement;
       };
@@ -77,7 +88,7 @@ export class RuntimeMapBuildingArt {
               !Array.isArray(child.material) && child.matrixWorld.determinant() > 0) {
             const key = child.geometry.uuid + ":" + child.material.uuid;
             const group = batches.get(key) ?? [];
-            group.push({ source: child, brick: nearest });
+            group.push({ source: child, surface: child.material, brick: nearest });
             batches.set(key, group);
             continue;
           }
@@ -101,7 +112,7 @@ export class RuntimeMapBuildingArt {
       }
       for (const group of batches.values()) {
         const first = group[0].source;
-        const batch = new THREE.InstancedMesh(first.geometry, toon(first.material), group.length);
+        const batch = new THREE.InstancedMesh(first.geometry, toon(group[0].surface), group.length);
         batch.name = "runtime-map-fittings:" + structure.id;
         batch.castShadow = batch.receiveShadow = true;
         group.forEach(({ source, brick }, slot) => {

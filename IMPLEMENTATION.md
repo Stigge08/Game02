@@ -1,3 +1,8 @@
+## Blender field buildings — 2026-12-19
+
+- Added Signal HQ, Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House for manual editor placement. Original Blender sources, packed texture images, GLBs, structural profiles and reusable authoring scripts are included. Repeated details use per-building instancing with damage visibility. Ladder supports use the authored rails and exported landing anchors.
+- Rendered the five scenes and checked all 519 exported component positions against the GLBs. Tests cover imported and official map conversion, pane bricks, stair endpoints, ladder supports and damage visibility. Browser navigation, live destruction, networking and M1 frame rate still need playtesting.
+
 ## River crossings — 2026-12-19
 
 - Added an optional seeded river, two Blender-authored Field Bridges, a centre ford and a supply road. The bridge exports 18 structural components and 18 attached details. Existing non-river maps exclude bridges from random building lots.

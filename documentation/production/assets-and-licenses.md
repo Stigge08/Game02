@@ -2,6 +2,24 @@
 
 This document defines the 3D asset authoring workflow and records asset provenance and third-party runtime dependencies. Keep source, license and usage status explicit when adding or replacing assets.
 
+## Field buildings
+
+[Blender contact sheet](field-buildings.jpg) shows Signal HQ from both sides, then Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House.
+
+| Building | Access and features |
+| --- | --- |
+| [Signal HQ](../../art/environment/signal-hq/signal-hq.blend) | Rear stairs to the second floor, rear ladder to the communications terrace, two operations desks, 17 panes |
+| [Relay Outpost](../../art/environment/relay-outpost/relay-outpost.blend) | Ladder to the covered observation deck, radio mast, 5 panes |
+| [Orchard Farmhouse](../../art/environment/orchard-farmhouse/orchard-farmhouse.blend) | Dual entrances, timber porch, tiled roof and chimney, 6 panes |
+| [Garrison Barracks](../../art/environment/garrison-barracks/garrison-barracks.blend) | Ladder to the service deck, six bunks, 11 panes |
+| [Courtyard House](../../art/environment/courtyard-house/courtyard-house.blend) | Rear stairs to the second floor, timber upper walls and tiled roof, 17 panes |
+
+Choose **Buildings** in the editor and place the prefab as an ordinary asset. Assign team ownership for Base Destruction. Signal HQ leaves the existing Radar HQ group workflow unchanged. The five assets are available for manual placement and excluded from random lots while performance is evaluated.
+
+The original Blender sources and packed textures use no downloaded art. Edit the saved scenes and use the structural export workflow below. The reusable Blender functions in [field_architecture.py](../../scripts/blender/field_architecture.py) build facades, roof tiles, stairs and rear ladders. [build_field_buildings.py](../../scripts/blender/build_field_buildings.py) recreates the source scenes. Running it overwrites hand edits. Pass `-- signal-hq` after the script path to rebuild just the HQ.
+
+Stairs use a sloped structural collider beneath separate treads. Rear ladders use exported mount, deck-edge and exit empties with two load-bearing rails. Register each new ladder profile in `shared/fieldBuildings.ts` and keep the two rail IDs and relative standoff from the standalone Field Ladder. Both map sources use the same ladder logic. In a playtest, check the top exit and dismount, destroy a rail and a window, and verify a round reset restores the details.
+
 ## Blender-first asset authoring
 
 **Start every new or replacement 3D game asset in Blender, including its first prototype.** This applies to buildings, weapons, structures and cover, vehicles, props, equipment, characters, and other modeled assets. A prototype can be a few primitive shapes, but build and save those shapes in an editable `.blend` before integrating the asset into the game. Do not build a throwaway visual model in runtime code and plan to replace it with a Blender asset later.
