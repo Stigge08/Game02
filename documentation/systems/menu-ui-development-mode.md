@@ -165,3 +165,8 @@ The Map Editor's **Force Gravity** option is enabled by default. It settles new 
 - The export is schema-versioned and contains the same ordered report text shown in the inspector, plus structured identity, material, ownership, parent/group, child/attached-prop and diagnostic fields. Live diagnostic lines are captured at export time.
 - Ctrl is intercepted only for the inspection shortcut; its normal crouch behavior is unchanged outside inspection. Export is client-side and does not change game state.
 - Focused serialization tests cover JSON round-tripping, ordered report parity and unavailable metadata. Browser download behavior still requires owner verification.
+
+
+### Deploy preview performance
+
+Gallery runtime maps use bounded in-memory cached 320 × 180 schematic thumbnails. Interactive previews are explicitly opened and limited to one renderer, 30 FPS, pixel ratio 1 and 640 × 360 maximum render resolution. Legacy maps use an on-demand preview button without a schematic thumbnail. Gameplay rendering is unchanged. Routine tests, type-check, build and owner visual/performance acceptance remain unverified; no browser playtest was performed.
