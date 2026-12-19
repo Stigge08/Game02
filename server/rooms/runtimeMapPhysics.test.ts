@@ -29,6 +29,21 @@ const yawedWall: RuntimeMapDefinition = {
 };
 
 describe("runtime map server physics", () => {
+  it("uses the authored terrain heightfield as authoritative ground", async () => {
+    const physics = await createRuntimeMapPhysics({ ...yawedWall, entities: [], terrain: {
+      originX: -10, originZ: -10, width: 20, depth: 20, resolutionX: 3, resolutionZ: 3,
+      heights: [0, 0, 0, 0, 2, 0, 0, 0, 0], materialId: "grass",
+    } });
+    try {
+      expect(physics.boxes.sandbox.terrainCollider).toBeDefined();
+      expect(physics.boxes.sandbox.groundColliders).toHaveLength(4);
+      // The broad-phase scene-query index is refreshed by the first physics step.
+      physics.boxes.step(1 / 60, () => {});
+      const hit = physics.boxes.sandbox.world.castRay(new RAPIER.Ray({ x: 0, y: 5, z: 0 }, { x: 0, y: -1, z: 0 }), 10, true);
+      expect(hit).not.toBeNull();
+      expect(hit!.timeOfImpact).toBeCloseTo(3, 1);
+    } finally { physics.dispose(); }
+  });
   it("blocks rays with authored supply collision and removes only the attached locker on collapse", async () => {
     const physics = await createRuntimeMapPhysics({
       ...yawedWall,

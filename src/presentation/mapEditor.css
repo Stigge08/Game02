@@ -1012,3 +1012,62 @@
   font: 9px monospace;
   letter-spacing: .04em;
 }
+
+
+/* Procedural map generation dialog. */
+.map-editor-generator-dialog {
+  width: min(620px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(88vh, 760px);
+  padding: 0;
+  color: #e5eee3;
+  background: #111a17;
+  border: 1px solid #536257;
+  border-radius: 6px;
+  box-shadow: 0 20px 70px #000b;
+}
+.map-editor-generator-dialog::backdrop { background: #050908c9; backdrop-filter: blur(3px); }
+.map-editor-generator-dialog form { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.map-editor-generator-dialog header,
+.map-editor-generator-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.map-editor-generator-dialog header div { display: flex; flex-direction: column; gap: 4px; }
+.map-editor-generator-dialog header strong { color: #dce7dc; font: 700 14px monospace; letter-spacing: .12em; }
+.map-editor-generator-dialog header small { color: #91a293; font: 9px monospace; letter-spacing: .08em; }
+.map-editor-generator-dialog header button { min-width: 32px; padding: 4px 9px; font-size: 18px; }
+.map-editor-generator-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.map-editor-generator-fields label { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: #a8b8a7; font: 9px monospace; letter-spacing: .06em; }
+.map-editor-generator-fields input,
+.map-editor-generator-fields select {
+  width: 100%; min-width: 0; box-sizing: border-box; padding: 9px;
+  border: 1px solid #46554c; border-radius: 3px; background: #0b1210;
+  color: #e5eee3; font: 12px monospace;
+}
+.map-editor-generator-dialog [data-generator-status] {
+  margin: 0; min-height: 18px; color: #b6c4ae; font: 10px/1.5 monospace;
+}
+.map-editor-generator-dialog footer { justify-content: flex-end; }
+.map-editor-generator-dialog footer button { min-width: 110px; padding: 9px 14px; }
+.map-editor-generator-dialog button.is-primary { border-color: #9fb77c; background: #354b32; color: #f0f5e8; }
+@media (max-width: 560px) {
+  .map-editor-generator-dialog form { padding: 14px; }
+  .map-editor-generator-fields { grid-template-columns: 1fr; gap: 9px; }
+}
+
+
+/* Authored heightmap terrain tools */
+.map-editor-terrain-panel{border-top:1px solid #405047;padding-top:10px;margin-top:12px}
+.map-editor-terrain-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.map-editor-terrain-fields label,.map-editor-terrain-brush label{display:flex;flex-direction:column;gap:5px;color:#a8b8a7;font:9px monospace;letter-spacing:.04em}
+.map-editor-terrain-fields input,.map-editor-terrain-fields select,.map-editor-terrain-brush select{width:100%;min-width:0;padding:7px;background:#0d1514;color:#e5eee3;border:1px solid #46554c;border-radius:3px;font:10px monospace}
+.map-editor-terrain-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:9px 0}
+.map-editor-terrain-actions button,.map-editor-terrain-brush>button{min-width:0;padding:8px 5px;font-size:9px}
+.map-editor-terrain-brush{display:grid;gap:9px;padding-top:9px;border-top:1px solid #35443b}
+.map-editor-terrain-brush input[type=range]{width:100%;accent-color:#d5ed9c}
+.map-editor-terrain-brush output{color:#d5ed9c;font:10px monospace}
+.map-editor-terrain-brush>button.is-active{background:#d5ed9c;color:#17221a;border-color:#d5ed9c}
+.map-editor-terrain-brush p,.map-editor-terrain-info{margin:0;color:#93a294;font:9px/1.5 monospace}
+.map-editor-terrain-info{margin-top:9px;overflow-wrap:anywhere}
+.map-editor-terrain-panel [data-terrain-status]{color:#d5ed9c;font:8px monospace}
+@media(max-width:900px){.map-editor-terrain-panel{min-width:0}}
+
+.map-editor-terrain-brush>[data-action="toggle-terrain-paint"].is-active{background:#d5ed9c;color:#17221a;border-color:#d5ed9c}

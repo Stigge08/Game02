@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FIELD_BUILDINGS } from "../../../../shared/fieldBuildings.js";
 import type { Brick } from "../../../../shared/fracture.js";
 import type { RuntimeMapDefinition, RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
 import type { RuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
@@ -14,6 +15,8 @@ const TEAM_TRIM: Readonly<Record<1 | 2, number>> = { 1: 0x4c83a8, 2: 0xb66056 };
  */
 export class RuntimeMapBuildingArt {
   private readonly details = new Map<number, THREE.Object3D[]>();
+  private readonly instances = new Map<number, Array<{ batch: THREE.InstancedMesh; slot: number; matrix: THREE.Matrix4 }>>();
+  private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   private readonly roots: THREE.Object3D[] = [];
   private readonly materials: THREE.Material[] = [];
 
@@ -37,14 +40,28 @@ export class RuntimeMapBuildingArt {
       if (!visual || !components || !brickIds) continue;
       visual.updateMatrixWorld(true);
 
+      const batches = new Map<string, Array<{ source: THREE.Mesh; surface: THREE.Material; brick: number }>>();
+      const batchDetails = FIELD_BUILDINGS.has(structure.profileId);
+      const surfaces = new Map<THREE.Material, THREE.Material>();
       const toon = (source: THREE.Material): THREE.Material => {
-        if (!(source instanceof THREE.MeshStandardMaterial)) return source.clone();
+        const cached = surfaces.get(source);
+        if (cached) return cached;
+        if (!(source instanceof THREE.MeshStandardMaterial)) {
+          const copy = source.clone();
+          surfaces.set(source, copy);
+          this.materials.push(copy);
+          return copy;
+        }
         const color = source.name === "TeamTrim" && (structure.team === 1 || structure.team === 2)
           ? TEAM_TRIM[structure.team] : source.color;
-        const replacement = material(color, source.emissive.getHex() === 0 ? undefined : {
+        // The global factory caches by serialized parameters. Keep map-specific
+        // textures off that cache and dispose only our local clones.
+        const replacement = material(color, {
           emissive: source.emissive,
           emissiveIntensity: source.emissiveIntensity,
-        });
+        }).clone();
+        if (replacement instanceof THREE.MeshToonMaterial) replacement.map = source.map;
+        surfaces.set(source, replacement);
         this.materials.push(replacement);
         return replacement;
       };
@@ -65,6 +82,16 @@ export class RuntimeMapBuildingArt {
               nearest = index;
             }
           }
+          // Blender shares the same geometry for repeated tiles, trim and fittings.
+          // Keep mirrored transforms on the regular mesh path (negative determinants).
+          if (batchDetails && child instanceof THREE.Mesh && !child.children.length &&
+              !Array.isArray(child.material) && child.matrixWorld.determinant() > 0) {
+            const key = child.geometry.uuid + ":" + child.material.uuid;
+            const group = batches.get(key) ?? [];
+            group.push({ source: child, surface: child.material, brick: nearest });
+            batches.set(key, group);
+            continue;
+          }
           const detail = child.clone(true);
           detail.name = `runtime-map-detail:${structure.id}:${component.id}:${child.name}`;
           detail.matrix.copy(child.matrixWorld);
@@ -83,15 +110,43 @@ export class RuntimeMapBuildingArt {
           else this.details.set(nearest, [detail]);
         }
       }
+      for (const group of batches.values()) {
+        const first = group[0].source;
+        const batch = new THREE.InstancedMesh(first.geometry, toon(group[0].surface), group.length);
+        batch.name = "runtime-map-fittings:" + structure.id;
+        batch.castShadow = batch.receiveShadow = true;
+        group.forEach(({ source, brick }, slot) => {
+          const matrix = source.matrixWorld.clone();
+          batch.setMatrixAt(slot, matrix);
+          const slots = this.instances.get(brick) ?? [];
+          slots.push({ batch, slot, matrix });
+          this.instances.set(brick, slots);
+        });
+        // Use the full undamaged envelope even when joining mid-match.
+        batch.computeBoundingSphere();
+        group.forEach(({ brick }, slot) => {
+          if (!isIntact(brick)) batch.setMatrixAt(slot, this.hidden);
+        });
+        scene.add(batch);
+        this.roots.push(batch);
+      }
     }
   }
 
   setBrick(index: number, intact: boolean): void {
+    for (const { batch, slot, matrix } of this.instances.get(index) ?? []) {
+      batch.setMatrixAt(slot, intact ? matrix : this.hidden);
+      batch.instanceMatrix.needsUpdate = true;
+    }
     for (const detail of this.details.get(index) ?? []) detail.visible = intact;
   }
 
   dispose(): void {
-    for (const root of this.roots) root.removeFromParent();
+    for (const root of this.roots) {
+      root.removeFromParent();
+      if (root instanceof THREE.InstancedMesh) root.dispose();
+    }
+    this.instances.clear();
     for (const material of this.materials) material.dispose();
     this.roots.length = 0;
     this.materials.length = 0;
@@ -99,6 +154,6 @@ export class RuntimeMapBuildingArt {
   }
 
   get detailCount(): number {
-    return this.roots.length;
+    return this.roots.reduce((sum, root) => sum + (root instanceof THREE.InstancedMesh ? root.count : 1), 0);
   }
 }

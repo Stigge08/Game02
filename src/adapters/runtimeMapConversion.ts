@@ -14,6 +14,7 @@ import {
 } from "../presentation/mapEditorData.js";
 import type { RuntimeMapDefinition, RuntimeMapEntity, RuntimeMapMode, RuntimeMapTransform } from "../../shared/runtimeMap.js";
 import { RUNTIME_MAP_LIMITS, validateRuntimeMap } from "../../shared/runtimeMap.js";
+
 import { validateRuntimeMapEligibility } from "../../shared/runtimeMapEligibility.js";
 
 const encoder = new TextEncoder();
@@ -75,6 +76,8 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
     name: map.name,
     mode,
     bounds: { minX: map.bounds.minX, maxX: map.bounds.maxX, minZ: map.bounds.minZ, maxZ: map.bounds.maxZ },
+    ...(map.terrain ? { terrain: map.terrain } : {}),
+    ...(map.waterBodies ? { waterBodies: map.waterBodies } : {}),
     entities,
   };
   validateRuntimeMap(definition);

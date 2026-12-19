@@ -1,3 +1,4 @@
+import { parseGeneration, type GenerationRecord } from "./generationSettings.js";
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import type { PackVariant } from "../../shared/portablePacks.js";
@@ -10,8 +11,10 @@ import type { RuntimeMapMode } from "../../shared/runtimeMap.js";
 import { missingMapModeRequirements } from "../../shared/runtimeMapEligibility.js";
 import type { SpawnPoint } from "../../shared/spawnPoints.js";
 import type { StructuralComponent } from "../../shared/structures.js";
+import { validateMapTerrain, type MapTerrainData } from "../../shared/mapTerrain.js";
+import { validateMapWaterBodies, type MapWaterBody } from "../../shared/mapWater.js";
 
-export const MAP_FILE_FORMAT_VERSION = 6;
+export const MAP_FILE_FORMAT_VERSION = 7;
 
 export type GameplayMarkerType = "spawn-point" | "ammo-crate" | "medical-crate" | "objective";
 export type MapMarkerConfig =
@@ -53,11 +56,16 @@ export type MapObjectData = {
 export type MapBoundsData = { mode: "auto" | "manual"; minX: number; maxX: number; minZ: number; maxZ: number; padding: number };
 
 export type CustomMapData = {
+  generation?: GenerationRecord;
   formatVersion: number;
   id: string;
   name: string;
   objects: MapObjectData[];
   bounds: MapBoundsData;
+  /** Optional authored heightfield. Omitted maps retain the legacy flat ground. */
+  terrain?: MapTerrainData;
+  /** Optional authored water bodies. Omitted maps retain their existing dry-world behaviour. */
+  waterBodies?: readonly MapWaterBody[];
 };
 
 export type MapModeId = RuntimeMapMode;
@@ -249,8 +257,8 @@ function isVector3(value: unknown): value is [number, number, number] {
 export function parseCustomMap(value: unknown): CustomMapData {
   if (!value || typeof value !== "object") throw new Error("Map file must contain a JSON object.");
   const candidate = value as Record<string, unknown>;
-  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== 4 && candidate.formatVersion !== 5 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
-    throw new Error("Unsupported map file version. Expected version 1, 2, 3, 4, 5 or " + MAP_FILE_FORMAT_VERSION + ".");
+  if (candidate.formatVersion !== 1 && candidate.formatVersion !== 2 && candidate.formatVersion !== 3 && candidate.formatVersion !== 4 && candidate.formatVersion !== 5 && candidate.formatVersion !== 6 && candidate.formatVersion !== MAP_FILE_FORMAT_VERSION) {
+    throw new Error("Unsupported map file version. Expected version 1, 2, 3, 4, 5, 6 or " + MAP_FILE_FORMAT_VERSION + ".");
   }
   if (typeof candidate.id !== "string" || !candidate.id.trim() ||
       typeof candidate.name !== "string" || !candidate.name.trim() ||
@@ -399,5 +407,9 @@ export function parseCustomMap(value: unknown): CustomMapData {
     object.rotation[0] = 0;
     object.rotation[2] = 0;
   }
-  return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds };
+  const terrain = candidate.terrain === undefined ? undefined : validateMapTerrain(candidate.terrain);
+  const waterBodies = candidate.waterBodies === undefined ? undefined : validateMapWaterBodies(candidate.waterBodies);
+  return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds,
+    ...(candidate.generation === undefined ? {} : { generation: parseGeneration(candidate.generation) }),
+    ...(terrain ? { terrain } : {}), ...(waterBodies ? { waterBodies } : {}) };
 }

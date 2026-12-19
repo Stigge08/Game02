@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { Aabb } from "../../shared/arena.js";
+import { mapTerrainHeightsForRapier, validateMapTerrain, type MapTerrainData } from "../../shared/mapTerrain.js";
 import type { PhysicsSandboxPort } from "../application/ports/physics.js";
 import {
   BOXES,
@@ -34,11 +35,14 @@ const MAX_STEPS_PER_FRAME = 5;
 
 type BoxMaterial = { friction?: number; restitution?: number; barrel?: BarrelKind; radius?: number };
 export type StressBoxKind = "box" | "barrel";
+export type PhysicsSandboxOptions = Readonly<{ terrain?: MapTerrainData }>;
 
 export class PhysicsSandbox implements PhysicsSandboxPort {
   private accumulator = 0;
   readonly bodies: RAPIER.RigidBody[];
   readonly staticColliders: RAPIER.Collider[] = [];
+  readonly groundColliders: RAPIER.Collider[] = [];
+  terrainCollider?: RAPIER.Collider;
   private readonly disabledColliders = new Set<number>();
   readonly boxSizes: number[];
   readonly boxIds: string[];
@@ -65,6 +69,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     readonly world: RAPIER.World,
     colliders: readonly Aabb[],
     boxes = BOXES,
+    options: PhysicsSandboxOptions = {},
   ) {
     this.boxSizes = boxes.map((box) => box.size);
     this.boxIds = boxes.map((box) => box.id);
@@ -74,9 +79,7 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
     this.boxExplosives = boxes.map((box) => box.barrel === "explosive" || box.explosive === true);
     this.baseBoxCount = boxes.length;
     world.timestep = PHYSICS_TIMESTEP;
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
-    );
+    this.setTerrain(options.terrain);
     for (const box of colliders) {
       const shape = box.oriented;
       const collider = shape
@@ -97,6 +100,32 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
       this.createBox(position, mass, size, { friction, restitution, barrel, radius: barrelRadius }),
     );
     boxes.forEach((box, index) => { if (box.initiallyDisabled) this.setBoxEnabled(index, false); });
+  }
+
+  /** Replaces the ground surface when the active runtime map changes. */
+  setTerrain(terrainData?: MapTerrainData): void {
+    if (this.terrainCollider) {
+      this.world.removeCollider(this.terrainCollider, true);
+      this.terrainCollider = undefined;
+    }
+    for (const collider of this.groundColliders.splice(0)) this.world.removeCollider(collider, true);
+
+    if (terrainData) {
+      const terrain = validateMapTerrain(terrainData);
+      this.groundColliders.push(...createGroundOutsideTerrain(this.world, terrain));
+      this.terrainCollider = this.world.createCollider(
+        RAPIER.ColliderDesc.heightfield(
+          terrain.resolutionZ - 1,
+          terrain.resolutionX - 1,
+          mapTerrainHeightsForRapier(terrain),
+          { x: terrain.width, y: 1, z: terrain.depth },
+        ).setTranslation(terrain.originX + terrain.width / 2, 0, terrain.originZ + terrain.depth / 2),
+      );
+      return;
+    }
+    this.groundColliders.push(this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
+    ));
   }
 
   setStaticColliderEnabled(index: number, enabled: boolean): void {
@@ -309,14 +338,41 @@ export class PhysicsSandbox implements PhysicsSandboxPort {
   }
 }
 
+
+/**
+ * Keeps the legacy sandbox floor everywhere except the authored terrain footprint.
+ * Four non-overlapping strips avoid a coplanar Y=0 collider beneath the heightfield.
+ */
+function createGroundOutsideTerrain(world: RAPIER.World, terrain: MapTerrainData): RAPIER.Collider[] {
+  const min = -GROUND_HALF_EXTENT;
+  const max = GROUND_HALF_EXTENT;
+  const left = Math.max(min, Math.min(max, terrain.originX));
+  const right = Math.max(min, Math.min(max, terrain.originX + terrain.width));
+  const near = Math.max(min, Math.min(max, terrain.originZ));
+  const far = Math.max(min, Math.min(max, terrain.originZ + terrain.depth));
+  if (right <= left || far <= near) return [world.createCollider(
+    RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.1, GROUND_HALF_EXTENT).setTranslation(0, -0.1, 0),
+  )];
+  const rectangles: Array<{ x: number; z: number; halfX: number; halfZ: number }> = [];
+  if (left > min) rectangles.push({ x: (min + left) / 2, z: 0, halfX: (left - min) / 2, halfZ: GROUND_HALF_EXTENT });
+  if (right < max) rectangles.push({ x: (right + max) / 2, z: 0, halfX: (max - right) / 2, halfZ: GROUND_HALF_EXTENT });
+  if (near > min) rectangles.push({ x: (left + right) / 2, z: (min + near) / 2, halfX: (right - left) / 2, halfZ: (near - min) / 2 });
+  if (far < max) rectangles.push({ x: (left + right) / 2, z: (far + max) / 2, halfX: (right - left) / 2, halfZ: (max - far) / 2 });
+  return rectangles.map(({ x, z, halfX, halfZ }) => world.createCollider(
+    RAPIER.ColliderDesc.cuboid(halfX, 0.1, halfZ).setTranslation(x, -0.1, z),
+  ));
+}
+
 export async function createPhysicsSandbox(
   colliders: readonly Aabb[],
   boxes = BOXES,
+  options: PhysicsSandboxOptions = {},
 ): Promise<PhysicsSandbox> {
   await RAPIER.init();
   return new PhysicsSandbox(
     new RAPIER.World({ x: 0, y: PHYSICS_GRAVITY, z: 0 }),
     colliders,
     boxes,
+    options,
   );
 }

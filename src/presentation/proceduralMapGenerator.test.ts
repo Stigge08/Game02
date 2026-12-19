@@ -1,0 +1,297 @@
+import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
+import { WaterContact } from "../../shared/waterMovement.js";
+import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
+import { sampleWaterDepth } from "../../shared/mapWater.js";
+import { FIELD_BUILDINGS } from "../../shared/fieldBuildings.js";
+import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
+import { describe, expect, it } from "vitest";
+import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
+import { parseCustomMap, evaluateMapModeCompatibility } from "./mapEditorData.js";
+import { DEFAULT_PROCEDURAL_MAP_SETTINGS, generateProceduralMap, type ProceduralMapSettings } from "./proceduralMapGenerator.js";
+
+const assets = getMapEditorCatalog();
+const settings = (overrides: Partial<ProceduralMapSettings> = {}): ProceduralMapSettings => ({
+  ...DEFAULT_PROCEDURAL_MAP_SETTINGS,
+  ...overrides,
+});
+
+describe("generateProceduralMap", () => {
+  it("generates identical versioned map data for the same settings and seed", () => {
+    const first = generateProceduralMap(settings(), "alpha-42", assets);
+    const second = generateProceduralMap(settings(), "alpha-42", assets);
+    expect(first.map).toEqual(second.map);
+    expect(first.summary).toEqual(second.summary);
+    expect(first.seed).toBe("alpha-42");
+    expect(parseCustomMap(JSON.parse(JSON.stringify(first.map)))).toEqual(first.map);
+  });
+
+  it("changes the generated layout when the seed changes", () => {
+    const first = generateProceduralMap(settings(), "seed-one", assets);
+    const second = generateProceduralMap(settings(), "seed-two", assets);
+    expect(second.map.objects).not.toEqual(first.map.objects);
+  });
+
+  it("creates a player-usable spawn and mode-compatible Training Range", () => {
+    const result = generateProceduralMap(settings({ mode: "training-range" }), 1234, assets);
+    expect(result.map.objects.some((object) => object.kind === "marker" &&
+      object.markerType === "spawn-point" && object.markerConfig?.kind === "spawn-point" &&
+      object.markerConfig.assignment === "inherit")).toBe(true);
+    expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "training-range")?.compatible).toBe(true);
+  });
+
+  it("creates opposing spawns and a central objective for Checkpoint", () => {
+    const result = generateProceduralMap(settings({ mode: "checkpoint", teamLayout: "balanced" }), 55, assets);
+    const spawns = result.map.objects.filter((object) => object.kind === "marker" && object.markerType === "spawn-point");
+    const objective = result.map.objects.find((object) => object.kind === "marker" && object.markerType === "objective");
+    expect(spawns).toHaveLength(2);
+    expect(spawns.map((object) => object.markerConfig)).toEqual([
+      { kind: "spawn-point", assignment: "team-1" },
+      { kind: "spawn-point", assignment: "team-2" },
+    ]);
+    expect(objective?.position).toEqual([0, 0, 0]);
+    expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "checkpoint")?.compatible).toBe(true);
+  });
+
+  it("creates Blender-authored structural buildings and team spawns for Base Destruction", () => {
+    const result = generateProceduralMap(settings({ mode: "base-destruction" }), "base-1", assets);
+    const teamBuildings = result.map.objects.filter((object) => object.kind === "asset" &&
+      object.teamOwner !== undefined && ["field-outpost", "radar-hq"].includes(object.assetId ?? ""));
+    expect(teamBuildings.some((object) => object.teamOwner === 1)).toBe(true);
+    expect(teamBuildings.some((object) => object.teamOwner === 2)).toBe(true);
+    expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
+  });
+
+  it.each(["training-range", "checkpoint", "base-destruction"] as const)(
+    "automatically places all five field buildings in randomized %s maps",
+    (mode) => {
+      for (const teamLayout of ["balanced", "semi-random", "fully-random"] as const) {
+        const { map } = generateProceduralMap(settings({ mode, teamLayout, size: "small", buildingDensity: "low" }),
+          `${mode}/${teamLayout}/houses`, assets);
+        const runtime = convertCustomMapToRuntime(parseCustomMap(JSON.parse(JSON.stringify(map))), mode);
+        for (const profileId of FIELD_BUILDINGS.keys()) {
+          const buildings = runtime.entities.filter(entity => entity.kind === "structure" && entity.profileId === profileId);
+          expect(buildings).toHaveLength(teamLayout === "balanced" ? 2 : 1);
+        }
+      }
+    },
+  );
+
+  it("scales bounds and object density with size and planned player count", () => {
+    const small = generateProceduralMap(settings({ size: "small", plannedPlayers: 4, buildingDensity: "low", coverDensity: "low" }), 9, assets);
+    const large = generateProceduralMap(settings({ size: "large", plannedPlayers: 32, buildingDensity: "high", coverDensity: "high" }), 9, assets);
+    expect(large.map.bounds.maxX - large.map.bounds.minX).toBeGreaterThan(small.map.bounds.maxX - small.map.bounds.minX);
+    expect(large.map.objects.length).toBeGreaterThan(small.map.objects.length);
+  });
+
+  it("rejects unsupported terrain styles rather than silently generating flat terrain", () => {
+    expect(() => generateProceduralMap(settings({ terrainStyle: "unknown" as never }), "terrain", assets))
+      .toThrow(/Unsupported terrain/);
+  });
+
+  it("rejects invalid player counts and empty seeds", () => {
+    expect(() => generateProceduralMap(settings({ plannedPlayers: 65 }), "players", assets))
+      .toThrow(/between 2 and 64/);
+    expect(() => generateProceduralMap(settings(), "   ", assets)).toThrow(/seed containing/);
+  });
+});
+
+it("generates editable, swimmable lakes with dry banks and unchanged object placement", () => {
+  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+    for (const size of ["small", "medium", "large"] as const) {
+      const options = settings({ mode, size, terrainStyle: "lake" });
+      const seed = mode + size;
+      const { map } = generateProceduralMap(options, seed, assets);
+      expect(generateProceduralMap(options, seed, assets).map).toEqual(map);
+      const dry = generateProceduralMap({ ...options, terrainStyle: "flat" }, seed, assets).map;
+      expect(dry.terrain?.heights.every(height => height === 0)).toBe(true);
+      expect(dry.waterBodies).toBeUndefined();
+      expect(map.objects).toEqual(dry.objects);
+      const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+      const runtime = convertCustomMapToRuntime(saved, mode);
+      const lake = runtime.waterBodies![0];
+      const terrain = runtime.terrain!;
+      expect(sampleWaterDepth(lake, 0, lake.polygon[0][1], terrain)).toBeGreaterThan(3);
+      for (const [x, z] of lake.polygon) expect(sampleWaterDepth(lake, x, z, terrain)).toBe(0);
+      for (const { position: [x, , z] } of saved.objects) expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+    }
+  }
+});
+
+it("keeps seeded hills reproducible, approaches level and lake beds intact", () => {
+  for (const terrainStyle of ["rolling", "hilly", "mountainous"] as const) {
+    for (const includeLake of [false, true]) {
+      const options = settings({ terrainStyle, includeLake, mode: "checkpoint" });
+      const { map } = generateProceduralMap(options, "relief", assets);
+      const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+      const recipe = saved.generation!;
+      expect(generateProceduralMap(recipe.settings, recipe.seed, assets).map).toEqual(map);
+      expect(saved.terrain).toEqual(map.terrain);
+      const runtime = convertCustomMapToRuntime(saved, "checkpoint");
+      const terrain = runtime.terrain!;
+      expect(Math.max(...terrain.heights)).toBeGreaterThan(2);
+      for (const { position: [x, , z] } of saved.objects) expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+      for (let x = -140; x <= 140; x += 2) expect(sampleMapTerrainHeight(terrain, x, 0)).toBe(0);
+      if (includeLake) {
+        const lake = runtime.waterBodies![0];
+        expect(sampleWaterDepth(lake, 0, lake.polygon[0][1], terrain)).toBeGreaterThan(3);
+      } else expect(runtime.waterBodies).toBeUndefined();
+      expect(() => parseCustomMap({ ...saved, generation: { ...recipe, version: 2 } })).toThrow(/generation/);
+    }
+  }
+});
+
+it("surrounds dry placements with water and separates the optional islet by a swim channel", () => {
+  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+    for (const size of ["small", "medium", "large"] as const) {
+      const terrainStyle = size === "small" ? "flat" : size === "medium" ? "rolling" : "mountainous";
+      const seed = "coast-" + mode + size;
+      const options = settings({ mode, size, terrainStyle, islands: "pair" });
+      const { map } = generateProceduralMap(options, seed, assets);
+      const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+      expect(saved.generation?.settings.islands).toBe("pair");
+      expect(generateProceduralMap(saved.generation!.settings, seed, assets).map).toEqual(map);
+      const runtime = convertCustomMapToRuntime(saved, mode);
+      const terrain = runtime.terrain!;
+      const sea = runtime.waterBodies![0];
+      const half = runtime.bounds.maxX;
+      const depth = (x: number, z: number) => sampleWaterDepth(sea, x * half, z * half, terrain)!;
+      for (const { position: [x, , z] } of saved.objects) {
+        expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+      }
+      for (let i = -48; i <= 48; i++) {
+        const t = i / 48;
+        for (const side of [-1, 1]) {
+          expect(depth(side, t)).toBeGreaterThan(1.35);
+          expect(depth(t, side)).toBeGreaterThan(1.35);
+          expect(depth(t, 0.675 * side)).toBeGreaterThan(1.35);
+        }
+      }
+      expect([depth(0, 0.84), depth(0, -0.84)].filter(d => d === 0)).toHaveLength(1);
+      const single = generateProceduralMap({ ...options, islands: "single" }, seed, assets).map;
+      expect(single.objects).toEqual(map.objects);
+      for (const side of [-1, 1]) expect(sampleWaterDepth(single.waterBodies![0], 0, side * half * 0.84, single.terrain)).toBeGreaterThan(1.35);
+    }
+  }
+  expect(() => generateProceduralMap(settings({ islands: "pair", includeLake: true }), "bad", assets)).toThrow(/either a lake/);
+});
+
+import { streets, verifyStreets } from "./proceduralLayout.js";
+import { transformStructureComponents } from "../../shared/structureTransforms.js";
+
+it("mirrors buildings, cover and supplies, keeping the capture routes clear", () => {
+  const { map } = generateProceduralMap(settings({ mode: "base-destruction", teamLayout: "balanced",
+    size: "small", terrainStyle: "hilly", islands: "pair" }), "paired", assets);
+  const runtime = convertCustomMapToRuntime(map, "base-destruction");
+  const buildings = runtime.entities.filter(e => e.kind === "structure");
+  expect(buildings.length).toBeGreaterThanOrEqual(2);
+  for (const left of buildings) {
+    if (left.kind !== "structure" || left.team !== 1) continue;
+    const [x, , z] = left.transform.position;
+    const right = buildings.find(b => b.kind === "structure" && b.team === 2 &&
+      b.transform.position[0] === -x && b.transform.position[2] === z);
+    if (!right || right.kind !== "structure") throw new Error("Unpaired base");
+    const a = transformStructureComponents(left.components, left.transform);
+    const b = transformStructureComponents(right.components, right.transform);
+    expect(right.profileId).toBe(left.profileId);
+    for (let i = 0; i < a.length; i++) {
+      expect(a[i].position[0]).toBeCloseTo(-b[i].position[0]);
+      expect(a[i].position[2]).toBeCloseTo(b[i].position[2]);
+      expect(a[i].roll ?? 0).toBeCloseTo(-(b[i].roll ?? 0));
+    }
+  }
+  for (const marker of ["ammo-crate", "medical-crate"]) {
+    expect(map.objects.filter(o => o.markerType === marker)).toHaveLength(2);
+  }
+  expect(map.objects.some(o => o.assetId === "barrel-wooden")).toBe(true);
+  for (const o of map.objects) {
+    const [x, , z] = o.position;
+    expect(map.objects.some(p => p.position[0] === -x && p.position[2] === z &&
+      p.assetId === o.assetId && p.markerType === o.markerType)).toBe(true);
+  }
+  const building = map.objects.find(o => o.assetId === "field-outpost")!;
+  building.position = [...map.objects[0].position];
+  expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
+});
+
+it("reserves the central avenue and flanks across layouts, seeds and high densities", () => {
+  for (const teamLayout of ["balanced", "semi-random", "fully-random"] as const) {
+    for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+      const { map } = generateProceduralMap(settings({ mode, teamLayout, size: "small",
+        plannedPlayers: 32, buildingDensity: "high", coverDensity: "high", islands: "pair",
+        terrainStyle: "mountainous" }), mode + teamLayout, assets);
+      expect(streets(map.bounds.maxX, map.generation).length).toBeGreaterThan(6);
+      expect(new Set(map.objects.map(o => o.id)).size).toBe(map.objects.length);
+      expect(() => verifyStreets(map, map.bounds.maxX)).not.toThrow();
+      const prop = map.objects.find(o => o.assetId === "barrel-wooden")!;
+      prop.position = [12, 0, 0];
+      expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
+    }
+  }
+});
+
+it("retains classic recipes without painted roads and rejects unknown layouts", () => {
+  const { map } = generateProceduralMap(settings({ settlement: undefined }), "classic", assets);
+  expect(map.terrain).toBeUndefined();
+  expect(streets(map.bounds.maxX, map.generation)).toHaveLength(6);
+  expect(() => generateProceduralMap(settings({ settlement: "bad" as never }), "bad", assets)).toThrow(/settlement/);
+});
+
+it.each(["village", "urban", "military"] as const)("exports playable %s streets and clustered lots", settlement => {
+  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+    const options = settings({ mode, settlement, size: "small", terrainStyle: "hilly", islands: "pair" });
+    const { map, summary } = generateProceduralMap(options, "district", assets);
+    const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+    expect(saved.generation?.settings.settlement).toBe(settlement);
+    expect(summary.layout).toBe(settlement);
+    expect(summary.buildings).toBeGreaterThanOrEqual(4);
+    const terrain = convertCustomMapToRuntime(saved, mode).terrain!;
+    expect(JSON.stringify(terrain.materialWeights)).toBe(JSON.stringify(map.terrain?.materialWeights));
+    const center = (terrain.heights.length - 1) / 2 * 5;
+    expect(terrain.materialWeights![center + 1]).toBeGreaterThan(0);
+    expect(terrain.materialWeights![center + 2]).toBe(settlement === "village" ? 0 : settlement === "urban" ? 217 : 115);
+    const lanes = streets(map.bounds.maxX, saved.generation);
+    expect(lanes.some(lane => lane.z > map.bounds.maxX * 0.245 && lane.x > 0)).toBe(settlement !== "urban");
+    expect(() => verifyStreets(saved, map.bounds.maxX)).not.toThrow();
+  }
+});
+
+it.each(["small", "medium", "large"] as const)("keeps %s river crossings dry on deck and swimmable underneath", size => {
+  const options = settings({ mode: "base-destruction", river: true, size, terrainStyle: "mountainous",
+    plannedPlayers: size === "medium" ? 15 : 8 });
+  const { map } = generateProceduralMap(options, "crossing", assets);
+  const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+  expect(saved.generation?.settings.river).toBe(true);
+  const runtime = convertCustomMapToRuntime(saved, options.mode);
+  const bridges = runtime.entities.filter(e => e.kind === "structure" && e.profileId === "field-bridge");
+  expect(bridges).toHaveLength(2);
+  const water = runtime.waterBodies![0];
+  const contact = new WaterContact();
+  const world = buildRuntimeMapWorld(runtime);
+  for (const bridge of bridges) {
+    if (bridge.kind !== "structure") throw new Error("Missing bridge profile");
+    expect(bridge.team).toBeNull();
+    const [x, y, z] = bridge.transform.position;
+    for (const end of [-12, 12]) expect(sampleMapTerrainHeight(runtime.terrain!, x, z + end)).toBeCloseTo(y);
+    expect(sampleWaterDepth(water, x, z, runtime.terrain)).toBeGreaterThan(2);
+    contact.sample(runtime, { x, y, z }, 0);
+    expect(contact.wet).toBe(false);
+    contact.sample(runtime, { x, y: water.surfaceY - 1.2, z }, 0);
+    expect(contact.swimming).toBe(true);
+    const ids = [...world.componentBrickIds.get(bridge.id)!.values()].flat();
+    for (let dz = -12; dz <= 12; dz += 0.25) {
+      expect(ids.some(id => {
+        const b = world.brickColliders[id];
+        return b.minX <= x && b.maxX >= x && b.minZ <= z + dz && b.maxZ >= z + dz && Math.abs(b.maxY - y) < 0.001;
+      })).toBe(true);
+    }
+    expect(sampleWaterDepth(water, 0, z, runtime.terrain)).toBeCloseTo(0.4);
+  }
+  saved.objects = saved.objects.filter(o => o.assetId !== "field-bridge");
+  expect(() => verifyStreets(saved, map.bounds.maxX)).toThrow(/bridge/);
+});
+
+it("keeps bridges out of ordinary building lots and rejects conflicting waters", () => {
+  expect(generateProceduralMap(settings(), "dry", assets).map.objects.some(o => o.assetId === "field-bridge")).toBe(false);
+  expect(() => generateProceduralMap(settings({ river: true, islands: "single" }), "mix", assets)).toThrow(/river/);
+  expect(() => generateProceduralMap(settings({ river: true }), "missing", assets.filter(a => a.id !== "field-bridge"))).toThrow(/Field Bridge/);
+});

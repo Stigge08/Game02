@@ -150,6 +150,7 @@ export type NetworkEvents = {
   onRagdollRemove?: (id: string) => void;
   onRespawned?: (respawned: RespawnedMessage) => void;
   onLocalState?: (state: LocalPlayerState) => void;
+  onWaterState?: (seconds: number, y: number, swimming: boolean) => void;
   onHqLadderPose?: (pose: HqLadderPose) => void;
   /** Current helmet visibility for local and remote soldiers, replayed on world sync. */
   onPlayerHelmet?: (id: string, equipped: boolean) => void;
@@ -159,7 +160,7 @@ export type NetworkEvents = {
   onOnlineCount?: (count: number) => void;
   onRemoteJoin?: (id: string, pose: PoseMessage, actor?: { team: number; bot: boolean }) => void;
   onRemoteLeave?: (id: string) => void;
-  onRemotePose?: (id: string, pose: PoseMessage) => void;
+  onRemotePose?: (id: string, pose: PoseMessage, swimming?: boolean) => void;
 };
 
 const POSE_EPSILON = 1e-3;
@@ -196,6 +197,7 @@ function poseOf(source: Omit<PoseMessage, "equippedWeapon"> & { equippedWeapon?:
     crouching: source.crouching ?? false,
     ...(source.grounded === undefined ? {} : { grounded: source.grounded }),
     ...(source.verticalVelocity === undefined ? {} : { verticalVelocity: source.verticalVelocity }),
+    ...(source.swimInput === undefined ? {} : { swimInput: source.swimInput }),
     ...(source.hqLadder === undefined ? {} : { hqLadder: source.hqLadder }),
     aiming: source.aiming ?? false,
     equippedWeapon: source.equippedWeapon === -1 || source.equippedWeapon === 1 || source.equippedWeapon === 2
@@ -551,7 +553,7 @@ export class NetworkClient implements NetworkPort {
     this.sinceSend += delta;
     if (this.sinceSend < 1 / POSE_SEND_RATE) return;
     this.sinceSend = 0;
-    if (pose.hqLadder === undefined && this.lastSent && samePose(this.lastSent, pose)) return;
+    if (pose.swimInput === undefined && this.lastSent?.swimInput === undefined && pose.hqLadder === undefined && this.lastSent && samePose(this.lastSent, pose)) return;
     const sent = poseOf(pose);
     this.lastSent = sent;
     const room = this.room;
@@ -658,6 +660,11 @@ export class NetworkClient implements NetworkPort {
     });
     const callbacks = Callbacks.get(room);
     room.onMessage(MESSAGES.artilleryFeedback, (feedback: ArtilleryFeedback) => this.events.onArtilleryFeedback?.(feedback));
+    room.onStateChange((state) => {
+      if (!state.waterTimeMs || this.room !== room || generation !== this.generation) return;
+      const local = state.players.get(room.sessionId);
+      if (local) this.events.onWaterState?.(state.waterTimeMs / 1000, local.y, local.swimming);
+    });
     room.onMessage(MESSAGES.hqLadderPose, (pose: HqLadderPose) => this.events.onHqLadderPose?.(pose));
     room.onMessage(MESSAGES.deployableDepleted, (point: { x: number; y: number; z: number }) => this.events.onDeployableDepleted?.(point));
     room.onMessage(MESSAGES.damageBearing, (bearing: unknown) => {
@@ -731,8 +738,9 @@ export class NetworkClient implements NetworkPort {
           this.events.onRemoteDowned?.(id, player.downed);
         }
         const pose = poseOf(player);
+        const swimming = player.swimming && player.alive && !player.downed;
         this.delayed(() => {
-          if (this.remoteIds.has(id)) this.events.onRemotePose?.(id, pose);
+          if (this.remoteIds.has(id)) this.events.onRemotePose?.(id, pose, swimming);
         }, true);
       });
     });

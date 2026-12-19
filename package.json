@@ -17,7 +17,10 @@
     "benchmark:m4": "tsx server/benchmarks/roomTick.ts",
     "benchmark:fracture": "tsx server/benchmarks/clientFracture.ts",
     "test": "vitest run",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "terrain:materials": "node scripts/blender/run-terrain-materials.mjs",
+    "terrain:materials:download": "node scripts/download-terrain-materials.mjs",
+    "terrain:foliage": "node scripts/blender/run-terrain-foliage.mjs"
   },
   "dependencies": {
     "@colyseus/schema": "^5.0.52",

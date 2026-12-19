@@ -51,10 +51,11 @@ export async function createRuntimeMapPhysics(
   const supplyBounds = world.supplies.map(runtimeMapSupplyBounds);
   const supplyStations = world.supplies.map((supply, index) => runtimeMapSupplyStation(supply, supplyBounds[index]));
   const shotBlockers = [...staticColliders, ...supplyBounds, ...world.brickColliders];
-  const groundColliders = runtimeMapGroundColliders(definition.bounds);
+  const groundColliders = definition.terrain ? [] : runtimeMapGroundColliders(definition.bounds);
   const physicsArena = [...staticColliders, ...supplyBounds, ...groundColliders];
   const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders,
-    [...runtimeBarrels, ...(includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : [])]);
+    [...runtimeBarrels, ...(includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : [])],
+    definition.terrain ? { terrain: definition.terrain } : {});
   const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
   const teamRemaining = { ...teamTotal };
   const refreshSupplyBlockers = () => {

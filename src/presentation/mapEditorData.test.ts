@@ -14,7 +14,7 @@ describe("custom map file data", () => {
   it("creates a versioned empty map", () => {
     const map = createEmptyMap("Test layout");
     expect(map.name).toBe("Test layout");
-    expect(map.formatVersion).toBe(6);
+    expect(map.formatVersion).toBe(7);
     expect(map.objects).toEqual([]);
     expect(map.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
     expect(map.id).toBeTruthy();
@@ -29,7 +29,7 @@ describe("custom map file data", () => {
       ],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toEqual({ kind: "spawn-point", assignment: "bot", botTeam: 1, classId: "assault" });
     expect(migrated.objects[1].markerConfig).toEqual(defaultMarkerConfig("objective"));
@@ -38,7 +38,7 @@ describe("custom map file data", () => {
   it("migrates version 2 team spawn markers to unified spawn points", () => {
     const legacy = { formatVersion: 2, id: "v2", name: "Version two", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
   });
@@ -59,7 +59,7 @@ describe("custom map file data", () => {
   it("migrates version 5 maps and supplies automatic playable bounds", () => {
     const legacy = { formatVersion: 5, id: "v5", name: "Version five", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.bounds).toEqual({ mode: "auto", minX: -25, maxX: 25, minZ: -25, maxZ: 25, padding: 20 });
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
@@ -108,7 +108,7 @@ describe("custom map file data", () => {
   it("migrates version 3 maps to the nested-group format", () => {
     const legacy = { formatVersion: 3, id: "v3", name: "Version three", objects: [{ id: "team", kind: "marker", markerType: "team-1-spawn", position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }] };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].markerType).toBe("spawn-point");
     expect(migrated.objects[0].markerConfig).toMatchObject({ kind: "spawn-point", assignment: "team-1" });
   });
@@ -123,7 +123,7 @@ describe("custom map file data", () => {
       }],
     };
     const migrated = parseCustomMap(legacy);
-    expect(migrated.formatVersion).toBe(6);
+    expect(migrated.formatVersion).toBe(7);
     expect(migrated.objects[0].teamOwner).toBe(2);
     expect(resolveMapObjectTeam(migrated.objects, "hq")).toBe(2);
   });
@@ -389,5 +389,53 @@ describe("custom map file data", () => {
     ]);
     expect(modes.filter((mode) => mode.compatible).map((mode) => mode.id))
       .toEqual(["training-range", "checkpoint"]);
+  });
+});
+
+
+describe("custom map terrain format", () => {
+  it("round-trips an optional authored heightfield while migrating version 6 maps", () => {
+    const source = {
+      formatVersion: 6, id: "v6-terrain", name: "Version six",
+      objects: [], bounds: { mode: "manual", minX: -10, maxX: 10, minZ: -8, maxZ: 8, padding: 2 },
+    };
+    const migrated = parseCustomMap(source);
+    expect(migrated.formatVersion).toBe(7);
+    expect(migrated.terrain).toBeUndefined();
+
+    const withTerrain = {
+      ...migrated,
+      terrain: {
+        originX: -10, originZ: -8, width: 20, depth: 16,
+        resolutionX: 3, resolutionZ: 2,
+        heights: [0, 1, 2, 3, 4, 5], materialId: "grass",
+      },
+    };
+    expect(parseCustomMap(JSON.parse(JSON.stringify(withTerrain)))).toEqual(withTerrain);
+  });
+
+  it("round-trips optional authored water bodies without changing legacy dry maps", () => {
+    const legacy = parseCustomMap({ formatVersion: 6, id: "dry", name: "Dry", objects: [] });
+    expect(legacy.waterBodies).toBeUndefined();
+    const withWater = {
+      ...createEmptyMap("Water map"),
+      waterBodies: [{
+        id: "lake-1", kind: "lake", surfaceY: 2,
+        polygon: [[-8, -8], [8, -8], [8, 8], [-8, 8]],
+        waves: [{ direction: [1, 0], amplitude: 0.25, wavelength: 12, speed: 1 }],
+      }],
+    };
+    expect(parseCustomMap(JSON.parse(JSON.stringify(withWater)))).toEqual(withWater);
+  });
+
+  it("rejects malformed authored terrain instead of silently dropping it", () => {
+    const map = createEmptyMap();
+    expect(() => parseCustomMap({
+      ...map,
+      terrain: {
+        originX: 0, originZ: 0, width: 10, depth: 10,
+        resolutionX: 2, resolutionZ: 2, heights: [0, 0, Number.NaN, 0], materialId: "grass",
+      },
+    })).toThrow("Map terrain height samples are invalid");
   });
 });

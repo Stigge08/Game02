@@ -18,6 +18,7 @@ export function transformStructureComponents(
     ...component,
     position: transformUprightPoint(component.position, transform),
     size: [component.size[0] * Math.abs(sx), component.size[1] * Math.abs(sy), component.size[2] * Math.abs(sz)],
-    yaw: transform.rotation[1] + (component.yaw ?? 0),
+    yaw: transform.rotation[1] + (component.yaw ?? 0) * Math.sign(sx * sz),
+    ...(component.roll !== undefined ? { roll: component.roll * Math.sign(sx * sy) } : {}),
   }));
 }

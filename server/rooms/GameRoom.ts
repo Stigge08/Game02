@@ -77,6 +77,8 @@ import { ladderClimbSupported, moveOnLadder, startLadderClimb, type LadderClimb 
 import { BASE_DESTRUCTION_LADDERS } from "../../shared/baseHqLadders.js";
 import type { MapLadder } from "../../shared/mapLadders.js";
 import { SettledRubble } from "./settledRubble.js";
+import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../../shared/waterMovement.js";
+import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
 import { validatePose } from "./poseValidation.js";
 import {
   BoxNetState,
@@ -190,6 +192,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly selectedWeapon = new Map<string, number>();
   private readonly lastMedicalKitFeedback = new Map<string, string>();
   private medicalStationCharge = new Map<string, number>();
+  private readonly water = new WaterContact();
+  private readonly swimInputs = new Map<string, SwimInput>();
   private readonly lastPoseAt = new Map<string, number>();
   private readonly hqClimbers = new Map<string, LadderClimb>();
   private mapLadders: readonly MapLadder[] = [];
@@ -284,15 +288,28 @@ export class GameRoom extends Room<{ state: GameState }> {
       const lastAt = this.lastPoseAt.get(client.sessionId);
       this.lastPoseAt.set(client.sessionId, now);
       const elapsed = lastAt === undefined ? 0 : (now - lastAt) / 1000;
+      const map = this.runtimeMapDefinition;
+      const hasWater = !!map?.waterBodies?.length;
+      this.water.sample(map, player, this.state.waterTimeMs / 1000);
+      const swimming = this.water.swimming;
+      const ground = map?.terrain ? sampleMapTerrainHeight(map.terrain, player.x, player.z) ?? 0 : 0;
       const pose = validatePose(
-        lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
+        lastAt === undefined && !hasWater && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         elapsed,
         this.runtimeMapDefinition
-          ? Math.max(ARENA_LIMITS.maxY, Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
+          ? Math.max(ARENA_LIMITS.maxY + Math.max(0, ground), Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
           : this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
-        this.runtimeMapDefinition?.bounds,
+        map?.bounds,
+        hasWater ? Math.min(0, ground) : 0,
+        swimming ? WATER_MOVEMENT.swimSpeed : this.water.wet ? WATER_MOVEMENT.wadeSpeed : undefined,
       );
+      if (hasWater) {
+        this.swimInputs.set(player.id, message.swimInput ?? 0);
+        // Check the destination using the last accepted Y, never the claimed Y.
+        this.water.sample(map, { x: pose.x, y: player.y, z: pose.z }, this.state.waterTimeMs / 1000);
+        if (swimming || this.water.swimming) pose.y = player.y;
+      }
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
       const ladder = this.mapLadders.length
@@ -309,8 +326,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.crouching = operating || (message.crouching ?? false);
       const poseDelta = lastAt === undefined ? 0 : Math.max((now - lastAt) / 1000, 1 / 120);
       const inferredVerticalVelocity = poseDelta > 0 ? (accepted.y - previousY) / poseDelta : 0;
-      player.verticalVelocity = ladder ? inferredVerticalVelocity : message.verticalVelocity ?? inferredVerticalVelocity;
-      player.grounded = ladder ? !ladder.mounted && ladder.y <= 0.08
+      player.swimming = !operating && !ladder && this.water.swimming;
+      player.verticalVelocity = player.swimming ? (swimming ? player.verticalVelocity : 0) : ladder ? inferredVerticalVelocity : message.verticalVelocity ?? inferredVerticalVelocity;
+      player.grounded = player.swimming ? false : ladder ? !ladder.mounted && ladder.y <= 0.08
         : message.grounded ?? (pose.y <= 0.08 && inferredVerticalVelocity <= 0.75);
       player.aiming = message.aiming ?? false;
       player.equippedWeapon = message.equippedWeapon ?? 0;
@@ -1708,10 +1726,12 @@ export class GameRoom extends Room<{ state: GameState }> {
       const x = (bot.move?.x ?? actor.x) - actor.x, z = (bot.move?.z ?? actor.z) - actor.z;
       const length = Math.hypot(x, z);
       const walking = length >= 0.05;
-      const scale = walking ? Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length) : 0;
+      const walkSpeed = PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale;
+      const speed = actor.swimming ? Math.min(walkSpeed, WATER_MOVEMENT.swimSpeed) : walkSpeed;
+      const scale = walking ? Math.min(1, speed * delta / length) : 0;
       const horizontal = separateFromHostiles(actor, { x: x * scale, z: z * scale }, delta, this.state.players.values());
       if (horizontal.x === 0 && horizontal.z === 0 && (this.mode !== "base-destruction" || actor.y <= 0.02)) continue;
-      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta });
+      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: actor.swimming ? 0 : -delta });
       if (!feet) continue;
       Object.assign(actor, feet);
       if (walking && !actor.aiming) {
@@ -1725,7 +1745,43 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
   }
 
+  private tickWater(deltaMs: number): void {
+    const map = this.runtimeMapDefinition;
+    if (!map?.waterBodies?.length) return;
+    this.state.waterTimeMs += Math.max(0, Math.round(deltaMs));
+    const dt = Math.min(0.1, Math.max(0, deltaMs / 1000));
+    const now = Date.now();
+    for (const player of this.state.players.values()) {
+      const id = player.id;
+      if (!player.alive || player.downed || this.hqClimbers.has(id) || this.fieldTools.operatedBy(id)) {
+        player.swimming = false;
+        this.swimInputs.delete(id);
+        continue;
+      }
+      this.water.sample(map, player, this.state.waterTimeMs / 1000);
+      const wasSwimming = player.swimming;
+      player.swimming = this.water.swimming;
+      if (!player.swimming) {
+        if (wasSwimming) player.verticalVelocity = 0;
+        continue;
+      }
+      const input = now - (this.lastPoseAt.get(id) ?? 0) < 350 ? this.swimInputs.get(id) ?? 0 : 0;
+      const speed = this.water.velocity(player.y, wasSwimming ? player.verticalVelocity : 0, input, dt);
+      player.grounded = false;
+      player.verticalVelocity = speed;
+      if (!this.boxes || !dt) continue;
+      const feet = { x: player.x, y: player.y, z: player.z };
+      this.boxes.teleportPlayer(id, feet);
+      const moved = this.boxes.moveSoldier(id, { x: 0, y: speed * dt, z: 0 });
+      if (moved) {
+        player.y = moved.y;
+        this.boxes.setPose(id, player);
+      }
+    }
+  }
+
   private tick(deltaMs: number) {
+    this.tickWater(deltaMs);
     this.tickPunches(deltaMs / 1000);
     const now = Date.now();
     for (const [key, spot] of this.spots) if (spot.expiresAt <= now) this.spots.delete(key);
@@ -2292,6 +2348,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private finishRespawn(player: PlayerState, spawn: Vec3) {
+    player.swimming = false;
+    player.verticalVelocity = 0;
+    this.swimInputs.delete(player.id);
     this.protection.equipHelmet(player);
     this.punches.delete(player.id);
     this.downedKillers.delete(player.id);
@@ -2325,6 +2384,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.selectedWeapon.set(id, 0);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
+    this.swimInputs.delete(id);
     this.hqClimbers.delete(id);
     const bot = this.bots.get(id);
     if (bot) {
@@ -2594,6 +2654,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.selectedWeapon.delete(id);
     this.ragdolls.remove(id);
     this.lastPoseAt.delete(id);
+    this.swimInputs.delete(id);
     this.lastShotAt.delete(id);
     this.nextRepairAt.delete(id);
     this.repairIntents.delete(id);
