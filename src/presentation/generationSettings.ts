@@ -1,7 +1,7 @@
 import type { MapModeId } from "./mapEditorData.js";
 
-export type ProceduralMapSize = "small" | "medium" | "large";
-export type ProceduralDensity = "low" | "medium" | "high";
+export type ProceduralMapSize = "tiny" | "small" | "medium" | "large" | "huge";
+export type ProceduralDensity = "none" | "low" | "medium" | "high";
 export type ProceduralTeamLayout = "balanced" | "semi-random" | "fully-random";
 export type ProceduralTerrainStyle = "flat" | "lake" | "rolling" | "hilly" | "mountainous";
 
@@ -10,6 +10,7 @@ export type ProceduralMapSettings = {
   plannedPlayers: number;
   size: ProceduralMapSize;
   buildingDensity: ProceduralDensity;
+  teamBuildingCount?: number;
   coverDensity: ProceduralDensity;
   teamLayout: ProceduralTeamLayout;
   settlement?: "auto" | "village" | "urban" | "military";
@@ -19,8 +20,10 @@ export type ProceduralMapSettings = {
   islands?: "single" | "pair";
 };
 
-export const SIZE_METRES: Record<ProceduralMapSize, number> = { small: 180, medium: 280, large: 420 };
-export const DENSITY_FACTOR: Record<ProceduralDensity, number> = { low: 0.65, medium: 1, high: 1.45 };
+export const SIZE_METRES: Record<ProceduralMapSize, number> = {
+  tiny: 160, small: 180, medium: 280, large: 420, huge: 600,
+};
+export const DENSITY_FACTOR: Record<ProceduralDensity, number> = { none: 0, low: 0.65, medium: 1, high: 1.45 };
 
 export function validateSettings(settings: ProceduralMapSettings): void {
   if (!["training-range", "checkpoint", "base-destruction"].includes(settings.mode)) {
@@ -28,6 +31,13 @@ export function validateSettings(settings: ProceduralMapSettings): void {
   }
   if (!Number.isInteger(settings.plannedPlayers) || settings.plannedPlayers < 2 || settings.plannedPlayers > 64) {
     throw new Error("Planned player count must be between 2 and 64.");
+  }
+  if (settings.teamBuildingCount !== undefined &&
+      (!Number.isInteger(settings.teamBuildingCount) || settings.teamBuildingCount < 1 || settings.teamBuildingCount > 5)) {
+    throw new Error("Team building count must be between 1 and 5.");
+  }
+  if (settings.mode !== "base-destruction" && settings.teamBuildingCount !== undefined) {
+    throw new Error("Team building count is only available for Base Destruction.");
   }
   if (!Object.keys(SIZE_METRES).includes(settings.size) || !Object.keys(DENSITY_FACTOR).includes(settings.buildingDensity) ||
       !Object.keys(DENSITY_FACTOR).includes(settings.coverDensity) ||
@@ -60,9 +70,10 @@ export function parseGeneration(value: unknown): GenerationRecord {
     throw new Error("Invalid generation metadata.");
   }
   validateSettings(record.settings);
-  const { mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle, includeLake, islands, settlement, river } = record.settings;
+  const { mode, plannedPlayers, size, buildingDensity, teamBuildingCount, coverDensity, teamLayout, terrainStyle, includeLake, islands, settlement, river } = record.settings;
   return { version: 1, seed: record.seed.trim(), settings: {
     mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle,
+    ...(teamBuildingCount === undefined ? {} : { teamBuildingCount }),
     ...(settlement === undefined ? {} : { settlement }),
     ...(river === undefined ? {} : { river }),
     ...(islands === undefined ? {} : { islands }),

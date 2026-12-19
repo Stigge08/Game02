@@ -31,6 +31,7 @@ function footprint(id: string, yaw: number) {
 
 export function padRadius(object: MapObjectData): number {
   if (object.kind === "marker") return object.markerType === "spawn-point" || object.markerType === "objective" ? 9 : 4;
+  if (object.kind === "group") return 0;
   const { w, d } = footprint(object.assetId!, object.rotation[1]);
   return Math.hypot(w, d) + 1;
 }
@@ -156,7 +157,8 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     return true;
   };
   const structure = (asset: AssetCatalogEntry, x: number, z: number, yaw: number): Site => ({
-    ...footprint(asset.id, yaw), asset, x, z, yaw, team: base ? (x < 0 ? 1 : 2) : undefined,
+    ...footprint(asset.id, yaw), asset, x, z, yaw,
+    team: base && FIELD_BUILDINGS.has(asset.id) ? (x < 0 ? 1 : 2) : undefined,
   });
 
   // Resupply off the travel lanes, outside the capture circle. Both teams
@@ -167,7 +169,7 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
       throw new Error("No safe location for " + marker);
     }
   }
-  const outpost = buildings.find(b => b.id === "field-outpost");
+  const outpost = base ? (buildings.find(b => b.id === "relay-outpost") ?? buildings.find(b => b.id === "field-outpost")) : undefined;
   if (!training && outpost) {
     // Screen the direct spawn-to-spawn sightline, leaving two exits.
     if (!place(structure(outpost, -sx + 11, sz, 0), true)) throw new Error("Spawn screen has insufficient clearance.");
@@ -177,7 +179,8 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
   // budget goes to ordinary buildings, so each field prefab appears once per side at most.
   const fieldBuildings = buildings.filter(asset => FIELD_BUILDINGS.has(asset.id))
     .map(asset => ({ asset, ...footprint(asset.id, 0) }))
-    .sort((a, b) => b.w * b.d - a.w * a.d);
+    .sort((a, b) => b.w * b.d - a.w * a.d)
+    .slice(0, base ? Math.max(0, (settings.teamBuildingCount ?? 2) - 1) : 999);
   const ordinaryBuildings = buildings.filter(asset => !FIELD_BUILDINGS.has(asset.id));
   for (const { asset } of fieldBuildings) {
     let placed = false;
@@ -186,14 +189,14 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
       const x = side * half * (0.08 + random() * 0.54);
       const z = half * (random() * 0.84 - 0.42);
       const yaw = Math.floor(random() * 4) * Math.PI / 2;
-      placed = place(structure(asset, x, z, yaw));
+      placed = place(structure(asset, x, z, yaw), base || balanced);
     }
     if (!placed) throw new Error("No clear building lot for " + asset.name + ". Increase map size.");
   }
 
   // Street-facing blocks, with consecutive lots clustered along a frontage.
-  const extra = style === "urban" ? 8 : style === "military" ? 6 : style === "village" ? 4 : 0;
-  const goal = Math.min(24, Math.max(4, buildingCount) + extra);
+  const extra = buildingCount > 0 ? (style === "urban" ? 8 : style === "military" ? 6 : style === "village" ? 4 : 0) : 0;
+  const goal = Math.min(24, Math.max(0, buildingCount) + extra);
   const rows = [-0.36, -0.12, 0.12, 0.36];
   const start = Math.floor(random() * rows.length);
   for (let block = 0; ordinaryBuildings.length > 0 && block < 48 && result.length - 4 < goal; block++) {
@@ -234,6 +237,26 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
   const limit = Math.min(coverCount, 160);
   const initial = result.length;
   const clusters = result.filter(site => site.asset && (!balanced || site.x < 0));
+  // Every generated building cluster gets nearby storage and hazard cover before
+  // the remaining barrel budget is distributed along the lanes.
+  const placeBarrelPackage = (anchor: Site): void => {
+    if (!wood && !explosive) return;
+    const side = anchor.x < 0 ? -1 : 1;
+    const placements: Site[] = [];
+    if (explosive) placements.push({ ...footprint(explosive.id, 0), asset: explosive, yaw: 0,
+      x: anchor.x + side * (anchor.w + 1.4), z: anchor.z + anchor.d + 1.2 });
+    if (wood) {
+      placements.push({ ...footprint(wood.id, 0), asset: wood, yaw: 0,
+        x: anchor.x - side * (anchor.w + 1.1), z: anchor.z + anchor.d + 1.2 });
+      placements.push({ ...footprint(wood.id, 0), asset: wood, yaw: 0,
+        x: anchor.x - side * (anchor.w + 1.1), z: anchor.z + anchor.d + 2.7 });
+    }
+    for (const placement of placements) {
+      if (result.length - initial >= limit) return;
+      place(placement, balanced);
+    }
+  };
+  for (const anchor of clusters.slice(0, Math.min(4, clusters.length))) placeBarrelPackage(anchor);
   for (let i = 0; i < limit * 12 && result.length - initial < limit; i++) {
     const sign = balanced || i % 2 === 0 ? -1 : 1;
     let x = sign * (i < 2 ? 8 + random() * 2 : 6 + random() * (sx - 10));
@@ -269,6 +292,7 @@ export function verifyStreets(map: CustomMapData, half: number): void {
     bridge.position[2] === riverCenter(half) && bridge.rotation.every(v => v === 0) &&
     bridge.scale.every(v => v === 1))))) throw new Error("Missing or displaced river bridge.");
   for (const object of map.objects) {
+    if (object.kind === "group") continue;
     const [x, , z] = object.position;
     if (river && object.assetId === BRIDGE_ASSET) continue;
     const spawn = object.markerType === "spawn-point";

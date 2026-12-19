@@ -279,7 +279,7 @@ export class MapEditor {
                 '<p class="map-editor-terrain-info" data-terrain-info>Generate a heightmap to begin sculpting.</p>' +
               '</div>' +
             '</section>' +
-            '<section class="map-editor-collapsible" data-collapsible="water-tools"><div class="map-editor-panel-heading"><strong>WATER</strong><small data-water-status>0 BODIES</small></div>' +
+            '<section class="map-editor-collapsible" data-collapsible="water-tools"><div class="map-editor-panel-heading"><strong>WATER</strong><div class="map-editor-heading-actions"><small data-water-status>0 BODIES</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Water Tools" title="Minimize">−</button></div></div>' +
             '<div class="map-editor-collapsible-body"><p>Place at least three points, then finish. For swimming, set the surface at least 1.35 m above the bed.</p><div class="map-editor-terrain-actions"><button type="button" data-action="water-draw">DRAW WATER</button><button type="button" data-action="water-finish" disabled>FINISH</button><button type="button" data-action="water-back" disabled>UNDO POINT</button><button type="button" data-action="water-cancel" disabled>CANCEL</button></div>' +
             '<label>SELECT WATER (ALT + CLICK)<select data-water-select><option value="">No water selected</option></select></label><div class="map-editor-terrain-fields"><label>SURFACE LEVEL (M)<input data-water-level type="number" step="0.1" value="0" disabled></label><label>WAVE PRESET<select data-water-wave disabled><option value="calm">Calm</option><option value="moderate" selected>Moderate</option><option value="rough">Rough</option></select></label></div>' +
             '<fieldset data-water-options disabled><label>NAME<input data-w="name" maxlength="96" placeholder="Unnamed"></label>' +
@@ -306,8 +306,9 @@ export class MapEditor {
           '<div class="map-editor-generator-fields">' +
             '<label>GAME MODE<select name="mode"><option value="training-range">Training Range</option><option value="checkpoint">Checkpoint</option><option value="base-destruction">Base Destruction</option></select></label>' +
             '<label>PLANNED PLAYERS<input name="plannedPlayers" type="number" min="2" max="64" step="1" value="8" required></label>' +
-            '<label>MAP SIZE<select name="size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>' +
-            '<label>BUILDING DENSITY<select name="buildingDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
+            '<label>MAP SIZE<select name="size"><option value="tiny">Tiny · 160 m</option><option value="small">Small · 180 m</option><option value="medium" selected>Medium · 280 m</option><option value="large">Large · 420 m</option><option value="huge">Huge · 600 m</option></select></label>' +
+            '<label>BUILDING DENSITY<select name="buildingDensity"><option value="none">None</option><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
+            '<label data-team-building-field>TEAM BUILDINGS · BASE DESTRUCTION<select name="teamBuildingCount"><option value="1">1 per team</option><option value="2" selected>2 per team</option><option value="3">3 per team</option><option value="4">4 per team</option><option value="5">5 per team</option></select></label>' +
             '<label>COVER DENSITY<select name="coverDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
             '<label>LAYOUT<select name="settlement"><option value="auto">Auto (by seed)</option><option value="village">Village</option><option value="urban">Urban</option><option value="military">Military compound</option><option value="classic">Classic grid</option></select></label>' +
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
@@ -2215,6 +2216,8 @@ export class MapEditor {
     (form.elements.namedItem("plannedPlayers") as HTMLInputElement).value = String(values?.settings.plannedPlayers ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.plannedPlayers);
     (form.elements.namedItem("size") as HTMLSelectElement).value = values?.settings.size ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.size;
     (form.elements.namedItem("buildingDensity") as HTMLSelectElement).value = values?.settings.buildingDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.buildingDensity;
+    (form.elements.namedItem("teamBuildingCount") as HTMLSelectElement).value = String(values?.settings.teamBuildingCount ?? 2);
+    (form.elements.namedItem("teamBuildingCount") as HTMLSelectElement).closest("[data-team-building-field]")!.toggleAttribute("hidden", (form.elements.namedItem("mode") as HTMLSelectElement).value !== "base-destruction");
     (form.elements.namedItem("coverDensity") as HTMLSelectElement).value = values?.settings.coverDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.coverDensity;
     (form.elements.namedItem("teamLayout") as HTMLSelectElement).value = values?.settings.teamLayout ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.teamLayout;
     (form.elements.namedItem("settlement") as HTMLSelectElement).value = values ? values.settings.settlement ?? "classic" : "auto";
@@ -2243,6 +2246,7 @@ export class MapEditor {
       plannedPlayers: Number(value("plannedPlayers")),
       size: value("size") as ProceduralMapSettings["size"],
       buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
+      ...(value("mode") === "base-destruction" ? { teamBuildingCount: Number(value("teamBuildingCount")) } : {}),
       coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
       ...(value("settlement") === "classic" ? {} : { settlement: value("settlement") as ProceduralMapSettings["settlement"] }),
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],

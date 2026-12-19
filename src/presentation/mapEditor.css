@@ -530,6 +530,16 @@
   min-height: 0;
   overflow: auto;
 }
+.map-editor-inspector-content > [data-collapsible="terrain-tools"],
+.map-editor-inspector-content > [data-collapsible="water-tools"] {
+  flex: 0 0 auto;
+  min-height: 0;
+  overflow: visible;
+}
+.map-editor-inspector-content > [data-collapsible="hierarchy"] {
+  flex: 1 1 0;
+  min-height: 120px;
+}
 .map-editor-selected-details .map-editor-properties > button {
   grid-column: 1 / -1;
 }

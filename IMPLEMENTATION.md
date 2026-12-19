@@ -1419,3 +1419,26 @@ The server now reports firearm and launcher water entry during flight. Launcher 
 The visual refinement adds rising, fading smoke-textured dust, higher debris arcs and double the particle budget for wood hits. Seven focused tests, type checks and production build passed. Browser shader appearance and performance remain unverified.
 
 Server firearm sweeps now report cosmetic surface contacts. Added nine dry material profiles, Blender meshes and ground bursts for nearby explosions. Blender reopened the source and Three.js loaded the export. 23 focused tests and two room tests passed, including built-in and imported structural hits. Type checks and production build passed. Owner review remains for appearance, timing and sustained M1 frame rate.
+## Procedural generated map size expansion
+
+Generate Map now offers Tiny (160 m), Small (180 m), Medium (280 m), Large (420 m) and Huge (600 m). The 160 m minimum is the smallest size that satisfies the current required building lots, spawn clearance and support-marker placement rules across the generated modes. Generation coverage now exercises all five sizes. Focused procedural generator and Map Editor tests passed 35 tests. Type checks and production build passed.
+
+## Procedural Base Destruction team-building count
+
+Generate Map now exposes a team-building count from 1 to 5. Base Destruction keeps the required mirrored outpost screen and adds the requested number of team-owned structures in the team-building set. Other generated buildings continue to use the ordinary density budget. Generation metadata preserves the setting and focused generator and Map Editor coverage passes.
+## Generated building-adjacent barrel groups
+
+Generated maps now reserve the cover budget for barrel packages near building clusters before distributing remaining barrels along lanes. Packages include an explosive barrel, a single wooden barrel and a paired wooden-barrel group. Balanced layouts mirror the package. Procedural generator and Map Editor tests passed 35 tests, and type checks passed.
+
+## Base Destruction team-building correction
+
+Fixed generated Base Destruction maps that could fail with “No clear building lots for both bases.” The generator now uses the shared `relay-outpost` identifier, applies the team-building count only to Base Destruction, creates one hierarchy group per team, and parents all team-owned buildings to the matching group. Non-Base-Destruction generation ignores the team-building setting. Focused generator and Map Editor tests passed 35 tests, and type checks passed.
+
+## Procedural building density None
+
+Generate Map now supports None for building density. It removes ordinary density-driven buildings and settlement extras while preserving required mode structures. Base Destruction team buildings remain controlled by the separate team-building count. Focused procedural generator and Map Editor tests passed 35 tests, and type checks passed.
+
+## Base Destruction team spawn placement
+
+Generated Base Destruction team spawns now anchor to their own team-building group and select a clear position just outside the base footprint. The generator checks candidate spawn positions against generated sites and map bounds. Focused procedural generator and Map Editor tests passed 35 tests, and type checks passed.
+

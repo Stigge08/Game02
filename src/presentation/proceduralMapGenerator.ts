@@ -256,24 +256,54 @@ export function generateProceduralMap(
     add(makeMarker(objectId(seedHash, nextId++), "objective", [0, 0, 0]));
   }
 
-  const buildingCount = Math.max(settings.mode === "base-destruction" ? 2 : 1,
-    Math.round((side / 85) * DENSITY_FACTOR[settings.buildingDensity] * Math.max(0.7, settings.plannedPlayers / 8)));
+  const buildingCount = Math.round((side / 85) * DENSITY_FACTOR[settings.buildingDensity] * Math.max(0.7, settings.plannedPlayers / 8));
   const coverCount = Math.round((side / 14) * DENSITY_FACTOR[settings.coverDensity] * Math.max(0.7, settings.plannedPlayers / 8));
-  if (usableBuildings.length === 0 && buildingCount > 0) {
+  if (usableBuildings.length === 0 && (buildingCount > 0 || settings.mode === "base-destruction")) {
     throw new Error(settings.mode === "base-destruction"
       ? "The asset catalogue has no supported Blender-authored structural buildings for Base Destruction."
       : "The asset catalogue has no placeable building assets.");
   }
 
   const sites = planSites(settings, half, random, usableBuildings, propAssets, buildingCount, coverCount, map.generation);
+  const teamGroups = settings.mode === "base-destruction" ? new Map<1 | 2, string>([
+    [1, objectId(seedHash, nextId++)], [2, objectId(seedHash, nextId++)],
+  ]) : undefined;
+  if (teamGroups) for (const [team, id] of teamGroups) add({
+    id, kind: "group", name: `Team ${team} Buildings`, teamOwner: team,
+    position: [0, 0, 0], rotation: [...IDENTITY], scale: [...UNIT_SCALE],
+  });
   for (const { marker, asset, x, z, yaw, team, mirror } of sites) {
     const id = objectId(seedHash, nextId++);
     if (marker) add(makeMarker(id, marker, [x, 0, z]));
     else if (asset) add({
       id, kind: "asset", assetId: asset.id, name: asset.name,
-      ...(team ? { teamOwner: team } : {}),
+      ...(team ? { teamOwner: team, ...(teamGroups ? { parentId: teamGroups.get(team) } : {}) } : {}),
       position: [x, 0, z], rotation: [0, yaw, 0], scale: mirror && AUTHORED_STRUCTURE_PROFILES[asset.id] ? [-1, 1, 1] : [...UNIT_SCALE],
     });
+  }
+  if (settings.mode === "base-destruction") {
+    for (const team of [1, 2] as const) {
+      const baseSites = sites.filter(site => site.team === team && site.asset);
+      if (!baseSites.length) throw new Error(`Generated Base Destruction team ${team} has no base building.`);
+      const anchor = baseSites[0]!;
+      const spawn = map.objects.find(object => object.kind === "marker" &&
+        object.markerType === "spawn-point" && object.markerConfig?.kind === "spawn-point" &&
+        object.markerConfig.assignment === `team-${team}`);
+      if (spawn) {
+        spawn.parentId = teamGroups?.get(team);
+        const outward = team === 1 ? -1 : 1;
+        const candidates = [
+          [anchor.x + outward * (anchor.w + 12), anchor.z],
+          [anchor.x + outward * (anchor.w + 12), anchor.z - 12],
+          [anchor.x + outward * (anchor.w + 12), anchor.z + 12],
+        ];
+        const [rawX, rawZ] = candidates.find(([candidateX, candidateZ]) =>
+          Math.abs(candidateX) + 9 < half && Math.abs(candidateZ) + 9 < half &&
+          !sites.some(site => Math.abs(candidateX - site.x) < site.w + 9 && Math.abs(candidateZ - site.z) < site.d + 9)) ?? candidates[0]!;
+        const x = Math.max(-half + 10, Math.min(half - 10, rawX));
+        spawn.position = [x, 0, rawZ] as [number, number, number];
+      }
+    }
   }
 
   const style = settings.terrainStyle;

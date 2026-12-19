@@ -19,7 +19,7 @@ Add a **Generate Map** workflow to the full-screen Map Editor. A generated resul
 
 - Game mode: Training Range, Checkpoint, Base Destruction.
 - Planned players: 2–64.
-- Map size: Small, Medium, Large.
+- Map size: Tiny (160 m), Small (180 m), Medium (280 m), Large (420 m), Huge (600 m).
 - Building density: Low, Medium, High.
 - Cover density: Low, Medium, High.
 - Team layout: Balanced/Mirrored, Semi-random, Fully random.
