@@ -74,3 +74,7 @@ The generator must:
 - Save/reopen/import/deploy works through the existing workflow.
 - Automated tests cover the pure generator and mode-specific validation.
 - Browser gameplay verification remains an explicit owner playtest; automated tests alone do not claim visual or gameplay quality.
+
+## Optional lake terrain — 2026-12-19
+
+Choose **Generate Map → Terrain Style → Lake with sloping banks**. A dedicated seed stream carves a mirrored depression on one flank beyond the central placements and adds one editable water body. The terrain and water export normally. Flat remains the default. The terrain style does not change object placement. Check the banks, swimming and the route around the lake on a deployed map.

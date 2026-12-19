@@ -257,4 +257,4 @@ Use **Water → Draw Water** and place three or more points. **Undo Point** remo
 
 ### Remaining acceptance checks
 
-Browser appearance, interactive two-device play and sustained frame rate on the M1 MacBook require owner verification. Large or intricate polygons can reach the geometry budget before fine terrain details are resolved. Sky reflection is procedural. Breaking seas, currents, buoyant vehicles, weapon splashes, rain, underwater audio, drowning and procedural water placement remain separate follow-ups.
+Browser appearance, interactive two-device play and sustained frame rate on the M1 MacBook require owner verification. Large or intricate polygons can reach the geometry budget before fine terrain details are resolved. Sky reflection is procedural. Breaking seas, currents, buoyant vehicles, weapon splashes, rain, underwater audio, drowning and procedural rivers remain separate follow-ups.

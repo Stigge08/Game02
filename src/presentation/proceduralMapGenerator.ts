@@ -1,3 +1,5 @@
+import { validateMapWaterBodies } from "../../shared/mapWater.js";
+import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
@@ -7,7 +9,7 @@ import type { AssetCatalogEntry } from "./assetBrowserCatalog.js";
 export type ProceduralMapSize = "small" | "medium" | "large";
 export type ProceduralDensity = "low" | "medium" | "high";
 export type ProceduralTeamLayout = "balanced" | "semi-random" | "fully-random";
-export type ProceduralTerrainStyle = "flat";
+export type ProceduralTerrainStyle = "flat" | "lake";
 
 export type ProceduralMapSettings = {
   mode: MapModeId;
@@ -63,9 +65,40 @@ function validateSettings(settings: ProceduralMapSettings): void {
       !["balanced", "semi-random", "fully-random"].includes(settings.teamLayout)) {
     throw new Error("Map generation settings contain an unsupported option.");
   }
-  if (settings.terrainStyle !== "flat") {
-    throw new Error("Only flat terrain is currently supported. Editable terrain generation is a later phase.");
+  if (settings.terrainStyle !== "flat" && settings.terrainStyle !== "lake") {
+    throw new Error("Choose flat or lake terrain.");
   }
+}
+
+/** Reserve a flank beyond the central placement area. The water polygon extends
+ * onto dry ground so the sampled basin defines the visible shoreline. */
+function carveLake(map: CustomMapData, half: number, seed: string): void {
+  const random = createRandom("lake/" + seed);
+  const centerZ = half * (random() < 0.5 ? -0.75 : 0.75);
+  const rx = half * (0.27 + random() * 0.08);
+  const rz = half * (0.15 + random() * 0.035);
+  const depth = 3.8 + random() * 1.4;
+  const phase = random() * 2 * Math.PI;
+  const resolution = 97;
+  const spacing = 2 * half / (resolution - 1);
+  const heights = Array.from({ length: resolution ** 2 }, (_, index) => {
+    // Mirror across the team axis so both sides have the same approach.
+    const u = Math.abs((index % resolution) * spacing - half) / rx;
+    const v = (Math.floor(index / resolution) * spacing - half - centerZ) / rz;
+    const rim = 1 + 0.09 * Math.cos(5 * u + phase) * Math.sin(4 * v + phase);
+    const t = Math.max(0, Math.min(1, (rim - Math.hypot(u, v)) / 0.83));
+    return -Math.round(depth * t * t * (3 - 2 * t) * 100) / 100 || 0;
+  });
+  map.terrain = { originX: -half, originZ: -half, width: half * 2, depth: half * 2,
+    resolutionX: resolution, resolutionZ: resolution, heights, materialId: "grass" };
+  map.waterBodies = validateMapWaterBodies([{
+    id: map.id + "-lake", name: "Lake 1", kind: "lake", surfaceY: -0.55,
+    polygon: Array.from({ length: 16 }, (_, i) => {
+      const angle = i * Math.PI / 8;
+      return [1.27 * rx * Math.cos(angle), centerZ + 1.27 * rz * Math.sin(angle)];
+    }),
+    waves: waterPreset("moderate", random() * Math.PI * 2),
+  }]);
 }
 
 function objectId(seedHash: string, index: number): string {
@@ -199,6 +232,8 @@ export function generateProceduralMap(
     add(makeMarker(objectId(seedHash, nextId++), index % 2 ? "medical-crate" : "ammo-crate",
       [Math.cos(angle) * radius, 0, Math.sin(angle) * radius]));
   }
+
+  if (settings.terrainStyle === "lake") carveLake(map, half, normalizedSeed);
 
   const compatibility = evaluateMapModeCompatibility(map.objects).find((mode) => mode.id === settings.mode);
   if (!compatibility?.compatible) {

@@ -1,3 +1,6 @@
+import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
+import { sampleWaterDepth } from "../../shared/mapWater.js";
+import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { describe, expect, it } from "vitest";
 import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
 import { parseCustomMap, evaluateMapModeCompatibility } from "./mapEditorData.js";
@@ -64,7 +67,7 @@ describe("generateProceduralMap", () => {
 
   it("rejects unsupported terrain styles rather than silently generating flat terrain", () => {
     expect(() => generateProceduralMap(settings({ terrainStyle: "hilly" as never }), "terrain", assets))
-      .toThrow(/Only flat terrain is currently supported/);
+      .toThrow(/Choose flat or lake/);
   });
 
   it("rejects invalid player counts and empty seeds", () => {
@@ -72,4 +75,26 @@ describe("generateProceduralMap", () => {
       .toThrow(/between 2 and 64/);
     expect(() => generateProceduralMap(settings(), "   ", assets)).toThrow(/seed containing/);
   });
+});
+
+it("generates editable, swimmable lakes with dry banks and unchanged object placement", () => {
+  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+    for (const size of ["small", "medium", "large"] as const) {
+      const options = settings({ mode, size, terrainStyle: "lake" });
+      const seed = mode + size;
+      const { map } = generateProceduralMap(options, seed, assets);
+      expect(generateProceduralMap(options, seed, assets).map).toEqual(map);
+      const dry = generateProceduralMap({ ...options, terrainStyle: "flat" }, seed, assets).map;
+      expect(dry.terrain).toBeUndefined();
+      expect(dry.waterBodies).toBeUndefined();
+      expect(map.objects).toEqual(dry.objects);
+      const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+      const runtime = convertCustomMapToRuntime(saved, mode);
+      const lake = runtime.waterBodies![0];
+      const terrain = runtime.terrain!;
+      expect(sampleWaterDepth(lake, 0, lake.polygon[0][1], terrain)).toBeGreaterThan(3);
+      for (const [x, z] of lake.polygon) expect(sampleWaterDepth(lake, x, z, terrain)).toBe(0);
+      for (const { position: [x, , z] } of saved.objects) expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+    }
+  }
 });

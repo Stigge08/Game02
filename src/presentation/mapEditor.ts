@@ -297,7 +297,7 @@ export class MapEditor {
             '<label>COVER DENSITY<select name="coverDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
             '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
-            '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat (current support)</option></select></label>' +
+            '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="lake">Lake with sloping banks</option></select></label>' +
           '</div>' +
           '<p data-generator-status role="status">The same settings and seed always generate the same layout.</p>' +
           '<footer><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
@@ -2201,7 +2201,7 @@ export class MapEditor {
     (form.elements.namedItem("buildingDensity") as HTMLSelectElement).value = values?.settings.buildingDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.buildingDensity;
     (form.elements.namedItem("coverDensity") as HTMLSelectElement).value = values?.settings.coverDensity ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.coverDensity;
     (form.elements.namedItem("teamLayout") as HTMLSelectElement).value = values?.settings.teamLayout ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.teamLayout;
-    (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = "flat";
+    (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = values?.settings.terrainStyle ?? "flat";
     (form.elements.namedItem("seed") as HTMLInputElement).value = values?.seed ?? crypto.randomUUID().slice(0, 8);
     dialog.querySelector<HTMLElement>("[data-generator-status]")!.textContent = "The same settings and seed always generate the same layout.";
     dialog.showModal();
@@ -2219,7 +2219,7 @@ export class MapEditor {
       buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
       coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
-      terrainStyle: "flat",
+      terrainStyle: value("terrainStyle") as ProceduralMapSettings["terrainStyle"],
     };
     const seed = value("seed").trim();
     const status = dialog.querySelector<HTMLElement>("[data-generator-status]")!;

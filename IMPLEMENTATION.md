@@ -1,3 +1,7 @@
+## Generated lakes — 2026-12-19
+
+- Added optional seeded lake terrain in Generate Map. Coverage checks nine mode/size combinations for reproducibility, dry object origins, dry banks, swimming depth and conversion after save/open. Browser playtesting remains pending.
+
 ## Playable lakes and ponds — 2026-12-19
 
 - See the [water milestone and playtest steps](documentation/plans/water-system-first-milestone.md). Map Editor water supports polygon and vertex edits, labels, transforms, palettes and directional waves. The shared renderer adds depth tint, bounded swell subdivision, foam and wakes. Room ticks own buoyancy and swim height, with client prediction, dive/rise controls and a replicated clock.
