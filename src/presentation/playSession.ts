@@ -504,6 +504,7 @@ export class PlaySessionMenu {
     if (!this.selection.selectMap(mapId)) return false;
     this.selectedRuntimeMap = this.runtimeMapChoices.get(mapId);
     if (this.selectedRuntimeMap) this.showRuntimeMapDetails(this.selectedRuntimeMap);
+    else this.mapPreviewHost.querySelector<HTMLButtonElement>("button")?.click();
 
     this.mapSelection.classList.add("has-selection");
     this.customMapList.hidden = true;
@@ -595,8 +596,7 @@ export class PlaySessionMenu {
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
     try {
-      this.renderThumbnail(this.mapPreviewHost, runtime);
-      this.offerPreview(this.mapPreviewHost, () => new RuntimeMapPreview(this.mapPreviewHost, runtime), true);
+      this.mapPreview = new RuntimeMapPreview(this.mapPreviewHost, runtime);
     } catch (error) {
       this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
