@@ -1,3 +1,8 @@
+## Player combat tuning
+
+- Centralized firearm, launcher, carried explosive, ballistics and armor settings in `shared/playerCombatTuning.ts` with existing balance values. The repository owner approves changes to weapon tuning.
+- Type checks and 15 focused weapon, explosive, class and loadout tests passed.
+
 ## Automatic field building placement
 
 - Generate Map includes all five Blender field buildings in every mode, with mirrored pairs on balanced layouts. The existing editor export and server validation paths use the same authored structure profiles for official and imported maps.
