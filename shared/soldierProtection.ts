@@ -5,4 +5,3 @@ import type { SoldierClassId } from "./soldierClasses.js";
 export function getSoldierArmorProfile(classId: SoldierClassId) {
   return ARMOR_PROFILES[ARMOR_BY_CLASS[classId]];
 }
-
