@@ -1301,3 +1301,16 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added separate Blender material slots for deep forest green, natural green, olive, yellow-green and muted bronze leaves, plus dark woody stems. Colour distribution is weighted toward natural greens, with smaller warm/earthy accents; no flowers or flower-like clusters are generated.
 - Preserved the `terrain-bush` object name, GLB loader contract, instanced runtime path, deterministic placement, shadows, grass and rock source geometry. Regenerate the local editable source and runtime GLB with `npm run terrain:foliage`.
 - Blender generation, automated checks and in-game appearance have not been verified here; inspect the shrub at close and normal gameplay distances after regeneration.
+
+
+## 2026-12-19 — Water system first implementation slice
+
+Started the first water milestone on `feature/procedural-map-generation`.
+
+- Added shared validated water-body definitions and deterministic query helpers in `shared/mapWater.ts`.
+- Added tests for polygon validation/containment, deterministic wave sampling and terrain depth.
+- Added optional water data to Map Editor map parsing and runtime map validation/conversion.
+- Added a reusable animated polygon water surface renderer and integrated it into custom-map runtime scene construction/disposal.
+- Added parser, runtime conversion and renderer lifecycle tests.
+
+**Verification status:** changes were written through GitHub repository operations. The repository test suite, TypeScript checks, production build and in-game visual/multiplayer checks have not been run in this session. Map Editor authoring UI, terrain-aware shoreline effects and swimming/gameplay authority remain outstanding.
