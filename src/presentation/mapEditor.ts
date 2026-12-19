@@ -1942,7 +1942,9 @@ export class MapEditor {
 
   private finishWaterDrawing(): void {
     if (!this.waterDrawing || this.waterDraft.length < 3) return;
-    const y = this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, this.waterDraft[0][0], this.waterDraft[0][1]) + 0.15 : 0.15;
+    const firstPoint = this.waterDraft[0];
+    if (!firstPoint) return;
+    const y = this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, firstPoint[0], firstPoint[1]) + 0.15 : 0.15;
     const body: MapWaterBody = { id: "water-" + crypto.randomUUID(), kind: "lake", surfaceY: y, polygon: this.waterDraft.map(([x,z]) => [x,z] as [number,number]), waves: [{ direction: [1,0], amplitude: 0.3, wavelength: 12, speed: 0.8 }] };
     let validated: readonly MapWaterBody[];
     try { validated = validateMapWaterBodies([...(this.map.waterBodies ?? []), body]); }
