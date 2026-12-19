@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
 import { buildRuntimeMapScene, createRuntimeTerrainMesh } from "./runtimeMapScene.js";
+import { createWaterSurfaceMesh } from "./waterSurface.js";
 import { disposeTerrainSplatMaterial, updateTerrainSplatMaterial } from "./terrainMaterial.js";
 import { RuntimeMapBuildingArt } from "./runtimeMapBuildingArt.js";
 import { buildRuntimeMapWorld } from "../../../../shared/runtimeMapWorld.js";
@@ -64,6 +65,30 @@ describe("runtime map scene", () => {
     });
     expect(scene.children).toHaveLength(0);
   });
+  it("renders polygon-bounded animated water and disposes it with the runtime scene", async () => {
+    const map = createEmptyMap("Water scene");
+    map.objects.push(spawn("player", "team-1"));
+    map.waterBodies = [{
+      id: "lake-test", kind: "lake", surfaceY: 2,
+      polygon: [[-8, -8], [8, -8], [8, 8], [-8, 8]],
+      waves: [{ direction: [1, 0], amplitude: 0.3, wavelength: 12, speed: 1 }],
+    }];
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    const standalone = createWaterSurfaceMesh(runtime.waterBodies![0]);
+    expect(standalone.name).toBe("water-lake-test");
+    expect(standalone.position.y).toBe(2);
+    expect(standalone.material.transparent).toBe(true);
+    expect(standalone.material.uniforms.uTime.value).toBe(0);
+    standalone.geometry.dispose();
+    standalone.material.dispose();
+
+    const scene = new THREE.Scene();
+    const built = await buildRuntimeMapScene(runtime, scene, {} as GLTFLoader);
+    expect(scene.getObjectByName("water-lake-test")).toBeDefined();
+    built.dispose();
+    expect(scene.getObjectByName("water-lake-test")).toBeUndefined();
+  });
+
   it("builds team structures with their authored yaw and component visibility", async () => {
     const map = createEmptyMap("Scene test");
     map.objects.push(
