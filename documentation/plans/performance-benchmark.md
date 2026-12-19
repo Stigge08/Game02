@@ -18,6 +18,8 @@ The benchmark runs on `ubuntu-24.04`, which Playwright 1.58.2 supports for insta
 
 Browser console errors include the source URL when Chromium provides it, so missing resources can be identified in the log and report.
 
+Each stage allows up to three minutes after navigation for the selected map to deploy. A failed stage reports its workload, the browser's connection status and whether the client joined the server room.
+
 Local options (environment variables):
 
 | Variable | Default | Description |

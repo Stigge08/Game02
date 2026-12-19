@@ -25,6 +25,8 @@ const settings = {
   headless: Boolean(process.env.CI) || process.env.BENCHMARK_HEADLESS === "1",
 };
 const output = "benchmark-results";
+// Dense maps can require more than 90 seconds to deploy on hosted software rendering.
+const DEPLOY_TIMEOUT_MS = 180_000;
 const mean = (values: readonly number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const peak = (values: readonly number[]) => values.length ? Math.max(...values) : null;
 const mib = (bytes: number) => bytes / 1024 / 1024;
@@ -115,7 +117,8 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
     url.searchParams.set("deployMap", selection);
     url.searchParams.set("benchmark", "1");
     await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 90_000 });
-    await page.waitForFunction(id => window.__game02Benchmark?.ready && window.__game02Benchmark.mapId === id, mapId, { timeout: 90_000 });
+    await page.waitForFunction(id => window.__game02Benchmark?.ready && window.__game02Benchmark.mapId === id,
+      mapId, { timeout: DEPLOY_TIMEOUT_MS });
     const room = metrics.room;
     if (!room?.boxes) throw new Error("Missing authoritative benchmark room");
     if (room["runtimeMapDefinition"]?.id !== mapId) throw new Error("Connected to the wrong map");
@@ -178,8 +181,13 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
     writeReport();
     if (errors.length) throw new Error(errors.join("\n"));
   } catch (error) {
-    console.error(`Stage failed: ${source}`, errors, error);
-    throw error;
+    const connectionStatus = await page.locator("#connection-status").textContent({ timeout: 5_000 })
+      .catch(() => null);
+    const workload = `${source}: ${stage.bots} bots / ${stage.buildings} buildings`;
+    const detail = connectionStatus?.trim() || "Connection status unavailable";
+    const message = `${workload} failed (${detail}; server room joined: ${Boolean(metrics.room)}): ${String(error)}`;
+    console.error(message, errors, error);
+    throw new Error(message, { cause: error });
   } finally {
     metrics.sampling = false;
     await metrics.room?.disconnect();
