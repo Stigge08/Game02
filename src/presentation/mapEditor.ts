@@ -1929,7 +1929,13 @@ export class MapEditor {
     this.waterDraft.push([Number(point.x.toFixed(2)), Number(point.z.toFixed(2))]);
     if (this.waterDraftLine) { this.scene.remove(this.waterDraftLine); this.waterDraftLine.geometry.dispose(); }
     if (this.waterDraft.length >= 2) {
-      const points = this.waterDraft.map(([x, z]) => new THREE.Vector3(x, (this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, x, z) : 0) + 0.3, z));
+      const terrain = this.map.terrain;
+      const points = this.waterDraft.map((draftPoint) => {
+        const x = draftPoint[0] ?? 0;
+        const z = draftPoint[1] ?? 0;
+        const groundY = terrain ? sampleMapTerrainHeight(terrain, x, z) : 0;
+        return new THREE.Vector3(x, groundY + 0.3, z);
+      });
       this.waterDraftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: "#5fd7e5", depthTest: false }));
       this.waterDraftLine.name = "editor-water-draft";
       this.scene.add(this.waterDraftLine);
@@ -1944,7 +1950,8 @@ export class MapEditor {
     if (!this.waterDrawing || this.waterDraft.length < 3) return;
     const firstPoint = this.waterDraft[0];
     if (!firstPoint) return;
-    const y = this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, firstPoint[0], firstPoint[1]) + 0.15 : 0.15;
+    const terrain = this.map.terrain;
+    const y = terrain ? sampleMapTerrainHeight(terrain, firstPoint[0] ?? 0, firstPoint[1] ?? 0) + 0.15 : 0.15;
     const body: MapWaterBody = { id: "water-" + crypto.randomUUID(), kind: "lake", surfaceY: y, polygon: this.waterDraft.map(([x,z]) => [x,z] as [number,number]), waves: [{ direction: [1,0], amplitude: 0.3, wavelength: 12, speed: 0.8 }] };
     let validated: readonly MapWaterBody[];
     try { validated = validateMapWaterBodies([...(this.map.waterBodies ?? []), body]); }
