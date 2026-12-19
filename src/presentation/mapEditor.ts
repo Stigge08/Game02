@@ -1932,9 +1932,10 @@ export class MapEditor {
     if (!this.waterDrawing || this.waterDraft.length < 3) return;
     const y = this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, this.waterDraft[0][0], this.waterDraft[0][1]) + 0.15 : 0.15;
     const body: MapWaterBody = { id: "water-" + crypto.randomUUID(), kind: "lake", surfaceY: y, polygon: this.waterDraft.map(([x,z]) => [x,z] as [number,number]), waves: [{ direction: [1,0], amplitude: 0.3, wavelength: 12, speed: 0.8 }] };
-    const result = validateMapWaterBodies([...(this.map.waterBodies ?? []), body]);
-    if (!result.valid) { const info = this.root.querySelector<HTMLElement>("[data-water-info]"); if (info) info.textContent = "INVALID POLYGON · " + result.errors.join("; "); return; }
-    this.map.waterBodies = result.waterBodies; this.selectedWaterId = body.id;
+    let validated: readonly MapWaterBody[];
+    try { validated = validateMapWaterBodies([...(this.map.waterBodies ?? []), body]); }
+    catch (error) { const info = this.root.querySelector<HTMLElement>("[data-water-info]"); if (info) info.textContent = "INVALID POLYGON · " + String(error); return; }
+    this.map.waterBodies = validated; this.selectedWaterId = body.id;
     this.setWaterDrawing(false); this.updateWaterMeshes(); this.recordHistory(); this.refreshStatus(); this.setStatus("WATER BODY CREATED");
   }
 
@@ -2833,6 +2834,7 @@ export class MapEditor {
       id: this.map.id,
       name: this.mapName?.value.trim() || this.map.name,
       ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}),
+      ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}),
       objects: [...this.objects.values()].map(({ data, root }) => ({
         ...data,
         position: vectorTuple(root.position),
