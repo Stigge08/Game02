@@ -387,6 +387,36 @@ describe("game room", () => {
     } finally { await host.leave(); }
   });
 
+  it("replicates authoritative swimming and rejects forged surface heights", async () => {
+    const map = createEmptyMap();
+    map.objects.push({ id: "spawn", kind: "marker", markerType: "spawn-point", name: "Spawn",
+      markerConfig: { kind: "spawn-point", assignment: "inherit" }, position: [0, 0, 0],
+      rotation: [0, 0, 0], scale: [1, 1, 1] });
+    map.waterBodies = [{ id: "lake", kind: "lake", surfaceY: 3, waves: [],
+      polygon: [[-10, -10], [10, -10], [10, 10], [-10, 10]] }];
+    const runtimeMap = convertCustomMapToRuntime(parseCustomMap(map), "training-range");
+    const client = new Client(`http://localhost:${PORT}`);
+    const host = await client.create<GameState>(GAME_ROOM, { runtimeMap });
+    host.onMessage("*", () => {});
+    let guest: typeof host | undefined;
+    try {
+      const observer = guest = await client.joinById<GameState>(host.roomId);
+      observer.onMessage("*", () => {});
+      const swimmer = () => observer.state.players.get(host.sessionId);
+      await expect.poll(() => swimmer()?.swimming).toBe(true);
+      await expect.poll(() => swimmer()?.y ?? 0).toBeGreaterThan(1.4);
+      host.send(MESSAGES.pose, { x: 0, z: 0, y: 99, yaw: 1, pitch: 0, grounded: true,
+        verticalVelocity: 100, swimInput: -1 });
+      await expect.poll(() => swimmer()?.yaw).toBe(1);
+      expect(swimmer()?.grounded).toBe(false);
+      expect(swimmer()?.y).toBeLessThan(2.2);
+      expect(observer.state.waterTimeMs).toBeGreaterThan(0);
+    } finally {
+      await guest?.leave();
+      await host.leave();
+    }
+  });
+
   it("charges at placed lockers and authored ammo and medical markers", async () => {
     const map = createEmptyMap();
     map.objects.push(

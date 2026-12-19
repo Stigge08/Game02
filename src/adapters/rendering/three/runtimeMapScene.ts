@@ -11,6 +11,7 @@ import { createWaterSurfaceMesh } from "./waterSurface.js";
 import type { MapTerrainDecorationExclusion } from "../../../../shared/mapTerrainDecoration.js";
 
 export type RuntimeMapScene = Readonly<{
+  updateWater(seconds: number, feet: THREE.Vector3, strength: number): void;
   roots: ReadonlyMap<string, THREE.Object3D>;
   structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Object3D>>;
   setEntityVisible(entityId: string, visible: boolean): void;
@@ -188,6 +189,7 @@ export async function buildRuntimeMapScene(
   const structuralComponents = new Map<string, ReadonlyMap<string, THREE.Object3D>>();
   const ownedResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }> = [];
   const added: THREE.Object3D[] = [];
+  const waters: THREE.ShaderMaterial[] = [];
 
   const cleanup = () => {
     for (const root of added) scene.remove(root);
@@ -226,7 +228,8 @@ export async function buildRuntimeMapScene(
     }
 
     for (const waterBody of map.waterBodies ?? []) {
-      const water = createWaterSurfaceMesh(waterBody);
+      const water = createWaterSurfaceMesh(waterBody, map.terrain, true);
+      waters.push(water.material);
       scene.add(water);
       added.push(water);
       ownedResources.push({ geometry: water.geometry, material: water.material });
@@ -328,6 +331,12 @@ export async function buildRuntimeMapScene(
   return {
     roots,
     structuralComponents,
+    updateWater(seconds, feet, strength) {
+      for (const material of waters) {
+        material.uniforms.uTime.value = seconds;
+        material.uniforms.uWake.value.set(feet.x, feet.z, strength, feet.y);
+      }
+    },
     setEntityVisible(entityId, visible) {
       const root = roots.get(entityId);
       if (root) root.visible = visible;

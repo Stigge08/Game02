@@ -1,3 +1,4 @@
+import { sampleMapTerrainHeight, type MapTerrainData } from "../../../../shared/mapTerrain.js";
 import * as THREE from "three";
 import type { MapWaterBody } from "../../../../shared/mapWater.js";
 
@@ -14,10 +15,11 @@ uniform float uSpeed1;
 uniform float uSpeed2;
 uniform float uSpeed3;
 varying vec3 vWorldPosition;
-varying vec3 vWorldNormal;
-varying vec3 vViewDirection;
+varying float vDepth;
+
 varying float vWaveHeight;
 
+attribute float bedY;
 float waveHeight(vec2 worldXZ, vec4 wave, float speed) {
   if (wave.z <= 0.0) return 0.0;
   float phase = dot(worldXZ, wave.xy) * (6.28318530718 / max(wave.w, 0.001)) - uTime * speed;
@@ -35,8 +37,7 @@ void main() {
   vWaveHeight = waveA + waveB + waveC + waveD;
   vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
   vWorldPosition = worldPosition.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
-  vViewDirection = normalize(cameraPosition - worldPosition.xyz);
+  vDepth = worldPosition.y - bedY;
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }
 `;
@@ -46,24 +47,44 @@ uniform float uTime;
 uniform vec3 uDeepColor;
 uniform vec3 uShallowColor;
 varying vec3 vWorldPosition;
-varying vec3 vWorldNormal;
-varying vec3 vViewDirection;
+varying float vDepth;
+
 varying float vWaveHeight;
 
+uniform vec4 uWake;
+uniform float uFoam;
+uniform float uOpacity;
+
 void main() {
-  vec3 normal = normalize(vWorldNormal + vec3(
-    sin(vWorldPosition.x * 0.8 + uTime) * 0.035,
-    0.0,
-    cos(vWorldPosition.z * 0.7 - uTime * 0.8) * 0.035
-  ));
-  float fresnel = pow(1.0 - max(dot(normal, normalize(vViewDirection)), 0.0), 3.0);
-  float crest = smoothstep(0.08, 0.18, vWaveHeight);
-  vec3 color = mix(uShallowColor, uDeepColor, 0.58);
-  color = mix(color, vec3(0.72, 0.86, 0.87), fresnel * 0.52);
-  color = mix(color, vec3(0.78, 0.9, 0.9), crest * 0.12);
-  float sunGlint = pow(max(dot(reflect(normalize(vec3(-0.4, -0.8, -0.3)), normal), normalize(vViewDirection)), 0.0), 28.0);
-  color += vec3(0.18, 0.2, 0.19) * sunGlint;
-  gl_FragColor = vec4(color, 0.88);
+  vec3 face = cross(dFdx(vWorldPosition), dFdy(vWorldPosition));
+  if (vDepth <= 0.003) discard;
+  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+  vec2 p = vWorldPosition.xz;
+  vec2 offset = p - uWake.xy;
+  float r = length(offset);
+  float wake = uWake.z * (1.0 - smoothstep(0.35, 3.2, r))
+    * (1.0 - smoothstep(1.5, 2.2, abs(vWorldPosition.y - uWake.w)));
+  float ring = sin(r * 13.0 - uTime * 8.0) * wake;
+  vec2 slope = 0.034 * vec2(sin(dot(p, vec2(3.2, 1.7)) - uTime * 1.9),
+                             cos(dot(p, vec2(-1.4, 4.1)) + uTime * 2.4));
+  slope += 0.016 * sin(p.yx * 11.0 + p * 4.0 - uTime * 3.3);
+  slope += offset / max(0.01, r) * ring * 0.16;
+  vec3 n = normalize(normalize(face) + vec3(slope.x, 0.0, slope.y));
+  float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 4.0);
+  vec3 reflection = reflect(-viewDir, n);
+  vec3 sky = mix(vec3(0.79, 0.87, 0.93), vec3(0.16, 0.41, 0.7), clamp(reflection.y, 0.0, 1.0));
+  float deep = 1.0 - exp(-0.74 * vDepth);
+  vec3 color = mix(uShallowColor, uDeepColor, deep);
+  color = mix(color, sky, 0.08 + 0.64 * fresnel);
+  float glint = pow(max(dot(reflection, normalize(vec3(0.4, 0.8, 0.3))), 0.0), 105.0);
+  color += vec3(1.0, 0.92, 0.73) * glint;
+  float lace = sin(p.x * 6.0 + uTime) * cos(p.y * 8.0 - uTime * 1.7);
+  float shore = 1.0 - smoothstep(0.02, 0.22, vDepth + 0.07 * lace);
+  float foam = clamp(shore * (0.62 + 0.3 * lace) + 0.34 * max(0.0, ring)
+                     + 0.12 * smoothstep(0.28, 0.58, vWaveHeight), 0.0, 1.0) * uFoam;
+  color = mix(color, vec3(0.88, 0.96, 0.97), foam);
+  float alpha = min(0.96, 0.26 + deep * uOpacity + fresnel * 0.28 + foam * 0.5);
+  gl_FragColor = vec4(color, alpha * smoothstep(0.003, 0.04, vDepth));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -76,30 +97,62 @@ function waveUniform(body: MapWaterBody, index: number): { wave: THREE.Vector4; 
     : { wave: new THREE.Vector4(0, 0, 0, 1), speed: 0 };
 }
 
-/** Creates an animated polygon-bounded water surface. Geometry and shader are owned by the caller. */
-export function createWaterSurfaceMesh(body: MapWaterBody): WaterSurfaceMesh {
-  const shape = new THREE.Shape();
-  body.polygon.forEach(([x, z], index) => {
-    if (index === 0) shape.moveTo(x, z);
-    else shape.lineTo(x, z);
-  });
-  shape.closePath();
-  const geometry = new THREE.ShapeGeometry(shape, 1);
-  const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
-  for (let index = 0; index < positions.count; index += 1) {
-    positions.setXYZ(index, positions.getX(index), 0, positions.getY(index));
+// Subdivide each ear uniformly. Shared midpoints avoid cracks in displaced edges.
+// Limit each body to 8192 triangles, even for pathological editor polygons.
+function surfaceGeometry(body: MapWaterBody, terrain?: MapTerrainData): THREE.BufferGeometry {
+  const points = body.polygon.map(([x, z]) => new THREE.Vector2(x, z));
+  let triangles = THREE.ShapeUtils.triangulateShape(points, []);
+  let span = 0;
+  for (const [a, b, c] of triangles) {
+    span = Math.max(span, points[a].distanceTo(points[b]), points[b].distanceTo(points[c]), points[c].distanceTo(points[a]));
   }
-  positions.needsUpdate = true;
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
+  while (span > 0.85 && triangles.length && triangles.length * 4 <= 8192) {
+    const cache = new Map<number, number>();
+    const mid = (a: number, b: number) => {
+      const key = Math.min(a, b) * 65536 + Math.max(a, b);
+      let index = cache.get(key);
+      if (index === undefined) {
+        index = points.push(points[a].clone().lerp(points[b], 0.5)) - 1;
+        cache.set(key, index);
+      }
+      return index;
+    };
+    const next: number[][] = [];
+    for (const [a, b, c] of triangles) {
+      const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+      next.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]);
+    }
+    triangles = next;
+    span *= 0.5;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(triangles.flat());
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(points.flatMap(p => [p.x, 0, p.y]), 3));
+  geometry.setAttribute("bedY", new THREE.Float32BufferAttribute(points.map(p =>
+    terrain ? sampleMapTerrainHeight(terrain, p.x, p.y) ?? 0 : 0), 1));
   geometry.computeBoundingSphere();
+  geometry.boundingSphere!.radius += body.waves.reduce((sum, w) => sum + w.amplitude, 0);
+  return geometry;
+}
 
+const palettes = {
+  alpine: { deep: "#123d58", shallow: "#53a5a4", foam: 1, opacity: 0.62 },
+  lagoon: { deep: "#105575", shallow: "#62d1bd", foam: 0.85, opacity: 0.49 },
+  marsh: { deep: "#253e36", shallow: "#8a9d67", foam: 0.52, opacity: 0.69 },
+};
+
+export function createWaterSurfaceMesh(body: MapWaterBody, terrain?: MapTerrainData, synchronized = false): WaterSurfaceMesh {
+  const geometry = surfaceGeometry(body, terrain);
+  const palette = palettes[body.appearance ?? "alpine"];
   const waves = [0, 1, 2, 3].map((index) => waveUniform(body, index));
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      uWake: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uFoam: { value: palette.foam },
+      uOpacity: { value: palette.opacity },
       uTime: { value: 0 },
-      uDeepColor: { value: new THREE.Color("#174b60") },
-      uShallowColor: { value: new THREE.Color("#4e9b9b") },
+      uDeepColor: { value: new THREE.Color(palette.deep) },
+      uShallowColor: { value: new THREE.Color(palette.shallow) },
       uWave0: { value: waves[0].wave }, uSpeed0: { value: waves[0].speed },
       uWave1: { value: waves[1].wave }, uSpeed1: { value: waves[1].speed },
       uWave2: { value: waves[2].wave }, uSpeed2: { value: waves[2].speed },
@@ -117,7 +170,7 @@ export function createWaterSurfaceMesh(body: MapWaterBody): WaterSurfaceMesh {
   mesh.renderOrder = 2;
   mesh.userData.waterBodyId = body.id;
   const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
-  mesh.onBeforeRender = () => {
+  if (!synchronized) mesh.onBeforeRender = () => {
     material.uniforms.uTime.value = ((typeof performance !== "undefined" ? performance.now() : startedAt) - startedAt) / 1000;
   };
   return mesh;

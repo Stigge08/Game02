@@ -25,16 +25,18 @@ export function validatePose(
   elapsedSeconds: number,
   maxY: number = ARENA_LIMITS.maxY,
   bounds?: PlayableBounds,
+  minY: number = ARENA_LIMITS.minY,
+  speedLimit: number = MAX_HORIZONTAL_SPEED,
 ): PoseMessage {
   let { x, z } = clampPlayablePosition(reported, bounds);
-  let y = clamp(reported.y, ARENA_LIMITS.minY, maxY);
+  let y = clamp(reported.y, minY, maxY);
 
   if (previous) {
     const seconds = clamp(elapsedSeconds, 0, MAX_ELAPSED_SECONDS);
     const dx = x - previous.x;
     const dz = z - previous.z;
     const horizontal = Math.hypot(dx, dz);
-    const maxHorizontal = MAX_HORIZONTAL_SPEED * seconds;
+    const maxHorizontal = Math.min(MAX_HORIZONTAL_SPEED, speedLimit) * seconds;
     if (horizontal > maxHorizontal) {
       const scale = maxHorizontal / horizontal;
       x = previous.x + dx * scale;

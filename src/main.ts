@@ -1,3 +1,4 @@
+import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../shared/waterMovement.js";
 import * as THREE from "three";
 import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
@@ -180,6 +181,22 @@ const boltScopeOverlay = getElement<HTMLElement>("#bolt-scope");
 const boltScopeZoom = getElement<HTMLElement>("#bolt-scope-zoom");
 const boltScopes = { factory: new BoltActionScope("factory"), "long-range": new BoltActionScope("long-range") };
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
+const water = new WaterContact();
+const cameraWater = new WaterContact();
+let waterSeconds = 0;
+let serverSwimY: number | undefined;
+function swimInput(): SwimInput {
+  if (!pointerLocked || artilleryView.owner) return 0;
+  if (browserInput.keys.has(CONTROL_CODES.jump)) return 1;
+  return browserInput.keys.has(CONTROL_CODES.crouchLeft) || browserInput.keys.has(CONTROL_CODES.crouchRight) ? -1 : 0;
+}
+
+function resetWater(): void {
+  waterSeconds = 0;
+  serverSwimY = undefined;
+  water.swimming = water.wet = false;
+}
+
 let network: NetworkPort | undefined;
 const clientIncarnation = crypto.getRandomValues(new Uint32Array(4)).join("-");
 const soldierClassSelection = new SoldierClassSelection(
@@ -331,6 +348,7 @@ network = serverUrl
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
+          resetWater();
           const worldWasLoading = sessionWorldLoad.status === "loading";
           sessionWorldLoad.invalidate();
           if (worldWasLoading) {
@@ -889,6 +907,12 @@ network = serverUrl
           downedPresentation.hideStatus();
         }
         updateHud();
+      },
+      onWaterState: (seconds, y, swimming) => {
+        if (!runtimeMapDefinition?.waterBodies?.length) return;
+        const error = seconds - waterSeconds;
+        waterSeconds += Math.abs(error) > 0.3 ? error : error * 0.18;
+        serverSwimY = swimming ? y : undefined;
       },
       onHqLadderPose: ({ x, y, z, mounted }) => {
         if (!gameplayReady() || playerHealth.dead || network?.localState.downed) return;
@@ -2097,6 +2121,8 @@ function clearRuntimeMap(): void {
   runtimeMapBrickRenderer?.dispose();
   runtimeMapBrickRenderer = undefined;
   clearRuntimeMapInspection();
+  resetWater();
+  renderer.domElement.style.filter = "";
   runtimeMapScene?.dispose();
   runtimeMapScene = undefined;
   runtimeMapWorld = undefined;
@@ -3088,6 +3114,8 @@ function beginLocalDownedPresentation(): void {
 }
 
 function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
+  serverSwimY = undefined;
+  water.swimming = false;
   hqLadderState = "free";
   damageIndicator.clear();
   removeRagdoll(LOCAL_RAGDOLL_ID);
@@ -3140,18 +3168,21 @@ function updatePlayer(delta: number) {
   const side = sideInput / inputLength;
 
   const moving = !artilleryView.aiming && (forwardInput !== 0 || sideInput !== 0);
+  const wasSwimming = water.swimming;
+  water.sample(runtimeMapDefinition, player.position, waterSeconds);
+  if (wasSwimming !== water.swimming) player.verticalVelocity = 0;
   const crouchRequested =
     artilleryView.aiming ||
     browserInput.keys.has(CONTROL_CODES.crouchLeft) ||
     browserInput.keys.has(CONTROL_CODES.crouchRight);
   if (!physicsPlayer) throw new Error("Physics player is not initialized");
-  player.isCrouching = crouchRequested || !physicsPlayer.canStand(TUNING.player.standingHeight);
+  player.isCrouching = (crouchRequested && !water.swimming) || !physicsPlayer.canStand(TUNING.player.standingHeight);
   const playerHeight = player.isCrouching
     ? TUNING.player.crouchHeight
     : TUNING.player.standingHeight;
-  const speed = player.isCrouching
+  const speed = water.swimming ? WATER_MOVEMENT.swimSpeed : player.isCrouching
     ? TUNING.player.crouchSpeed
-    : browserInput.keys.has(CONTROL_CODES.sprintLeft) ||
+    : water.wet ? WATER_MOVEMENT.wadeSpeed : browserInput.keys.has(CONTROL_CODES.sprintLeft) ||
       browserInput.keys.has(CONTROL_CODES.sprintRight)
       ? TUNING.player.sprintSpeed
       : TUNING.player.walkSpeed;
@@ -3162,11 +3193,20 @@ function updatePlayer(delta: number) {
   const desiredZ =
     (-Math.cos(player.yaw) * forward + Math.sin(player.yaw) * side) *
     (moving ? speed : 0);
-  const response = Math.min(1, delta * TUNING.player.acceleration);
+  const response = Math.min(1, delta * (water.swimming ? WATER_MOVEMENT.acceleration : TUNING.player.acceleration));
   if (artilleryView.aiming) player.velocity.set(0, 0, 0);
   player.velocity.x += (desiredX - player.velocity.x) * response;
   player.velocity.z += (desiredZ - player.velocity.z) * response;
-  player.verticalVelocity -= TUNING.player.gravity * delta;
+  if (water.swimming) {
+    const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
+    if (horizontalSpeed > speed) player.velocity.multiplyScalar(speed / horizontalSpeed);
+    player.verticalVelocity = water.velocity(player.position.y, player.verticalVelocity, swimInput(), delta);
+    if (serverSwimY !== undefined) {
+      const error = serverSwimY - player.position.y;
+      player.verticalVelocity = THREE.MathUtils.clamp(player.verticalVelocity + error * 2,
+        -WATER_MOVEMENT.dive, WATER_MOVEMENT.rise);
+    }
+  } else player.verticalVelocity -= TUNING.player.gravity * delta;
   const desired = { x: player.velocity.x * delta, z: player.velocity.z * delta };
   const id = network?.localId;
   const { x, y, z } = player.position;
@@ -3183,7 +3223,7 @@ function updatePlayer(delta: number) {
     playerHeight,
   );
   player.position.set(movement.feet.x, movement.feet.y, movement.feet.z);
-  player.grounded = movement.grounded;
+  player.grounded = !water.swimming && movement.grounded;
   if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
 
 }
@@ -4106,7 +4146,7 @@ browserInput = new BrowserInputAdapter(
     worldInspector.setHeld(true);
   } else if (event.code === CONTROL_CODES.jump && hqLadderState !== "free") {
     hqLadderState = "releasing";
-  } else if (event.code === CONTROL_CODES.jump && player.grounded) {
+  } else if (event.code === CONTROL_CODES.jump && !water.swimming && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
   } else if (event.code === CONTROL_CODES.interact && network?.status === "online") {
@@ -4215,6 +4255,7 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  if (runtimeMapDefinition?.waterBodies?.length) waterSeconds += delta;
   const fractureImpactWaitMs = Math.max(RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS, netConditions.latencyMs + netConditions.jitterMs + 50);
   runtimeMapFractureClient?.flushExpired(now, fractureImpactWaitMs);
   const victory = sessionMenu.baseVictory;
@@ -4279,6 +4320,7 @@ function animate(now: number) {
     verticalVelocity: player.verticalVelocity,
     aiming: aimHeld && !isHoldingObject(),
     equippedWeapon: localWeaponSlot(),
+    swimInput: water.swimming ? swimInput() : undefined,
     hqLadder: hqLadderIntent(),
   });
   if (physicsSandbox && gameplayReady()) {
@@ -4435,6 +4477,14 @@ function animate(now: number) {
   fieldToolVisuals.showPreview(fieldToolPreview && preview ? { kind: fieldToolPreview, point: preview.point, yaw: player.yaw,
     valid: !preview.reason, heldOwner: artilleryView.moving ? artilleryView.owner : undefined } : undefined);
   spotMarkers.update(now);
+  if (runtimeMapDefinition?.waterBodies?.length) {
+    const speed = Math.hypot(player.velocity.x, player.velocity.z);
+    runtimeMapScene?.updateWater(waterSeconds, player.position,
+      water.wet && !playerHealth.dead ? Math.min(1, speed / WATER_MOVEMENT.swimSpeed) : 0);
+    cameraWater.sample(runtimeMapDefinition, camera.position, waterSeconds);
+    renderer.domElement.style.filter = !victoryShot && cameraWater.submerged(camera.position.y)
+      ? "brightness(0.78) sepia(0.32) hue-rotate(135deg) saturate(1.4)" : "";
+  }
   if (victoryShot) {
     victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect);
     victoryCamera.render(scene, renderer);

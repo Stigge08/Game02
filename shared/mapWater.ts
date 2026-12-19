@@ -24,6 +24,7 @@ export type MapWaterBody = Readonly<{
   id: string;
   name?: string;
   kind: MapWaterKind;
+  appearance?: "alpine" | "lagoon" | "marsh";
   /** Mean surface elevation in world-space metres. */
   surfaceY: number;
   /** Ordered X/Z polygon vertices. The first vertex is not repeated at the end. */
@@ -72,7 +73,7 @@ function validatePolygon(polygon: unknown, bodyIndex: number): asserts polygon i
       throw new Error("Water body " + bodyIndex + " contains duplicate or near-duplicate adjacent vertices.");
     }
   }
-  if (Math.abs(twiceArea) < 1e-4) throw new Error("Water body " + bodyIndex + " polygon has no usable area.");
+
   for (let i = 0; i < points.length; i++) {
     const iNext = (i + 1) % points.length;
     for (let j = i + 1; j < points.length; j++) {
@@ -83,6 +84,7 @@ function validatePolygon(polygon: unknown, bodyIndex: number): asserts polygon i
       }
     }
   }
+  if (Math.abs(twiceArea) < 1e-4) throw new Error("Water body " + bodyIndex + " polygon has no usable area.");
 }
 
 export function validateMapWaterBodies(value: unknown): readonly MapWaterBody[] {
@@ -105,6 +107,10 @@ export function validateMapWaterBodies(value: unknown): readonly MapWaterBody[] 
     if (body.name !== undefined && (typeof body.name !== "string" || !body.name.trim() || body.name.length > 96)) {
       throw new Error("Water body " + index + " has an invalid name.");
     }
+    const appearance = body.appearance;
+    if (appearance !== undefined && appearance !== "alpine" && appearance !== "lagoon" && appearance !== "marsh") {
+      throw new Error("Invalid water appearance.");
+    }
     validatePolygon(body.polygon, index);
     if (!Array.isArray(body.waves) || body.waves.length > MAP_WATER_LIMITS.maxWaveComponents) {
       throw new Error("Water body " + index + " has invalid wave settings.");
@@ -123,11 +129,12 @@ export function validateMapWaterBodies(value: unknown): readonly MapWaterBody[] 
         throw new Error("Water body " + index + " wave " + waveIndex + " has invalid parameters.");
       }
       const length = Math.hypot(wave.direction[0] as number, wave.direction[1] as number);
+      if (!Number.isFinite(length)) throw new Error("Invalid wave direction.");
       return { direction: [(wave.direction[0] as number) / length, (wave.direction[1] as number) / length],
         amplitude: wave.amplitude, wavelength: wave.wavelength, speed: wave.speed };
     });
     return { id: body.id, ...(typeof body.name === "string" ? { name: body.name } : {}),
-      kind: body.kind, surfaceY: body.surfaceY,
+      ...(appearance ? { appearance } : {}), kind: body.kind, surfaceY: body.surfaceY,
       polygon: (body.polygon as readonly (readonly [number, number])[]).map((point) => [point[0], point[1]] as const), waves };
   });
   return bodies;
@@ -138,7 +145,9 @@ export function waterBodyContainsPoint(body: MapWaterBody, x: number, z: number)
   const polygon = body.polygon;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i], b = polygon[j];
-    if (onSegment(a, b, [x, z])) return true;
+    if (Math.abs((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) < 1e-8 &&
+        x >= Math.min(a[0], b[0]) - 1e-8 && x <= Math.max(a[0], b[0]) + 1e-8 &&
+        z >= Math.min(a[1], b[1]) - 1e-8 && z <= Math.max(a[1], b[1]) + 1e-8) return true;
     if ((a[1] > z) !== (b[1] > z) &&
         x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
   }
@@ -160,7 +169,7 @@ export function findWaterBodyAtPoint(
   bodies: readonly MapWaterBody[], x: number, z: number,
 ): MapWaterBody | undefined {
   // Validation preserves author order; the first containing body is the stable tie-break.
-  return bodies.find((body) => waterBodyContainsPoint(body, x, z));
+  for (const body of bodies) if (waterBodyContainsPoint(body, x, z)) return body;
 }
 
 export function sampleWaterDepth(

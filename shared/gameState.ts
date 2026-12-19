@@ -14,6 +14,7 @@ export const PlayerState = schema({
   yaw: t.number().default(0),
   pitch: t.number().default(0),
   crouching: t.boolean().default(false),
+  swimming: t.boolean().default(false),
   grounded: t.boolean().default(true),
   verticalVelocity: t.number().default(0),
   aiming: t.boolean().default(false),
@@ -146,6 +147,7 @@ export const RubbleNetState = schema({
 });
 
 export const GameState = schema({
+  waterTimeMs: t.number().default(0),
   round: schema({
     active: t.boolean().default(false),
     owner: t.uint8().default(0),

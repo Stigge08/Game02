@@ -87,7 +87,22 @@ describe("runtime map scene", () => {
 
     const scene = new THREE.Scene();
     const built = await buildRuntimeMapScene(runtime, scene, {} as GLTFLoader);
-    expect(scene.getObjectByName("water-lake-test")).toBeDefined();
+    const water = scene.getObjectByName("water-lake-test") as typeof standalone;
+    expect(water.geometry.getAttribute("position").count).toBeGreaterThan(4);
+    expect(water.geometry.getIndex()!.count).toBeLessThanOrEqual(8192 * 3);
+    built.updateWater(8.5, new THREE.Vector3(1, 0, 3), 0.6);
+    expect(water.material.uniforms.uTime.value).toBe(8.5);
+    expect(water.material.uniforms.uWake.value.toArray()).toEqual([1, 3, 0.6, 0]);
+    const shore = createWaterSurfaceMesh(runtime.waterBodies![0], {
+      originX: -8, originZ: -8, width: 16, depth: 16, resolutionX: 2, resolutionZ: 2,
+      heights: [0, 2, 0, 2], materialId: "grass",
+    });
+    const bed = shore.geometry.getAttribute("bedY");
+    expect(bed.getX(0)).toBe(0);
+    expect(bed.getX(1)).toBe(2);
+    expect(Array.from(bed.array)).toContain(1);
+    shore.geometry.dispose();
+    shore.material.dispose();
     built.dispose();
     expect(scene.getObjectByName("water-lake-test")).toBeUndefined();
   });

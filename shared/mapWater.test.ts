@@ -50,3 +50,41 @@ describe("map water data and sampling", () => {
     expect(sampleWaterDepth(body, 20, 0, terrain)).toBeUndefined();
   });
 });
+
+import { WaterContact, WATER_MOVEMENT } from "./waterMovement.js";
+import { isPoseMessage } from "./protocol.js";
+
+it("wades, floats, dives, surfaces and clears contact on dry maps", () => {
+  const contact = new WaterContact();
+  const feet = { x: 0, y: 0, z: 0 };
+  const map = { waterBodies: validateMapWaterBodies([{ ...lake, waves: [] }]) };
+  const dt = 1 / 30;
+  let speed = 0;
+  function advance(input: -1 | 0 | 1) {
+    for (let frame = 0; frame < 90; frame++) {
+      contact.sample(map, feet, frame * dt);
+      speed = contact.velocity(feet.y, speed, input, dt);
+      expect(speed).toBeGreaterThanOrEqual(-WATER_MOVEMENT.dive);
+      expect(speed).toBeLessThanOrEqual(WATER_MOVEMENT.rise);
+      feet.y += speed * dt;
+    }
+  }
+  advance(0);
+  expect(contact.swimming).toBe(true);
+  expect(feet.y).toBeCloseTo(3 - WATER_MOVEMENT.floatDraft, 2);
+  advance(-1);
+  expect(feet.y).toBeCloseTo(WATER_MOVEMENT.bottomGap, 2);
+  expect(contact.submerged(feet.y + 1.72)).toBe(true);
+  advance(1);
+  expect(contact.submerged(feet.y + 1.72)).toBe(false);
+  contact.sample({ ...map, terrain: createFlatMapTerrain(
+    { originX: -10, originZ: -10, width: 20, depth: 20 }, { elevation: 2.4 }) }, { ...feet, y: 2.4 }, 0);
+  expect(contact.wet).toBe(true);
+  expect(contact.swimming).toBe(false);
+  contact.sample(map, { ...feet, x: 11 }, 0);
+  expect(contact.wet).toBe(false);
+  contact.sample(undefined, feet, 0);
+  expect(contact.swimming).toBe(false);
+  expect(isPoseMessage({ ...feet, yaw: 0, pitch: 0, swimInput: 42 })).toBe(false);
+  expect(() => validateMapWaterBodies([{ ...lake, appearance: "other" }])).toThrow(/appearance/);
+});

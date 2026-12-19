@@ -38,6 +38,13 @@ it("loads compatible modes, skips bad or duplicate files, and versions maps by c
     const file = new URL("01-valid.json", folder);
     writeFileSync(file, JSON.stringify(authored, null, 2));
     expect(loadOfficialMaps(folder)[0].roomKey).toBe(entry.roomKey);
+    const wet = { ...authored, waterBodies: [{ id: "lake", kind: "lake", surfaceY: 3, waves: [],
+      polygon: [[-5, -5], [5, -5], [5, 5], [-5, 5]] }] };
+    writeFileSync(file, JSON.stringify(wet));
+    const [waterEntry] = loadOfficialMaps(folder);
+    expect(waterEntry.map.waterBodies).toEqual(wet.waterBodies);
+    expect(waterEntry.map).toEqual(convertCustomMapToRuntime(parseCustomMap(wet), "training-range"));
+    expect(waterEntry.roomKey).not.toBe(entry.roomKey);
     writeFileSync(file, JSON.stringify({ ...authored, name: "New revision" }));
     expect(loadOfficialMaps(folder)[0].roomKey).not.toBe(entry.roomKey);
   } finally {
