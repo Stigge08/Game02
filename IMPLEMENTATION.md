@@ -1314,3 +1314,14 @@ Started the first water milestone on `feature/procedural-map-generation`.
 - Added parser, runtime conversion and renderer lifecycle tests.
 
 **Verification status:** changes were written through GitHub repository operations. The repository test suite, TypeScript checks, production build and in-game visual/multiplayer checks have not been run in this session. Map Editor authoring UI, terrain-aware shoreline effects and swimming/gameplay authority remain outstanding.
+
+
+
+## 2026-12-19 — Water shader follows authored wave profile
+
+- Replaced the renderer's unrelated hard-coded vertex-wave parameters with the validated water body's authored wave directions, amplitudes, wavelengths and speeds.
+- The shader supports the same bounded maximum of four wave components as the shared water contract; unused slots are zeroed. This aligns visible low-frequency displacement with the deterministic wave profile used by shared sampling.
+- Extended the runtime water renderer test to assert the authored wave vector and speed are passed to shader uniforms.
+- Updated the water milestone plan with this implementation slice.
+
+**Verification status:** no Vitest, TypeScript check or production build was run. The test is added but not verified. Shader compilation and visual behaviour still require a browser run. Map Editor authoring, terrain-aware shoreline rendering and server-authoritative swimming remain outstanding.
