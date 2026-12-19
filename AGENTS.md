@@ -21,6 +21,7 @@ This file is the required entry point for every AI-assisted change.
 - Keep online gameplay outcomes server-authoritative. Treat client requests as untrusted.
 - Keep `shared/` cross-runtime and free of DOM, Three.js, Rapier and Colyseus-specific types.
 - Reuse canonical gameplay tuning/configuration. Do not scatter duplicate constants.
+- The repository owner (@Stigge08) owns [player combat tuning](shared/playerCombatTuning.ts). Agents must ask for and receive explicit owner approval before changing weapon tuning values, including player weapons and explosives. Moving existing values without changing gameplay does not require separate approval.
 - Verify Rapier behavior against the official documentation and installed TypeScript declarations before physics changes.
 - Do not claim tests, builds, browser playtests or features passed unless actually verified.
 - The user normally performs gameplay/browser/two-client playtests. Ask for explicit approval before an agent runs those high-cost playtests.
