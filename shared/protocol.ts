@@ -167,8 +167,11 @@ export type ShotMessage = {
 };
 
 export type WeaponEffectMessage =
+  | { kind: "surface-impact"; shooterId: string; point: ShotMessage["origin"]; direction: ShotMessage["direction"];
+      material: import("./groundImpact.js").ImpactMaterial; damage: number }
   | { kind: "firearm-launch"; id: string; shooterId: string; slot: 0 | 1; launch: import("./firearmBallistics.js").BulletLaunch }
   | { kind: "firearm"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"]; bulletId: string; flightTime: number }
+  | { kind: "water-entry"; shooterId: string; point: ShotMessage["origin"]; strength: number | "launcher" }
   | { kind: "sentry-bullet" | "sentry-shell"; shooterId: string; origin: ShotMessage["origin"]; end: ShotMessage["origin"] }
   | { kind: "launcher" | "punch"; shooterId: string }
   | { kind: "firearm-impact"; shooterId: string; target: string; origin: ShotMessage["origin"]; point: ShotMessage["origin"]; direction: ShotMessage["direction"] }

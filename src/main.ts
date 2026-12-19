@@ -15,6 +15,7 @@ import { SupplyPackVisuals } from "./adapters/rendering/three/supplyPackVisuals"
 import { createSupplyStationDetails } from "./adapters/rendering/three/supplyStationModel";
 import { SupplyTransferEffects } from "./adapters/rendering/three/supplyTransferEffects";
 import { ExplosionEffects } from "./adapters/rendering/three/explosionEffects";
+import { SurfaceImpacts } from "./adapters/rendering/three/surfaceImpacts";
 import { FireEffect } from "./adapters/rendering/three/fireEffect";
 import type { MedicalKitSnapshot } from "./game/medicalKitPhysics";
 import { MEDICAL_KIT, type MedicalKitFeedback } from "../shared/medicalKit";
@@ -463,6 +464,7 @@ network = serverUrl
         punchAt = undefined;
         supplyTransfers.clear();
         explosionEffects.clear();
+        impacts.clear();
         lifecycleCamera.end();
         removeRagdoll(LOCAL_RAGDOLL_ID);
         for (const id of serverRagdolls) removeRagdoll(id);
@@ -633,6 +635,10 @@ network = serverUrl
         remotePlayers?.setDowned(id, downed);
       },
       onWeaponEffect: (effect) => {
+        if (effect.kind === "water-entry") {
+          impacts.entry(effect.point, effect.strength);
+          return;
+        }
         if (effect.kind === "helmet-knockoff") {
           detachedHelmets.push({
             lifetime: 3,
@@ -859,6 +865,7 @@ network = serverUrl
       },
       onExplosion: (position) => {
         explosionEffects.play(position);
+        impacts.explosion(runtimeMapDefinition, position, waterSeconds);
         pushCosmeticsFromBlast(position, position.impulseMultiplier ?? 1);
       },
       onExplosiveRejected: (reason) => setToast(reason),
@@ -1739,6 +1746,8 @@ const medicalKitVisuals = new SupplyPackVisuals(scene, shotBlockers, "medical", 
 const ammoCrateVisuals = new SupplyPackVisuals(scene, shotBlockers, "ammo", packActorId, () => syncWeaponPresentation());
 const supplyTransfers = new SupplyTransferEffects(scene);
 const explosionEffects = new ExplosionEffects(scene);
+const impacts = new SurfaceImpacts(scene);
+void impacts.load().catch(error => console.warn("Water impact assets unavailable", error));
 const muzzleEffects = new MuzzleEffects(scene);
 const supplyRecipient = new THREE.Vector3();
 const sentryClient = new SentryClient(playerInteractionCamera, scene, {
@@ -2170,6 +2179,7 @@ function clearRuntimeMap(): void {
   runtimeMapScene = undefined;
   runtimeMapWorld = undefined;
   runtimeMapDefinition = undefined;
+  impacts.clear();
   for (let index = shotBlockers.length - 1; index >= 0; index--) {
     if (runtimeMapMeshes.has(shotBlockers[index])) shotBlockers.splice(index, 1);
   }
@@ -3709,6 +3719,7 @@ function reviveTarget(target: TargetState) {
 
 function updateTransientEffects(delta: number) {
   explosionEffects.update(delta);
+  impacts.update(delta);
   firearmFlight.step(delta);
   for (let i = detachedHelmets.length - 1; i >= 0; i--) {
     const entry = detachedHelmets[i];

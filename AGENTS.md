@@ -30,7 +30,7 @@ This file is the required entry point for every AI-assisted change.
 
 ## Credit budget
 
-- **Estimate first.** Classify every request before starting work:
+- **Estimate first.** Classify every request before starting work and ask if changeing the model is wanted if the wrong model is choosen:
   - **Small** — a few files, focused tests. Just do it.
   - **Medium** — several files or a new feature slice. Say so in one line, then continue.
   - **Large** — many files, a branch or milestone check, browser/two-client checks, benchmarks, a broad refactor or long research. Warn the owner with the size, what drives the AI Usage and a cheaper alternative if one exists, then wait for a go-ahead.

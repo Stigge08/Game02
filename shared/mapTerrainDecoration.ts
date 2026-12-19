@@ -46,7 +46,7 @@ function randomGenerator(seed: number): () => number {
   };
 }
 
-function materialWeightAt(terrain: MapTerrainData, x: number, z: number, materialId: MapTerrainData["materialId"]): number {
+export function materialWeightAt(terrain: MapTerrainData, x: number, z: number, materialId: MapTerrainData["materialId"]): number {
   const channel = MAP_TERRAIN_MATERIALS.indexOf(materialId);
   if (!terrain.materialWeights) return terrain.materialId === materialId ? 1 : 0;
   const gx = Math.max(0, Math.min(terrain.resolutionX - 1, (x - terrain.originX) / terrain.width * (terrain.resolutionX - 1)));

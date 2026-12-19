@@ -103,6 +103,7 @@ import { AmmoCratePhysics } from "../../src/game/ammoCratePhysics.js";
 import { SentryPhysics } from "../../src/game/sentryPhysics.js";
 import { SentryProjectiles } from "./sentryProjectiles.js";
 import { FirearmProjectiles } from "./firearmProjectiles.js";
+import { waterContact } from "../../shared/waterContact.js";
 import { launcherRoundSnapshot } from "./projectilePresentation.js";
 import { SENTRY, sentryVariantForTool, type SentryFeedback, type SentryResult } from "../../shared/sentry.js";
 import { needsAmmunition, refillAmmunition, stationSupplyPoint, STICKY_BOMB_CAPACITY, type AmmoSupplyMessage, type ResupplyStation } from "../../shared/ammoCrate.js";
@@ -2056,14 +2057,28 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.damageRubble(rubbleHits, boxes);
   }
 
+  private waterEntry(from: Vec3, to: Vec3, shooterId: string, strength: number | "launcher"): boolean {
+    const point = waterContact(this.runtimeMapDefinition, from, to, this.state.waterTimeMs / 1000);
+    if (!point) return false;
+    this.broadcast(MESSAGES.weaponEffect, { kind: "water-entry", shooterId, point, strength } satisfies WeaponEffectMessage);
+    return true;
+  }
+
   private stepFirearmProjectiles(delta: number): void {
     this.firearmProjectiles.step(delta, (bullet, origin, direction, reach, finish) => {
       const ground = direction.y < 0 && origin.y >= 0 ? -origin.y / direction.y : Infinity;
       const floorHit = ground <= reach &&
         Math.abs(origin.x + direction.x * ground) <= GROUND_HALF_EXTENT &&
         Math.abs(origin.z + direction.z * ground) <= GROUND_HALF_EXTENT;
-      const result = this.resolveFirearmRay(origin, direction, floorHit ? ground : reach, bullet, bullet.shooterId,
-        this.clients.find(client => client.sessionId === bullet.shooterId), undefined, finish);
+      let travel = floorHit ? ground : reach;
+      const result = this.resolveFirearmRay(origin, direction, travel, bullet, bullet.shooterId,
+        this.clients.find(client => client.sessionId === bullet.shooterId), undefined, distance => {
+          travel = distance;
+          finish(distance);
+        });
+      if (!bullet.splashed && this.runtimeMapDefinition?.waterBodies?.length) {
+        bullet.splashed = this.waterEntry(origin, rayPoint(origin, direction, travel), bullet.shooterId, bullet.damage);
+      }
       if (floorHit && !result.hit) finish(ground);
     }, (bullet, end, flightTime) => this.broadcast(MESSAGES.weaponEffect, {
       kind: "firearm", shooterId: bullet.shooterId, origin: bullet.launch.origin, end, bulletId: bullet.id, flightTime,
@@ -2083,6 +2098,9 @@ export class GameRoom extends Room<{ state: GameState }> {
         { x: Math.sin(player.yaw) * horizontal, y: Math.sin(player.pitch), z: -Math.cos(player.yaw) * horizontal });
     }
     for (const target of this.sim.targets) boxes.setTarget(target.def.id, target.x, target.z, target.alive);
+    if (this.runtimeMapDefinition?.waterBodies?.length) {
+      boxes.enteredWater ??= (from, to, owner) => this.waterEntry(from, to, owner, "launcher");
+    }
     boxes.step(delta, ({ targetId, damage, credit, boxId }) => {
       const result = this.sim.damage(targetId, damage);
       if (result?.killed) {

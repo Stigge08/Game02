@@ -284,6 +284,23 @@ describe("server box simulation", () => {
     expect(barrelBlastSpeed).toBeCloseTo(normalBlastSpeed * EXPLOSIVE_BARREL.blastImpulseMultiplier, 4);
   });
 
+  it("reports launcher entry once before detonation", async () => {
+    const sim = await BoxSim.create();
+    try {
+      const events: string[] = [];
+      sim.enteredWater = (from, to) => {
+        if (from.y > 3 && to.y <= 3) events.push("entry");
+        return events.length > 0;
+      };
+      expect(sim.launchExplosive("p", "impactGrenade",
+        { x: 0, y: 6, z: 2 }, { x: 0, y: -1, z: 0 })).toBe(true);
+      for (let i = 0; i < 90; i++) sim.step(STEP, () => {}, () => events.push("blast"));
+      expect(events).toEqual(["entry", "blast"]);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it("blocks blasts and launcher rounds at the intact test structure", async () => {
     const sim = await BoxSim.create();
     try {
