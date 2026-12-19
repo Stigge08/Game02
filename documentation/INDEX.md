@@ -39,6 +39,8 @@ Use this page to find the one document that owns a topic. Read only the document
 
 ## Developer tooling
 
+- [Performance benchmark](plans/performance-benchmark.md) — local and CI progressive load playtest, metrics, and limitations.
+
 - [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering.
 - [Full-screen Map Editor plan](plans/fullscreen-map-editor.md) — local custom-map authoring, asset placement and the versioned map-file contract.
 - [Editable Heightmap Terrain plan](plans/editable-heightmap-terrain.md) — saved terrain data, Map Editor sculpting, client rendering, server-authoritative Rapier collision and procedural terrain.

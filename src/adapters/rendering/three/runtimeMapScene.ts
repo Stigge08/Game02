@@ -242,12 +242,17 @@ export async function buildRuntimeMapScene(
     }
 
     // Load authored GLB visuals first so structural profiles can bind to their named Blender meshes.
+    const assetScenes = new Map<string, THREE.Group>();
     for (const entity of map.entities) {
       if (entity.kind !== "asset") continue;
       const asset = ASSET_CATALOG.find((item) => item.id === entity.assetId);
       if (!asset?.url) throw new Error("Runtime map asset is unavailable: " + entity.assetId);
-      const gltf = await loader.loadAsync(asset.url);
-      const root = gltf.scene.clone(true);
+      let assetScene = assetScenes.get(asset.url);
+      if (!assetScene) {
+        assetScene = (await loader.loadAsync(asset.url)).scene;
+        assetScenes.set(asset.url, assetScene);
+      }
+      const root = assetScene.clone(true);
       root.name = "runtime-asset-" + entity.id;
       root.userData.runtimeEntityId = entity.id;
       root.userData.runtimeEntityKind = "asset";

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEmptyMap, createStructureGroupData, type MapObjectData } from "../../../presentation/mapEditorData.js";
 import { convertCustomMapToRuntime } from "../../runtimeMapConversion.js";
 import { buildRuntimeMapScene, createRuntimeTerrainMesh } from "./runtimeMapScene.js";
@@ -146,8 +146,10 @@ describe("runtime map scene", () => {
       }
       authored.add(mesh);
     }
-    const loader = { loadAsync: async () => ({ scene: authored }) } as unknown as GLTFLoader;
+    const loadAsync = vi.fn(async () => ({ scene: authored }));
+    const loader = { loadAsync } as unknown as GLTFLoader;
     const built = await buildRuntimeMapScene(runtime, scene, loader);
+    expect(loadAsync).toHaveBeenCalledTimes(1);
     const ground = scene.getObjectByName("runtime-map-ground") as THREE.Mesh;
     expect(ground).toBeDefined();
     ground.geometry.computeBoundingBox();
@@ -177,6 +179,7 @@ describe("runtime map scene", () => {
     const firstId = [...components.keys()][0];
     built.setStructuralComponentVisible("blue-building", firstId, false);
     expect(components.get(firstId)!.visible).toBe(false);
+    expect(built.structuralComponents.get("red-building")!.get(firstId)!.visible).toBe(true);
     built.dispose();
     expect(scene.children).toHaveLength(0);
   });
