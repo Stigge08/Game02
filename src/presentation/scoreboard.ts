@@ -83,6 +83,8 @@ export function buildScoreboardModel(
   }));
 
   if (mode === "training") {
+    const bots = rows.filter(row => row.bot).length;
+    const humans = rows.length - bots;
     const groups: ScoreboardModel["groups"] = [
       { id: "blue", label: "Blue team", rows: rows.filter(row => row.team === 1) },
       { id: "red", label: "Red team", rows: rows.filter(row => row.team === 2) },
@@ -90,7 +92,7 @@ export function buildScoreboardModel(
     ];
     return {
       title: "TRAINING RANGE",
-      summary: `LIVE SANDBOX · SESSION STATS · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
+      summary: `LIVE SANDBOX · SESSION STATS · ${humans} HUMAN ${humans === 1 ? "PLAYER" : "PLAYERS"} · ${bots} ${bots === 1 ? "BOT" : "BOTS"}`,
       groups: rows.length ? groups.filter(group => group.rows.length > 0) : [groups[2]],
       note: "A down counts as a kill. A revive removes 25% of that kill’s points. Deaths count on bleed-out or early respawn.",
     };

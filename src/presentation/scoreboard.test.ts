@@ -44,7 +44,9 @@ describe("match scoreboard model", () => {
       ["blue", [blue.id]], ["red", [red.id]], ["range", ["guest"]],
     ]);
     expect(model.groups.every(group => group.score === undefined)).toBe(true);
-    expect(model.summary).toContain("LIVE SANDBOX");
+    expect(model.summary).toContain("2 HUMAN PLAYERS · 1 BOT");
+    expect(buildScoreboardModel({ ...source, players: [blue] }, "training", blue.id).summary)
+      .toContain("1 HUMAN PLAYER · 0 BOTS");
     expect(build(1).groups.map(group => [group.id, group.rows.length])).toEqual([["blue", 2], ["red", 1]]);
   });
 
