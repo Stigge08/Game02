@@ -110,6 +110,10 @@ button {
   width: 0;
   height: 0;
 }
+.kill-feed { position: absolute; top: 72px; right: 18px; z-index: 20; width: min(390px, 42vw); display: grid; gap: 5px; pointer-events: none; }
+.kill-feed-entry { background: rgba(8,14,16,.82); border-right: 2px solid #9db1ad; padding: 6px 9px; color: #e6efeb; font: 11px/1.2 var(--mono); text-align: right; animation: kill-feed-in .16s ease-out; }
+.kill-feed-entry .killer { color: #63b8ff; } .kill-feed-entry .victim { color: #ff7770; } .kill-feed-entry.self .killer { color: #ffd166; }
+@keyframes kill-feed-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
 
 .damage-indicator::before {
   content: "";

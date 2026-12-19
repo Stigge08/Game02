@@ -200,6 +200,24 @@ function resetWater(): void {
 }
 
 let network: NetworkPort | undefined;
+const killFeed = getElement<HTMLElement>("#kill-feed");
+const killFeedEntries: HTMLElement[] = [];
+function showKillFeed(message: { victim: string; killer: string; weapon?: string; revived?: boolean }): void {
+  const players = network?.getScoreboardSnapshot()?.players ?? [];
+  const label = (id: string) => players.find((player) => player.id === id)?.bot ? `BOT ${id.slice(0, 5)}` :
+    (id === network?.localId ? "YOU" : id.slice(0, 8));
+  const killer = label(message.killer), victim = label(message.victim);
+  const entry = document.createElement("div");
+  entry.className = `kill-feed-entry${message.killer === message.victim ? " self" : ""}`;
+  entry.innerHTML = message.revived
+    ? `<span class="victim">${victim}</span> was revived by <span class="killer">${killer}</span>`
+    : message.killer === message.victim
+    ? `<span class="killer">${killer}</span> committed suicide${message.weapon ? ` with ${message.weapon.toLowerCase()}` : ""}`
+    : `<span class="killer">${killer}</span> killed <span class="victim">${victim}</span>${message.weapon ? ` with ${message.weapon.toLowerCase()}` : ""}`;
+  killFeed.prepend(entry); killFeedEntries.unshift(entry);
+  while (killFeedEntries.length > 4) killFeedEntries.pop()?.remove();
+  window.setTimeout(() => { entry.remove(); const index = killFeedEntries.indexOf(entry); if (index >= 0) killFeedEntries.splice(index, 1); }, 5000);
+}
 const clientIncarnation = crypto.getRandomValues(new Uint32Array(4)).join("-");
 const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
@@ -961,6 +979,8 @@ network = serverUrl
         }
       },
       onDowned: (message) => {
+        // A down is the immediate combat outcome; announce it without waiting for bleed-out.
+        showKillFeed(message);
         if (message.victim === network?.localId) {
           beginLifecycleCamera(message.killer);
           beginLocalDownedPresentation();
@@ -972,6 +992,7 @@ network = serverUrl
         }
       },
       onRevived: (message) => {
+        showKillFeed({ victim: message.victim, killer: message.reviver, revived: true });
         downedRemotePlayers.delete(message.victim);
         remotePlayers?.setDowned(message.victim, false);
         if (message.victim === network?.localId) {

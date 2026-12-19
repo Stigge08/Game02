@@ -210,7 +210,7 @@ export function isShotMessage(message: unknown): message is ShotMessage {
 /** Sent only to the shooter after the server confirms a hit. */
 export type HitMessage = { victim: string; damage: number; health: number; killed: boolean };
 /** Sent to everyone when a player dies. */
-export type DiedMessage = { victim: string; killer: string };
+export type DiedMessage = { victim: string; killer: string; weapon?: string };
 /** Sent to everyone when a player enters the downed state. */
 export type DownedMessage = { victim: string; killer: string; bleedoutSeconds: number };
 /** Sent to everyone when a player is revived. */

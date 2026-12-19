@@ -1348,7 +1348,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.hqClimbers.delete(victim.id);
     this.boxes?.setAlive(victim.id, false);
     this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
-    this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
+    const killer = this.state.players.get(killerId);
+    const selected = killer ? this.selectedWeapon.get(killerId) : undefined;
+    const weapon = selected === undefined || selected < 0 ? undefined
+      : selected === GRENADE_LAUNCHER_INDEX ? "GRENADE LAUNCHER"
+      : selected === STICKY_BOMB_INDEX ? "STICKY BOMB"
+      : (killer ? getWeaponDefinition(selected === 0 ? killer.primaryWeaponId : "sidekick")?.name : undefined);
+    this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId, weapon } satisfies DiedMessage);
     const round = this.state.round.number;
     this.clock.setTimeout(() => {
       if (this.mode !== "base-destruction" || round === this.state.round.number) this.respawn(victim.id);
