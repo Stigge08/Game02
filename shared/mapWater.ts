@@ -128,7 +128,7 @@ export function validateMapWaterBodies(value: unknown): readonly MapWaterBody[] 
     });
     return { id: body.id, ...(typeof body.name === "string" ? { name: body.name } : {}),
       kind: body.kind, surfaceY: body.surfaceY,
-      polygon: (body.polygon as number[][]).map((point) => [point[0], point[1]] as const), waves };
+      polygon: (body.polygon as readonly (readonly [number, number])[]).map((point) => [point[0], point[1]] as const), waves };
   });
   return bodies;
 }
