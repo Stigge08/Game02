@@ -62,3 +62,22 @@ describe("Map Editor authored terrain geometry", () => {
     geometry.dispose();
   });
 });
+
+import { transformWater, waterPreset } from "./waterEditor.js";
+import { validateMapWaterBodies } from "../../shared/mapWater.js";
+import { createEmptyMap, parseCustomMap } from "./mapEditorData.js";
+
+it("round-trips an edited water copy without changing the source polygon", () => {
+  const map = createEmptyMap();
+  const [lake] = validateMapWaterBodies([{ id: "lake", name: "Reed Lake", kind: "lake",
+    polygon: [[-2, -2], [2, -2], [2, 2], [-2, 2]], surfaceY: 2, waves: waterPreset("rough", Math.PI / 2) }]);
+  const copy = { ...lake, id: "pond", kind: "pond" as const, appearance: "marsh" as const,
+    polygon: transformWater(lake, 12, 0, 90) };
+  map.waterBodies = [lake, copy];
+  const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+  expect(saved.waterBodies?.[0].polygon[0]).toEqual([-2, -2]);
+  expect(saved.waterBodies?.[1].polygon[0][0]).toBeCloseTo(14);
+  expect(saved.waterBodies?.[1].appearance).toBe("marsh");
+  expect(saved.waterBodies?.[1].waves).toHaveLength(3);
+  expect(saved.waterBodies?.[1].waves[0].direction[1]).toBeCloseTo(1);
+});

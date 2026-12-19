@@ -3197,9 +3197,11 @@ function updatePlayer(delta: number) {
   if (artilleryView.aiming) player.velocity.set(0, 0, 0);
   player.velocity.x += (desiredX - player.velocity.x) * response;
   player.velocity.z += (desiredZ - player.velocity.z) * response;
-  if (water.swimming) {
+  if (water.wet) {
     const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
     if (horizontalSpeed > speed) player.velocity.multiplyScalar(speed / horizontalSpeed);
+  }
+  if (water.swimming) {
     player.verticalVelocity = water.velocity(player.position.y, player.verticalVelocity, swimInput(), delta);
     if (serverSwimY !== undefined) {
       const error = serverSwimY - player.position.y;

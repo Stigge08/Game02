@@ -1726,10 +1726,12 @@ export class GameRoom extends Room<{ state: GameState }> {
       const x = (bot.move?.x ?? actor.x) - actor.x, z = (bot.move?.z ?? actor.z) - actor.z;
       const length = Math.hypot(x, z);
       const walking = length >= 0.05;
-      const scale = walking ? Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length) : 0;
+      const walkSpeed = PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale;
+      const speed = actor.swimming ? Math.min(walkSpeed, WATER_MOVEMENT.swimSpeed) : walkSpeed;
+      const scale = walking ? Math.min(1, speed * delta / length) : 0;
       const horizontal = separateFromHostiles(actor, { x: x * scale, z: z * scale }, delta, this.state.players.values());
       if (horizontal.x === 0 && horizontal.z === 0 && (this.mode !== "base-destruction" || actor.y <= 0.02)) continue;
-      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta });
+      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: actor.swimming ? 0 : -delta });
       if (!feet) continue;
       Object.assign(actor, feet);
       if (walking && !actor.aiming) {
@@ -1751,7 +1753,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const now = Date.now();
     for (const player of this.state.players.values()) {
       const id = player.id;
-      if (player.bot || !player.alive || player.downed || this.hqClimbers.has(id) || this.fieldTools.operatedBy(id)) {
+      if (!player.alive || player.downed || this.hqClimbers.has(id) || this.fieldTools.operatedBy(id)) {
         player.swimming = false;
         this.swimInputs.delete(id);
         continue;
@@ -1759,7 +1761,10 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.water.sample(map, player, this.state.waterTimeMs / 1000);
       const wasSwimming = player.swimming;
       player.swimming = this.water.swimming;
-      if (!player.swimming) continue;
+      if (!player.swimming) {
+        if (wasSwimming) player.verticalVelocity = 0;
+        continue;
+      }
       const input = now - (this.lastPoseAt.get(id) ?? 0) < 350 ? this.swimInputs.get(id) ?? 0 : 0;
       const speed = this.water.velocity(player.y, wasSwimming ? player.verticalVelocity : 0, input, dt);
       player.grounded = false;
