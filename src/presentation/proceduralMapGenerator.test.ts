@@ -1,3 +1,5 @@
+import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
+import { WaterContact } from "../../shared/waterMovement.js";
 import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
 import { sampleWaterDepth } from "../../shared/mapWater.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
@@ -235,4 +237,45 @@ it.each(["village", "urban", "military"] as const)("exports playable %s streets 
     expect(lanes.some(lane => lane.z > map.bounds.maxX * 0.245 && lane.x > 0)).toBe(settlement !== "urban");
     expect(() => verifyStreets(saved, map.bounds.maxX)).not.toThrow();
   }
+});
+
+it.each(["small", "medium", "large"] as const)("keeps %s river crossings dry on deck and swimmable underneath", size => {
+  const options = settings({ mode: "base-destruction", river: true, size, terrainStyle: "mountainous",
+    plannedPlayers: size === "medium" ? 15 : 8 });
+  const { map } = generateProceduralMap(options, "crossing", assets);
+  const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+  expect(saved.generation?.settings.river).toBe(true);
+  const runtime = convertCustomMapToRuntime(saved, options.mode);
+  const bridges = runtime.entities.filter(e => e.kind === "structure" && e.profileId === "field-bridge");
+  expect(bridges).toHaveLength(2);
+  const water = runtime.waterBodies![0];
+  const contact = new WaterContact();
+  const world = buildRuntimeMapWorld(runtime);
+  for (const bridge of bridges) {
+    if (bridge.kind !== "structure") throw new Error("Missing bridge profile");
+    expect(bridge.team).toBeNull();
+    const [x, y, z] = bridge.transform.position;
+    for (const end of [-12, 12]) expect(sampleMapTerrainHeight(runtime.terrain!, x, z + end)).toBeCloseTo(y);
+    expect(sampleWaterDepth(water, x, z, runtime.terrain)).toBeGreaterThan(2);
+    contact.sample(runtime, { x, y, z }, 0);
+    expect(contact.wet).toBe(false);
+    contact.sample(runtime, { x, y: water.surfaceY - 1.2, z }, 0);
+    expect(contact.swimming).toBe(true);
+    const ids = [...world.componentBrickIds.get(bridge.id)!.values()].flat();
+    for (let dz = -12; dz <= 12; dz += 0.25) {
+      expect(ids.some(id => {
+        const b = world.brickColliders[id];
+        return b.minX <= x && b.maxX >= x && b.minZ <= z + dz && b.maxZ >= z + dz && Math.abs(b.maxY - y) < 0.001;
+      })).toBe(true);
+    }
+    expect(sampleWaterDepth(water, 0, z, runtime.terrain)).toBeCloseTo(0.4);
+  }
+  saved.objects = saved.objects.filter(o => o.assetId !== "field-bridge");
+  expect(() => verifyStreets(saved, map.bounds.maxX)).toThrow(/bridge/);
+});
+
+it("keeps bridges out of ordinary building lots and rejects conflicting waters", () => {
+  expect(generateProceduralMap(settings(), "dry", assets).map.objects.some(o => o.assetId === "field-bridge")).toBe(false);
+  expect(() => generateProceduralMap(settings({ river: true, islands: "single" }), "mix", assets)).toThrow(/river/);
+  expect(() => generateProceduralMap(settings({ river: true }), "missing", assets.filter(a => a.id !== "field-bridge"))).toThrow(/Field Bridge/);
 });

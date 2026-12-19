@@ -17,6 +17,7 @@ export const AUTHORED_ASSET_IDS: ReadonlySet<string> = new Set([
   "breach-detonator",
   "compact-artillery",
   "designated-marksman-rifle",
+  "field-bridge",
   "field-ladder",
   "field-outpost",
   "grenade-launcher",
@@ -43,6 +44,7 @@ export const AUTHORED_ASSET_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export const AUTHORED_BUILDING_ASSET_IDS: ReadonlySet<string> = new Set([
+  "field-bridge",
   "field-ladder",
   "field-outpost",
   "radar-hq",

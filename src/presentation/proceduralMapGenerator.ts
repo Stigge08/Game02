@@ -1,5 +1,5 @@
 import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
-import { hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
+import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
 import { validateMapWaterBodies } from "../../shared/mapWater.js";
 import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
@@ -152,6 +152,41 @@ function carveIslands(map: CustomMapData, half: number, seed: string, layout: "s
   }]);
 }
 
+/** The mean water plane sits below the deck, leaving headroom for swimmers.
+ * Snap the banks under each bridge to the heightfield so deck ends meet dry land. */
+function carveRiver(map: CustomMapData, half: number, seed: string): void {
+  const phase = createRandom("river/" + seed)() * 2 * Math.PI;
+  const n = map.terrain?.resolutionX ?? 97;
+  const step = 2 * half / (n - 1);
+  const center = riverCenter(half);
+  const flatBank = Math.floor(12 / step) * step;
+  const heights = Array.from({ length: n * n }, (_, i) => {
+    const x = Math.abs((i % n - (n - 1) / 2) * step);
+    const z = (Math.floor(i / n) - (n - 1) / 2) * step;
+    const offset = z - center;
+    const relief = map.terrain?.heights[i] ?? 0;
+    const clearance = Math.min(x, Math.abs(x - bridgeOffset(half)));
+    const bend = Math.max(0, Math.min(1, (clearance - step - 3) / (half * 0.13)));
+    const axis = bend * half * 0.042 * Math.sin(14 * x / half + phase);
+    const width = flatBank + bend * (0.09 * half - flatBank);
+    const distance = Math.abs(offset - axis);
+    if (distance >= width - 1e-6) {
+      // Only cut into the original relief. Never raise a road or foundation.
+      return Math.min(relief, Math.max(0, distance - width - step) * 0.35);
+    }
+    const ford = Math.max(0, Math.min(1, (x - 3 - step) / 7));
+    const depth = 2.2 + 2.2 * ford;
+    return -Math.round(100 * depth * Math.min(1, (1 - distance / width) * 1.4)) / 100;
+  });
+  map.terrain = { originX: -half, originZ: -half, width: 2 * half, depth: 2 * half,
+    resolutionX: n, resolutionZ: n, heights, materialId: "grass" };
+  map.waterBodies = validateMapWaterBodies([{
+    id: map.id + "-river", name: "River", kind: "lake", surfaceY: -1.8,
+    polygon: [[-half, -0.8 * half], [half, -0.8 * half], [half, -0.45 * half], [-half, -0.45 * half]],
+    waves: waterPreset("calm", 0),
+  }]);
+}
+
 function objectId(seedHash: string, index: number): string {
   return "generated-" + seedHash + "-" + index.toString().padStart(4, "0");
 }
@@ -206,7 +241,7 @@ export function generateProceduralMap(
 
   const buildingAssets = assets.filter((asset) => asset.category === "buildings" && Boolean(asset.url || asset.structureProfileId));
   const structuralAssets = buildingAssets.filter((asset) =>
-    AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID &&
+    AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID && asset.id !== BRIDGE_ASSET &&
     Boolean(AUTHORED_STRUCTURE_PROFILES[asset.id]));
   const usableBuildings = structuralAssets;
   const propAssets = assets.filter((asset) => asset.id === "barrel-wooden" || asset.id === "barrel-explosive");
@@ -248,6 +283,17 @@ export function generateProceduralMap(
 
   if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
 
+  if (settings.river) {
+    if (!buildingAssets.some(asset => asset.id === BRIDGE_ASSET && asset.url)) {
+      throw new Error("River generation needs the Field Bridge asset.");
+    }
+    carveRiver(map, half, normalizedSeed);
+    for (const sign of [-1, 1]) {
+      add({ id: objectId(seedHash, nextId++), kind: "asset", assetId: BRIDGE_ASSET,
+        name: sign < 0 ? "West bridge" : "East bridge",
+        position: [sign * bridgeOffset(half), 0, riverCenter(half)], rotation: [...IDENTITY], scale: [...UNIT_SCALE] });
+    }
+  }
   paintRoads(map, half);
   verifyStreets(map, half);
   const compatibility = evaluateMapPlayability(map).find((mode) => mode.id === settings.mode);

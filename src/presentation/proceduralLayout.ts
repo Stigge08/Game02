@@ -64,6 +64,10 @@ function laneZ(half: number, recipe: Recipe, lane: number, x: number): number {
   return base + lane * half * bend * Math.sin(Math.PI * t) ** 2 * (0.7 + 0.3 * Math.sin(8 * t + phase));
 }
 
+export const BRIDGE_ASSET = "field-bridge";
+export const riverCenter = (half: number) => -0.625 * half;
+export const bridgeOffset = (half: number) => 0.43 * half;
+
 export function streets(half: number, recipe?: Recipe): Box[] {
   const style = settlementStyle(recipe);
   const roads: Box[] = [];
@@ -86,13 +90,19 @@ export function streets(half: number, recipe?: Recipe): Box[] {
       roads.push({ x, z: (a + b) / 2, w: step / 2, d: 2.5 + Math.abs(a - b) / 2 });
     }
   }
+  if (recipe?.settings.river) {
+    for (const side of [-1, 0, 1]) {
+      roads.push({ x: side * bridgeOffset(half), z: -0.6 * half, w: 2.5, d: 0.24 * half });
+    }
+    roads.push({ x: 0, z: -0.84 * half, w: bridgeOffset(half) + 2.5, d: 2.5 });
+  }
   return roads;
 }
 
 // Rasterize once into standard editable terrain weights, including on flat maps.
 export function paintRoads(map: CustomMapData, half: number): void {
   const style = settlementStyle(map.generation);
-  if (style === "classic") return;
+  if (style === "classic" && !map.generation?.settings.river) return;
   const terrain = map.terrain ?? createFlatMapTerrain(
     { originX: -half, originZ: -half, width: 2 * half, depth: 2 * half },
     { resolutionX: 97, resolutionZ: 97 });
@@ -136,7 +146,7 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     const gap = site.asset && AUTHORED_STRUCTURE_PROFILES[site.asset.id] ? 2 : 0.65;
     for (const candidate of batch) {
       if (Math.abs(candidate.x) + candidate.w > half * 0.53 ||
-          Math.abs(candidate.z) + candidate.d > half * 0.45 ||
+          Math.abs(candidate.z) + candidate.d > half * (candidate.marker ? 0.96 : 0.45) ||
           blocked.some(b => overlaps(candidate, b)) || result.some(b => overlaps(candidate, b, gap))) return false;
     }
     if (pair && overlaps(batch[0], batch[1], gap)) return false;
@@ -150,7 +160,8 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
   // Resupply off the travel lanes, outside the capture circle. Both teams
   // have a medical and an ammunition stop even in low-density games.
   for (const [marker, z] of [["ammo-crate", -sz], ["medical-crate", -0.24 * half - 5]] as const) {
-    if (!place({ marker, x: -sx + 7, z, yaw: 0, w: 1.5, d: 1.5 }, true)) {
+    const across = settings.river && marker === "ammo-crate";
+    if (!place({ marker, x: across ? -half * 0.28 : -sx + 7, z: across ? -half * 0.91 : z, yaw: 0, w: 1.5, d: 1.5 }, true)) {
       throw new Error("No safe location for " + marker);
     }
   }
@@ -231,8 +242,15 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
 export function verifyStreets(map: CustomMapData, half: number): void {
   const roads = streets(half, map.generation);
   const occupied: Box[] = [];
+  const river = map.generation?.settings.river;
+  const bridges = map.objects.filter(object => object.assetId === BRIDGE_ASSET);
+  if (river && (bridges.length !== 2 || ![-1, 1].every(side => bridges.some(bridge =>
+    bridge.position[0] === side * bridgeOffset(half) && bridge.position[1] === 0 &&
+    bridge.position[2] === riverCenter(half) && bridge.rotation.every(v => v === 0) &&
+    bridge.scale.every(v => v === 1))))) throw new Error("Missing or displaced river bridge.");
   for (const object of map.objects) {
     const [x, , z] = object.position;
+    if (river && object.assetId === BRIDGE_ASSET) continue;
     const spawn = object.markerType === "spawn-point";
     const objective = object.markerType === "objective";
     const radius = spawn || objective ? 6 : 1.5;
@@ -260,7 +278,12 @@ export function verifyStreets(map: CustomMapData, half: number): void {
         const along = Math.min(length, i - length);
         const x = road.x + (horizontal ? along : offset);
         const z = road.z + (horizontal ? offset : along);
-        if (map.terrain && sampleMapTerrainHeight(map.terrain, x, z) !== 0) {
+        const height = map.terrain && sampleMapTerrainHeight(map.terrain, x, z);
+        if (river && Math.abs(z - riverCenter(half)) < 12) {
+          if (Math.abs(Math.abs(x) - bridgeOffset(half)) <= 2.5 + 1e-6) continue;
+          if (Math.abs(x) <= 2.5 && height !== undefined && height >= -2.25) continue;
+        }
+        if (map.terrain && height !== 0) {
           throw new Error("Generated street lost its level approach. Try another seed.");
         }
       }

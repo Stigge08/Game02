@@ -45,6 +45,14 @@ it("loads compatible modes, skips bad or duplicate files, and versions maps by c
     expect(waterEntry.map.waterBodies).toEqual(wet.waterBodies);
     expect(waterEntry.map).toEqual(convertCustomMapToRuntime(parseCustomMap(wet), "training-range"));
     expect(waterEntry.roomKey).not.toBe(entry.roomKey);
+    const crossing = { ...wet, objects: [...wet.objects, {
+      id: "bridge", kind: "asset", assetId: "field-bridge",
+      position: [0, 5, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+    }] };
+    writeFileSync(file, JSON.stringify(crossing));
+    const [bridgeEntry] = loadOfficialMaps(folder);
+    expect(bridgeEntry.map).toEqual(convertCustomMapToRuntime(parseCustomMap(crossing), "training-range"));
+    expect(bridgeEntry.map.entities.some(e => e.kind === "structure" && e.profileId === "field-bridge")).toBe(true);
     writeFileSync(file, JSON.stringify({ ...authored, name: "New revision" }));
     expect(loadOfficialMaps(folder)[0].roomKey).not.toBe(entry.roomKey);
   } finally {

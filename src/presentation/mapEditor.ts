@@ -313,7 +313,7 @@ export class MapEditor {
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
             '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
             '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="rolling">Rolling</option><option value="hilly">Hilly</option><option value="mountainous">Mountainous</option></select></label>' +
-            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="pair">Island + smaller island</option><option value="single">Single island</option></select></label>' +
+            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="river">River with bridges and ford</option><option value="pair">Island + smaller island</option><option value="single">Single island</option></select></label>' +
           '</div>' +
           '<p data-generator-status role="status">Generate uses the seed shown. Each time you open this dialog you get a new seed.</p>' +
           '<footer><button type="button" data-reuse-seed hidden>Reuse previous seed</button><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
@@ -2221,7 +2221,7 @@ export class MapEditor {
     const terrain = values?.settings.terrainStyle ?? "flat";
     (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = terrain === "lake" ? "flat" : terrain;
     (form.elements.namedItem("water") as HTMLSelectElement).value = values?.settings.islands ??
-      (terrain === "lake" || values?.settings.includeLake ? "lake" : "dry");
+      (values?.settings.river ? "river" : terrain === "lake" || values?.settings.includeLake ? "lake" : "dry");
     (form.elements.namedItem("seed") as HTMLInputElement).value = nextMapSeed(values?.seed);
     const reuse = dialog.querySelector<HTMLButtonElement>("[data-reuse-seed]")!;
     reuse.hidden = !values;
@@ -2247,6 +2247,7 @@ export class MapEditor {
       ...(value("settlement") === "classic" ? {} : { settlement: value("settlement") as ProceduralMapSettings["settlement"] }),
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
       includeLake: water === "lake",
+      ...(water === "river" ? { river: true } : {}),
       ...(water === "single" || water === "pair" ? { islands: water } : {}),
       terrainStyle: value("terrainStyle") as ProceduralMapSettings["terrainStyle"],
     };

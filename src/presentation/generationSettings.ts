@@ -15,6 +15,7 @@ export type ProceduralMapSettings = {
   settlement?: "auto" | "village" | "urban" | "military";
   terrainStyle: ProceduralTerrainStyle;
   includeLake?: boolean;
+  river?: boolean;
   islands?: "single" | "pair";
 };
 
@@ -36,6 +37,10 @@ export function validateSettings(settings: ProceduralMapSettings): void {
   if (settings.settlement !== undefined && !["auto", "village", "urban", "military"].includes(settings.settlement)) {
     throw new Error("Unsupported settlement layout.");
   }
+  if (settings.river !== undefined && (typeof settings.river !== "boolean" ||
+      (settings.river && (settings.includeLake || settings.islands || settings.terrainStyle === "lake")))) {
+    throw new Error("Choose a river without a lake or islands.");
+  }
   if (settings.islands !== undefined && ((settings.islands !== "single" && settings.islands !== "pair") ||
       settings.includeLake || settings.terrainStyle === "lake")) {
     throw new Error("Choose either a lake or an island layout.");
@@ -55,10 +60,11 @@ export function parseGeneration(value: unknown): GenerationRecord {
     throw new Error("Invalid generation metadata.");
   }
   validateSettings(record.settings);
-  const { mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle, includeLake, islands, settlement } = record.settings;
+  const { mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle, includeLake, islands, settlement, river } = record.settings;
   return { version: 1, seed: record.seed.trim(), settings: {
     mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle,
     ...(settlement === undefined ? {} : { settlement }),
+    ...(river === undefined ? {} : { river }),
     ...(islands === undefined ? {} : { islands }),
     ...(includeLake === undefined ? {} : { includeLake }),
   } };
