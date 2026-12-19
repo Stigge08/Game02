@@ -298,7 +298,7 @@ export class MapEditor {
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
             '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
             '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="rolling">Rolling</option><option value="hilly">Hilly</option><option value="mountainous">Mountainous</option></select></label>' +
-            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option></select></label>' +
+            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="pair">Island + smaller island</option><option value="single">Single island</option></select></label>' +
           '</div>' +
           '<p data-generator-status role="status">The same settings and seed always generate the same layout.</p>' +
           '<footer><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
@@ -2204,7 +2204,8 @@ export class MapEditor {
     (form.elements.namedItem("teamLayout") as HTMLSelectElement).value = values?.settings.teamLayout ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.teamLayout;
     const terrain = values?.settings.terrainStyle ?? "flat";
     (form.elements.namedItem("terrainStyle") as HTMLSelectElement).value = terrain === "lake" ? "flat" : terrain;
-    (form.elements.namedItem("water") as HTMLSelectElement).value = terrain === "lake" || values?.settings.includeLake ? "lake" : "dry";
+    (form.elements.namedItem("water") as HTMLSelectElement).value = values?.settings.islands ??
+      (terrain === "lake" || values?.settings.includeLake ? "lake" : "dry");
     (form.elements.namedItem("seed") as HTMLInputElement).value = values?.seed ?? crypto.randomUUID().slice(0, 8);
     dialog.querySelector<HTMLElement>("[data-generator-status]")!.textContent = "The same settings and seed always generate the same layout.";
     dialog.showModal();
@@ -2215,6 +2216,7 @@ export class MapEditor {
     const form = dialog.querySelector<HTMLFormElement>("[data-generator-form]")!;
     const formData = new FormData(form);
     const value = (name: string): string => String(formData.get(name) ?? "");
+    const water = value("water");
     const settings: ProceduralMapSettings = {
       mode: value("mode") as ProceduralMapSettings["mode"],
       plannedPlayers: Number(value("plannedPlayers")),
@@ -2222,7 +2224,8 @@ export class MapEditor {
       buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
       coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
-      includeLake: value("water") === "lake",
+      includeLake: water === "lake",
+      ...(water === "single" || water === "pair" ? { islands: water } : {}),
       terrainStyle: value("terrainStyle") as ProceduralMapSettings["terrainStyle"],
     };
     const seed = value("seed").trim();

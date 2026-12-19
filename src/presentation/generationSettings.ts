@@ -14,6 +14,7 @@ export type ProceduralMapSettings = {
   teamLayout: ProceduralTeamLayout;
   terrainStyle: ProceduralTerrainStyle;
   includeLake?: boolean;
+  islands?: "single" | "pair";
 };
 
 export const SIZE_METRES: Record<ProceduralMapSize, number> = { small: 180, medium: 280, large: 420 };
@@ -31,6 +32,10 @@ export function validateSettings(settings: ProceduralMapSettings): void {
       !["balanced", "semi-random", "fully-random"].includes(settings.teamLayout)) {
     throw new Error("Map generation settings contain an unsupported option.");
   }
+  if (settings.islands !== undefined && ((settings.islands !== "single" && settings.islands !== "pair") ||
+      settings.includeLake || settings.terrainStyle === "lake")) {
+    throw new Error("Choose either a lake or an island layout.");
+  }
   if (!["flat", "lake", "rolling", "hilly", "mountainous"].includes(settings.terrainStyle) ||
       (settings.includeLake !== undefined && typeof settings.includeLake !== "boolean")) {
     throw new Error("Unsupported terrain settings.");
@@ -46,9 +51,10 @@ export function parseGeneration(value: unknown): GenerationRecord {
     throw new Error("Invalid generation metadata.");
   }
   validateSettings(record.settings);
-  const { mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle, includeLake } = record.settings;
+  const { mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle, includeLake, islands } = record.settings;
   return { version: 1, seed: record.seed.trim(), settings: {
     mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle,
+    ...(islands === undefined ? {} : { islands }),
     ...(includeLake === undefined ? {} : { includeLake }),
   } };
 }

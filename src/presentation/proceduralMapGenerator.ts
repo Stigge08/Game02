@@ -120,6 +120,42 @@ function addRelief(map: CustomMapData, half: number, seed: string,
     heights: heights.map((height, i) => (bed?.[i] ?? 0) + Math.round(height * 100) / 100) };
 }
 
+/** The water covers the entire playable footprint. Positive distances are
+ * inland. Keep the islet on the team centreline, across a deep channel. */
+function carveIslands(map: CustomMapData, half: number, seed: string, layout: "single" | "pair"): void {
+  const random = createRandom("coast/" + seed);
+  const phase = random() * Math.PI * 2;
+  const isletZ = (random() < 0.5 ? -1 : 1) * 0.84;
+  const isletWidth = 0.14 + random() * 0.04;
+  const n = map.terrain?.resolutionX ?? 97;
+  const mid = (n - 1) / 2;
+  const relief = map.terrain?.heights;
+  const heights = Array.from({ length: n * n }, (_, i) => {
+    const x = Math.abs(i % n - mid) / mid;
+    const z = (Math.floor(i / n) - mid) / mid;
+    // A rounded rectangle leaves room for the outermost base structures.
+    const radius = ((x / 0.72) ** 4 + (z / 0.59) ** 4) ** 0.25;
+    const bays = 0.025 * Math.sin(17 * x + phase) * Math.cos(13 * z - phase)
+      + 0.014 * Math.cos(26 * x - 9 * z + phase);
+    const main = (1 + bays - radius) * 0.59;
+    const small = layout === "pair"
+      ? (1 - Math.hypot(x / isletWidth, (z - isletZ) / 0.092)) * 0.092
+      : -Infinity;
+    const inland = Math.max(main, small) * half;
+    const elevation = inland < 0 ? Math.max(-6, inland * 0.49)
+      : small > main ? Math.max(0, inland - 2) * 0.13
+      : Math.min(relief?.[i] ?? 0, inland * 0.32);
+    return Math.round(elevation * 100) / 100 || 0;
+  });
+  map.terrain = { originX: -half, originZ: -half, width: 2 * half, depth: 2 * half,
+    resolutionX: n, resolutionZ: n, heights, materialId: "grass" };
+  map.waterBodies = validateMapWaterBodies([{
+    id: map.id + "-coast", name: "Coastal water", kind: "lake", surfaceY: -0.5,
+    appearance: "lagoon", polygon: [[-half, -half], [half, -half], [half, half], [-half, half]],
+    waves: waterPreset("moderate", random() * 2 * Math.PI),
+  }]);
+}
+
 function objectId(seedHash: string, index: number): string {
   return "generated-" + seedHash + "-" + index.toString().padStart(4, "0");
 }
@@ -256,6 +292,8 @@ export function generateProceduralMap(
   const style = settings.terrainStyle;
   if (style === "lake" || settings.includeLake) carveLake(map, half, normalizedSeed);
   if (style !== "flat" && style !== "lake") addRelief(map, half, normalizedSeed, style);
+
+  if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
 
   const compatibility = evaluateMapModeCompatibility(map.objects).find((mode) => mode.id === settings.mode);
   if (!compatibility?.compatible) {

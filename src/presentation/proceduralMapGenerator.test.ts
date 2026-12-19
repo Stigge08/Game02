@@ -121,3 +121,38 @@ it("keeps seeded hills reproducible, approaches level and lake beds intact", () 
     }
   }
 });
+
+it("surrounds dry placements with water and separates the optional islet by a swim channel", () => {
+  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+    for (const size of ["small", "medium", "large"] as const) {
+      const terrainStyle = size === "small" ? "flat" : size === "medium" ? "rolling" : "mountainous";
+      const seed = "coast-" + mode + size;
+      const options = settings({ mode, size, terrainStyle, islands: "pair" });
+      const { map } = generateProceduralMap(options, seed, assets);
+      const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+      expect(saved.generation?.settings.islands).toBe("pair");
+      expect(generateProceduralMap(saved.generation!.settings, seed, assets).map).toEqual(map);
+      const runtime = convertCustomMapToRuntime(saved, mode);
+      const terrain = runtime.terrain!;
+      const sea = runtime.waterBodies![0];
+      const half = runtime.bounds.maxX;
+      const depth = (x: number, z: number) => sampleWaterDepth(sea, x * half, z * half, terrain)!;
+      for (const { position: [x, , z] } of saved.objects) {
+        expect(sampleMapTerrainHeight(terrain, x, z)).toBe(0);
+      }
+      for (let i = -48; i <= 48; i++) {
+        const t = i / 48;
+        for (const side of [-1, 1]) {
+          expect(depth(side, t)).toBeGreaterThan(1.35);
+          expect(depth(t, side)).toBeGreaterThan(1.35);
+          expect(depth(t, 0.675 * side)).toBeGreaterThan(1.35);
+        }
+      }
+      expect([depth(0, 0.84), depth(0, -0.84)].filter(d => d === 0)).toHaveLength(1);
+      const single = generateProceduralMap({ ...options, islands: "single" }, seed, assets).map;
+      expect(single.objects).toEqual(map.objects);
+      for (const side of [-1, 1]) expect(sampleWaterDepth(single.waterBodies![0], 0, side * half * 0.84, single.terrain)).toBeGreaterThan(1.35);
+    }
+  }
+  expect(() => generateProceduralMap(settings({ islands: "pair", includeLake: true }), "bad", assets)).toThrow(/either a lake/);
+});

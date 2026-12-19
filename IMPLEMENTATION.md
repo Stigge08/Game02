@@ -1,3 +1,7 @@
+## Island generation — 2026-12-19
+
+- Added single and paired island layouts with editable coasts, one surrounding water body and a seeded channel crossing. Added generator coverage for dry placements, submerged perimeter, separation, save/open and runtime conversion. In-game shoreline and swimming checks remain pending.
+
 ## Seeded relief — 2026-12-19
 
 - Added rolling, hilly and mountainous terrain with optional lakes, protected gameplay pads and a terrain-relative server pose ceiling. Generated editor exports retain their seed and settings. Added round-trip, route, pad and depth checks. Interactive collision and performance checks remain pending.
