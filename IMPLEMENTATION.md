@@ -1,3 +1,8 @@
+## Settlement layouts and road paint — 2026-12-19
+
+- Added Auto, Village, Urban, Military compound and Classic Grid to Generate Map. Saved recipes retain the choice. Terrain weights carry roads through normal map export and Deploy conversion. Existing building and barrel assets now form style-specific lots and cover groups.
+- Focused CI on 4378984 passed 155 tests plus 7 selected server tests, type-checking and the production build. A separate local sweep exercised site placement, mountainous relief, paired islands and street validation across 1,500 cases using exported building dimensions. The sweep excluded runtime eligibility and rendering. Visual checks, bot movement and M1 frame rate remain pending.
+
 ## Generator seed selection and barrel placement — 2026-12-19
 
 - Generate Map offers a new seed on open and retains the previous seed for replay. Editor barrel clones align their lowest point with the saved base coordinate, matching runtime physics. Existing saved coordinates are unchanged. Visual playtesting remains pending.

@@ -96,3 +96,17 @@ Choose **Generate Map → Water → Island + smaller island** for a main island 
 - Balanced layouts reflect buildings, ownership, barrel groups and supplies across X. Semi-random layouts alternate block sides and fully random layouts choose sides independently. Both retain paired spawn screens and supply stops. The Training Range has an open practice lane.
 - Place ammo and medical supplies off the routes on both sides. Stagger wooden barrel groups on lane edges, with explosives further from spawn. Verify foundations and routes before accepting the map through the Deploy eligibility and runtime conversion checks.
 - Layout changes alter regeneration of older seeds. Opening an existing saved map retains its authored objects. Verify sightlines, travel times, moving cover, bot path choices and performance in game.
+
+## Settlement layouts and road paint
+
+Choose **Generate Map → Layout**. Auto selects a style deterministically from the seed. Pick a specific style to keep it while rolling seeds. The map name and generation status display the resolved style. Classic Grid retains the old placement algorithm for recipes that omit settlement.
+
+- Village favours small outposts with irregular setbacks, turns and winding dirt lanes.
+- Urban adds two cross streets, denser aligned blocks and a rock-heavy road surface.
+- Military compound adds paired service loops, inward-facing wings and gravel tracks.
+
+The main avenue, spawn approaches and central crossing remain open. The flanks bend symmetrically in Village and Military compound. Cover can gather beside buildings or along road shoulders. Candidate placements must clear road reservations, other objects, spawns and objectives. Density is a target subject to available space.
+
+Road paint uses ordinary terrain blend weights, even on flat ground. Road edges soften on large maps because the terrain uses 97 × 97 samples. The exported terrain and objects use the existing runtime path. Editing the terrain or moving buildings after generation does not reroute roads. No new building meshes or bot routing data are included.
+
+For visual verification, hold the seed constant and compare the three layouts from above. Save and reopen each map and import it in Deploy. Check intersections, visibility from both spawns, foliage on road shoulders, and performance on the M1.
