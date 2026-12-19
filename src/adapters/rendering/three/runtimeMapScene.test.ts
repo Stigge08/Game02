@@ -79,6 +79,9 @@ describe("runtime map scene", () => {
     expect(standalone.position.y).toBe(2);
     expect(standalone.material.transparent).toBe(true);
     expect(standalone.material.uniforms.uTime.value).toBe(0);
+    expect((standalone.material.uniforms.uWave0.value as THREE.Vector4).toArray()).toEqual([1, 0, 0.3, 12]);
+    expect(standalone.material.uniforms.uSpeed0.value).toBe(1);
+    expect((standalone.material.uniforms.uWave1.value as THREE.Vector4).z).toBe(0);
     standalone.geometry.dispose();
     standalone.material.dispose();
 
