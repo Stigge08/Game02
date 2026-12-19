@@ -1325,3 +1325,14 @@ Started the first water milestone on `feature/procedural-map-generation`.
 - Updated the water milestone plan with this implementation slice.
 
 **Verification status:** no Vitest, TypeScript check or production build was run. The test is added but not verified. Shader compilation and visual behaviour still require a browser run. Map Editor authoring, terrain-aware shoreline rendering and server-authoritative swimming remain outstanding.
+
+
+
+## 2026-12-19 — Map Editor water authoring foundation
+
+- Added a Water panel to the Map Editor. Users can enter polygon-drawing mode, click terrain points, see a live outline, finish or cancel, select authored water, adjust its surface elevation, choose calm/moderate/rough wave presets, and delete the selected body.
+- Polygon creation is validated through the shared water-body contract. The editor uses the shared runtime water surface mesh for the visible water preview.
+- Water data is included in map save/export and dirty-state snapshots, is restored on map load, and participates in the existing undo/redo history.
+- Added cleanup for water meshes and in-progress polygon preview resources on editor disposal.
+
+**Verification status:** implementation was committed to the existing feature branch, but no local test runner or browser is available in this session. TypeScript, focused Map Editor tests, full suite, production build and interactive authoring/save/reload checks remain unverified. The current draft preview is an outline only; terrain-aware shorelines, multi-wave visual verification and swimming remain outstanding.
