@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
 import { createTerrainSplatMaterial, disposeTerrainSplatMaterial, updateTerrainSplatMaterial } from "../adapters/rendering/three/terrainMaterial.js";
 import { createTerrainDecorationGroup } from "../adapters/rendering/three/terrainDecoration.js";
+import { createWaterSurfaceMesh, type WaterSurfaceMesh } from "../adapters/rendering/three/waterSurface.js";
+import { validateMapWaterBodies, type MapWaterBody } from "../../shared/mapWater.js";
 import type { MapTerrainDecorationExclusion } from "../../shared/mapTerrainDecoration.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
@@ -16,7 +18,7 @@ import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from ".
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"] };
+type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"]; waterBodies?: readonly MapWaterBody[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
@@ -100,6 +102,10 @@ export class MapEditor {
   private terrainMesh?: THREE.Mesh;
   private terrainDecoration?: THREE.Group;
   private terrainDecorationRevision = 0;
+  private readonly waterMeshes = new Map<string, WaterSurfaceMesh>();
+  private waterDrawing = false;
+  private waterDraft: Array<[number, number]> = [];
+  private selectedWaterId?: string;
   private gridHelper?: THREE.GridHelper;
   private terrainBrushActive = false;
   private terrainPaintActive = false;
@@ -257,6 +263,9 @@ export class MapEditor {
                 '<p class="map-editor-terrain-info" data-terrain-info>Generate a heightmap to begin sculpting.</p>' +
               '</div>' +
             '</section>' +
+            '<section class="map-editor-collapsible" data-collapsible="water-tools"><div class="map-editor-panel-heading"><strong>WATER</strong><small data-water-status>0 BODIES</small></div>' +
+            '<div class="map-editor-collapsible-body"><p>Click at least three points on terrain, then finish the polygon.</p><div class="map-editor-terrain-actions"><button type="button" data-action="water-draw">DRAW WATER</button><button type="button" data-action="water-finish" disabled>FINISH</button><button type="button" data-action="water-cancel" disabled>CANCEL</button></div>' +
+            '<label>SELECT WATER<select data-water-select><option value="">No water selected</option></select></label><div class="map-editor-terrain-fields"><label>SURFACE LEVEL (M)<input data-water-level type="number" step="0.1" value="0" disabled></label><label>WAVE PRESET<select data-water-wave disabled><option value="calm">Calm</option><option value="moderate" selected>Moderate</option><option value="rough">Rough</option></select></label></div><button type="button" data-action="water-delete" disabled>DELETE SELECTED WATER</button><p data-water-info>Water edits support undo/redo.</p></div></section>' +
           '</div>' +
         '</aside>' +
       '</div>' +
@@ -364,6 +373,12 @@ export class MapEditor {
 
   private getGroundObject(): THREE.Object3D {
     return this.terrainMesh ?? this.groundMesh;
+  }
+
+  private intersectGroundFromScreen(clientX: number, clientY: number, target: THREE.Vector3): boolean {
+    const rect = this.canvas.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), this.camera);
+    return this.intersectGround(target);
   }
 
   private intersectGround(target: THREE.Vector3): boolean {
@@ -1861,11 +1876,86 @@ export class MapEditor {
     this.updateSelectionState(false); this.refreshStatus(); this.recordHistory(); this.updateTerrainDecoration();
   }
 
+  private updateWaterMeshes(): void {
+    const bodies = this.map.waterBodies ?? [], live = new Set(bodies.map((b) => b.id));
+    for (const [id, mesh] of this.waterMeshes) if (!live.has(id)) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); this.waterMeshes.delete(id); }
+    for (const body of bodies) {
+      const current = this.waterMeshes.get(body.id);
+      if (current && current.position.y === body.surfaceY && current.userData.waveKey === JSON.stringify(body.waves)) continue;
+      if (current) { this.scene.remove(current); current.geometry.dispose(); current.material.dispose(); }
+      const mesh = createWaterSurfaceMesh(body); mesh.userData.waveKey = JSON.stringify(body.waves);
+      this.waterMeshes.set(body.id, mesh); this.scene.add(mesh);
+    }
+    const status = this.root.querySelector<HTMLElement>("[data-water-status]");
+    if (status) status.textContent = bodies.length + " BODIES";
+    const select = this.root.querySelector<HTMLSelectElement>("[data-water-select]");
+    if (select) {
+      const previous = this.selectedWaterId ?? "";
+      select.replaceChildren(new Option("No water selected", ""));
+      for (const body of bodies) select.add(new Option(body.id, body.id));
+      select.value = bodies.some((b) => b.id === previous) ? previous : "";
+      this.selectedWaterId = select.value || undefined;
+    }
+    const selected = bodies.find((b) => b.id === this.selectedWaterId);
+    const level = this.root.querySelector<HTMLInputElement>("[data-water-level]");
+    const wave = this.root.querySelector<HTMLSelectElement>("[data-water-wave]");
+    const remove = this.root.querySelector<HTMLButtonElement>('[data-action="water-delete"]');
+    if (level) { level.disabled = !selected; level.value = String(selected?.surfaceY ?? 0); }
+    if (wave) { wave.disabled = !selected; const amp = selected?.waves[0]?.amplitude ?? 0.3; wave.value = amp < 0.2 ? "calm" : amp > 0.5 ? "rough" : "moderate"; }
+    if (remove) remove.disabled = !selected;
+  }
+
+  private setWaterDrawing(active: boolean): void {
+    this.waterDrawing = active; if (!active) this.waterDraft = [];
+    const finish = this.root.querySelector<HTMLButtonElement>('[data-action="water-finish"]');
+    const cancel = this.root.querySelector<HTMLButtonElement>('[data-action="water-cancel"]');
+    const draw = this.root.querySelector<HTMLButtonElement>('[data-action="water-draw"]');
+    if (finish) finish.disabled = !active || this.waterDraft.length < 3;
+    if (cancel) cancel.disabled = !active; if (draw) draw.disabled = active;
+    const info = this.root.querySelector<HTMLElement>("[data-water-info]");
+    if (info) info.textContent = active ? "DRAWING WATER · " + this.waterDraft.length + " POINTS" : "Water edits support undo/redo.";
+    this.canvas.style.cursor = active ? "crosshair" : "grab";
+  }
+
+  private addWaterDraftPoint(clientX: number, clientY: number): void {
+    const point = new THREE.Vector3(); if (!this.intersectGroundFromScreen(clientX, clientY, point)) return;
+    const prev = this.waterDraft[this.waterDraft.length - 1];
+    if (prev && Math.hypot(prev[0] - point.x, prev[1] - point.z) < 1) return;
+    this.waterDraft.push([Number(point.x.toFixed(2)), Number(point.z.toFixed(2))]);
+    const finish = this.root.querySelector<HTMLButtonElement>('[data-action="water-finish"]');
+    if (finish) finish.disabled = this.waterDraft.length < 3;
+    const info = this.root.querySelector<HTMLElement>("[data-water-info]");
+    if (info) info.textContent = "DRAWING WATER · " + this.waterDraft.length + " POINTS";
+  }
+
+  private finishWaterDrawing(): void {
+    if (!this.waterDrawing || this.waterDraft.length < 3) return;
+    const y = this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, this.waterDraft[0][0], this.waterDraft[0][1]) + 0.15 : 0.15;
+    const body: MapWaterBody = { id: "water-" + crypto.randomUUID(), kind: "lake", surfaceY: y, polygon: this.waterDraft.map(([x,z]) => [x,z] as [number,number]), waves: [{ direction: [1,0], amplitude: 0.3, wavelength: 12, speed: 0.8 }] };
+    const result = validateMapWaterBodies([...(this.map.waterBodies ?? []), body]);
+    if (!result.valid) { const info = this.root.querySelector<HTMLElement>("[data-water-info]"); if (info) info.textContent = "INVALID POLYGON · " + result.errors.join("; "); return; }
+    this.map.waterBodies = result.waterBodies; this.selectedWaterId = body.id;
+    this.setWaterDrawing(false); this.updateWaterMeshes(); this.recordHistory(); this.refreshStatus(); this.setStatus("WATER BODY CREATED");
+  }
+
+  private deleteSelectedWater(): void {
+    if (!this.selectedWaterId) return;
+    this.map.waterBodies = (this.map.waterBodies ?? []).filter((b) => b.id !== this.selectedWaterId);
+    this.selectedWaterId = undefined; this.updateWaterMeshes(); this.recordHistory(); this.refreshStatus();
+  }
+
+  private updateSelectedWater(patch: Partial<Pick<MapWaterBody, "surfaceY" | "waves">>): void {
+    if (!this.selectedWaterId) return;
+    this.map.waterBodies = (this.map.waterBodies ?? []).map((b) => b.id === this.selectedWaterId ? { ...b, ...patch } : b);
+    this.updateWaterMeshes(); this.recordHistory(); this.refreshStatus();
+  }
+
   private getMapExport(): CustomMapData {
     return {
       ...this.map,
       name: this.mapName.value.trim() || "Untitled Map",
       terrain: this.map.terrain,
+      ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}),
       objects: [...this.objects.values()].map(({ data, root }) => ({
         ...data,
         position: vectorTuple(root.position),
@@ -1975,6 +2065,7 @@ export class MapEditor {
       this.map = parsed;
       this.setTerrainBrushActive(false);
       this.updateTerrainVisuals();
+      this.updateWaterMeshes();
       this.refreshTerrainPanel();
       this.updatePlayableBounds(true);
       this.mapName.value = parsed.name;
@@ -2101,6 +2192,13 @@ export class MapEditor {
     this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
     this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => this.applyAutoBounds(), { signal: this.abort.signal });
     this.root.querySelector('[data-action="create-terrain"]')!.addEventListener("click", () => this.createTerrainFromPanel(), { signal: this.abort.signal });
+    this.root.querySelector('[data-action="water-draw"]')!.addEventListener("click", () => this.setWaterDrawing(true), { signal: this.abort.signal });
+    this.root.querySelector('[data-action="water-finish"]')!.addEventListener("click", () => this.finishWaterDrawing(), { signal: this.abort.signal });
+    this.root.querySelector('[data-action="water-cancel"]')!.addEventListener("click", () => this.setWaterDrawing(false), { signal: this.abort.signal });
+    this.root.querySelector('[data-action="water-delete"]')!.addEventListener("click", () => this.deleteSelectedWater(), { signal: this.abort.signal });
+    this.root.querySelector<HTMLSelectElement>("[data-water-select]")!.addEventListener("change", (e) => { this.selectedWaterId = (e.currentTarget as HTMLSelectElement).value || undefined; this.updateWaterMeshes(); }, { signal: this.abort.signal });
+    this.root.querySelector<HTMLInputElement>("[data-water-level]")!.addEventListener("change", (e) => { const y = Number((e.currentTarget as HTMLInputElement).value); if (Number.isFinite(y)) this.updateSelectedWater({ surfaceY: y }); }, { signal: this.abort.signal });
+    this.root.querySelector<HTMLSelectElement>("[data-water-wave]")!.addEventListener("change", (e) => { const preset = (e.currentTarget as HTMLSelectElement).value; const wave = preset === "calm" ? { amplitude: 0.08, wavelength: 18, speed: 0.35 } : preset === "rough" ? { amplitude: 0.7, wavelength: 8, speed: 1.5 } : { amplitude: 0.3, wavelength: 12, speed: 0.8 }; this.updateSelectedWater({ waves: [{ direction: [1,0], ...wave }] }); }, { signal: this.abort.signal });
     this.root.querySelector('[data-action="reset-terrain"]')!.addEventListener("click", () => this.resetTerrainHeights(), { signal: this.abort.signal });
     this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-sculpt"]')!.addEventListener("click", () => this.setTerrainBrushActive(!this.terrainBrushActive), { signal: this.abort.signal });
     this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-paint"]')!.addEventListener("click", () => this.setTerrainPaintActive(!this.terrainPaintActive), { signal: this.abort.signal });
@@ -2211,6 +2309,7 @@ export class MapEditor {
       return;
     }
     if (event.button !== 0) return;
+    if (this.waterDrawing) { this.addWaterDraftPoint(event.clientX, event.clientY); return; }
     if (this.terrainBrushActive || this.terrainPaintActive) {
       if (!this.map.terrain) { this.setTerrainBrushActive(false); this.setTerrainPaintActive(false); return; }
       this.terrainBrushPointerId = event.pointerId;
@@ -2621,6 +2720,7 @@ export class MapEditor {
       selectedIds: [...state.selectedIds],
       bounds: { ...state.bounds },
       ...(state.terrain ? { terrain: structuredClone(state.terrain) } : {}),
+      ...(state.waterBodies ? { waterBodies: structuredClone(state.waterBodies) } : {}),
       objects: state.objects.map((object) => ({
         data: JSON.parse(JSON.stringify(object.data)) as MapObjectData,
         root: object.root.clone(true),
@@ -2645,7 +2745,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}) };
+    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}), ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}) };
   }
 
   private updateHistoryButtons(): void {
@@ -2669,6 +2769,7 @@ export class MapEditor {
       selectedIds: [...state.selectedIds],
       bounds: state.bounds,
       terrain: state.terrain,
+      waterBodies: state.waterBodies,
       objects: state.objects.map(({ data, label }) => ({ data, label })),
     });
     if (this.historyCurrent && JSON.stringify(simplify(this.historyCurrent)) === JSON.stringify(simplify(next))) return;
@@ -2688,7 +2789,9 @@ export class MapEditor {
     this.map.name = state.mapName.trim() || "Untitled Map";
     this.map.bounds = { ...state.bounds };
     this.map.terrain = state.terrain ? structuredClone(state.terrain) : undefined;
+    this.map.waterBodies = state.waterBodies ? structuredClone(state.waterBodies) : undefined;
     this.updateTerrainVisuals();
+    this.updateWaterMeshes();
     this.refreshTerrainPanel();
     for (const object of this.cloneHistoryState(state).objects) {
       object.root.userData.mapEditorId = object.data.id;
@@ -2755,6 +2858,8 @@ export class MapEditor {
     this.terrainDecorationRevision++;
     if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
     this.terrainDecoration = undefined;
+    for (const mesh of this.waterMeshes.values()) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
+    this.waterMeshes.clear();
     this.transformControls.dispose(); this.scene.remove(this.transformPivot);
     this.renderer.dispose();
     this.previewRenderer?.dispose();
