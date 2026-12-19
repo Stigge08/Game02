@@ -14,6 +14,8 @@ npm run benchmark
 
 The dedicated GitHub Actions workflow runs automatically on all pull requests and pushes to main, and can be dispatched manually. It uploads the JSON report and writes a table to the job summary. Superseded PR runs are cancelled.
 
+The benchmark runs on `ubuntu-24.04`, which Playwright 1.58.2 supports for installing Chromium and its Linux dependencies.
+
 Local options (environment variables):
 
 | Variable | Default | Description |
