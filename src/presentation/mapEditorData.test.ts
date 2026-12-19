@@ -414,6 +414,20 @@ describe("custom map terrain format", () => {
     expect(parseCustomMap(JSON.parse(JSON.stringify(withTerrain)))).toEqual(withTerrain);
   });
 
+  it("round-trips optional authored water bodies without changing legacy dry maps", () => {
+    const legacy = parseCustomMap({ formatVersion: 6, id: "dry", name: "Dry", objects: [] });
+    expect(legacy.waterBodies).toBeUndefined();
+    const withWater = {
+      ...createEmptyMap("Water map"),
+      waterBodies: [{
+        id: "lake-1", kind: "lake", surfaceY: 2,
+        polygon: [[-8, -8], [8, -8], [8, 8], [-8, 8]],
+        waves: [{ direction: [1, 0], amplitude: 0.25, wavelength: 12, speed: 1 }],
+      }],
+    };
+    expect(parseCustomMap(JSON.parse(JSON.stringify(withWater)))).toEqual(withWater);
+  });
+
   it("rejects malformed authored terrain instead of silently dropping it", () => {
     const map = createEmptyMap();
     expect(() => parseCustomMap({
