@@ -5,18 +5,34 @@ export type WaterSurfaceMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMate
 
 const vertexShader = `
 uniform float uTime;
+uniform vec4 uWave0;
+uniform vec4 uWave1;
+uniform vec4 uWave2;
+uniform vec4 uWave3;
+uniform float uSpeed0;
+uniform float uSpeed1;
+uniform float uSpeed2;
+uniform float uSpeed3;
 varying vec3 vWorldPosition;
 varying vec3 vWorldNormal;
 varying vec3 vViewDirection;
 varying float vWaveHeight;
 
+float waveHeight(vec2 worldXZ, vec4 wave, float speed) {
+  if (wave.z <= 0.0) return 0.0;
+  float phase = dot(worldXZ, wave.xy) * (6.28318530718 / max(wave.w, 0.001)) - uTime * speed;
+  return sin(phase) * wave.z;
+}
+
 void main() {
   vec3 displaced = position;
-  float waveA = sin((position.x * 0.42 + position.z * 0.18) - uTime * 0.85) * 0.11;
-  float waveB = sin((position.x * -0.13 + position.z * 0.36) - uTime * 0.52) * 0.07;
-  float waveC = sin((position.x * 1.15 + position.z * 0.82) - uTime * 1.7) * 0.018;
-  displaced.y += waveA + waveB + waveC;
-  vWaveHeight = waveA + waveB + waveC;
+  vec2 worldXZ = position.xz;
+  float waveA = waveHeight(worldXZ, uWave0, uSpeed0);
+  float waveB = waveHeight(worldXZ, uWave1, uSpeed1);
+  float waveC = waveHeight(worldXZ, uWave2, uSpeed2);
+  float waveD = waveHeight(worldXZ, uWave3, uSpeed3);
+  displaced.y += waveA + waveB + waveC + waveD;
+  vWaveHeight = waveA + waveB + waveC + waveD;
   vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
   vWorldPosition = worldPosition.xyz;
   vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -53,6 +69,13 @@ void main() {
 }
 `;
 
+function waveUniform(body: MapWaterBody, index: number): { wave: THREE.Vector4; speed: number } {
+  const wave = body.waves[index];
+  return wave
+    ? { wave: new THREE.Vector4(wave.direction[0], wave.direction[1], wave.amplitude, wave.wavelength), speed: wave.speed }
+    : { wave: new THREE.Vector4(0, 0, 0, 1), speed: 0 };
+}
+
 /** Creates an animated polygon-bounded water surface. Geometry and shader are owned by the caller. */
 export function createWaterSurfaceMesh(body: MapWaterBody): WaterSurfaceMesh {
   const shape = new THREE.Shape();
@@ -71,11 +94,16 @@ export function createWaterSurfaceMesh(body: MapWaterBody): WaterSurfaceMesh {
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 
+  const waves = [0, 1, 2, 3].map((index) => waveUniform(body, index));
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uDeepColor: { value: new THREE.Color("#174b60") },
       uShallowColor: { value: new THREE.Color("#4e9b9b") },
+      uWave0: { value: waves[0].wave }, uSpeed0: { value: waves[0].speed },
+      uWave1: { value: waves[1].wave }, uSpeed1: { value: waves[1].speed },
+      uWave2: { value: waves[2].wave }, uSpeed2: { value: waves[2].speed },
+      uWave3: { value: waves[3].wave }, uSpeed3: { value: waves[3].speed },
     },
     vertexShader,
     fragmentShader,
