@@ -52,23 +52,32 @@ varying float vDepth;
 varying float vWaveHeight;
 
 uniform vec4 uWake;
+uniform vec4 uRemote[4];
 uniform float uFoam;
 uniform float uOpacity;
+
+vec3 wakeAt(vec2 p, vec4 wake) {
+  vec2 offset = p - wake.xy;
+  float r = length(offset);
+  float strength = wake.z * (1.0 - smoothstep(0.35, 3.2, r))
+    * (1.0 - smoothstep(1.5, 2.2, abs(vWorldPosition.y - wake.w)));
+  float ring = sin(r * 13.0 - uTime * 8.0) * strength;
+  return vec3(offset / max(0.01, r) * ring, max(0.0, ring));
+}
 
 void main() {
   vec3 face = cross(dFdx(vWorldPosition), dFdy(vWorldPosition));
   if (vDepth <= 0.003) discard;
   vec3 viewDir = normalize(cameraPosition - vWorldPosition);
   vec2 p = vWorldPosition.xz;
-  vec2 offset = p - uWake.xy;
-  float r = length(offset);
-  float wake = uWake.z * (1.0 - smoothstep(0.35, 3.2, r))
-    * (1.0 - smoothstep(1.5, 2.2, abs(vWorldPosition.y - uWake.w)));
-  float ring = sin(r * 13.0 - uTime * 8.0) * wake;
+  vec3 ripple = wakeAt(p, uWake);
+  for (int i = 0; i < 4; ++i) {
+    if (uRemote[i].z > 0.0) ripple += wakeAt(p, uRemote[i]);
+  }
   vec2 slope = 0.034 * vec2(sin(dot(p, vec2(3.2, 1.7)) - uTime * 1.9),
                              cos(dot(p, vec2(-1.4, 4.1)) + uTime * 2.4));
   slope += 0.016 * sin(p.yx * 11.0 + p * 4.0 - uTime * 3.3);
-  slope += offset / max(0.01, r) * ring * 0.16;
+  slope += ripple.xy * 0.16;
   vec3 n = normalize(normalize(face) + vec3(slope.x, 0.0, slope.y));
   float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 4.0);
   vec3 reflection = reflect(-viewDir, n);
@@ -80,7 +89,7 @@ void main() {
   color += vec3(1.0, 0.92, 0.73) * glint;
   float lace = sin(p.x * 6.0 + uTime) * cos(p.y * 8.0 - uTime * 1.7);
   float shore = 1.0 - smoothstep(0.02, 0.22, vDepth + 0.07 * lace);
-  float foam = clamp(shore * (0.62 + 0.3 * lace) + 0.34 * max(0.0, ring)
+  float foam = clamp(shore * (0.62 + 0.3 * lace) + 0.34 * ripple.z
                      + 0.12 * smoothstep(0.28, 0.58, vWaveHeight), 0.0, 1.0) * uFoam;
   color = mix(color, vec3(0.88, 0.96, 0.97), foam);
   float alpha = min(0.96, 0.26 + deep * uOpacity + fresnel * 0.28 + foam * 0.5);
@@ -147,6 +156,7 @@ export function createWaterSurfaceMesh(body: MapWaterBody, terrain?: MapTerrainD
   const waves = [0, 1, 2, 3].map((index) => waveUniform(body, index));
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      uRemote: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uWake: { value: new THREE.Vector4(0, 0, 0, 0) },
       uFoam: { value: palette.foam },
       uOpacity: { value: palette.opacity },
@@ -161,6 +171,7 @@ export function createWaterSurfaceMesh(body: MapWaterBody, terrain?: MapTerrainD
     vertexShader,
     fragmentShader,
     transparent: true,
+    forceSinglePass: true,
     depthWrite: false,
     side: THREE.DoubleSide,
   });

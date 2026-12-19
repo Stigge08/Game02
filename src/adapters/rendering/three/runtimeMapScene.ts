@@ -11,6 +11,7 @@ import { createWaterSurfaceMesh } from "./waterSurface.js";
 import type { MapTerrainDecorationExclusion } from "../../../../shared/mapTerrainDecoration.js";
 
 export type RuntimeMapScene = Readonly<{
+  recordWake(id: string, x: number, y: number, z: number, seconds: number): void;
   updateWater(seconds: number, feet: THREE.Vector3, strength: number): void;
   roots: ReadonlyMap<string, THREE.Object3D>;
   structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Object3D>>;
@@ -190,6 +191,10 @@ export async function buildRuntimeMapScene(
   const ownedResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }> = [];
   const added: THREE.Object3D[] = [];
   const waters: THREE.ShaderMaterial[] = [];
+  // A fixed uniform budget keeps the cost independent of the room population.
+  const wakes = Array.from({ length: 4 }, () => ({
+    id: "", time: -1, point: new THREE.Vector4(0, 0, 0, 0),
+  }));
 
   const cleanup = () => {
     for (const root of added) scene.remove(root);
@@ -229,6 +234,7 @@ export async function buildRuntimeMapScene(
 
     for (const waterBody of map.waterBodies ?? []) {
       const water = createWaterSurfaceMesh(waterBody, map.terrain, true);
+      water.material.uniforms.uRemote.value = wakes.map(wake => wake.point);
       waters.push(water.material);
       scene.add(water);
       added.push(water);
@@ -331,7 +337,18 @@ export async function buildRuntimeMapScene(
   return {
     roots,
     structuralComponents,
+    recordWake(id, x, y, z, seconds) {
+      let slot = wakes[0];
+      for (const wake of wakes) {
+        if (wake.id === id) { slot = wake; break; }
+        if (wake.time < slot.time) slot = wake;
+      }
+      slot.id = id;
+      slot.time = seconds;
+      slot.point.set(x, z, 1, y);
+    },
     updateWater(seconds, feet, strength) {
+      for (const wake of wakes) wake.point.z = Math.max(0, Math.min(1, 1 - (seconds - wake.time) * 2.5));
       for (const material of waters) {
         material.uniforms.uTime.value = seconds;
         material.uniforms.uWake.value.set(feet.x, feet.z, strength, feet.y);

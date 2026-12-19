@@ -1,3 +1,10 @@
+## Playable lakes and ponds — 2026-12-19
+
+- See the [water milestone and playtest steps](documentation/plans/water-system-first-milestone.md). Map Editor water supports polygon and vertex edits, labels, transforms, palettes and directional waves. The shared renderer adds depth tint, bounded swell subdivision, foam and wakes. Room ticks own buoyancy and swim height, with client prediction, dive/rise controls and a replicated clock.
+- [CI on 648ad34](https://github.com/Stigge08/Game02/actions/runs/50466305586) ran 148 focused tests, including Colyseus observer replication and forged swim Y rejection. [CI on 9d6cd69](https://github.com/Stigge08/Game02/actions/runs/50466529680) ran `npm test -- --maxWorkers=2` with 1,041 passing tests and `npm run build` including both TypeScript projects. These runs precede the remote wake, canonical direction and extra editor history checks.
+- Standalone Mesa GLES 3.2 compiled and linked the GLSL ES 3.00 water shader bodies with standard matrix/position declarations and without the Three.js output chunks. A local Node 24 CPU exercise ran 100,000 samples per case with 32 vertices per polygon, two waves and the last body selected. Mean sample, velocity and assertion times were 0.43, 0.77 and 2.87 microseconds for 1, 8 and 32 bodies respectively. This excludes GPU rendering, physics and networking.
+- Browser visuals, owner two-device play and the 60 FPS M1 target remain unverified. Restart both client and server for the schema change.
+
 ## Temperate field-grass material prototype — 2026-12-18
 
 - Replaced the previous grass-only noise profile with a distinct temperate field-grass composition: separated turf crowns, exposed thatch/soil, dry organic flecks, broad coverage variation and individually stamped blades with varied lengths, widths and colours.

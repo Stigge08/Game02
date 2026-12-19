@@ -90,9 +90,13 @@ describe("runtime map scene", () => {
     const water = scene.getObjectByName("water-lake-test") as typeof standalone;
     expect(water.geometry.getAttribute("position").count).toBeGreaterThan(4);
     expect(water.geometry.getIndex()!.count).toBeLessThanOrEqual(8192 * 3);
+    built.recordWake("guest", 5, 0.9, 6, 8.5);
     built.updateWater(8.5, new THREE.Vector3(1, 0, 3), 0.6);
     expect(water.material.uniforms.uTime.value).toBe(8.5);
     expect(water.material.uniforms.uWake.value.toArray()).toEqual([1, 3, 0.6, 0]);
+    expect(water.material.uniforms.uRemote.value[0].toArray()).toEqual([5, 6, 1, 0.9]);
+    built.updateWater(9, new THREE.Vector3(), 0);
+    expect(water.material.uniforms.uRemote.value[0].z).toBe(0);
     const shore = createWaterSurfaceMesh(runtime.waterBodies![0], {
       originX: -8, originZ: -8, width: 16, depth: 16, resolutionX: 2, resolutionZ: 2,
       heights: [0, 2, 0, 2], materialId: "grass",
@@ -105,6 +109,12 @@ describe("runtime map scene", () => {
     shore.material.dispose();
     built.dispose();
     expect(scene.getObjectByName("water-lake-test")).toBeUndefined();
+    const dry = await buildRuntimeMapScene({ ...runtime, waterBodies: undefined }, scene);
+    expect(scene.getObjectByName("water-lake-test")).toBeUndefined();
+    dry.dispose();
+    const lake = runtime.waterBodies![0];
+    await expect(buildRuntimeMapScene({ ...runtime, waterBodies: [{ ...lake,
+      waves: [{ ...lake.waves[0], direction: [2, 0] }] }] }, scene)).rejects.toThrow(/unit directions/);
   });
 
   it("builds team structures with their authored yaw and component visibility", async () => {

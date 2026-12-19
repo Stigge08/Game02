@@ -562,7 +562,11 @@ network = serverUrl
         remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team, actor?.bot);
         registerRagdollInspection(id, "player", actor?.team ?? 0);
       },
-      onRemotePose: (id, pose) => {
+      onRemotePose: (id, pose, swimming) => {
+        const previous = remotePlayerPositions.get(id);
+        if (swimming && previous && Math.hypot(previous.x - pose.x, previous.z - pose.z) > 0.02) {
+          runtimeMapScene?.recordWake(id, pose.x, pose.y, pose.z, waterSeconds);
+        }
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.pushPose(id, pose, performance.now() / 1000);
       },
@@ -4480,7 +4484,7 @@ function animate(now: number) {
     valid: !preview.reason, heldOwner: artilleryView.moving ? artilleryView.owner : undefined } : undefined);
   spotMarkers.update(now);
   if (runtimeMapDefinition?.waterBodies?.length) {
-    const speed = Math.hypot(player.velocity.x, player.velocity.z);
+    const speed = pointerLocked ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     runtimeMapScene?.updateWater(waterSeconds, player.position,
       water.wet && !playerHealth.dead ? Math.min(1, speed / WATER_MOVEMENT.swimSpeed) : 0);
     cameraWater.sample(runtimeMapDefinition, camera.position, waterSeconds);

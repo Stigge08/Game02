@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
-import { createMapTerrainGeometry, createProceduralStructurePreview } from "./mapEditor.js";
+import { MapEditor, createMapTerrainGeometry, createProceduralStructurePreview } from "./mapEditor.js";
 
 describe("Map Editor procedural structural assets", () => {
   it("keeps renderer-only terrain foliage out of the placeable asset catalogue", () => {
@@ -80,4 +80,38 @@ it("round-trips an edited water copy without changing the source polygon", () =>
   expect(saved.waterBodies?.[1].appearance).toBe("marsh");
   expect(saved.waterBodies?.[1].waves).toHaveLength(3);
   expect(saved.waterBodies?.[1].waves[0].direction[1]).toBeCloseTo(1);
+});
+
+it("tracks created, edited and deleted water through undo, redo and export", () => {
+  // Exercise document/history methods without constructing the WebGL viewport.
+  const noop = () => {};
+  const map = createEmptyMap();
+  const editor: MapEditor = Object.assign(Object.create(MapEditor.prototype), {
+    map, mapName: { value: map.name }, objects: new Map(), selectedIds: new Set(),
+    fallingObjects: new Map(), undoHistory: [], redoHistory: [], historyLimit: 50,
+    waterDraft: [[0, 0], [8, 0], [8, 8], [0, 8]], waterDrawing: true,
+    root: { querySelector: () => null }, canvas: { style: {} },
+    setWaterDrawing: (active: boolean) => { editor["waterDrawing"] = active; },
+    updateWaterMeshes: noop, refreshStatus: noop, setStatus: noop, cancelPendingPlacement: noop,
+    updateTerrainVisuals: noop, refreshTerrainPanel: noop, updateTerrainDecoration: noop,
+    updateSelectionState: noop, refreshHierarchy: noop,
+  });
+  editor["resetHistory"]();
+  const dry = editor["getMapSnapshot"]();
+  editor["finishWaterDrawing"]();
+  expect(editor["getMapSnapshot"]()).not.toBe(dry);
+  expect(editor["selectedWaterId"]).toBe(map.waterBodies?.[0].id);
+  editor["updateSelectedWater"]({ surfaceY: 3 });
+  editor["updateSelectedWater"]({ surfaceY: NaN });
+  const saved = editor["getMapExport"]();
+  expect(saved.waterBodies?.[0].surfaceY).toBe(3);
+  editor["deleteSelectedWater"]();
+  expect(map.waterBodies).toHaveLength(0);
+  editor["undo"]();
+  expect(map.waterBodies).toEqual(saved.waterBodies);
+  editor["undo"]();
+  editor["undo"]();
+  expect(editor["getMapSnapshot"]()).toBe(dry);
+  editor["redo"]();
+  expect(map.waterBodies).toHaveLength(1);
 });

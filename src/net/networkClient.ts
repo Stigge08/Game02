@@ -160,7 +160,7 @@ export type NetworkEvents = {
   onOnlineCount?: (count: number) => void;
   onRemoteJoin?: (id: string, pose: PoseMessage, actor?: { team: number; bot: boolean }) => void;
   onRemoteLeave?: (id: string) => void;
-  onRemotePose?: (id: string, pose: PoseMessage) => void;
+  onRemotePose?: (id: string, pose: PoseMessage, swimming?: boolean) => void;
 };
 
 const POSE_EPSILON = 1e-3;
@@ -738,8 +738,9 @@ export class NetworkClient implements NetworkPort {
           this.events.onRemoteDowned?.(id, player.downed);
         }
         const pose = poseOf(player);
+        const swimming = player.swimming && player.alive && !player.downed;
         this.delayed(() => {
-          if (this.remoteIds.has(id)) this.events.onRemotePose?.(id, pose);
+          if (this.remoteIds.has(id)) this.events.onRemotePose?.(id, pose, swimming);
         }, true);
       });
     });

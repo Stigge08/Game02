@@ -95,7 +95,18 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       throw new Error("Runtime terrain must cover the complete playable map bounds.");
     }
   }
-  if (map.waterBodies !== undefined) validateMapWaterBodies(map.waterBodies);
+  if (map.waterBodies !== undefined) {
+    validateMapWaterBodies(map.waterBodies);
+    // The editor normalizes directions. A raw room payload must already be canonical,
+    // since the definition itself is used for both room identity and GPU uniforms.
+    for (const body of map.waterBodies) {
+      for (const wave of body.waves) {
+        if (Math.abs(Math.hypot(...wave.direction) - 1) > 1e-6) {
+          throw new Error("Runtime water waves require unit directions.");
+        }
+      }
+    }
+  }
   const botSpawnCount = map.entities.filter((entity) =>
     !!entity && typeof entity === "object" && entity.kind === "spawn-point" &&
     !!entity.spawn && entity.spawn.assignment === "bot-only").length;

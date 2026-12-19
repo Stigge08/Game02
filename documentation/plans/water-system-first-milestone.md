@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This document is the implementation contract for the first playable Game02 water milestone. It is a plan, not evidence that the features below are already implemented.
+This document is the implementation contract for the first playable Game02 water milestone. See Implementation progress for delivered behaviour and outstanding verification.
 
 Target branch: `feature/procedural-map-generation`.
 
@@ -245,13 +245,16 @@ Updated 2026-12-19.
 - Water creation uses the shared polygon validator and the same runtime water surface renderer for its editor preview.
 - Water body data is included in map save/export snapshots and Map Editor undo/redo history. Loading a map restores its water preview; removing the editor disposes water and draft-preview resources.
 
-### Not yet implemented
+### Playable water implementation — 2026-12-19
 
+Use **Water → Draw Water** and place three or more points. **Undo Point** removes the last point and **Escape** cancels the draft. Finish, then select the body by name or Alt-click its footprint. The initial level is 0.15 m above the first terrain sample. For a swim test on flat ground at Y = 0, set the surface to **3 m**. For a natural bank, lower the terrain inside the polygon and keep the perimeter above the waterline.
 
-- Terrain-derived depth/shoreline foam and proper shallow/deep transparency.
-- Runtime synchronized simulation-time source shared with server gameplay sampling.
-- Server-authoritative water membership, buoyancy, swimming, diving and surface controls.
-- Client presentation/interpolation for swimming.
-- Full automated suite, type-check, production build and browser/two-client playtest.
+- Edit the body name, lake or pond designation, elevation, palette, wave preset, wind angle, primary swell amplitude and angular speed. The three presets use a main swell and two shorter waves. Move X/Z and rotation are relative to the current polygon. Apply moves the selection. Duplicate creates a new ID and offsets by one width plus a metre when both offsets are zero. Vertex X/Z changes are validated before they enter history.
+- The editor and deployed map triangulate each polygon with shared midpoint subdivision up to 8,192 triangles per body. Vertex bed heights sample the terrain or zero on flat ground. The shader discards depth up to 3 mm and fades over the next 37 mm. It mixes shallow and deep colours, moving shoreline foam, a sky gradient, Fresnel glints and fine ripples. Translucent surfaces depth-test against terrain without writing depth. Local movement and up to four remote swimmers create cosmetic wakes. Overlapping polygons use the first containing body for gameplay. Avoid overlaps because both surfaces still render.
+- Feet are the movement reference. Water shallower than 1.35 m at mean level slows walking. At greater depths the body must also be submerged by more than 0.55 m to swim. WASD swims, Space rises, Ctrl dives and releasing both returns to a floating draft of 1.23 m. The client tints the view when the camera is submerged. There is no oxygen timer.
+- The room advances water time, validates movement speed, integrates vertical velocity and sweeps the existing soldier collider. A swimming client reports vertical intent. The server ignores claimed swim elevation and velocity, expires old input after 350 ms, and replicates accepted positions, swimming state and simulation time. Prediction uses the shared water queries and eases toward the replicated height. Bots use buoyancy on the same maps. Both server-catalogued and imported editor maps use the same path.
+- Reload the browser and restart the game server together after updating the replicated schema. Verify entry at a sloped bank, diving under a low obstruction, observer movement and wakes, leaving the water, respawn, then switching to a dry map.
 
-The code slice is a foundation, not completion of the first playable milestone. Do not mark the milestone accepted until every acceptance criterion above has been verified.
+### Remaining acceptance checks
+
+Browser appearance, interactive two-device play and sustained frame rate on the M1 MacBook require owner verification. Large or intricate polygons can reach the geometry budget before fine terrain details are resolved. Sky reflection is procedural. Breaking seas, currents, buoyant vehicles, weapon splashes, rain, underwater audio, drowning and procedural water placement remain separate follow-ups.

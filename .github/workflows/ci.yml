@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       full_suite:
-        description: "Run the complete Vitest suite instead of the focused destruction checks"
+        description: "Run the complete Vitest suite instead of the focused water and destruction checks"
         required: false
         type: boolean
         default: false
@@ -44,7 +44,7 @@ jobs:
 
       - name: Run tests
         env:
-          FULL_SUITE: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_suite) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-suite]')) || false }}
+          FULL_SUITE: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite || false }}
         run: |
           if [ "$FULL_SUITE" = "true" ]; then
             npm test -- --maxWorkers=2
