@@ -105,6 +105,7 @@ export class MapEditor {
   private readonly waterMeshes = new Map<string, WaterSurfaceMesh>();
   private waterDrawing = false;
   private waterDraft: Array<[number, number]> = [];
+  private waterDraftLine?: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   private selectedWaterId?: string;
   private gridHelper?: THREE.GridHelper;
   private terrainBrushActive = false;
@@ -1906,7 +1907,11 @@ export class MapEditor {
   }
 
   private setWaterDrawing(active: boolean): void {
-    this.waterDrawing = active; if (!active) this.waterDraft = [];
+    this.waterDrawing = active;
+    if (!active) {
+      this.waterDraft = [];
+      if (this.waterDraftLine) { this.scene.remove(this.waterDraftLine); this.waterDraftLine.geometry.dispose(); this.waterDraftLine.material.dispose(); this.waterDraftLine = undefined; }
+    }
     const finish = this.root.querySelector<HTMLButtonElement>('[data-action="water-finish"]');
     const cancel = this.root.querySelector<HTMLButtonElement>('[data-action="water-cancel"]');
     const draw = this.root.querySelector<HTMLButtonElement>('[data-action="water-draw"]');
@@ -1922,6 +1927,13 @@ export class MapEditor {
     const prev = this.waterDraft[this.waterDraft.length - 1];
     if (prev && Math.hypot(prev[0] - point.x, prev[1] - point.z) < 1) return;
     this.waterDraft.push([Number(point.x.toFixed(2)), Number(point.z.toFixed(2))]);
+    if (this.waterDraftLine) { this.scene.remove(this.waterDraftLine); this.waterDraftLine.geometry.dispose(); }
+    if (this.waterDraft.length >= 2) {
+      const points = this.waterDraft.map(([x, z]) => new THREE.Vector3(x, (this.map.terrain ? sampleMapTerrainHeight(this.map.terrain, x, z) : 0) + 0.3, z));
+      this.waterDraftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: "#5fd7e5", depthTest: false }));
+      this.waterDraftLine.name = "editor-water-draft";
+      this.scene.add(this.waterDraftLine);
+    }
     const finish = this.root.querySelector<HTMLButtonElement>('[data-action="water-finish"]');
     if (finish) finish.disabled = this.waterDraft.length < 3;
     const info = this.root.querySelector<HTMLElement>("[data-water-info]");
