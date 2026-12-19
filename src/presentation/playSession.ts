@@ -425,7 +425,7 @@ export class PlaySessionMenu {
       this.mapPreview?.dispose();
       this.mapPreview = undefined;
       try {
-        this.mapPreview = new MapPreview(this.mapPreviewHost, previewMode);
+        this.offerPreview(this.mapPreviewHost, () => new MapPreview(this.mapPreviewHost, previewMode));
       } catch (error) {
         this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
       }
@@ -523,6 +523,25 @@ export class PlaySessionMenu {
     return true;
   }
 
+  private offerPreview(host: HTMLElement, create: () => { dispose(): void }, keepThumbnail = false): void {
+    if (!keepThumbnail) host.replaceChildren();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "OPEN 3D PREVIEW";
+    button.addEventListener("keydown", event => event.stopPropagation());
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      this.mapPreview?.dispose();
+      this.mapPreview = undefined;
+      try {
+        this.mapPreview = create();
+      } catch {
+        host.textContent = "3D preview unavailable";
+      }
+    });
+    host.append(button);
+  }
+
   private readonly thumbnails = new Map<string, string>();
 
   private renderThumbnail(host: HTMLElement, map: RuntimeMapDefinition): void {
@@ -576,7 +595,8 @@ export class PlaySessionMenu {
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
     try {
-      this.mapPreview = new RuntimeMapPreview(this.mapPreviewHost, runtime);
+      this.renderThumbnail(this.mapPreviewHost, runtime);
+      this.offerPreview(this.mapPreviewHost, () => new RuntimeMapPreview(this.mapPreviewHost, runtime), true);
     } catch (error) {
       this.mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -601,7 +621,7 @@ export class PlaySessionMenu {
     this.mapPreview?.dispose();
     this.mapPreview = undefined;
     try {
-      this.mapPreview = new MapPreview(mapPreviewHost, mode);
+      this.offerPreview(mapPreviewHost, () => new MapPreview(mapPreviewHost, mode));
     } catch (error) {
       mapPreviewHost.textContent = `3D map preview unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
