@@ -1,5 +1,7 @@
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { BARREL_RADIUS } from "../../shared/barrels.js";
+import { FIELD_BUILDINGS } from "../../shared/fieldBuildings.js";
+import { brickBounds } from "../../shared/fracture.js";
 import { createFlatMapTerrain, MAP_TERRAIN_MATERIALS, sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
 import type { AssetCatalogEntry } from "./assetBrowserCatalog.js";
 import type { ProceduralMapSettings } from "./generationSettings.js";
@@ -11,7 +13,6 @@ type Site = Box & { asset?: AssetCatalogEntry; yaw: number; mirror?: boolean; te
 const overlaps = (a: Box, b: Box, gap = 0) =>
   Math.abs(a.x - b.x) < a.w + b.w + gap && Math.abs(a.z - b.z) < a.d + b.d + gap;
 
-// Bound rotated components using their half diagonal, including sloping roofs.
 // Every generated building uses a cardinal rotation.
 function footprint(id: string, yaw: number) {
   const profile = AUTHORED_STRUCTURE_PROFILES[id];
@@ -21,9 +22,9 @@ function footprint(id: string, yaw: number) {
   }
   let w = 0, d = 0;
   for (const part of profile.components) {
-    const radius = Math.hypot(...part.size) / 2;
-    w = Math.max(w, Math.abs(part.position[0]) + radius);
-    d = Math.max(d, Math.abs(part.position[2]) + radius);
+    const { minX, maxX, minZ, maxZ } = brickBounds(part);
+    w = Math.max(w, -minX, maxX);
+    d = Math.max(d, -minZ, maxZ);
   }
   return Math.abs(Math.sin(yaw)) > 0.5 ? { w: d, d: w } : { w, d };
 }
@@ -144,9 +145,10 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     if (pair) batch.push({ ...site, x: -site.x, yaw: -site.yaw || 0, mirror: true,
       team: site.team === 1 ? 2 : site.team === 2 ? 1 : undefined });
     const gap = site.asset && AUTHORED_STRUCTURE_PROFILES[site.asset.id] ? 2 : 0.65;
+    const fieldBuilding = site.asset && FIELD_BUILDINGS.has(site.asset.id);
     for (const candidate of batch) {
-      if (Math.abs(candidate.x) + candidate.w > half * 0.53 ||
-          Math.abs(candidate.z) + candidate.d > half * (candidate.marker ? 0.96 : 0.45) ||
+      if (Math.abs(candidate.x) + candidate.w > half * (fieldBuilding ? 0.62 : 0.53) ||
+          Math.abs(candidate.z) + candidate.d > half * (candidate.marker ? 0.96 : fieldBuilding ? 0.42 : 0.45) ||
           blocked.some(b => overlaps(candidate, b)) || result.some(b => overlaps(candidate, b, gap))) return false;
     }
     if (pair && overlaps(batch[0], batch[1], gap)) return false;
@@ -171,12 +173,30 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     if (!place(structure(outpost, -sx + 11, sz, 0), true)) throw new Error("Spawn screen has insufficient clearance.");
   }
 
+  // Give the largest prefabs first choice of the lots. The remaining density
+  // budget goes to ordinary buildings, so each field prefab appears once per side at most.
+  const fieldBuildings = buildings.filter(asset => FIELD_BUILDINGS.has(asset.id))
+    .map(asset => ({ asset, ...footprint(asset.id, 0) }))
+    .sort((a, b) => b.w * b.d - a.w * a.d);
+  const ordinaryBuildings = buildings.filter(asset => !FIELD_BUILDINGS.has(asset.id));
+  for (const { asset } of fieldBuildings) {
+    let placed = false;
+    for (let attempt = 0; attempt < 500 && !placed; attempt++) {
+      const side = balanced || random() < 0.5 ? -1 : 1;
+      const x = side * half * (0.08 + random() * 0.54);
+      const z = half * (random() * 0.84 - 0.42);
+      const yaw = Math.floor(random() * 4) * Math.PI / 2;
+      placed = place(structure(asset, x, z, yaw));
+    }
+    if (!placed) throw new Error("No clear building lot for " + asset.name + ". Increase map size.");
+  }
+
   // Street-facing blocks, with consecutive lots clustered along a frontage.
   const extra = style === "urban" ? 8 : style === "military" ? 6 : style === "village" ? 4 : 0;
   const goal = Math.min(24, Math.max(4, buildingCount) + extra);
   const rows = [-0.36, -0.12, 0.12, 0.36];
   const start = Math.floor(random() * rows.length);
-  for (let block = 0; block < 48 && result.length - 4 < goal; block++) {
+  for (let block = 0; ordinaryBuildings.length > 0 && block < 48 && result.length - 4 < goal; block++) {
     const row = rows[(start + block) % rows.length];
     const side = balanced || (settings.teamLayout === "semi-random" ? block % 2 === 0 : random() < 0.5) ? -1 : 1;
     let x = half * (0.09 + random() * 0.15);
@@ -190,7 +210,7 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     }
     const yaw = row < 0 ? Math.PI : 0;
     for (let lot = 0; lot < 3 && result.length - 4 < goal; lot++) {
-      const asset = buildings[Math.floor(random() * buildings.length)];
+      const asset = ordinaryBuildings[Math.floor(random() * ordinaryBuildings.length)];
       // Village lots fan out around a common anchor. Compounds turn their
       // second wing inward, while urban buildings follow a straight frontage.
       const village = style === "village";

@@ -4,7 +4,6 @@ import * as farm from "../art/environment/orchard-farmhouse/orchard-farmhouse.st
 import * as barracks from "../art/environment/garrison-barracks/garrison-barracks.structure.js";
 import * as house from "../art/environment/courtyard-house/courtyard-house.structure.js";
 
-// Keep the large, hand-placed prefabs out of the existing seeded lot recipes.
 export const FIELD_BUILDINGS = new Map([
   ["signal-hq", hq.components], ["relay-outpost", post.components],
   ["orchard-farmhouse", farm.components], ["garrison-barracks", barracks.components],

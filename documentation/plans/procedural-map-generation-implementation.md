@@ -118,3 +118,9 @@ Choose **Generate Map → Water → River with bridges and ford**. This option w
 Two neutral, 24 m Field Bridges connect the outer approaches to the far-bank road and paired ammunition stops. The middle crossing is a wading route with 0.4 m of water at its deepest point at mean surface height. The generator aligns the bed to the terrain grid at each bridge and varies the banks from the seed between crossings. Bridge positions use deck height as their origin. The deck and curbs use the normal structural damage and collision system. The channel uses the existing lake polygon with calm waves and has no current.
 
 To playtest, save and reopen the map, then import it in Deploy. Walk both sides of each bridge, swim under the deck, wade through the middle and check both bank exits. Check damage and collision after a blast, reconnect and restart. Inspect player and bot routes and measure frame rate on the M1.
+
+## Automatic field building placement
+
+**Generate Map** places Signal HQ, Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House when the prefabs are available in the editor. Balanced layouts place one mirrored pair of each. Semi-random and fully random layouts place one of each. These placements set a minimum building count even at Low density. The generator uses the remaining density budget for ordinary lots.
+
+The seed controls each placement. Larger buildings get first choice of the lots, including space beyond the spawn streets. The generator projects the authored structural components onto the ground to check roads, spawns, other buildings and terrain foundations. Previously saved maps retain their authored objects. Regenerating an older seed uses the new placement rules.

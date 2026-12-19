@@ -5,7 +5,9 @@ import { pathToFileURL } from "node:url";
 import { expect, it, vi } from "vitest";
 import { isOfficialMapRoomKey } from "../shared/officialMaps.js";
 import { convertCustomMapToRuntime } from "../src/adapters/runtimeMapConversion.js";
+import { getMapEditorCatalog } from "../src/presentation/assetBrowserCatalog.js";
 import { parseCustomMap } from "../src/presentation/mapEditorData.js";
+import { DEFAULT_PROCEDURAL_MAP_SETTINGS, generateProceduralMap } from "../src/presentation/proceduralMapGenerator.js";
 import { loadOfficialMaps } from "./officialMaps.js";
 
 it("loads compatible modes, skips bad or duplicate files, and versions maps by converted content", () => {
@@ -64,6 +66,13 @@ it("loads compatible modes, skips bad or duplicate files, and versions maps by c
     }
     writeFileSync(file, JSON.stringify({ ...authored, name: "New revision" }));
     expect(loadOfficialMaps(folder)[0].roomKey).not.toBe(entry.roomKey);
+
+    const { map } = generateProceduralMap(DEFAULT_PROCEDURAL_MAP_SETTINGS, "official-field-buildings", getMapEditorCatalog());
+    const exported = JSON.stringify(map);
+    writeFileSync(file, exported);
+    const [generated] = loadOfficialMaps(folder);
+    expect(generated.map).toEqual(convertCustomMapToRuntime(parseCustomMap(JSON.parse(exported)), "training-range"));
+    expect(generated.roomKey).not.toBe(entry.roomKey);
   } finally {
     warn.mockRestore();
     for (const file of Object.keys(files)) unlinkSync(new URL(file, folder));

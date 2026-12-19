@@ -1,3 +1,9 @@
+## Automatic field building placement
+
+- Generate Map includes all five Blender field buildings in every mode, with mirrored pairs on balanced layouts. The existing editor export and server validation paths use the same authored structure profiles for official and imported maps.
+- 39 focused tests passed across generation, official loading, runtime options and scene construction. The production build and type checks passed. A separate sweep generated 648 small, mountainous maps across game modes, street layouts, team layouts and water options with all five prefabs placed in each case.
+- Owner playtest remaining: check building entrances and foundations, then deploy a generated map and measure frame rate with all five buildings present.
+
 ## Blender field buildings — 2026-12-19
 
 - Added Signal HQ, Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House for manual editor placement. Original Blender sources, packed texture images, GLBs, structural profiles and reusable authoring scripts are included. Repeated details use per-building instancing with damage visibility. Ladder supports use the authored rails and exported landing anchors.

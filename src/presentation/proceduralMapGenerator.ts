@@ -2,7 +2,6 @@ import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
 import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
 import { validateMapWaterBodies } from "../../shared/mapWater.js";
 import { waterPreset } from "./waterEditor.js";
-import { FIELD_BUILDINGS } from "../../shared/fieldBuildings.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
@@ -241,10 +240,9 @@ export function generateProceduralMap(
   };
 
   const buildingAssets = assets.filter((asset) => asset.category === "buildings" && Boolean(asset.url || asset.structureProfileId));
-  const structuralAssets = buildingAssets.filter((asset) =>
+  const usableBuildings = buildingAssets.filter((asset) =>
     AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID && asset.id !== BRIDGE_ASSET &&
     Boolean(AUTHORED_STRUCTURE_PROFILES[asset.id]));
-  const usableBuildings = structuralAssets.filter(asset => !FIELD_BUILDINGS.has(asset.id));
   const propAssets = assets.filter((asset) => asset.id === "barrel-wooden" || asset.id === "barrel-explosive");
 
   if (settings.mode === "training-range") {

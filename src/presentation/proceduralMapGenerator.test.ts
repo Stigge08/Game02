@@ -2,6 +2,7 @@ import { buildRuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import { WaterContact } from "../../shared/waterMovement.js";
 import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
 import { sampleWaterDepth } from "../../shared/mapWater.js";
+import { FIELD_BUILDINGS } from "../../shared/fieldBuildings.js";
 import { convertCustomMapToRuntime } from "../adapters/runtimeMapConversion.js";
 import { describe, expect, it } from "vitest";
 import { getMapEditorCatalog } from "./assetBrowserCatalog.js";
@@ -59,6 +60,21 @@ describe("generateProceduralMap", () => {
     expect(teamBuildings.some((object) => object.teamOwner === 2)).toBe(true);
     expect(evaluateMapModeCompatibility(result.map.objects).find((mode) => mode.id === "base-destruction")?.compatible).toBe(true);
   });
+
+  it.each(["training-range", "checkpoint", "base-destruction"] as const)(
+    "automatically places all five field buildings in randomized %s maps",
+    (mode) => {
+      for (const teamLayout of ["balanced", "semi-random", "fully-random"] as const) {
+        const { map } = generateProceduralMap(settings({ mode, teamLayout, size: "small", buildingDensity: "low" }),
+          `${mode}/${teamLayout}/houses`, assets);
+        const runtime = convertCustomMapToRuntime(parseCustomMap(JSON.parse(JSON.stringify(map))), mode);
+        for (const profileId of FIELD_BUILDINGS.keys()) {
+          const buildings = runtime.entities.filter(entity => entity.kind === "structure" && entity.profileId === profileId);
+          expect(buildings).toHaveLength(teamLayout === "balanced" ? 2 : 1);
+        }
+      }
+    },
+  );
 
   it("scales bounds and object density with size and planned player count", () => {
     const small = generateProceduralMap(settings({ size: "small", plannedPlayers: 4, buildingDensity: "low", coverDensity: "low" }), 9, assets);

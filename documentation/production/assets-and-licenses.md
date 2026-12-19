@@ -14,7 +14,7 @@ This document defines the 3D asset authoring workflow and records asset provenan
 | [Garrison Barracks](../../art/environment/garrison-barracks/garrison-barracks.blend) | Ladder to the service deck, six bunks, 11 panes |
 | [Courtyard House](../../art/environment/courtyard-house/courtyard-house.blend) | Rear stairs to the second floor, timber upper walls and tiled roof, 17 panes |
 
-Choose **Buildings** in the editor and place the prefab as an ordinary asset. Assign team ownership for Base Destruction. Signal HQ leaves the existing Radar HQ group workflow unchanged. The five assets are available for manual placement and excluded from random lots while performance is evaluated.
+Choose **Buildings** in the editor to place any of the five prefabs manually, or use **Generate Map** to place all five automatically. Assign team ownership for manual Base Destruction placements. The generator assigns ownership in Base Destruction and places mirrored pairs on balanced layouts.
 
 The original Blender sources and packed textures use no downloaded art. Edit the saved scenes and use the structural export workflow below. The reusable Blender functions in [field_architecture.py](../../scripts/blender/field_architecture.py) build facades, roof tiles, stairs and rear ladders. [build_field_buildings.py](../../scripts/blender/build_field_buildings.py) recreates the source scenes. Running it overwrites hand edits. Pass `-- signal-hq` after the script path to rebuild just the HQ.
 
