@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { soldierTeamColor } from "../presentation/soldierPalette";
 import { avatarColor, RemotePlayers } from "./remotePlayers";
 
 const pose = (x: number, yaw = 0, crouching = false, grounded = true, verticalVelocity = 0) => ({ x, y: 0, z: 2, yaw, pitch: 0, crouching, grounded, verticalVelocity });
@@ -10,6 +11,7 @@ function create() {
     isPowered: (id: string) => rigs.get(id)?.powered ?? false,
     spawn: vi.fn((id: string) => { rigs.set(id, { powered: true }); return true; }),
     setRootPose: vi.fn(),
+    setBodyColor: vi.fn(),
     setMovement: vi.fn(),
     setHeldWeapon: vi.fn(),
     revive: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = true; }),
@@ -31,6 +33,18 @@ describe("remote players", () => {
     expect(controller.spawn).toHaveBeenCalledOnce();
     expect(controller.setRootPose).toHaveBeenLastCalledWith("a", { x: 1, y: 0, z: 2 }, 0.5);
     expect(controller.setMovement).toHaveBeenCalled();
+  });
+
+  it("recolors a remote rig in place and retains the team when rebuilding it", () => {
+    const { controller, players } = create();
+    players.add("a", pose(0), 0, 1);
+    players.setTeam("a", 2);
+    expect(controller.setBodyColor).toHaveBeenCalledExactlyOnceWith("a", soldierTeamColor(2));
+    expect(controller.spawn).toHaveBeenCalledTimes(1);
+    expect(controller.remove).not.toHaveBeenCalled();
+    players.removeRagdoll("a");
+    players.ensureRig("a");
+    expect(controller.spawn).toHaveBeenLastCalledWith("a", "player", expect.anything(), 0, soldierTeamColor(2));
   });
 
   it("passes derived velocity and replicated crouch stance into locomotion", () => {

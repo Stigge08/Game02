@@ -1,3 +1,4 @@
+import { contributionScore } from "../application/contributionScore.js";
 import { Client, CloseCode, Room } from "colyseus";
 import {
   isGrabMessage,
@@ -77,6 +78,8 @@ import { ladderClimbSupported, moveOnLadder, startLadderClimb, type LadderClimb 
 import { BASE_DESTRUCTION_LADDERS } from "../../shared/baseHqLadders.js";
 import type { MapLadder } from "../../shared/mapLadders.js";
 import { SettledRubble } from "./settledRubble.js";
+import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../../shared/waterMovement.js";
+import { sampleMapTerrainHeight } from "../../shared/mapTerrain.js";
 import { validatePose } from "./poseValidation.js";
 import {
   BoxNetState,
@@ -91,6 +94,8 @@ import {
   AmmoCrateNetState,
   SentryNetState,
   FieldToolNetState,
+  ScoreboardPlayerState,
+  scoreboardPlayer,
 } from "../../shared/gameState.js";
 import { MedicalKitPhysics } from "../../src/game/medicalKitPhysics.js";
 import { MEDICAL_KIT, medicalHealingTime, type MedicalKitFeedback } from "../../shared/medicalKit.js";
@@ -147,6 +152,8 @@ const BLAST_FRACTURE_STRENGTH = 7;
 // Death impulses handed to client-simulated ragdolls (N·s).
 const BLAST_RAGDOLL_IMPULSE = 45;
 
+const ASSIST_WINDOW_MS = 10_000;
+
 export class GameRoom extends Room<{ state: GameState }> {
   private static readonly onlineRooms = new Set<GameRoom>();
   private static readonly onlineHumans = new Set<string>();
@@ -190,6 +197,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly selectedWeapon = new Map<string, number>();
   private readonly lastMedicalKitFeedback = new Map<string, string>();
   private medicalStationCharge = new Map<string, number>();
+  private readonly water = new WaterContact();
+  private readonly swimInputs = new Map<string, SwimInput>();
   private readonly lastPoseAt = new Map<string, number>();
   private readonly hqClimbers = new Map<string, LadderClimb>();
   private mapLadders: readonly MapLadder[] = [];
@@ -209,6 +218,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly pendingClassLoadouts = new Map<string, SessionLoadout>();
   private readonly stickyAmmo = new Map<string, number>();
   private readonly grenades = new Map<string, number>();
+  private readonly lastHostileHits = new Map<string, Map<string, number>>();
   private readonly reviveTargets = new Map<string, string>();
   private readonly punches = new Map<string, { elapsed: number; resolved: boolean }>();
   private readonly reviveProgress = new Map<string, number>();
@@ -284,15 +294,28 @@ export class GameRoom extends Room<{ state: GameState }> {
       const lastAt = this.lastPoseAt.get(client.sessionId);
       this.lastPoseAt.set(client.sessionId, now);
       const elapsed = lastAt === undefined ? 0 : (now - lastAt) / 1000;
+      const map = this.runtimeMapDefinition;
+      const hasWater = !!map?.waterBodies?.length;
+      this.water.sample(map, player, this.state.waterTimeMs / 1000);
+      const swimming = this.water.swimming;
+      const ground = map?.terrain ? sampleMapTerrainHeight(map.terrain, player.x, player.z) ?? 0 : 0;
       const pose = validatePose(
-        lastAt === undefined && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
+        lastAt === undefined && !hasWater && this.mode !== "checkpoint" && this.mode !== "base-destruction" ? undefined : player,
         message,
         elapsed,
         this.runtimeMapDefinition
-          ? Math.max(ARENA_LIMITS.maxY, Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
+          ? Math.max(ARENA_LIMITS.maxY + Math.max(0, ground), Math.max(0, ...this.brickColliders.map((bounds) => bounds.maxY)) + PLAYER_BODY_HEIGHT)
           : this.mode === "base-destruction" ? BASE_MAX_FEET_Y : undefined,
-        this.runtimeMapDefinition?.bounds,
+        map?.bounds,
+        hasWater ? Math.min(0, ground) : 0,
+        swimming ? WATER_MOVEMENT.swimSpeed : this.water.wet ? WATER_MOVEMENT.wadeSpeed : undefined,
       );
+      if (hasWater) {
+        this.swimInputs.set(player.id, message.swimInput ?? 0);
+        // Check the destination using the last accepted Y, never the claimed Y.
+        this.water.sample(map, { x: pose.x, y: player.y, z: pose.z }, this.state.waterTimeMs / 1000);
+        if (swimming || this.water.swimming) pose.y = player.y;
+      }
       const previousY = player.y;
       const operating = this.fieldTools.operatedBy(player.id) !== undefined;
       const ladder = this.mapLadders.length
@@ -309,8 +332,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.crouching = operating || (message.crouching ?? false);
       const poseDelta = lastAt === undefined ? 0 : Math.max((now - lastAt) / 1000, 1 / 120);
       const inferredVerticalVelocity = poseDelta > 0 ? (accepted.y - previousY) / poseDelta : 0;
-      player.verticalVelocity = ladder ? inferredVerticalVelocity : message.verticalVelocity ?? inferredVerticalVelocity;
-      player.grounded = ladder ? !ladder.mounted && ladder.y <= 0.08
+      player.swimming = !operating && !ladder && this.water.swimming;
+      player.verticalVelocity = player.swimming ? (swimming ? player.verticalVelocity : 0) : ladder ? inferredVerticalVelocity : message.verticalVelocity ?? inferredVerticalVelocity;
+      player.grounded = player.swimming ? false : ladder ? !ladder.mounted && ladder.y <= 0.08
         : message.grounded ?? (pose.y <= 0.08 && inferredVerticalVelocity <= 0.75);
       player.aiming = message.aiming ?? false;
       player.equippedWeapon = message.equippedWeapon ?? 0;
@@ -601,6 +625,15 @@ export class GameRoom extends Room<{ state: GameState }> {
     });
   }
 
+  private creditSupport(ownerId: string, recipientId: string, stat: "healingDone" | "ammoSupplied", amount: number): void {
+    const owner = this.state.players.get(ownerId);
+    const recipient = this.state.players.get(recipientId);
+    if (!this.canFight() || !owner || !recipient || owner === recipient || amount <= 0 ||
+        (!areAllies(owner.team, recipient.team) && !(this.mode === "range" && owner.team === 0 && recipient.team === 0))) return;
+    owner[stat] = Math.min(Number.MAX_SAFE_INTEGER, owner[stat] + amount);
+    owner.contributionScore = contributionScore(owner);
+  }
+
   private repairWithTool(player: PlayerState, target: RepairTarget): RepairStatus | undefined {
     if (player.classId !== "engineer" || !player.alive || player.downed || !this.canFight() || !this.boxes || !this.sentries) return;
     if (this.boxes.hasHeldObject(player.id) || this.heldPack(player.id)) return;
@@ -613,14 +646,25 @@ export class GameRoom extends Room<{ state: GameState }> {
       const sentry = this.sentries.snapshots().find(({ id }) => id === target.id);
       if (sentry && this.sentries.repair(target.id, REPAIR_TOOL.integrityPerUse, (owner) =>
         owner === player.id || areAllies(player.team, this.state.players.get(owner)?.team ?? 0))) {
-        return { target, integrity: Math.min(SENTRY.health, sentry.health + REPAIR_TOOL.integrityPerUse), maximum: SENTRY.health };
+        const integrity = Math.min(SENTRY.health, sentry.health + REPAIR_TOOL.integrityPerUse);
+        player.repairsDone = Math.min(Number.MAX_SAFE_INTEGER, player.repairsDone + integrity - sentry.health);
+        player.contributionScore = contributionScore(player);
+        return { target, integrity, maximum: SENTRY.health };
       }
     } else if (target.kind === "brick") {
       const index = this.boxes.brickIndexForCollider(hit.handle);
       if (index === undefined) return;
       const area = structuralRepairStatus(this.bricks, index, origin);
       if (!area || area.integrity === area.maximum) return;
-      for (const change of repairStructuralArea(this.bricks, area)) this.state.bricks.set(String(change.index), change.value);
+      for (const change of repairStructuralArea(this.bricks, area)) {
+        this.state.bricks.set(String(change.index), change.value);
+        const team = this.runtimeMapPhysics ? this.runtimeMapPhysics.world.teamByBrick[change.index]
+          : this.mode === "base-destruction" ? BASE_TEAM_BY_BRICK[change.index] : undefined;
+        if (team && team === player.team) {
+          player.repairsDone = Math.min(Number.MAX_SAFE_INTEGER, player.repairsDone + change.value - change.previous);
+        }
+      }
+      player.contributionScore = contributionScore(player);
       return structuralRepairStatus(this.bricks, index, origin);
     }
   }
@@ -1008,7 +1052,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           x: origin.x + direction.x * brick.distance,
           y: origin.y + direction.y * brick.distance,
           z: origin.z + direction.z * brick.distance,
-        }, BULLET_FRACTURE_STRENGTH);
+        }, BULLET_FRACTURE_STRENGTH, ownerId);
       }
       return { hit: staticDistance <= range, distance };
     }
@@ -1080,9 +1124,25 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   /** Applies authoritative brick damage, tells clients where it came from and replicates the result. */
-  damageBricks(hits: readonly BrickHit[], impact: Vec3, strength: number): BrickChange[] {
+  damageBricks(hits: readonly BrickHit[], impact: Vec3, strength: number, ownerId?: string): BrickChange[] {
     if (this.mode === "base-destruction" && !this.canFight()) return [];
     const changes = this.runtimeMapPhysics?.applyDamage(hits) ?? this.bricks.applyDamages(hits);
+    const attacker = ownerId ? this.state.players.get(ownerId) : undefined;
+    if (attacker && this.mode === "base-destruction" && attacker.team) {
+      const directDamage = new Map<number, number>();
+      for (const hit of hits) {
+        if (Number.isFinite(hit.damage) && hit.damage > 0) {
+          directDamage.set(hit.index, (directDamage.get(hit.index) ?? 0) + hit.damage);
+        }
+      }
+      for (const change of changes) {
+        const team = this.runtimeMapPhysics ? this.runtimeMapPhysics.world.teamByBrick[change.index]
+          : BASE_TEAM_BY_BRICK[change.index];
+        if (team && team !== attacker.team) attacker.structureDamage = Math.min(Number.MAX_SAFE_INTEGER,
+          attacker.structureDamage + Math.max(0, Math.min(directDamage.get(change.index) ?? 0, change.previous - change.value)));
+      }
+      attacker.contributionScore = contributionScore(attacker);
+    }
     this.publishBrickChanges(changes, impact, strength);
     if (this.mode === "base-destruction") this.updateBaseIntegrity(changes);
     return changes;
@@ -1197,6 +1257,15 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     const round = this.state.round;
     round.winner = baseRoundWinner(round.blueBase === 0 && !standing[1], round.redBase === 0 && !standing[2]);
+    if (round.winner) this.freezeScoreboard();
+  }
+
+  private freezeScoreboard(): void {
+    for (const player of this.state.players.values()) {
+      const row = new ScoreboardPlayerState();
+      Object.assign(row, scoreboardPlayer(player));
+      this.state.finalScoreboard.set(player.id, row);
+    }
   }
 
   private spawnRagdoll(id: string, kind: RagdollKind, feet: Vec3, yaw: number, impulse: Vec3, weaponSlot: RagdollWeaponSlot = 0): void {
@@ -1232,11 +1301,26 @@ export class GameRoom extends Room<{ state: GameState }> {
         } satisfies WeaponEffectMessage);
       }
     }
+    const previousHealth = victim.health;
     const wasDowned = damagePlayerState(victim, damage);
+    const appliedDamage = previousHealth - victim.health;
+    if (source && source.id !== victim.id && appliedDamage > 0) {
+      source.damageDealt = Math.min(Number.MAX_SAFE_INTEGER, source.damageDealt + appliedDamage);
+      if (wasDowned) source.kills += 1;
+      source.contributionScore = contributionScore(source);
+      const hits = this.lastHostileHits.get(victim.id) ?? new Map<string, number>();
+      hits.set(source.id, Date.now());
+      this.lastHostileHits.set(victim.id, hits);
+    }
     if (bearing !== undefined && !victim.bot) {
       this.clients.find((client) => client.sessionId === victim.id)?.send(MESSAGES.damageBearing, bearing);
     }
     if (wasDowned) {
+      const hits = this.lastHostileHits.get(victim.id);
+      if (hits) {
+        const cutoff = Date.now() - ASSIST_WINDOW_MS;
+        for (const [id, hitAt] of hits) if (hitAt < cutoff) hits.delete(id);
+      }
       this.boxes?.release(victim.id);
       this.medicalKits?.release(victim.id);
       this.ammoCrates?.release(victim.id);
@@ -1253,12 +1337,24 @@ export class GameRoom extends Room<{ state: GameState }> {
   private finishPlayerDeath(victim: PlayerState, killerId: string, impulse: Vec3 = { x: 0, y: 0, z: 0 }) {
     if (!finishDownedPlayerState(victim)) return;
     this.cancelRevivesFor(victim.id);
-    const killer = this.state.players.get(killerId);
-    if (killer && killer.id !== victim.id) killer.kills += 1;
+    for (const id of this.lastHostileHits.get(victim.id)?.keys() ?? []) {
+      const assister = this.state.players.get(id);
+      if (assister && id !== killerId && !areAllies(assister.team, victim.team)) {
+        assister.assists = Math.min(0xffffffff, assister.assists + 1);
+        assister.contributionScore = contributionScore(assister);
+      }
+    }
+    this.lastHostileHits.delete(victim.id);
     this.hqClimbers.delete(victim.id);
     this.boxes?.setAlive(victim.id, false);
     this.spawnRagdoll(victim.id, "player", { x: victim.x, y: victim.y, z: victim.z }, victim.yaw, impulse);
-    this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId } satisfies DiedMessage);
+    const killer = this.state.players.get(killerId);
+    const selected = killer ? this.selectedWeapon.get(killerId) : undefined;
+    const weapon = selected === undefined || selected < 0 ? undefined
+      : selected === GRENADE_LAUNCHER_INDEX ? "GRENADE LAUNCHER"
+      : selected === STICKY_BOMB_INDEX ? "STICKY BOMB"
+      : (killer ? getWeaponDefinition(selected === 0 ? killer.primaryWeaponId : "sidekick")?.name : undefined);
+    this.broadcast(MESSAGES.died, { victim: victim.id, killer: killerId, weapon } satisfies DiedMessage);
     const round = this.state.round.number;
     this.clock.setTimeout(() => {
       if (this.mode !== "base-destruction" || round === this.state.round.number) this.respawn(victim.id);
@@ -1375,7 +1471,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       const progress = (this.reviveProgress.get(reviverId) ?? 0) + deltaSeconds;
       if (progress >= REVIVE_DURATION_SECONDS) {
         if (revivePlayerState(victim)) {
+          const attackerId = this.downedKillers.get(victim.id);
+          const attacker = attackerId && attackerId !== victim.id ? this.state.players.get(attackerId) : undefined;
           this.downedKillers.delete(victim.id);
+          if (attacker) {
+            attacker.revivedEnemyDowns += 1;
+            attacker.contributionScore = contributionScore(attacker);
+          }
+          this.lastHostileHits.delete(victim.id);
+          reviver.revives = Math.min(0xffffffff, reviver.revives + 1);
+          reviver.contributionScore = contributionScore(reviver);
           this.broadcast(MESSAGES.revived, {
             victim: victim.id, reviver: reviver.id, health: REVIVE_HEALTH,
           } satisfies RevivedMessage);
@@ -1401,12 +1506,29 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private handleTrainingAction(client: Client, input: unknown): void {
     const notice = (text: string) => client.send(MESSAGES.sparringNotice, text);
-    if (!this.trainingControlsEnabled || client.sessionId !== this.state.training.host) {
-      notice("Only the Training Range host can change the range.");
-      return;
-    }
     if (!isTrainingAction(input)) {
       notice("Invalid Training Range action.");
+      return;
+    }
+    if (input.kind === "switch-team") {
+      const player = this.state.players.get(client.sessionId);
+      if (!this.trainingControlsEnabled || !player || player.bot || this.dropped.has(player.id)) return;
+      if (!player.alive || player.downed) {
+        notice("You can switch teams when you are standing.");
+        return;
+      }
+      if (player.team === input.team) return;
+      this.cancelRevivesFor(player.id);
+      this.lastHostileHits.delete(player.id);
+      for (const hits of this.lastHostileHits.values()) hits.delete(player.id);
+      for (const [key, spot] of this.spots) {
+        if (spot.observer === player.id || spot.targetId === player.id) this.spots.delete(key);
+      }
+      player.team = input.team;
+      return;
+    }
+    if (!this.trainingControlsEnabled || client.sessionId !== this.state.training.host) {
+      notice("Only the Training Range host can change the range.");
       return;
     }
     if (input.kind === "freeze") { this.state.training.frozen = input.frozen; return; }
@@ -1466,7 +1588,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.bots.size >= TRAINING_LIMITS.soldiers) return `Training Range supports up to ${TRAINING_LIMITS.soldiers} bots.`;
     if (!this.trainingCombat) {
       this.trainingCombat = true;
-      for (const actor of this.state.players.values()) if (!actor.bot) actor.team = 1;
+      for (const actor of this.state.players.values()) if (!actor.bot && actor.team === 0) actor.team = 1;
     }
     const chosen = classId ?? SOLDIER_CLASSES[Math.floor(Math.random() * SOLDIER_CLASSES.length)].id;
     this.addBot(item === "teammate" ? 1 : 2, point, chosen, item === "standing-enemy");
@@ -1659,7 +1781,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const pointRadius = objective?.kind === "objective" ? objective.radius : CHECKPOINT_POINT.radius;
       const point = this.mode === "checkpoint" && Math.hypot(actor.x - pointX, actor.z - pointZ) < pointRadius
         ? { x: pointX + (actor.team === 1 ? -CHECKPOINT_RULES.botApproachOffset : CHECKPOINT_RULES.botApproachOffset), y: 0, z: pointZ } : undefined;
-      const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed
+      const goal = point ?? (this.standardTraining && actor.team === 1 && leader?.alive && !leader.downed && leader.team === actor.team
         ? { x: leader.x - BOT.followDistance * Math.sin(leader.yaw), y: leader.y, z: leader.z + BOT.followDistance * Math.cos(leader.yaw) } : undefined);
       const intent = bot.brain.step({ delta: elapsed, self: actor, visible, goal, advanceWhileEngaging: this.mode === "checkpoint" });
       bot.move = intent.move;
@@ -1689,12 +1811,26 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private tickCheckpoint(delta: number, players: readonly PlayerState[]): void {
     if (!this.round || !this.canFight()) return;
+    const previous = this.round.snapshot();
     const { owner, contested, scores, winner, capturingTeam, captureProgress } = this.round.step(delta, players);
+    if (owner && !contested) {
+      const earned = scores[owner] - previous.scores[owner];
+      const captured = previous.owner !== owner;
+      if (earned > 0 || captured) {
+        const occupants = players.filter(player => player.team === owner && this.round?.occupiesPoint(player));
+        for (const player of occupants) {
+          player.objectivePoints += earned / occupants.length;
+          if (captured) player.captures += 1;
+          player.contributionScore = contributionScore(player);
+        }
+      }
+    }
     Object.assign(this.state.round, { owner, contested, blue: scores[1], red: scores[2], winner, capturingTeam, captureProgress });
     if (winner && !this.checkpointResult) {
+      this.freezeScoreboard();
       this.checkpointResult = {
         round: this.state.round.number, winner, blue: scores[1], red: scores[2],
-        players: players.map(({ id, team, bot, kills, deaths }) => ({ id, team, bot, kills, deaths })),
+        players: Array.from(this.state.finalScoreboard.values(), scoreboardPlayer),
       };
       this.broadcast(MESSAGES.checkpointResult, this.checkpointResult);
     }
@@ -1708,10 +1844,12 @@ export class GameRoom extends Room<{ state: GameState }> {
       const x = (bot.move?.x ?? actor.x) - actor.x, z = (bot.move?.z ?? actor.z) - actor.z;
       const length = Math.hypot(x, z);
       const walking = length >= 0.05;
-      const scale = walking ? Math.min(1, PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale * delta / length) : 0;
+      const walkSpeed = PLAYER_MOVEMENT_TUNING.walkSpeed * BOT.walkSpeedScale;
+      const speed = actor.swimming ? Math.min(walkSpeed, WATER_MOVEMENT.swimSpeed) : walkSpeed;
+      const scale = walking ? Math.min(1, speed * delta / length) : 0;
       const horizontal = separateFromHostiles(actor, { x: x * scale, z: z * scale }, delta, this.state.players.values());
       if (horizontal.x === 0 && horizontal.z === 0 && (this.mode !== "base-destruction" || actor.y <= 0.02)) continue;
-      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: -delta });
+      const feet = this.boxes.moveSoldier(id, { ...horizontal, y: actor.swimming ? 0 : -delta });
       if (!feet) continue;
       Object.assign(actor, feet);
       if (walking && !actor.aiming) {
@@ -1725,7 +1863,43 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
   }
 
+  private tickWater(deltaMs: number): void {
+    const map = this.runtimeMapDefinition;
+    if (!map?.waterBodies?.length) return;
+    this.state.waterTimeMs += Math.max(0, Math.round(deltaMs));
+    const dt = Math.min(0.1, Math.max(0, deltaMs / 1000));
+    const now = Date.now();
+    for (const player of this.state.players.values()) {
+      const id = player.id;
+      if (!player.alive || player.downed || this.hqClimbers.has(id) || this.fieldTools.operatedBy(id)) {
+        player.swimming = false;
+        this.swimInputs.delete(id);
+        continue;
+      }
+      this.water.sample(map, player, this.state.waterTimeMs / 1000);
+      const wasSwimming = player.swimming;
+      player.swimming = this.water.swimming;
+      if (!player.swimming) {
+        if (wasSwimming) player.verticalVelocity = 0;
+        continue;
+      }
+      const input = now - (this.lastPoseAt.get(id) ?? 0) < 350 ? this.swimInputs.get(id) ?? 0 : 0;
+      const speed = this.water.velocity(player.y, wasSwimming ? player.verticalVelocity : 0, input, dt);
+      player.grounded = false;
+      player.verticalVelocity = speed;
+      if (!this.boxes || !dt) continue;
+      const feet = { x: player.x, y: player.y, z: player.z };
+      this.boxes.teleportPlayer(id, feet);
+      const moved = this.boxes.moveSoldier(id, { x: 0, y: speed * dt, z: 0 });
+      if (moved) {
+        player.y = moved.y;
+        this.boxes.setPose(id, player);
+      }
+    }
+  }
+
   private tick(deltaMs: number) {
+    this.tickWater(deltaMs);
     this.tickPunches(deltaMs / 1000);
     const now = Date.now();
     for (const [key, spot] of this.spots) if (spot.expiresAt <= now) this.spots.delete(key);
@@ -1878,7 +2052,7 @@ export class GameRoom extends Room<{ state: GameState }> {
           undefined, this.artilleryPhysics?.collider(deviceOwner), sourceCollider);
         if (strength > 0) this.fieldTools.damage(deviceOwner, Math.max(1, Math.round(100 * strength)));
       }
-      if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH * impulseMultiplier);
+      if (brickHits.length) this.damageBricks(brickHits, position, BLAST_FRACTURE_STRENGTH * impulseMultiplier, owner);
       this.damageRubble(rubbleHits, boxes);
   }
 
@@ -2002,7 +2176,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.medicalKits?.step(delta, this.state.players.values(),
       (position) => this.broadcast(MESSAGES.medicalKitDepleted, position),
       (playerId, feedback) => this.sendMedicalKitFeedback(playerId,
-        feedback?.origin ? feedback : medicalFeedback.get(playerId) ?? feedback));
+        feedback?.origin ? feedback : medicalFeedback.get(playerId) ?? feedback),
+      (ownerId, playerId, amount) => this.creditSupport(ownerId, playerId, "healingDone", amount));
     const liveMedicalKits = new Set<string>();
     for (const snapshot of this.medicalKits?.snapshots() ?? []) {
       liveMedicalKits.add(snapshot.id);
@@ -2262,7 +2437,15 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (!entries || !this.ammoCrates) return;
     const { player, inventory, grenades, adhesive, weapons } = entries;
     const eye = { x: player.x, y: player.y + EYE_HEIGHT, z: player.z };
-    const refill = (available: number) => refillAmmunition(weapons, available);
+    const supplier = station ? undefined : this.ammoCrates.ownerOf(source);
+    let supplied = 0;
+    const units = () => weapons.reduce((total, weapon) => total + weapon.ammo + weapon.reserveAmmo, 0);
+    const refill = (available: number) => {
+      const before = supplier ? units() : 0;
+      const spent = refillAmmunition(weapons, available);
+      if (supplier) supplied += units() - before;
+      return spent;
+    };
     const result: AmmoSupplyMessage = station
       ? { result: refill(Infinity) > 0 ? "resupplied" : "full", remaining: 0, capacity: 0, source: "station" }
       : this.ammoCrates.use(source, player, (center) => this.canSeePack(eye, center), refill,
@@ -2270,6 +2453,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const client = this.clients.find((peer) => peer.sessionId === id);
     if (result.result === "resupplied") {
       if (station) result.origin = stationSupplyPoint(station);
+      if (supplier) this.creditSupport(supplier, id, "ammoSupplied", supplied);
       this.grenades.set(id, grenades.ammo);
       if (adhesive) this.stickyAmmo.set(id, adhesive.ammo);
       result.reserves = inventory.getAll().map((weapon) => weapon.reserveAmmo);
@@ -2292,9 +2476,13 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private finishRespawn(player: PlayerState, spawn: Vec3) {
+    player.swimming = false;
+    player.verticalVelocity = 0;
+    this.swimInputs.delete(player.id);
     this.protection.equipHelmet(player);
     this.punches.delete(player.id);
     this.downedKillers.delete(player.id);
+    this.lastHostileHits.delete(player.id);
     const pending = this.pendingClassLoadouts.get(player.id);
     if (pending) {
       this.applyLoadout(player, pending);
@@ -2325,6 +2513,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.selectedWeapon.set(id, 0);
     // The next pose is the first one again, so the teleport is not speed-limited.
     this.lastPoseAt.delete(id);
+    this.swimInputs.delete(id);
     this.hqClimbers.delete(id);
     const bot = this.bots.get(id);
     if (bot) {
@@ -2352,6 +2541,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.punches.clear();
     this.firearmProjectiles.clear();
     this.checkpointResult = undefined;
+    this.state.finalScoreboard.clear();
     this.spots.clear();
     if (this.mode === "checkpoint") this.round = this.createCheckpointRound();
     Object.assign(this.state.round, {
@@ -2384,12 +2574,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.artilleryRequests.clear();
     this.lastExplosiveAt.clear();
     this.downedKillers.clear();
+    this.lastHostileHits.clear();
     this.broadcast(MESSAGES.resetCheckpointWorld, {});
     for (const player of this.state.players.values()) {
       const spawn = this.actorSpawns.get(player.id);
       if (!spawn) throw new Error("Missing objective mode spawn");
       this.cancelRevivesFor(player.id);
-      Object.assign(player, spawn, { alive: true, health: PLAYER_MAX_HEALTH, deaths: 0, kills: 0 });
+      Object.assign(player, spawn, { alive: true, health: PLAYER_MAX_HEALTH, deaths: 0, kills: 0, revivedEnemyDowns: 0, assists: 0, damageDealt: 0, revives: 0, healingDone: 0, ammoSupplied: 0, repairsDone: 0, contributionScore: 0, objectivePoints: 0, captures: 0, structureDamage: 0 });
       this.firearmAmmo.get(player.id)?.reset();
       this.finishRespawn(player, spawn);
     }
@@ -2594,6 +2785,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.selectedWeapon.delete(id);
     this.ragdolls.remove(id);
     this.lastPoseAt.delete(id);
+    this.swimInputs.delete(id);
     this.lastShotAt.delete(id);
     this.nextRepairAt.delete(id);
     this.repairIntents.delete(id);
@@ -2612,6 +2804,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.pendingClassLoadouts.delete(id);
     this.cancelRevivesFor(id, "player-unavailable");
     this.downedKillers.delete(id);
+    this.lastHostileHits.delete(id);
+    for (const hits of this.lastHostileHits.values()) hits.delete(id);
     this.actorSpawns.delete(id);
   }
 }

@@ -110,6 +110,10 @@ button {
   width: 0;
   height: 0;
 }
+.kill-feed { position: absolute; top: 72px; right: 18px; z-index: 20; width: min(390px, 42vw); display: grid; gap: 5px; pointer-events: none; }
+.kill-feed-entry { background: rgba(8,14,16,.82); border-right: 2px solid #9db1ad; padding: 6px 9px; color: #e6efeb; font: 11px/1.2 var(--mono); text-align: right; animation: kill-feed-in .16s ease-out; }
+.kill-feed-entry .killer { color: #63b8ff; } .kill-feed-entry .victim { color: #ff7770; } .kill-feed-entry.self .killer { color: #ffd166; }
+@keyframes kill-feed-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
 
 .damage-indicator::before {
   content: "";
@@ -2986,6 +2990,12 @@ button {
   font: 700 10px/1.6 var(--mono);
   letter-spacing: 0.06em;
 }
+.scoreboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .scoreboard-header button {
   min-width: 76px;
   min-height: 44px;
@@ -3015,7 +3025,8 @@ button {
 }
 .scoreboard-team--blue { border-top: 2px solid #55aaff; }
 .scoreboard-team--red { border-top: 2px solid #ff6a63; }
-.scoreboard-team--range { grid-column: 1 / -1; }
+.scoreboard-team--range,
+.scoreboard-team:only-child { grid-column: 1 / -1; }
 .scoreboard-team > header {
   display: flex;
   align-items: baseline;
@@ -3036,7 +3047,7 @@ button {
 .scoreboard-columns,
 .scoreboard-player {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px 32px 32px 48px;
+  grid-template-columns: minmax(0, 1fr) 48px 26px 26px;
   align-items: center;
   gap: 6px;
 }
@@ -3116,7 +3127,7 @@ button {
   .scoreboard-content { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .scoreboard-team { padding: 9px; }
   .scoreboard-columns,
-  .scoreboard-player { grid-template-columns: minmax(0, 1fr) 42px 25px 25px 39px; gap: 4px; }
+  .scoreboard-player { grid-template-columns: minmax(0, 1fr) 38px 23px 23px; gap: 4px; }
   .scoreboard-columns { font-size: 8px; }
   .scoreboard-player { min-height: 46px; padding-inline: 5px; font-size: 10px; }
   .scoreboard-player-name { font-size: 10px; }
@@ -3677,3 +3688,5 @@ button {
   justify-content: flex-end;
   margin: 0.75rem 0 0;
 }
+
+.scoreboard-player-contribution { overflow-wrap: anywhere; }

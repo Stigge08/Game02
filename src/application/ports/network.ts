@@ -1,3 +1,4 @@
+import type { ScoreboardPlayer } from "../../../shared/gameState.js";
 import type { PoseMessage } from "../../../shared/protocol.js";
 import type { SoldierClassId } from "../../../shared/soldierClasses.js";
 import type { LauncherId, PrimaryWeaponId } from "../../../shared/weapons.js";
@@ -27,16 +28,8 @@ export type LocalPlayerSnapshot = {
 };
 
 export type ScoreboardSource = {
-  players: readonly {
-    id: string;
-    team: number;
-    bot: boolean;
-    classId: string;
-    kills: number;
-    deaths: number;
-    alive: boolean;
-    downed: boolean;
-  }[];
+  players: readonly ScoreboardPlayer[];
+  trainingTeamsEnabled?: boolean;
   round: {
     number: number;
     active: boolean;
@@ -44,6 +37,8 @@ export type ScoreboardSource = {
     blue: number;
     red: number;
     blueBase: number;
+    blueBaseTotal: number;
+    redBaseTotal: number;
     redBase: number;
     owner: number;
     contested: boolean;

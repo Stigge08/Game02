@@ -1,0 +1,326 @@
+import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
+import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
+import { validateMapWaterBodies } from "../../shared/mapWater.js";
+import { waterPreset } from "./waterEditor.js";
+import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
+import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
+import { FIELD_LADDER_ASSET_ID } from "../../shared/mapLadders.js";
+import { MAP_FILE_FORMAT_VERSION, defaultMarkerConfig, type CustomMapData, type MapObjectData } from "./mapEditorData.js";
+import type { AssetCatalogEntry } from "./assetBrowserCatalog.js";
+
+import { SIZE_METRES, DENSITY_FACTOR, validateSettings, type ProceduralMapSettings } from "./generationSettings.js";
+export type { ProceduralMapSettings, ProceduralDensity, ProceduralMapSize, ProceduralTeamLayout, ProceduralTerrainStyle } from "./generationSettings.js";
+
+export type ProceduralMapResult = {
+  map: CustomMapData;
+  seed: string;
+  settings: ProceduralMapSettings;
+  summary: { layout: string; buildings: number; props: number; markers: number };
+};
+
+const IDENTITY: [number, number, number] = [0, 0, 0];
+const UNIT_SCALE: [number, number, number] = [1, 1, 1];
+
+function createRandom(seed: string): () => number {
+  let state = hashSeed(seed) || 0x6d2b79f5;
+  return () => {
+    state += 0x6d2b79f5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Reserve a flank beyond the central placement area. The water polygon extends
+ * onto dry ground so the sampled basin defines the visible shoreline. */
+function carveLake(map: CustomMapData, half: number, seed: string): void {
+  const random = createRandom("lake/" + seed);
+  const centerZ = half * (random() < 0.5 ? -0.75 : 0.75);
+  const rx = half * (0.27 + random() * 0.08);
+  const rz = half * (0.15 + random() * 0.035);
+  const depth = 3.8 + random() * 1.4;
+  const phase = random() * 2 * Math.PI;
+  const resolution = 97;
+  const spacing = 2 * half / (resolution - 1);
+  const heights = Array.from({ length: resolution ** 2 }, (_, index) => {
+    // Mirror across the team axis so both sides have the same approach.
+    const u = Math.abs((index % resolution) * spacing - half) / rx;
+    const v = (Math.floor(index / resolution) * spacing - half - centerZ) / rz;
+    const rim = 1 + 0.09 * Math.cos(5 * u + phase) * Math.sin(4 * v + phase);
+    const t = Math.max(0, Math.min(1, (rim - Math.hypot(u, v)) / 0.83));
+    return -Math.round(depth * t * t * (3 - 2 * t) * 100) / 100 || 0;
+  });
+  map.terrain = { originX: -half, originZ: -half, width: half * 2, depth: half * 2,
+    resolutionX: resolution, resolutionZ: resolution, heights, materialId: "grass" };
+  map.waterBodies = validateMapWaterBodies([{
+    id: map.id + "-lake", name: "Lake 1", kind: "lake", surfaceY: -0.55,
+    polygon: Array.from({ length: 16 }, (_, i) => {
+      const angle = i * Math.PI / 8;
+      return [1.27 * rx * Math.cos(angle), centerZ + 1.27 * rz * Math.sin(angle)];
+    }),
+    waves: waterPreset("moderate", random() * Math.PI * 2),
+  }]);
+}
+
+/** Build hills around level foundations. Two distance sweeps limit the grade
+ * away from pads, keeping the cross-map approaches connected at ground level. */
+function addRelief(map: CustomMapData, half: number, seed: string,
+  style: "rolling" | "hilly" | "mountainous"): void {
+  const random = createRandom("relief/" + seed);
+  const phase = Array.from({ length: 4 }, () => random() * Math.PI * 2);
+  const n = map.terrain?.resolutionX ?? 97;
+  const mid = (n - 1) / 2;
+  const step = half / mid;
+  const peak = { rolling: 0.045, hilly: 0.105, mountainous: 0.21 }[style] * half;
+  const grade = { rolling: 0.16, hilly: 0.29, mountainous: 0.45 }[style];
+  const roads = streets(half, map.generation);
+  const lakeZ = map.waterBodies?.[0]?.polygon[0][1];
+  const heights = Array.from({ length: n * n }, (_, i) => {
+    const x = Math.abs(i % n - mid) / mid;
+    const z = (Math.floor(i / n) - mid) / mid;
+    if (Math.min(x, Math.abs(z)) * half <= 4 + step) return 0;
+    if (roads.some(road => Math.abs(x * half - road.x) <= road.w + step + 1e-6 &&
+        Math.abs(z * half - road.z) <= road.d + step + 1e-6)) return 0;
+    if (lakeZ !== undefined && Math.abs(z * half - lakeZ) < half * 0.22) return 0;
+    const ridge = Math.sin(6 * x + phase[0]) * Math.cos(7 * z + phase[1]);
+    const detail = Math.sin(15 * x + phase[2]) * Math.cos(13 * z + phase[3]);
+    return peak * (0.5 + 0.34 * ridge + 0.16 * detail);
+  });
+  for (const object of map.objects) {
+    const [x, , z] = object.position;
+    const radius = padRadius(object) + step * Math.SQRT2;
+    const row = (z + half) / step;
+    const col = (Math.abs(x) + half) / step;
+    const reach = Math.ceil(radius / step);
+    for (let j = Math.max(0, Math.floor(row) - reach); j <= Math.min(n - 1, row + reach); j++) {
+      for (let k = Math.max(0, Math.floor(col) - reach); k <= Math.min(n - 1, col + reach); k++) {
+        if (Math.hypot(j - row, k - col) * step <= radius) {
+          heights[j * n + k] = heights[j * n + n - 1 - k] = 0;
+        }
+      }
+    }
+  }
+  for (const direction of [1, -1]) {
+    for (let k = 0; k < heights.length; k++) {
+      const i = direction === 1 ? k : heights.length - 1 - k;
+      const row = Math.floor(i / n);
+      if (row === Math.floor((i - direction) / n)) heights[i] = Math.min(heights[i], heights[i - direction] + grade * step);
+      const above = heights[i - direction * n];
+      if (above !== undefined) heights[i] = Math.min(heights[i], above + grade * step);
+    }
+  }
+  const bed = map.terrain?.heights;
+  map.terrain = { originX: -half, originZ: -half, width: half * 2, depth: half * 2,
+    resolutionX: n, resolutionZ: n, materialId: "grass",
+    heights: heights.map((height, i) => (bed?.[i] ?? 0) + Math.round(height * 100) / 100) };
+}
+
+/** The water covers the entire playable footprint. Positive distances are
+ * inland. Keep the islet on the team centreline, across a deep channel. */
+function carveIslands(map: CustomMapData, half: number, seed: string, layout: "single" | "pair"): void {
+  const random = createRandom("coast/" + seed);
+  const phase = random() * Math.PI * 2;
+  const isletZ = (random() < 0.5 ? -1 : 1) * 0.84;
+  const isletWidth = 0.14 + random() * 0.04;
+  const n = map.terrain?.resolutionX ?? 97;
+  const mid = (n - 1) / 2;
+  const relief = map.terrain?.heights;
+  const heights = Array.from({ length: n * n }, (_, i) => {
+    const x = Math.abs(i % n - mid) / mid;
+    const z = (Math.floor(i / n) - mid) / mid;
+    // A rounded rectangle leaves room for the outermost base structures.
+    const radius = ((x / 0.72) ** 4 + (z / 0.59) ** 4) ** 0.25;
+    const bays = 0.025 * Math.sin(17 * x + phase) * Math.cos(13 * z - phase)
+      + 0.014 * Math.cos(26 * x - 9 * z + phase);
+    const main = (1 + bays - radius) * 0.59;
+    const small = layout === "pair"
+      ? (1 - Math.hypot(x / isletWidth, (z - isletZ) / 0.092)) * 0.092
+      : -Infinity;
+    const inland = Math.max(main, small) * half;
+    const elevation = inland < 0 ? Math.max(-6, inland * 0.49)
+      : small > main ? Math.max(0, inland - 2) * 0.13
+      : Math.min(relief?.[i] ?? 0, inland * 0.32);
+    return Math.round(elevation * 100) / 100 || 0;
+  });
+  map.terrain = { originX: -half, originZ: -half, width: 2 * half, depth: 2 * half,
+    resolutionX: n, resolutionZ: n, heights, materialId: "grass" };
+  map.waterBodies = validateMapWaterBodies([{
+    id: map.id + "-coast", name: "Coastal water", kind: "lake", surfaceY: -0.5,
+    appearance: "lagoon", polygon: [[-half, -half], [half, -half], [half, half], [-half, half]],
+    waves: waterPreset("moderate", random() * 2 * Math.PI),
+  }]);
+}
+
+/** The mean water plane sits below the deck, leaving headroom for swimmers.
+ * Snap the banks under each bridge to the heightfield so deck ends meet dry land. */
+function carveRiver(map: CustomMapData, half: number, seed: string): void {
+  const phase = createRandom("river/" + seed)() * 2 * Math.PI;
+  const n = map.terrain?.resolutionX ?? 97;
+  const step = 2 * half / (n - 1);
+  const center = riverCenter(half);
+  const flatBank = Math.floor(12 / step) * step;
+  const heights = Array.from({ length: n * n }, (_, i) => {
+    const x = Math.abs((i % n - (n - 1) / 2) * step);
+    const z = (Math.floor(i / n) - (n - 1) / 2) * step;
+    const offset = z - center;
+    const relief = map.terrain?.heights[i] ?? 0;
+    const clearance = Math.min(x, Math.abs(x - bridgeOffset(half)));
+    const bend = Math.max(0, Math.min(1, (clearance - step - 3) / (half * 0.13)));
+    const axis = bend * half * 0.042 * Math.sin(14 * x / half + phase);
+    const width = flatBank + bend * (0.09 * half - flatBank);
+    const distance = Math.abs(offset - axis);
+    if (distance >= width - 1e-6) {
+      // Only cut into the original relief. Never raise a road or foundation.
+      return Math.min(relief, Math.max(0, distance - width - step) * 0.35);
+    }
+    const ford = Math.max(0, Math.min(1, (x - 3 - step) / 7));
+    const depth = 2.2 + 2.2 * ford;
+    return -Math.round(100 * depth * Math.min(1, (1 - distance / width) * 1.4)) / 100;
+  });
+  map.terrain = { originX: -half, originZ: -half, width: 2 * half, depth: 2 * half,
+    resolutionX: n, resolutionZ: n, heights, materialId: "grass" };
+  map.waterBodies = validateMapWaterBodies([{
+    id: map.id + "-river", name: "River", kind: "lake", surfaceY: -1.8,
+    polygon: [[-half, -0.8 * half], [half, -0.8 * half], [half, -0.45 * half], [-half, -0.45 * half]],
+    waves: waterPreset("calm", 0),
+  }]);
+}
+
+function objectId(seedHash: string, index: number): string {
+  return "generated-" + seedHash + "-" + index.toString().padStart(4, "0");
+}
+
+function makeMarker(id: string, type: "spawn-point" | "ammo-crate" | "medical-crate" | "objective",
+  position: [number, number, number], assignment?: "team-1" | "team-2"): MapObjectData {
+  const markerConfig = type === "spawn-point" && assignment
+    ? { kind: "spawn-point" as const, assignment }
+    : defaultMarkerConfig(type);
+  return {
+    id, kind: "marker", markerType: type, ...(markerConfig ? { markerConfig } : {}),
+    position, rotation: [...IDENTITY], scale: [...UNIT_SCALE],
+  };
+}
+
+/**
+ * Builds a reproducible, ordinary Map Editor document. The supplied catalogue is
+ * explicit so this pure function can be tested without loading Three.js or GLBs.
+ */
+export function generateProceduralMap(
+  settings: ProceduralMapSettings,
+  seed: string | number,
+  assets: readonly AssetCatalogEntry[],
+): ProceduralMapResult {
+  validateSettings(settings);
+  const normalizedSeed = String(seed).trim();
+  if (!normalizedSeed || normalizedSeed.length > 80) throw new Error("Enter a seed containing 1–80 characters.");
+
+  const random = createRandom(normalizedSeed);
+  const seedHash = hashSeed(normalizedSeed).toString(36);
+  const side = SIZE_METRES[settings.size] + Math.max(0, settings.plannedPlayers - 8) * 2.5;
+  const half = side / 2;
+  const bounds = { mode: "manual" as const, minX: -half, maxX: half, minZ: -half, maxZ: half, padding: 0 };
+  const map: CustomMapData = {
+    formatVersion: MAP_FILE_FORMAT_VERSION,
+    generation: { version: 1, seed: normalizedSeed, settings: { ...settings } },
+    id: "procedural-" + seedHash,
+    name: "Generated " + settings.mode.replaceAll("-", " "),
+    objects: [],
+    bounds,
+  };
+  let nextId = 0;
+  const add = (object: MapObjectData): MapObjectData => {
+    map.objects.push(object);
+    return object;
+  };
+
+  const spawn = (position: [number, number, number], team?: 1 | 2): void => {
+    add(makeMarker(objectId(seedHash, nextId++), "spawn-point", position,
+      team === 1 ? "team-1" : team === 2 ? "team-2" : undefined));
+  };
+
+  const buildingAssets = assets.filter((asset) => asset.category === "buildings" && Boolean(asset.url || asset.structureProfileId));
+  const usableBuildings = buildingAssets.filter((asset) =>
+    AUTHORED_BUILDING_ASSET_IDS.has(asset.id) && asset.id !== FIELD_LADDER_ASSET_ID && asset.id !== BRIDGE_ASSET &&
+    Boolean(AUTHORED_STRUCTURE_PROFILES[asset.id]));
+  const propAssets = assets.filter((asset) => asset.id === "barrel-wooden" || asset.id === "barrel-explosive");
+
+  if (settings.mode === "training-range") {
+    spawn([0, 0, half * 0.34]);
+  } else {
+    spawn([-half * 0.43, 0, half * 0.12], 1);
+    spawn([half * 0.43, 0, half * 0.12], 2);
+  }
+
+  if (settings.mode === "checkpoint") {
+    add(makeMarker(objectId(seedHash, nextId++), "objective", [0, 0, 0]));
+  }
+
+  const buildingCount = Math.max(settings.mode === "base-destruction" ? 2 : 1,
+    Math.round((side / 85) * DENSITY_FACTOR[settings.buildingDensity] * Math.max(0.7, settings.plannedPlayers / 8)));
+  const coverCount = Math.round((side / 14) * DENSITY_FACTOR[settings.coverDensity] * Math.max(0.7, settings.plannedPlayers / 8));
+  if (usableBuildings.length === 0 && buildingCount > 0) {
+    throw new Error(settings.mode === "base-destruction"
+      ? "The asset catalogue has no supported Blender-authored structural buildings for Base Destruction."
+      : "The asset catalogue has no placeable building assets.");
+  }
+
+  const sites = planSites(settings, half, random, usableBuildings, propAssets, buildingCount, coverCount, map.generation);
+  for (const { marker, asset, x, z, yaw, team, mirror } of sites) {
+    const id = objectId(seedHash, nextId++);
+    if (marker) add(makeMarker(id, marker, [x, 0, z]));
+    else if (asset) add({
+      id, kind: "asset", assetId: asset.id, name: asset.name,
+      ...(team ? { teamOwner: team } : {}),
+      position: [x, 0, z], rotation: [0, yaw, 0], scale: mirror && AUTHORED_STRUCTURE_PROFILES[asset.id] ? [-1, 1, 1] : [...UNIT_SCALE],
+    });
+  }
+
+  const style = settings.terrainStyle;
+  if (style === "lake" || settings.includeLake) carveLake(map, half, normalizedSeed);
+  if (style !== "flat" && style !== "lake") addRelief(map, half, normalizedSeed, style);
+
+  if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
+
+  if (settings.river) {
+    if (!buildingAssets.some(asset => asset.id === BRIDGE_ASSET && asset.url)) {
+      throw new Error("River generation needs the Field Bridge asset.");
+    }
+    carveRiver(map, half, normalizedSeed);
+    for (const sign of [-1, 1]) {
+      add({ id: objectId(seedHash, nextId++), kind: "asset", assetId: BRIDGE_ASSET,
+        name: sign < 0 ? "West bridge" : "East bridge",
+        position: [sign * bridgeOffset(half), 0, riverCenter(half)], rotation: [...IDENTITY], scale: [...UNIT_SCALE] });
+    }
+  }
+  paintRoads(map, half);
+  verifyStreets(map, half);
+  const compatibility = evaluateMapPlayability(map).find((mode) => mode.id === settings.mode);
+  if (!compatibility?.compatible) {
+    throw new Error("Generated map did not satisfy " + settings.mode + " requirements: " +
+      (compatibility?.missingRequirements.join(" ") ?? "mode validation failed"));
+  }
+
+  return {
+    map,
+    seed: normalizedSeed,
+    settings: { ...settings },
+    summary: {
+      layout: settlementStyle(map.generation),
+      buildings: map.objects.filter((object) => object.kind === "asset" && usableBuildings.some((asset) => asset.id === object.assetId)).length,
+      props: map.objects.filter((object) => object.kind === "asset" && propAssets.some((asset) => asset.id === object.assetId)).length,
+      markers: map.objects.filter((object) => object.kind === "marker").length,
+    },
+  };
+}
+
+export const DEFAULT_PROCEDURAL_MAP_SETTINGS: ProceduralMapSettings = {
+  mode: "training-range",
+  plannedPlayers: 8,
+  size: "medium",
+  buildingDensity: "medium",
+  coverDensity: "medium",
+  teamLayout: "balanced",
+  settlement: "auto",
+  terrainStyle: "flat",
+};

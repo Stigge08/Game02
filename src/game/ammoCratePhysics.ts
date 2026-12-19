@@ -11,6 +11,10 @@ export class AmmoCratePhysics extends PortablePackPhysics<AmmoCrateStock> {
     return this.deployPack(ownerId, new AmmoCrateStock(variant), origin, direction);
   }
 
+  ownerOf(id: string): string | undefined {
+    return this.packs.get(id)?.portable.ownerId;
+  }
+
   colliderHandle(id: string): number | undefined {
     return this.packs.get(id)?.body.collider(0).handle;
   }

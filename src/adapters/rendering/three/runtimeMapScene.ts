@@ -4,8 +4,15 @@ import { ASSET_CATALOG } from "../../../presentation/assetBrowserCatalog.js";
 import { RUNTIME_MAP_VISUALS as VISUALS } from "../../../presentation/runtimeMapVisuals.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../../../shared/runtimeMap.js";
 import { brickQuaternion } from "../../../../shared/fracture.js";
+import { type MapTerrainData } from "../../../../shared/mapTerrain.js";
+import { createTerrainSplatMaterial, disposeTerrainSplatMaterial } from "./terrainMaterial.js";
+import { createTerrainDecorationGroup } from "./terrainDecoration.js";
+import { createWaterSurfaceMesh } from "./waterSurface.js";
+import type { MapTerrainDecorationExclusion } from "../../../../shared/mapTerrainDecoration.js";
 
 export type RuntimeMapScene = Readonly<{
+  recordWake(id: string, x: number, y: number, z: number, seconds: number): void;
+  updateWater(seconds: number, feet: THREE.Vector3, strength: number): void;
   roots: ReadonlyMap<string, THREE.Object3D>;
   structuralComponents: ReadonlyMap<string, ReadonlyMap<string, THREE.Object3D>>;
   setEntityVisible(entityId: string, visible: boolean): void;
@@ -119,6 +126,59 @@ async function createSupplyVisual(
   return root;
 }
 
+const TERRAIN_MATERIAL_COLORS: Readonly<Record<MapTerrainData["materialId"], number>> = {
+  grass: 0x788b55, dirt: 0x806447, rock: 0x777a78, sand: 0xb9a477, snow: 0xd7e0e5,
+};
+
+/** Creates a bounded indexed terrain mesh using the shared Z-major height sample layout. */
+export function createRuntimeTerrainMesh(terrain: MapTerrainData): THREE.Mesh {
+  const { originX, originZ, width, depth, resolutionX, resolutionZ, heights } = terrain;
+  const positions = new Float32Array(resolutionX * resolutionZ * 3);
+  const uvs = new Float32Array(resolutionX * resolutionZ * 2);
+  for (let z = 0; z < resolutionZ; z += 1) {
+    for (let x = 0; x < resolutionX; x += 1) {
+      const sample = z * resolutionX + x;
+      positions[sample * 3] = originX + width * x / (resolutionX - 1);
+      positions[sample * 3 + 1] = heights[sample];
+      positions[sample * 3 + 2] = originZ + depth * z / (resolutionZ - 1);
+       uvs[sample * 2] = x / (resolutionX - 1);
+      uvs[sample * 2 + 1] = z / (resolutionZ - 1);
+    }
+  }
+  const indices: number[] = [];
+  for (let z = 0; z < resolutionZ - 1; z += 1) {
+    for (let x = 0; x < resolutionX - 1; x += 1) {
+      const a = z * resolutionX + x, b = a + 1, c = a + resolutionX, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  const material = createTerrainSplatMaterial(terrain, "toon");
+  material.side = THREE.DoubleSide;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "runtime-map-terrain";
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.userData.runtimeTerrain = true;
+  return mesh;
+}
+
+function runtimeTerrainDecorationExclusions(map: RuntimeMapDefinition): MapTerrainDecorationExclusion[] {
+  return map.entities.flatMap((entity) => {
+    if (entity.kind === "group") return [];
+    if (entity.kind === "spawn-point") return [{ x: entity.spawn.position.x, z: entity.spawn.position.z, radius: 2.2 }];
+    if (entity.kind === "objective") return [{ x: entity.position[0], z: entity.position[2], radius: entity.radius + 1 }];
+    const [x, , z] = entity.transform.position;
+    const radius = entity.kind === "structure" ? 5.5 : entity.kind === "supply" ? 1.8 : 2.4;
+    return [{ x, z, radius }];
+  });
+}
+
 /** Builds the client presentation from the validated shared runtime map definition. */
 export async function buildRuntimeMapScene(
   map: RuntimeMapDefinition,
@@ -130,33 +190,56 @@ export async function buildRuntimeMapScene(
   const structuralComponents = new Map<string, ReadonlyMap<string, THREE.Object3D>>();
   const ownedResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }> = [];
   const added: THREE.Object3D[] = [];
+  const waters: THREE.ShaderMaterial[] = [];
+  // A fixed uniform budget keeps the cost independent of the room population.
+  const wakes = Array.from({ length: 4 }, () => ({
+    id: "", time: -1, point: new THREE.Vector4(0, 0, 0, 0),
+  }));
 
   const cleanup = () => {
     for (const root of added) scene.remove(root);
     for (const resource of ownedResources) {
       resource.geometry.dispose();
-      for (const material of Array.isArray(resource.material) ? resource.material : [resource.material]) material.dispose();
+      for (const material of Array.isArray(resource.material) ? resource.material : [resource.material]) {
+        if (material.userData.terrainSplatTextures) disposeTerrainSplatMaterial(material);
+        else material.dispose();
+      }
     }
   };
 
   try {
-    const groundGeometry = new THREE.PlaneGeometry(
-      map.bounds.maxX - map.bounds.minX,
-      map.bounds.maxZ - map.bounds.minZ,
-    );
-    const groundMaterial = new THREE.MeshToonMaterial({ color: 0x78816f, side: THREE.DoubleSide });
-    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-    ground.name = "runtime-map-ground";
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(
-      (map.bounds.minX + map.bounds.maxX) / 2,
-      -0.005,
-      (map.bounds.minZ + map.bounds.maxZ) / 2,
-    );
-    ground.receiveShadow = true;
-    scene.add(ground);
-    added.push(ground);
-    ownedResources.push({ geometry: groundGeometry, material: groundMaterial });
+    if (map.terrain) {
+      const terrain = createRuntimeTerrainMesh(map.terrain);
+      scene.add(terrain);
+      added.push(terrain);
+      ownedResources.push({ geometry: terrain.geometry, material: terrain.material });
+      const decoration = await createTerrainDecorationGroup(map.terrain, runtimeTerrainDecorationExclusions(map), loader);
+      if (decoration) {
+        decoration.name = "runtime-map-terrain-decoration";
+        scene.add(decoration);
+        added.push(decoration);
+      }
+    } else {
+      const groundGeometry = new THREE.PlaneGeometry(map.bounds.maxX - map.bounds.minX, map.bounds.maxZ - map.bounds.minZ);
+      const groundMaterial = new THREE.MeshToonMaterial({ color: 0x78816f, side: THREE.DoubleSide });
+      const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+      ground.name = "runtime-map-ground";
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set((map.bounds.minX + map.bounds.maxX) / 2, -0.005, (map.bounds.minZ + map.bounds.maxZ) / 2);
+      ground.receiveShadow = true;
+      scene.add(ground);
+      added.push(ground);
+      ownedResources.push({ geometry: groundGeometry, material: groundMaterial });
+    }
+
+    for (const waterBody of map.waterBodies ?? []) {
+      const water = createWaterSurfaceMesh(waterBody, map.terrain, true);
+      water.material.uniforms.uRemote.value = wakes.map(wake => wake.point);
+      waters.push(water.material);
+      scene.add(water);
+      added.push(water);
+      ownedResources.push({ geometry: water.geometry, material: water.material });
+    }
 
     // Load authored GLB visuals first so structural profiles can bind to their named Blender meshes.
     for (const entity of map.entities) {
@@ -254,6 +337,23 @@ export async function buildRuntimeMapScene(
   return {
     roots,
     structuralComponents,
+    recordWake(id, x, y, z, seconds) {
+      let slot = wakes[0];
+      for (const wake of wakes) {
+        if (wake.id === id) { slot = wake; break; }
+        if (wake.time < slot.time) slot = wake;
+      }
+      slot.id = id;
+      slot.time = seconds;
+      slot.point.set(x, z, 1, y);
+    },
+    updateWater(seconds, feet, strength) {
+      for (const wake of wakes) wake.point.z = Math.max(0, Math.min(1, 1 - (seconds - wake.time) * 2.5));
+      for (const material of waters) {
+        material.uniforms.uTime.value = seconds;
+        material.uniforms.uWake.value.set(feet.x, feet.z, strength, feet.y);
+      }
+    },
     setEntityVisible(entityId, visible) {
       const root = roots.get(entityId);
       if (root) root.visible = visible;

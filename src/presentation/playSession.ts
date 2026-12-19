@@ -607,10 +607,10 @@ export class PlaySessionMenu {
     this.shownResult = result.round;
     this.onDeployAvailabilityChange?.();
     this.resultScore.textContent = `${result.winner === 1 ? "Blue" : "Red"} wins · Blue ${result.blue}–${result.red} Red`;
-    this.resultPlayers.replaceChildren(...result.players.map((player) => {
+    this.resultPlayers.replaceChildren(...[...result.players].sort((a, b) => a.team - b.team || b.contributionScore - a.contributionScore || b.kills - a.kills || a.id.localeCompare(b.id)).map((player) => {
       const row = document.createElement("li");
-      const name = player.id === localId ? "You" : player.bot ? player.id : "Player";
-      row.textContent = `${player.team === 1 ? "Blue" : "Red"} · ${name} · ${player.kills} K / ${player.deaths} D`;
+      const name = player.id === localId ? "You" : `${player.bot ? "Bot" : "Player"} ${player.id}`;
+      row.textContent = `${player.team === 1 ? "Blue" : "Red"} · ${name} · ${player.contributionScore} pts · ${player.kills} K / ${player.deaths} D / ${player.assists} A · ${Math.round(player.damageDealt)} damage · ${Math.round(player.healingDone)} healed · ${player.revives} revives · ${player.ammoSupplied} ammo · ${Math.round(player.repairsDone)} repaired · ${player.captures} captures`;
       return row;
     }));
     this.setResultRestart(this.checkpointHost);

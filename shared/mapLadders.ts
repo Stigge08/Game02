@@ -1,3 +1,4 @@
+import type { LadderAnchors } from "./fieldBuildings.js";
 import { components, ladderAnchors } from "../art/environment/field-ladder/field-ladder.structure.js";
 import type { Brick } from "./fracture.js";
 import { clampPlayablePosition, type PlayableBounds } from "./mapMovementBounds.js";
@@ -34,22 +35,23 @@ export function nearMapLadder(ladder: MapLadder, point: Horizontal): boolean {
 
 const railOuterFace = Math.max(...components.map((rail) => rail.position[2] + rail.size[2] / 2));
 const bodyClearance = PLAYER_BODY_RADIUS + 0.04;
-const [anchorX, bottomY, mountZ] = ladderAnchors.mount;
-const [, topY, deckEdgeZ] = ladderAnchors["deck-edge"];
-const [, , exitZ] = ladderAnchors.exit;
-
-export function fieldLadderAnchors(transform: RuntimeMapTransform) {
-  const [, , scaleZ] = transform.scale;
-  if (transform.scale.some((scale) => scale <= 0)) return undefined;
+export function fieldLadderAnchors(transform: RuntimeMapTransform, anchors: LadderAnchors = ladderAnchors) {
+  const [anchorX, bottomY, mountZ] = anchors.mount;
+  const [, topY, deckEdgeZ] = anchors["deck-edge"];
+  const [, , exitZ] = anchors.exit;
+  const [sx, sy, sz] = transform.scale;
+  if (sy <= 0 || !sx || !sz || (anchors === ladderAnchors && (sx < 0 || sz < 0))) return undefined;
+  const scaleZ = Math.abs(sz);
+  const railFace = deckEdgeZ - ladderAnchors["deck-edge"][2] + railOuterFace;
   const point = (y: number, z: number): Point => {
     const [x, worldY, worldZ] = transformUprightPoint([anchorX, y, z], transform);
     return { x, y: worldY, z: worldZ };
   };
-  const mountLocalZ = Math.max(mountZ, railOuterFace + bodyClearance / scaleZ);
+  const mountLocalZ = Math.max(mountZ, railFace + bodyClearance / scaleZ);
   const mount = point(bottomY, mountLocalZ);
   const exit = point(topY, Math.min(exitZ, deckEdgeZ - bodyClearance / scaleZ));
   const yaw = transform.rotation[1];
-  const outward = { x: Math.sin(yaw), z: Math.cos(yaw) };
+  const outward = { x: Math.sin(yaw) * Math.sign(sz), z: Math.cos(yaw) * Math.sign(sz) };
   return { mount, exit, outward, edgeDistance: (deckEdgeZ - mountLocalZ) * scaleZ };
 }
 
@@ -96,8 +98,9 @@ export function findFieldLadderLanding<T extends Surface>(exit: Point, surfaces:
 
 export function resolveFieldLadder(
   id: string, transform: RuntimeMapTransform, rails: readonly number[], landingBricks: readonly Brick[], bounds?: PlayableBounds,
+  authored?: LadderAnchors,
 ): MapLadder | undefined {
-  const anchors = fieldLadderAnchors(transform);
+  const anchors = fieldLadderAnchors(transform, authored);
   if (!anchors || !rails.length) return;
   if (!insideLadderBounds(anchors.mount, bounds)) return;
   const landing = insideLadderBounds(anchors.exit, bounds) ? findFieldLadderLanding(anchors.exit, landingBricks) : undefined;

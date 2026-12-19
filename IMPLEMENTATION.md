@@ -1,4 +1,155 @@
+## Authoritative scoreboard and team contributions
+
+- The server now records combat, actual teammate support, Checkpoint contribution and enemy structural damage, and calculates contribution points with one policy. Completed rounds replicate a frozen scoreboard. See the [scoreboard attribution rules](documentation/systems/match-scoreboard.md).
+- Automated verification passed: 1,067 tests in the full suite, 32 focused tests, five targeted room tests, TypeScript checks and the production build.
+- Training Range now shows the countdown for downed actors. The follow-up passed 14 focused model and lifecycle tests, three room tests including imported Training Range, and the production build.
+- A hostile down now awards a kill immediately. A completed revive deducts 25% of that kill's point award and keeps the kill. Seven focused scoring and scoreboard tests, three Training Range room tests, and the production build passed.
+- The Training Range roster groups by Blue, Red and Unassigned from replicated team assignments on both map paths. Its summary displays separate human and bot counts. Six scoreboard model tests and the production build passed.
+- The Deploy scoreboard now lets standing Training Range hosts and guests switch teams in place. Seven scoreboard tests, four focused room tests and the production build passed.
+- Replicated team changes recolor existing soldier rigs, the local third-person model and the Training Range mirror. Eighteen focused rig tests, the official/imported network test and the production build passed.
+- Owner acceptance remains for two clients, reconnect, mobile layout and official/imported map switching.
+
+## Player combat tuning
+
+- Centralized firearm, launcher, carried explosive, ballistics and armor settings in `shared/playerCombatTuning.ts` with existing balance values. The repository owner approves changes to weapon tuning.
+- Type checks and 15 focused weapon, explosive, class and loadout tests passed.
+
+## Automatic field building placement
+
+- Generate Map includes all five Blender field buildings in every mode, with mirrored pairs on balanced layouts. The existing editor export and server validation paths use the same authored structure profiles for official and imported maps.
+- 39 focused tests passed across generation, official loading, runtime options and scene construction. The production build and type checks passed. A separate sweep generated 648 small, mountainous maps across game modes, street layouts, team layouts and water options with all five prefabs placed in each case.
+- Owner playtest remaining: check building entrances and foundations, then deploy a generated map and measure frame rate with all five buildings present.
+
+## Blender field buildings — 2026-12-19
+
+- Added Signal HQ, Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House for manual editor placement. Original Blender sources, packed texture images, GLBs, structural profiles and reusable authoring scripts are included. Repeated details use per-building instancing with damage visibility. Ladder supports use the authored rails and exported landing anchors.
+- Rendered the five scenes and checked all 519 exported component positions against the GLBs. Tests cover imported and official map conversion, pane bricks, stair endpoints, ladder supports and damage visibility. Browser navigation, live destruction, networking and M1 frame rate still need playtesting.
+
+## River crossings — 2026-12-19
+
+- Added an optional seeded river, two Blender-authored Field Bridges, a centre ford and a supply road. The bridge exports 18 structural components and 18 attached details. Existing non-river maps exclude bridges from random building lots.
+- Focused CI on d8bc621 passed 159 tests and 7 selected server tests, type-checking and build. Coverage includes editor JSON conversion, official folder loading, deck collision sampling and water contact. A local sweep checked 1,500 mountainous layouts for placement and road clearance using exported building dimensions. It excluded rendering and network sessions.
+- Playtest walking, swimming, bot routes, destruction and frame rate on the target hardware. Water currents remain outside this implementation.
+
+## Settlement layouts and road paint — 2026-12-19
+
+- Added Auto, Village, Urban, Military compound and Classic Grid to Generate Map. Saved recipes retain the choice. Terrain weights carry roads through normal map export and Deploy conversion. Existing building and barrel assets now form style-specific lots and cover groups.
+- Focused CI on 4378984 passed 155 tests plus 7 selected server tests, type-checking and the production build. A separate local sweep exercised site placement, mountainous relief, paired islands and street validation across 1,500 cases using exported building dimensions. The sweep excluded runtime eligibility and rendering. Visual checks, bot movement and M1 frame rate remain pending.
+
+## Generator seed selection and barrel placement — 2026-12-19
+
+- Generate Map offers a new seed on open and retains the previous seed for replay. Editor barrel clones align their lowest point with the saved base coordinate, matching runtime physics. Existing saved coordinates are unchanged. Visual playtesting remains pending.
+
+## Generated gameplay layouts — 2026-12-19
+
+- Added reserved approaches, conservative structure footprints, spawn screens, mirrored street-facing lots, cover groups, paired supplies and final terrain and Deploy checks. Corrected reflected component angles for mirrored structures. A local isolated layout sweep covered 300 seeds using exported component dimensions with stubbed runtime eligibility. In-game combat balance and rendering remain unverified.
+
+## Island generation — 2026-12-19
+
+- Added single and paired island layouts with editable coasts, one surrounding water body and a seeded channel crossing. Added generator coverage for dry placements, submerged perimeter, separation, save/open and runtime conversion. In-game shoreline and swimming checks remain pending.
+
+## Seeded relief — 2026-12-19
+
+- Added rolling, hilly and mountainous terrain with optional lakes, protected gameplay pads and a terrain-relative server pose ceiling. Generated editor exports retain their seed and settings. Added round-trip, route, pad and depth checks. Interactive collision and performance checks remain pending.
+
+## Generated lakes — 2026-12-19
+
+- Added optional seeded lake terrain in Generate Map. Coverage checks nine mode/size combinations for reproducibility, dry object origins, dry banks, swimming depth and conversion after save/open. Browser playtesting remains pending.
+
+## Playable lakes and ponds — 2026-12-19
+
+- See the [water milestone and playtest steps](documentation/plans/water-system-first-milestone.md). Map Editor water supports polygon and vertex edits, labels, transforms, palettes and directional waves. The shared renderer adds depth tint, bounded swell subdivision, foam and wakes. Room ticks own buoyancy and swim height, with client prediction, dive/rise controls and a replicated clock.
+- [CI on 648ad34](https://github.com/Stigge08/Game02/actions/runs/50466305586) ran 148 focused tests, including Colyseus observer replication and forged swim Y rejection. [CI on 9d6cd69](https://github.com/Stigge08/Game02/actions/runs/50466529680) ran `npm test -- --maxWorkers=2` with 1,041 passing tests and `npm run build` including both TypeScript projects. These runs precede the remote wake, canonical direction and extra editor history checks.
+- Standalone Mesa GLES 3.2 compiled and linked the GLSL ES 3.00 water shader bodies with standard matrix/position declarations and without the Three.js output chunks. A local Node 24 CPU exercise ran 100,000 samples per case with 32 vertices per polygon, two waves and the last body selected. Mean sample, velocity and assertion times were 0.43, 0.77 and 2.87 microseconds for 1, 8 and 32 bodies respectively. This excludes GPU rendering, physics and networking.
+- Browser visuals, owner two-device play and the 60 FPS M1 target remain unverified. Restart both client and server for the schema change.
+
+## Temperate field-grass material prototype — 2026-12-18
+
+- Replaced the previous grass-only noise profile with a distinct temperate field-grass composition: separated turf crowns, exposed thatch/soil, dry organic flecks, broad coverage variation and individually stamped blades with varied lengths, widths and colours.
+- The grass height field now follows the clump and blade structure so its tangent normal map is derived from the same physical forms represented in albedo. The grass remains a seamless 8 m tile; the other four material generators, material IDs, tile sizes, runtime shader and map data are unchanged.
+- Updated the manifest profile contract and authoring documentation. Blender generation, texture inspection and gameplay-distance review have not been run in this environment. Regenerate with `npm run terrain:materials`; inspect the grass swatch and in-game terrain before accepting or tuning the result.
+
+## Terrain material readability pass — 2026-12-18
+
+- Revised the deterministic Blender texture generator to make physical surface features read at normal gameplay distance: grass tufts and blades are larger and denser, dirt clods and rock fragments are larger, and the sand/snow profiles are explicitly versioned as v2 while retaining their procedural ripple and crystal fields.
+- The change affects only generated texture maps and the editable Blender preview scene. It does not add terrain geometry, alter map data, change material IDs/tile sizes, or add runtime shader work.
+- Updated the generated manifest's detail-profile metadata and its contract test. The PNGs and Blender file must be regenerated locally with `npm run terrain:materials` after pulling. Blender generation and in-game visual review have not been run here; the owner should inspect the five swatches and terrain in gameplay before we tune another pass.
+
+
+
+## Map Editor terrain rendering parity fix — 2026-12-18
+
+- The Map Editor created terrain with the standard material variant while runtime gameplay used the toon variant. The editor now uses the same shared toon terrain material as runtime, avoiding the editor-only standard-shader path and keeping terrain visible and visually consistent across editing and gameplay.
+- Terrain data, mesh geometry, collision and saved map format are unchanged. Roughness blending remains available in the standard material variant but is not part of the shared editor/gameplay toon path.
+- GitHub Actions verification pending for this change; owner should reopen the affected map in the Map Editor and confirm terrain visibility, sculpting, painting and save/reload.
+
+
+## Shared terrain PBR texture integration — 2026-12-18
+
+- Extended the shared editor/runtime terrain material loader to read albedo, tangent-space normal and roughness texture paths and world-space tile sizes from the Blender-generated manifest. Texture promises are cached by asset path; albedo is sRGB while normal and roughness are linear data.
+- The shared shader now blends tangent-space normal maps per pixel using terrain splat weights and transforms the result through a derivative-built tangent frame aligned to the actual terrain surface. The standard editor material also blends roughness; the runtime toon material uses normal detail for lighting and intentionally has no PBR roughness response.
+- Missing individual maps fall back independently: albedo retains palette colours, while missing normal/roughness maps leave the base shader response intact. Saved map data and terrain geometry are unchanged.
+- Added manifest tile-size source-of-truth coverage and shader-injection regression assertions. Automated checks and browser shader compilation/performance verification remain pending; do not claim the 60 FPS target is verified until profiled on the owner's M1 MacBook.
+## Shared terrain albedo texture integration — 2026-12-18
+
+- The manifest contract test now imports `manifest.json` through Vite's `?raw` asset handling instead of `node:fs`. This keeps the browser/client TypeScript configuration unchanged and avoids pulling Node ambient types into the client compilation. The owner-reported full test suite passed (130 files, 1,020 tests), while `npm run check` exposed this test-only typing issue; type-check and production build must be rerun after the fix.
+
+
+- Added a Vite-backed browser asset loader for the five generated albedo PNGs. Each texture is loaded lazily, cached once per browser session, configured for sRGB sampling and repeat tiling, and shared across terrain material instances.
+- Updated the shared editor/runtime terrain shader to blend the real albedo maps per pixel using the existing splat weights. Sampling uses world-space XZ coordinates and the manifest's per-material tile size, so terrain texture scale is stable across terrain resolutions and map dimensions.
+- Preserved the palette colours as a fallback while assets load or if a texture is unavailable. Existing map files and painted material weights are unchanged.
+- Shared albedo textures are not disposed with individual map scenes; per-material splat textures and materials continue to be disposed through the existing lifecycle.
+- This is albedo integration only. Normal-map and roughness-map blending plus actual M1 frame-time profiling remain outstanding. Automated checks and owner browser verification have not yet been run for this increment.
+
+## Map Editor terrain shader UV declaration fix — 2026-12-18
+
+- Fixed terrain shader compilation by removing the duplicate `attribute vec2 uv;` declaration from the custom vertex-shader injection. Three.js already declares the geometry UV attribute for this material configuration; the terrain shader now only adds its own varying and copies the existing UV into it.
+- Strengthened the runtime terrain rendering test to include the pre-existing UV attribute declaration and assert that shader injection leaves exactly one declaration. This protects both the shared editor/runtime material adapter and the terrain visibility path.
+- Automated verification is pending for this commit. Owner browser verification is still required: create a new map, create flat terrain, confirm it renders, sculpt a hill/slope, then save and reopen the map.
+
 # Implementation Status
+
+## Runtime terrain rendering and server collision — 2026-12-18
+
+- Runtime map definitions now carry optional validated terrain. Playable bounds must be fully covered by the terrain footprint, preventing maps from silently extending beyond the collision surface. Rapier heightfield dimensions now pass grid-cell counts (sample dimensions minus one), matching the installed WASM implementation.
+- Runtime Three.js scenes render the shared Z-major samples as an indexed terrain mesh with computed normals and a material-ID base tint. The legacy flat plane is omitted for terrain maps; maps without terrain retain it.
+- Server runtime physics installs the same samples as a Rapier static heightfield and omits runtime flat ground colliders for terrain maps. The sandbox legacy floor remains masked within the heightfield footprint.
+- Editor-to-runtime conversion preserves the authored heightfield and entity world-space transforms. The Map Editor already authors terrain-aware object/spawn/objective elevations; conversion does not add terrain height a second time. Client map switching replaces the physics sandbox ground with the same Rapier heightfield and restores the legacy floor when clearing or reverting to a legacy map. Duplicate flat runtime ground colliders are skipped for terrain maps. Deployment remains blocked pending full in-game verification. Textures, splat painting and M1 performance validation remain future work.
+- Focused tests added for mesh geometry/visibility and server heightfield raycasts. CI verification is pending.
+
+## Map Editor terrain sculpting — 2026-12-18
+
+- Added a Terrain panel for new heightmap creation with footprint width/depth, 65/129/257 grid resolution and grass/dirt/rock/sand/snow surface selection. Existing map footprint and resolution are displayed and locked after creation to avoid implying unsupported regridding.
+- Added sculpt modes: Raise, Lower, Smooth and Flatten. Brush radius and strength are adjustable; flatten captures the initial stroke height. Brush input is raycast against the rendered terrain mesh and stamps are interpolated along pointer movement.
+- Added deterministic shared brush operations with smooth radial falloff, elevation clamping, immutable source data and validation of brush parameters. Shared tests cover all four modes and invalid input.
+- Terrain creation, material changes, reset and each completed sculpt stroke participate in Map Editor undo/redo and dirty-state snapshots. Creating a new map now warns before discarding terrain-only drafts too.
+- Terrain mesh updates are batched per pointer movement rather than rebuilt for every interpolated brush stamp.
+- Runtime terrain rendering and server-authoritative collision now consume the same validated heightfield when a runtime definition includes terrain. Editor-to-runtime conversion and client physics/map switching remain pending, so terrain maps are still blocked from Deploy.
+- CI/type-check/build verification for this increment is pending.
+
+## Map Editor authored heightmap rendering — 2026-12-18
+
+- Added indexed Three.js terrain-mesh generation from the validated version-7 heightfield. Vertex coordinates use the authored world-space footprint and Z-major samples; triangle winding produces upward-facing terrain normals.
+- Terrain maps now display the authored mesh instead of the legacy flat editor plane, and hide the flat editor grid. Maps without terrain retain the original flat plane and grid.
+- Map Editor pointer placement, drag positioning, object support/drop rays and objective-marker elevation now use the terrain surface. Elevation lookup reuses the shared bilinear height sampler.
+- Added focused geometry tests for sample placement, index winding, upward-facing normals and the maximum supported 257 × 257 grid.
+- Terrain sculpting/material UI and runtime rendering/collision remain unimplemented. Terrain maps remain blocked from Deploy; this increment does not enable non-flat terrain gameplay.
+- Automated CI, type-check and production build are pending for the current branch head. Browser verification of terrain-map open/save, object placement and legacy flat-map behavior remains required.
+
+## Procedural map generation — initial implementation
+
+- Created the `feature/procedural-map-generation` branch from `main`.
+- Added a deterministic procedural map generator core using a seeded PRNG and the existing Map Editor asset catalogue.
+- Added mode-aware map construction for Training Range, Checkpoint and Base Destruction. Generated documents use the version-7 Map Editor format, playable bounds, unified spawn/objective/supply markers and authored structural asset profiles.
+- Added a Generate Map dialog to the Map Editor with mode, planned player count (2–64), map size, building/cover density, team layout and a seed. Generated maps are loaded as normal editable maps. The editor warns before replacing an unsaved layout.
+- Terrain generation is deliberately limited to flat terrain. Heightmap data and authoritative terrain collision are not implemented.
+- Generation seed/settings are currently retained only in the open editor session; durable generation metadata and regeneration after reopening require a map-format migration and remain outstanding.
+- The first CI type-check caught a missing spawn-marker helper; it was restored. The CI test-list edits initially had missing shell line continuations, which caused the test file paths to be executed as commands. The workflow was corrected and the exact latest CI run passed on commit `c961d873`: 8 focused files / 61 tests passed, followed by 6 selected `GameRoom` integration tests (92 unrelated tests skipped by the name filter), then `npm run build` including client/server type-checking and production bundling. Vite still reports existing large-bundle warnings. Layout spacing/overlap quality and gameplay balance remain to be tested and improved. Browser playtesting has not been performed.
+- Bumped the Map Editor JSON format to version 7. Versions 1–6 migrate without terrain and preserve their existing flat-ground behavior. Added optional validated heightfield data to the editor document; save/export snapshots and undo/redo history preserve it. Terrain-bearing maps are deliberately marked unplayable in Deploy until matching runtime rendering and authoritative collision exist. This is data-format groundwork only: there is no terrain sculpting UI, terrain mesh, or runtime collision yet.
+- Added `shared/mapTerrain.ts` as an engine-neutral first terrain foundation: bounded heightfield data, footprint validation, flat-grid creation, bilinear world-height sampling and explicit conversion from editor Z-major samples to Rapier's documented column-major order. Five shared terrain contract tests are included in the focused CI suite. This is not yet connected to the map-file format, editor rendering, runtime conversion or collision; no non-flat terrain can be authored or deployed yet.
+- Added `documentation/plans/editable-heightmap-terrain.md` and changed the procedural-generation plan so editable terrain and matching server collision are prerequisites for enabling rolling/hilly/mountainous generation.
+
+
 
 ## Shared map world pre-merge verification
 
@@ -655,7 +806,7 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 ### Production UI — Phase 6 live scoreboard implementation
 
-Merged in PR #60.
+Merged in PR #60. This entry describes the original scoreboard. See [current scoring and attribution](documentation/systems/match-scoreboard.md).
 
 - Added a non-pausing live scoreboard overlay with separate Blue/Red rosters for Checkpoint and Base Destruction, and a non-competitive Training Range roster.
 - Player rows use a canonical SVG emblem for Assault, Medic, Support, Engineer or Recon, plus player/bot identity, local-player highlighting, kills, deaths and K/D.
@@ -1053,3 +1204,200 @@ Implemented on `feature/global-unified-spawn-system`.
 - Added a server/client integration test using the saved Map Editor test map. A real `NetworkClient` joins the server-backed Training Range room; the test fires actual player shot messages through the server projectile/hit path, receives Colyseus state/fracture events, and verifies that the production client bridge creates dynamic Rapier chip bodies and visible instanced pieces.
 - The same test destroys both TEST COLLAPSE supports, receives the detached-roof transition through replication, verifies a compound dynamic island body is rendered, and steps Rapier to confirm the roof island physically falls.
 - The focused CI workflow now includes this test explicitly. Automated results are pending; no browser playtest has been run. This test covers the networked client/server event chain but does not replace owner verification of actual rendered gameplay, glass, multiplayer timing, or other asset types.
+
+
+## Runtime terrain collision foundation — 2026-12-18
+
+- Added an optional terrain configuration to the shared Rapier physics sandbox.
+- Terrain uses one static heightfield collider with the editor's Z-major samples converted to Rapier's column-major order; footprint dimensions and center translation are preserved.
+- The legacy sandbox floor is replaced by up to four non-overlapping outside-footprint strips, avoiding a hidden coplanar floor beneath authored terrain. Maps without terrain retain the original floor collider.
+- Added focused tests for heightfield creation, floor masking, outside-floor retention and legacy behavior.
+- This is a reusable physics foundation only. Runtime map conversion, actual server/client map wiring, terrain rendering and deploy enablement remain outstanding.
+
+
+## Editable terrain material painting — 2026-12-18
+
+- Added optional normalized 8-bit material blend weights per terrain sample, ordered by the shared grass/dirt/rock/sand/snow material catalog. Legacy terrain data without weights continues to use its single base material.
+- Added deterministic radial material painting with smooth falloff and normalized channel sums. Terrain validation rejects malformed, out-of-range or non-normalized blend data.
+- Added a separate Map Editor material-paint mode using the existing radius/strength controls and selected material. Paint strokes participate in the existing terrain history, dirty-state, save and export flows.
+- Editor and runtime terrain meshes render the same per-vertex blend colors. Mesh builders read packed weights directly to avoid per-vertex temporary array allocations. This is the data/rendering foundation for PBR splat-map texture blending; actual texture assets and GPU texture blending are not yet implemented.
+- Focused shared and runtime mesh tests, type-check and production build passed on commit d04ef67dba882808cbda193eed263a2c9b535e93.
+- Remaining owner checks: paint several materials on a custom map, save/reload/export/import, verify undo/redo and compare editor/runtime appearance. M1 performance and two-client terrain collision checks remain outstanding.
+
+
+## GPU terrain splat-map foundation — 2026-12-18
+
+- Added a shared Three.js terrain material adapter used by both the Map Editor and runtime terrain renderer.
+- Authored per-sample weights are packed into two bounded RGBA DataTextures (four channels plus the fifth channel) and sampled in the terrain fragment shader. Weight interpolation now happens per pixel rather than being limited to terrain vertex-color interpolation.
+- Splat textures are updated in place when brush painting changes the map, avoiding per-stamp texture allocation. The runtime keeps the existing toon material style; the editor uses its standard material style.
+- This step still blends the existing five palette colors. Blender-authored PBR albedo/normal/roughness texture assets and their texture-library loading are the next step; this is not yet the final textured terrain.
+- Focused tests cover splat packing, shader injection, texture reuse during paint updates, and runtime terrain geometry. 
+
+
+## Terrain runtime and material milestone — owner playtest update
+
+- Owner reports the authored hill and slope playtests work in gameplay and the M1 MacBook maintains 60 FPS. This closes the initial M1 terrain performance/playability check for the tested map and setup.
+- Separate two-client multiplayer parity and broader spawn/object/support edge-case checks remain outstanding; do not generalize the playtest to every map size or maximum terrain resolution.
+- Added the shared GPU splat-map material path: terrain weights are uploaded as compact textures and blended per pixel in the fragment shader. Both Map Editor and runtime use the same material adapter. Current output remains palette colors; imported Blender-authored PBR maps are the next art/material step.
+
+
+## Blender terrain PBR material library — authoring pipeline added
+
+- Added an original Blender generator for five deterministic, seamless terrain material sets: grass, dirt, rock, sand and snow.
+- Each set exports sRGB albedo plus linear tangent-space normal and roughness PNGs. The generator also saves an editable `.blend` preview scene and a versioned manifest with stable IDs, texture paths and world-space tile sizes.
+- The procedural fields use periodic lattice noise with wrapped neighbours for repeatable UV tiling; no third-party texture packs are introduced.
+- Added a manifest contract test that checks channel order against `shared/mapTerrain.ts` and verifies all three map declarations and colour-space metadata.
+- This is the Blender authoring/library step only. The generated binary assets have not yet been produced in this environment, and the runtime/editor renderer still uses the existing palette fallback. No map format or terrain shader changes are included. Run the Blender command in `documentation/production/terrain-material-library.md` to generate the source and PNGs; then proceed with shared texture loading and GPU PBR blending.
+
+
+## Terrain material detail revision — 2026-12-18
+
+- Reworked the Blender generator from one shared low-contrast noise recipe into five deterministic, material-specific profiles with broad, medium and fine detail.
+- Added directional periodic noise for grass blades, rock strata, sand ripples and wind-packed snow; added soil clods/grit and weathered rock fracture variation.
+- Rebuilt tangent normals from each material's multi-scale height field using world-scaled UV gradients, so high-frequency detail contributes visible surface relief.
+- Added each profile name to the generated manifest. Existing generated PNGs and the editable Blender file must be regenerated locally before quality review; no runtime texture integration is included in this step.
+- Automated checks and Blender generation have not been run in this environment. Owner visual review is required before proceeding to runtime integration.
+
+
+## Temperate field-grass visual refinement — 2026-12-18
+
+- Refined only the grass generator after the first in-game review: broad periodic density fields now create irregular dense and sparse turf patches instead of exposing a uniformly spaced cellular pattern.
+- Warmed and lifted the exposed soil/thatch albedo so gaps read as natural ground rather than near-black holes. Individual blade fans are less numerous, slightly longer, more colour-muted, and use a curved centreline for a less flat, stamped-leaf silhouette.
+- Updated the grass profile identifier and manifest contract test. The other four terrain materials, runtime shader, texture resolution, map data and geometry remain unchanged.
+- Blender regeneration, automated tests, CI and a second in-game visual review have not been run for this refinement. Inspect the regenerated material at both close and normal gameplay distances before further tuning.
+
+
+## Dense grass coverage correction — 2026-12-18
+
+- Reduced the exposed-ground proportion in the grass material by increasing turf crown radius and raising the minimum coverage retained in sparse macro patches.
+- Lifted the exposed thatch/soil albedo to a warmer mid-brown so remaining gaps do not read as black holes in the in-game view.
+- Updated the grass profile identifier and manifest contract test only. Other terrain materials, runtime shader, geometry and map data are unchanged.
+- Blender regeneration, automated tests, CI and owner visual review remain pending.
+
+
+## Grass spot-pattern removal — 2026-12-18
+
+- Removed the cellular distance-field turf crowns and their circular crown highlights, which created round green spots in the gameplay view.
+- Replaced them with continuous turf coverage shaped by overlapping periodic noise fields. Blade fans are distributed across the grassy surface rather than concentrated at circular crown centres, increasing blade coverage while retaining warm, limited thatch gaps.
+- Updated the grass profile identifier, manifest contract test and authoring documentation. Other materials, runtime shader, geometry and map data are unchanged.
+- Blender regeneration, automated tests, CI and in-game verification are pending.
+
+
+## Grass line-detail removal — 2026-12-18
+
+- Removed individually stamped elongated blade strokes from the grass material and removed the directional sine-wave leaf rhythms that could read as parallel lines.
+- Replaced those details with non-directional fine-scale noise in albedo, height and roughness, preserving continuous turf and broad colour variation without drawn line motifs.
+- Other material profiles, runtime shader, geometry and map data remain unchanged. Updated grass profile identifier, manifest test and material documentation.
+- Blender regeneration, automated tests, CI and in-game verification are pending.
+
+
+## Grass layered micro-detail pass — 2026-12-18
+
+- Preserved the accepted v7 continuous grass base and added two independent high-frequency periodic noise layers over it.
+- The additive layer contributes subtle non-directional albedo grain plus matching low-amplitude height and roughness variation. It deliberately avoids circular masks, blade strokes and directional sine rhythms.
+- Updated the grass profile identifier, manifest contract test and authoring documentation. Other material profiles, runtime shader, geometry, map data and material tile sizes are unchanged.
+- Blender generation, automated tests, CI and in-game inspection are pending. Review close-up and normal gameplay distance to confirm the new micro-detail is visible without becoming visual noise.
+
+
+## Layered micro-detail for remaining terrain materials — 2026-12-18
+
+- Preserved the accepted grass v8 generator and profile unchanged.
+- Added material-specific high-frequency detail over the existing broad forms: fine grit for packed earth, mineral chips for weathered rock, granular detail for sand, and subtle ice crystals for packed snow.
+- Each layer contributes restrained albedo, height and roughness variation so the normal maps remain derived from the same surface detail. Existing clods, fractures, ripples and drifts remain the dominant forms.
+- Updated the four non-grass profile identifiers, manifest and contract test. No geometry, map data, tile sizes or runtime shader changes.
+- Blender generation, automated tests, CI and in-game inspection are pending.
+
+
+## Replace procedural terrain textures with CC0 authored PBR assets — 2026-12-18
+
+- Replaced the five terrain manifest sources with individually reviewed Poly Haven CC0 assets: Leafy Grass, Dirt, Rock Ground, Sand 03 and Snow 02.
+- Added a repeatable Node downloader for the 2K PNG diffuse, OpenGL normal and roughness maps. Downloads are checked for PNG validity and exact dimensions before files are replaced.
+- Kept the shared terrain material loader, editor/runtime shader blending, splat weights, world tile sizes and map format unchanged. The production runtime remains offline after assets are bundled.
+- Recorded per-asset creator, source URL and CC0 licence; ambientCG is documented as the CC0 fallback provider.
+- The binary texture files are generated locally by `npm run terrain:materials:download`; they are not included in this source-only change. Run the downloader, inspect the resulting files and commit the 15 PNGs with the generated asset set.
+- Automated tests, build, Blender generation and in-game visual/performance verification have not been run in this environment. Verify texture appearance, visible tiling, map blending, missing-file fallback and M1 frame time after downloading.
+
+
+## Deterministic 3D terrain surface decoration — 2026-12-18
+
+- Added a pure, seeded terrain decoration layout derived from height samples and material blend weights. It places grass clumps on grass, rock clusters on rock/packed earth, and bushes on grass/earth; it rejects unsuitable slopes and respects clearance around authored map entities and markers.
+- Integrated the same layout into Map Editor terrain previews and custom-map runtime terrain. Three batched instanced mesh layers avoid per-instance draw calls; decorations are visual-only and add no Rapier colliders, server state, or saved map entities.
+- Added Blender-first source generation for the original grass, rock and bush prototypes and a `npm run terrain:foliage` command. Grass blades were refined into narrow, individually tapered forms to avoid the rounded mushroom-like tuft silhouette. Rock and bush instances cast and receive the existing scene shadows; grass remains shadowless for performance. The source scene and GLB are generated locally and are not yet committed in this change.
+- Added deterministic placement, material eligibility, slope rejection and exclusion tests; kept legacy official maps without heightfields on their existing ground path.
+- Verification pending: run `npm run terrain:foliage`, inspect/commit the generated `.blend` and GLB, restart Vite, then run focused tests, `npm run check` and `npm run build`. In-game density, visual quality and M1 frame-time profiling remain owner playtests.
+
+
+## Terrain shrub silhouette refinement — 2026-12-18
+
+- Replaced the rounded cluster-of-spheres bush prototype with an airy, low-poly branching shrub: seven outward-fanning woody stems, forked secondary twigs and individually pointed leaflets with visible gaps. This removes the mushroom-cap silhouette while retaining the existing `terrain-bush` mesh contract and deterministic Blender generation.
+- The generated `.blend` and GLB must be regenerated with `npm run terrain:foliage`; no Blender execution or in-game visual verification was performed in this environment.
+
+
+## Terrain rock silhouette and stone palette refinement — 2026-12-18
+
+- Replaced the sharp, low-subdivision crystal-like rock pieces with overlapping subdivision-3 ico-sphere boulders. Each keeps a rounded silhouette with only restrained surface undulation and smooth shading.
+- Added five authored neutral stone materials, from deep charcoal and slate through weathered grey to pale mineral highlights. Polygon patches receive deterministic spatial mottling so the cluster has visible tonal variation without reading as white crystals.
+- Preserved the `terrain-rock` mesh name, foliage GLB contract, deterministic generation seed, instanced runtime path, placement, shadows and map data.
+- Blender regeneration and visual inspection remain pending. Run `npm run terrain:foliage`, restart Vite, then review the rocks at close and normal gameplay distances; no Blender execution or automated tests were run for this art-only source change.
+
+
+## Multi-part terrain foliage GLB loading — 2026-12-19
+
+- Updated the terrain foliage loader to accept named glTF nodes containing multiple descendant meshes, preserving each mesh's geometry and material set as an instanced part. This supports Blender exports where a single named object (notably `terrain-rock`) becomes a Group because it contains multiple material primitives.
+- Added a focused Three.js regression test covering child-mesh collection, accumulated world transforms and multi-material preservation.
+- Automated verification and owner browser map-loading verification are pending; do not mark the runtime issue resolved until the test and build pass and the generated foliage GLB loads in-game.
+
+
+## Terrain rock cluster art revision — 2026-12-19
+
+- Reworked the Blender foliage source to create exactly three distinct boulders in one terrain-rock prototype: one larger rear stone and two smaller foreground stones. The forms use asymmetrical weathering and settled, flattened bases rather than four near-spherical pieces.
+- Replaced five pale-to-dark material slots with one restrained natural base-grey material and subtle point-domain vertex-colour variation. The runtime already enables vertex colours when present, so the cluster keeps its tonal detail through the shared instanced toon-material path without adding draw calls or changing placement.
+- The editable Blender source is the only file changed for the asset; regenerate the `.blend` and `.glb` with `npm run terrain:foliage`. Blender export, visual inspection, automated checks and in-game review have not been run here.
+
+
+## Terrain rock colour correction — 2026-12-19
+
+- Darkened the Blender-authored boulder material from light grey to a natural medium-dark stone grey and reduced the brightness/range of vertex-colour modulation. This prevents the three-rock cluster from reading as white under the runtime toon lighting while preserving its accepted silhouette, surface detail, placement and shadows.
+- Regenerate the local editable source and runtime GLB with `npm run terrain:foliage`, then inspect the rocks in-game under daylight and shadow. Blender export and visual verification have not been run for this source-only change.
+
+## Terrain bush silhouette and foliage colour revision — 2026-12-19
+
+- Replaced the sparse, outward-fanning twig-and-leaf silhouette with a compact, rounded shrub crown made from 260 overlapping faceted leaves. A restrained woody framework remains mostly inside the foliage so the plant reads as a bush rather than a bare plant.
+- Added separate Blender material slots for deep forest green, natural green, olive, yellow-green and muted bronze leaves, plus dark woody stems. Colour distribution is weighted toward natural greens, with smaller warm/earthy accents; no flowers or flower-like clusters are generated.
+- Preserved the `terrain-bush` object name, GLB loader contract, instanced runtime path, deterministic placement, shadows, grass and rock source geometry. Regenerate the local editable source and runtime GLB with `npm run terrain:foliage`.
+- Blender generation, automated checks and in-game appearance have not been verified here; inspect the shrub at close and normal gameplay distances after regeneration.
+
+
+## 2026-12-19 — Water system first implementation slice
+
+Started the first water milestone on `feature/procedural-map-generation`.
+
+- Added shared validated water-body definitions and deterministic query helpers in `shared/mapWater.ts`.
+- Added tests for polygon validation/containment, deterministic wave sampling and terrain depth.
+- Added optional water data to Map Editor map parsing and runtime map validation/conversion.
+- Added a reusable animated polygon water surface renderer and integrated it into custom-map runtime scene construction/disposal.
+- Added parser, runtime conversion and renderer lifecycle tests.
+
+**Verification status:** changes were written through GitHub repository operations. The repository test suite, TypeScript checks, production build and in-game visual/multiplayer checks have not been run in this session. Map Editor authoring UI, terrain-aware shoreline effects and swimming/gameplay authority remain outstanding.
+
+
+
+## 2026-12-19 — Water shader follows authored wave profile
+
+- Replaced the renderer's unrelated hard-coded vertex-wave parameters with the validated water body's authored wave directions, amplitudes, wavelengths and speeds.
+- The shader supports the same bounded maximum of four wave components as the shared water contract; unused slots are zeroed. This aligns visible low-frequency displacement with the deterministic wave profile used by shared sampling.
+- Extended the runtime water renderer test to assert the authored wave vector and speed are passed to shader uniforms.
+- Updated the water milestone plan with this implementation slice.
+
+**Verification status:** no Vitest, TypeScript check or production build was run. The test is added but not verified. Shader compilation and visual behaviour still require a browser run. Map Editor authoring, terrain-aware shoreline rendering and server-authoritative swimming remain outstanding.
+
+
+
+## 2026-12-19 — Map Editor water authoring foundation
+
+- Added a Water panel to the Map Editor. Users can enter polygon-drawing mode, click terrain points, see a live outline, finish or cancel, select authored water, adjust its surface elevation, choose calm/moderate/rough wave presets, and delete the selected body.
+- Polygon creation is validated through the shared water-body contract. The editor uses the shared runtime water surface mesh for the visible water preview.
+- Water data is included in map save/export and dirty-state snapshots, is restored on map load, and participates in the existing undo/redo history.
+- Added cleanup for water meshes and in-progress polygon preview resources on editor disposal.
+
+**Verification status:** implementation was committed to the existing feature branch, but no local test runner or browser is available in this session. TypeScript, focused Map Editor tests, full suite, production build and interactive authoring/save/reload checks remain unverified. The current draft preview is an outline only; terrain-aware shorelines, multi-wave visual verification and swimming remain outstanding.

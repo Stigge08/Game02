@@ -13,7 +13,8 @@ export class MedicalKitPhysics extends PortablePackPhysics<MedicalKitHealing> {
   }
 
   step(delta: number, players: Iterable<MedicalKitPlayer>, onDepleted: (position: PackVector) => void,
-    onFeedback?: (playerId: string, feedback: MedicalKitFeedback | undefined) => void): void {
+    onFeedback?: (playerId: string, feedback: MedicalKitFeedback | undefined) => void,
+    onHealed?: (ownerId: string, playerId: string, amount: number) => void): void {
     const candidates = [...players];
     const feedback = new Map<string, MedicalKitFeedback>();
     for (const [id, { body, portable, supply: healing }] of this.packs) {
@@ -28,6 +29,7 @@ export class MedicalKitPhysics extends PortablePackPhysics<MedicalKitHealing> {
         if (before !== undefined && player.health > before) {
           status.state = player.health >= PLAYER_MAX_HEALTH ? "full" : "healing";
           status.origin = position;
+          onHealed?.(portable.ownerId, player.id, player.health - before);
         } else if (result) status.state = result;
         const previous = feedback.get(player.id);
         if (!previous || (status.origin && !previous.origin) ||

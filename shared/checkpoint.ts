@@ -1,3 +1,4 @@
+import type { ScoreboardPlayer } from "./gameState.js";
 import { supplyStationBox, type ArenaBox } from "./arena.js";
 import { fractureComponent, fractureMapStructures, type Brick } from "./fracture.js";
 import { mapStructure } from "./structures.js";
@@ -8,7 +9,7 @@ export type CheckpointResult = {
   winner: CheckpointTeam;
   blue: number;
   red: number;
-  players: { id: string; team: number; bot: boolean; kills: number; deaths: number }[];
+  players: ScoreboardPlayer[];
 };
 type ControlTeam = 0 | CheckpointTeam;
 type Waypoint = Readonly<{ x: number; y: number; z: number }>;
@@ -167,6 +168,12 @@ export class CheckpointRound {
     return this.reset();
   }
 
+  occupiesPoint(actor: CheckpointActor): boolean {
+    return !actor.downed && Number.isFinite(actor.health) && actor.health > 0 &&
+      Math.abs(actor.y - this.objective.y) <= this.objective.occupancyHeight &&
+      Math.hypot(actor.x - this.objective.x, actor.z - this.objective.z) <= this.objective.radius;
+  }
+
   /** Stepping uses the server's accepted actor poses, not client-reported control state. */
   step(deltaSeconds: number, actors: Iterable<CheckpointActor>): CheckpointSnapshot {
     if (this.winner !== 0 || !Number.isFinite(deltaSeconds) || deltaSeconds < 0) return this.snapshot();
@@ -174,11 +181,7 @@ export class CheckpointRound {
     let team1Count = 0;
     let team2Count = 0;
     for (const actor of actors) {
-      if (actor.downed || !Number.isFinite(actor.health) || actor.health <= 0 ||
-          !(Math.abs(actor.y - this.objective.y) <= this.objective.occupancyHeight) ||
-          !(Math.hypot(actor.x - this.objective.x, actor.z - this.objective.z) <= this.objective.radius)) {
-        continue;
-      }
+      if (!this.occupiesPoint(actor)) continue;
       if (actor.team === 1) team1Count++;
       if (actor.team === 2) team2Count++;
       if (team1Count > 0 && team2Count > 0) break;

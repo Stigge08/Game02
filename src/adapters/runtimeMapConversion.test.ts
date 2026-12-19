@@ -10,6 +10,37 @@ const spawn = (id: string, assignment: "inherit" | "team-1" | "team-2" = "team-1
 });
 
 describe("editor to runtime map conversion", () => {
+  it("preserves authored terrain and entity elevations in the runtime definition", () => {
+    const map = createEmptyMap("Terrain draft");
+    map.objects.push(spawn("player"));
+    map.terrain = {
+      originX: -25, originZ: -25, width: 50, depth: 50,
+      resolutionX: 2, resolutionZ: 2, heights: [0, 0, 0, 0], materialId: "grass",
+    };
+    map.terrain = { ...map.terrain!, heights: [2, 2, 2, 2] };
+    map.objects[0].position = [0, 2, 0];
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    expect(runtime.terrain).toEqual(map.terrain);
+    expect(runtime.entities.find((entity) => entity.kind === "spawn-point"))
+      .toMatchObject({ kind: "spawn-point", spawn: { position: { x: 0, y: 2, z: 0 } } });
+    expect(evaluateMapPlayability(map).find((mode) => mode.id === "training-range"))
+      .toMatchObject({ compatible: true, missingRequirements: [] });
+  });
+
+  it("preserves validated water bodies in the runtime map definition", () => {
+    const map = createEmptyMap("Water draft");
+    map.objects.push(spawn("player"));
+    map.waterBodies = [{
+      id: "lake-1", kind: "lake", surfaceY: 2,
+      polygon: [[-8, -8], [8, -8], [8, 8], [-8, 8]],
+      waves: [{ direction: [1, 0], amplitude: 0.25, wavelength: 12, speed: 1 }],
+    }];
+    const runtime = convertCustomMapToRuntime(map, "training-range");
+    expect(runtime.waterBodies).toEqual(map.waterBodies);
+    expect(evaluateMapPlayability(map).find((mode) => mode.id === "training-range"))
+      .toMatchObject({ compatible: true, missingRequirements: [] });
+  });
+
   it("reports runtime blockers even when the map has the required markers", () => {
     const map = createEmptyMap("Offset draft");
     map.objects.push(spawn("player"));

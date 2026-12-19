@@ -136,6 +136,7 @@ export type PoseMessage = {
   verticalVelocity?: number;
   aiming?: boolean;
   equippedWeapon?: -1 | 0 | 1 | 2;
+  swimInput?: -1 | 0 | 1;
   hqLadder?: HqLadderIntent;
 };
 
@@ -149,6 +150,7 @@ export function isPoseMessage(message: unknown): message is PoseMessage {
     (pose.crouching === undefined || typeof pose.crouching === "boolean") &&
     (pose.grounded === undefined || typeof pose.grounded === "boolean") &&
     (pose.aiming === undefined || typeof pose.aiming === "boolean") &&
+    (pose.swimInput === undefined || pose.swimInput === 0 || pose.swimInput === -1 || pose.swimInput === 1) &&
     (pose.hqLadder === undefined || pose.hqLadder === "up" || pose.hqLadder === "down" ||
       pose.hqLadder === "hold" || pose.hqLadder === "release") &&
     (pose.equippedWeapon === undefined ||
@@ -208,7 +210,7 @@ export function isShotMessage(message: unknown): message is ShotMessage {
 /** Sent only to the shooter after the server confirms a hit. */
 export type HitMessage = { victim: string; damage: number; health: number; killed: boolean };
 /** Sent to everyone when a player dies. */
-export type DiedMessage = { victim: string; killer: string };
+export type DiedMessage = { victim: string; killer: string; weapon?: string };
 /** Sent to everyone when a player enters the downed state. */
 export type DownedMessage = { victim: string; killer: string; bleedoutSeconds: number };
 /** Sent to everyone when a player is revived. */

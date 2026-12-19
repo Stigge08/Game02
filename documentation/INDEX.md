@@ -27,6 +27,7 @@ Use this page to find the one document that owns a topic. Read only the document
 | Character locomotion, foot planting and ragdolls | [systems/character-animation-ragdolls.md](systems/character-animation-ragdolls.md) |
 | Class roles, loadouts, weapons and planned armor | [systems/soldier-classes-weapons.md](systems/soldier-classes-weapons.md) |
 | Physics, explosives and destruction | [systems/physics-destruction.md](systems/physics-destruction.md) |
+| Match scoreboard and contribution scoring | [Match scoreboard](systems/match-scoreboard.md) |
 | Multiplayer authority and replication | [systems/multiplayer-networking.md](systems/multiplayer-networking.md) |
 | Menu, settings and developer tools | [systems/menu-ui-development-mode.md](systems/menu-ui-development-mode.md) |
 | 3D asset authoring, origins and licensing | [Blender-first asset authoring](production/assets-and-licenses.md#blender-first-asset-authoring) and [asset provenance](production/assets-and-licenses.md) |
@@ -40,6 +41,9 @@ Use this page to find the one document that owns a topic. Read only the document
 
 - [Unified Asset Browser implementation plan](plans/unified-asset-browser.md) — gallery, dynamic asset inspection, animation/effect previews and class default-loadout filtering.
 - [Full-screen Map Editor plan](plans/fullscreen-map-editor.md) — local custom-map authoring, asset placement and the versioned map-file contract.
+- [Editable Heightmap Terrain plan](plans/editable-heightmap-terrain.md) — saved terrain data, Map Editor sculpting, client rendering, server-authoritative Rapier collision and procedural terrain.
+- [Procedural Map Generation implementation plan](plans/procedural-map-generation-implementation.md) — deterministic, mode-aware generated maps, settings, validation and terrain dependencies.
+- [Water System first milestone plan](plans/water-system-first-milestone.md) — native Map Editor water data, animated terrain-aware water rendering, basic swimming/floating, multiplayer authority and acceptance tests.
 - [Custom Maps Go-Live Checklist](plans/custom-maps-go-live-checklist.md) — end-to-end release gate for Map Editor authoring, JSON save/import, runtime loading, all supported modes, multiplayer, physics and verification.
 - Implementation entry points: `src/presentation/assetBrowserCatalog.ts`, `src/presentation/assetBrowser.ts`, `src/presentation/mapEditor.ts` and the Character Rig showcase in `src/presentation/animationGallery.ts`.
 

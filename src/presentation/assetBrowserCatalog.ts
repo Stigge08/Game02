@@ -126,7 +126,7 @@ export function getAssetVariantGroup(assetId: string, assets: readonly AssetCata
 
 /** The Map Editor shows one catalogue entry for each standard/upgraded asset family. */
 export function getMapEditorCatalog(assets: readonly AssetCatalogEntry[] = ASSET_CATALOG): AssetCatalogEntry[] {
-  return assets.filter((asset) => Boolean(asset.url || asset.structureProfileId)).flatMap((asset) => {
+  return assets.filter((asset) => asset.id !== "terrain-foliage" && Boolean(asset.url || asset.structureProfileId)).flatMap((asset) => {
     const group = getAssetVariantGroup(asset.id, assets);
     if (!group) return [asset];
     if (asset.id !== group.standardId) return [];

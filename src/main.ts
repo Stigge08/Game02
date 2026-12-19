@@ -1,3 +1,4 @@
+import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../shared/waterMovement.js";
 import * as THREE from "three";
 import type { BoxCollider } from "./game/collision";
 import { WeaponSystem, type WeaponConfig } from "./game/weapon";
@@ -46,6 +47,7 @@ import { createInspectionExport, formatInspectionReport } from "./game/inspectio
 import { NetworkClient, resolveServerUrl, type BoxSnapshot, type TargetSnapshot, type PlayerClassLoadoutSnapshot } from "./net/networkClient";
 import { DEFAULT_DEVELOPMENT_SCENARIO, DEVELOPMENT_SCENARIOS, getDevelopmentScenario } from "../shared/developmentScenarios";
 import { CHECKPOINT_BOXES, CHECKPOINT_BRICKS, CHECKPOINT_POINT, CHECKPOINT_SPAWNS } from "../shared/checkpoint";
+import { FIELD_COLORS } from "../shared/fieldBuildings.js";
 import { BASE_AMMO_STATIONS, BASE_AUTHORED_COLORS, BASE_BARRELS, BASE_BOXES, BASE_BRICKS, BASE_SPAWNS, baseStationStanding, getBaseBrickAdjacency } from "../shared/baseDestruction";
 import { BASE_DESTRUCTION_LADDERS } from "../shared/baseHqLadders";
 import { nearMapLadder } from "../shared/mapLadders";
@@ -91,7 +93,8 @@ import {
   TARGET_YAW,
   type TargetDef,
 } from "../shared/targets";
-import { RemotePlayers } from "./game/remotePlayers";
+import { avatarColor, RemotePlayers } from "./game/remotePlayers";
+import { soldierTeamColor } from "./presentation/soldierPalette";
 import { SessionWorldLoad } from "./game/sessionWorldLoad";
 import { networkLabel } from "./net/networkStatus";
 import { fetchOfficialMapCatalog } from "./net/officialMapCatalog.js";
@@ -180,7 +183,41 @@ const boltScopeOverlay = getElement<HTMLElement>("#bolt-scope");
 const boltScopeZoom = getElement<HTMLElement>("#bolt-scope-zoom");
 const boltScopes = { factory: new BoltActionScope("factory"), "long-range": new BoltActionScope("long-range") };
 const canvas = getElement<HTMLCanvasElement>("#game-canvas");
+const water = new WaterContact();
+const cameraWater = new WaterContact();
+let waterSeconds = 0;
+let serverSwimY: number | undefined;
+function swimInput(): SwimInput {
+  if (!pointerLocked || artilleryView.owner) return 0;
+  if (browserInput.keys.has(CONTROL_CODES.jump)) return 1;
+  return browserInput.keys.has(CONTROL_CODES.crouchLeft) || browserInput.keys.has(CONTROL_CODES.crouchRight) ? -1 : 0;
+}
+
+function resetWater(): void {
+  waterSeconds = 0;
+  serverSwimY = undefined;
+  water.swimming = water.wet = false;
+}
+
 let network: NetworkPort | undefined;
+const killFeed = getElement<HTMLElement>("#kill-feed");
+const killFeedEntries: HTMLElement[] = [];
+function showKillFeed(message: { victim: string; killer: string; weapon?: string; revived?: boolean }): void {
+  const players = network?.getScoreboardSnapshot()?.players ?? [];
+  const label = (id: string) => players.find((player) => player.id === id)?.bot ? `BOT ${id.slice(0, 5)}` :
+    (id === network?.localId ? "YOU" : id.slice(0, 8));
+  const killer = label(message.killer), victim = label(message.victim);
+  const entry = document.createElement("div");
+  entry.className = `kill-feed-entry${message.killer === message.victim ? " self" : ""}`;
+  entry.innerHTML = message.revived
+    ? `<span class="victim">${victim}</span> was revived by <span class="killer">${killer}</span>`
+    : message.killer === message.victim
+    ? `<span class="killer">${killer}</span> committed suicide${message.weapon ? ` with ${message.weapon.toLowerCase()}` : ""}`
+    : `<span class="killer">${killer}</span> killed <span class="victim">${victim}</span>${message.weapon ? ` with ${message.weapon.toLowerCase()}` : ""}`;
+  killFeed.prepend(entry); killFeedEntries.unshift(entry);
+  while (killFeedEntries.length > 4) killFeedEntries.pop()?.remove();
+  window.setTimeout(() => { entry.remove(); const index = killFeedEntries.indexOf(entry); if (index >= 0) killFeedEntries.splice(index, 1); }, 5000);
+}
 const clientIncarnation = crypto.getRandomValues(new Uint32Array(4)).join("-");
 const soldierClassSelection = new SoldierClassSelection(
   getElement<HTMLElement>("#class-selection-options"),
@@ -289,10 +326,12 @@ const scoreboard = new MatchScoreboard({
   content: getElement<HTMLElement>("#scoreboard-content"),
   note: getElement<HTMLElement>("#scoreboard-note"),
   closeButton: getElement<HTMLButtonElement>("#scoreboard-close"),
+  switchTeamButton: getElement<HTMLButtonElement>("#scoreboard-switch-team"),
   holdButton: getElement<HTMLButtonElement>("#scoreboard-hold"),
   menuButton: getElement<HTMLButtonElement>("#scoreboard-menu-button"),
   menuSurface: getElement<HTMLElement>("#start-screen"),
-}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training");
+}, checkpoint ? "checkpoint" : baseDestruction ? "base-destruction" : "training",
+  team => network?.sendTrainingAction({ kind: "switch-team", team }));
 const sessionSpawn = baseDestruction ? BASE_SPAWNS[1][0] : checkpoint ? CHECKPOINT_SPAWNS[1][0] : { x: 0, y: 0, z: 11 };
 let sessionMenu: PlaySessionMenu;
 let remotePlayers: RemotePlayers | undefined;
@@ -331,6 +370,7 @@ network = serverUrl
       onStatus: (status, detail) => {
         networkDetail = detail;
         if (status !== "online") {
+          resetWater();
           const worldWasLoading = sessionWorldLoad.status === "loading";
           sessionWorldLoad.invalidate();
           if (worldWasLoading) {
@@ -544,7 +584,22 @@ network = serverUrl
         remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team, actor?.bot);
         registerRagdollInspection(id, "player", actor?.team ?? 0);
       },
-      onRemotePose: (id, pose) => {
+      onPlayerTeam: (id, team) => {
+        if (id === network?.localId) {
+          const color = soldierTeamColor(team);
+          ragdollSystem?.setBodyColor(LOCAL_RAGDOLL_ID, color);
+          if (trainingState?.mirror) ragdollSystem?.setBodyColor(PRACTICE_TARGET_ID, color);
+          registerRagdollInspection(LOCAL_RAGDOLL_ID, "player", team);
+        } else {
+          remotePlayers?.setTeam(id, team);
+          registerRagdollInspection(id, "player", team);
+        }
+      },
+      onRemotePose: (id, pose, swimming) => {
+        const previous = remotePlayerPositions.get(id);
+        if (swimming && previous && Math.hypot(previous.x - pose.x, previous.z - pose.z) > 0.02) {
+          runtimeMapScene?.recordWake(id, pose.x, pose.y, pose.z, waterSeconds);
+        }
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.pushPose(id, pose, performance.now() / 1000);
       },
@@ -890,6 +945,12 @@ network = serverUrl
         }
         updateHud();
       },
+      onWaterState: (seconds, y, swimming) => {
+        if (!runtimeMapDefinition?.waterBodies?.length) return;
+        const error = seconds - waterSeconds;
+        waterSeconds += Math.abs(error) > 0.3 ? error : error * 0.18;
+        serverSwimY = swimming ? y : undefined;
+      },
       onHqLadderPose: ({ x, y, z, mounted }) => {
         if (!gameplayReady() || playerHealth.dead || network?.localState.downed) return;
         if (!mounted) hqLadderState = "free";
@@ -918,6 +979,8 @@ network = serverUrl
         }
       },
       onDowned: (message) => {
+        // A down is the immediate combat outcome; announce it without waiting for bleed-out.
+        showKillFeed(message);
         if (message.victim === network?.localId) {
           beginLifecycleCamera(message.killer);
           beginLocalDownedPresentation();
@@ -929,6 +992,7 @@ network = serverUrl
         }
       },
       onRevived: (message) => {
+        showKillFeed({ victim: message.victim, killer: message.reviver, revived: true });
         downedRemotePlayers.delete(message.victim);
         remotePlayers?.setDowned(message.victim, false);
         if (message.victim === network?.localId) {
@@ -1012,7 +1076,9 @@ network = serverUrl
           velocity: local ? localPlayerVelocity() : replay ? { x: snapshot.vx, y: snapshot.vy, z: snapshot.vz } : undefined,
           impulse: replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined,
           remaining: snapshot.remaining,
-        }, snapshot.weaponSlot);
+        }, snapshot.weaponSlot, snapshot.kind === "player"
+          ? soldierTeamColor(network?.teamOf(snapshot.id) ?? 0, local ? undefined : avatarColor(snapshot.id))
+          : undefined);
         registerRagdollInspection(ragdollId, snapshot.kind, network?.teamOf(snapshot.id) ?? 0);
       },
       onRagdollRemove: (id) => {
@@ -1610,6 +1676,7 @@ type VectorTuple = [number, number, number];
 
 const WORLD_MATERIALS = {
   ...BASE_AUTHORED_COLORS,
+  ...FIELD_COLORS,
   "material-base-1": 0x898375,
   "material-base-2": 0x898375,
   "material-base-hq": 0x989080,
@@ -2086,6 +2153,7 @@ function clearRuntimeMapBarrelBodies(): void {
 }
 
 function clearRuntimeMap(): void {
+  physicsSandbox?.setTerrain();
   clearRuntimeMapBarrelBodies();
   runtimeMapFractureClient?.clear();
   runtimeMapFractureClient = undefined;
@@ -2096,6 +2164,8 @@ function clearRuntimeMap(): void {
   runtimeMapBrickRenderer?.dispose();
   runtimeMapBrickRenderer = undefined;
   clearRuntimeMapInspection();
+  resetWater();
+  renderer.domElement.style.filter = "";
   runtimeMapScene?.dispose();
   runtimeMapScene = undefined;
   runtimeMapWorld = undefined;
@@ -2155,6 +2225,7 @@ async function applyRuntimeMap(
       nextScene.dispose();
       return;
     }
+    physicsSandbox?.setTerrain(map.terrain);
     runtimeMapScene = {
       ...nextScene,
       dispose: () => {
@@ -2209,7 +2280,7 @@ async function applyRuntimeMap(
     }
     // Keep brick colliders at the start of this array because replicated brick
     // indexes address runtimeMapColliders directly.
-    for (const ground of runtimeMapGroundColliders(map.bounds)) {
+    for (const ground of map.terrain ? [] : runtimeMapGroundColliders(map.bounds)) {
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
         { x: ground.maxX - ground.minX, y: ground.maxY - ground.minY, z: ground.maxZ - ground.minZ },
@@ -3069,6 +3140,10 @@ function beginLifecycleCamera(attacker?: string): void {
   lifecycleCamera.begin(player.yaw, valid ? attacker : undefined);
 }
 
+function localSoldierColor(): number {
+  return soldierTeamColor(network?.localId ? network.teamOf(network.localId) : 0);
+}
+
 function beginLocalDownedPresentation(): void {
   hqLadderState = "free";
   if (!ragdollSystem) return;
@@ -3076,7 +3151,7 @@ function beginLocalDownedPresentation(): void {
     localRigWeapon = localWeaponSlot();
     ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", {
       position: player.position, yaw: player.yaw, velocity: localPlayerVelocity(), powered: true,
-    }, localRigWeapon);
+    }, localRigWeapon, localSoldierColor());
   }
   ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, {
     velocity: localPlayerVelocity(), yaw: player.yaw, grounded: player.grounded, downed: true,
@@ -3086,6 +3161,8 @@ function beginLocalDownedPresentation(): void {
 }
 
 function respawnPlayer(position: { x: number; y: number; z: number } = player.spawnPoint) {
+  serverSwimY = undefined;
+  water.swimming = false;
   hqLadderState = "free";
   damageIndicator.clear();
   removeRagdoll(LOCAL_RAGDOLL_ID);
@@ -3138,18 +3215,21 @@ function updatePlayer(delta: number) {
   const side = sideInput / inputLength;
 
   const moving = !artilleryView.aiming && (forwardInput !== 0 || sideInput !== 0);
+  const wasSwimming = water.swimming;
+  water.sample(runtimeMapDefinition, player.position, waterSeconds);
+  if (wasSwimming !== water.swimming) player.verticalVelocity = 0;
   const crouchRequested =
     artilleryView.aiming ||
     browserInput.keys.has(CONTROL_CODES.crouchLeft) ||
     browserInput.keys.has(CONTROL_CODES.crouchRight);
   if (!physicsPlayer) throw new Error("Physics player is not initialized");
-  player.isCrouching = crouchRequested || !physicsPlayer.canStand(TUNING.player.standingHeight);
+  player.isCrouching = (crouchRequested && !water.swimming) || !physicsPlayer.canStand(TUNING.player.standingHeight);
   const playerHeight = player.isCrouching
     ? TUNING.player.crouchHeight
     : TUNING.player.standingHeight;
-  const speed = player.isCrouching
+  const speed = water.swimming ? WATER_MOVEMENT.swimSpeed : player.isCrouching
     ? TUNING.player.crouchSpeed
-    : browserInput.keys.has(CONTROL_CODES.sprintLeft) ||
+    : water.wet ? WATER_MOVEMENT.wadeSpeed : browserInput.keys.has(CONTROL_CODES.sprintLeft) ||
       browserInput.keys.has(CONTROL_CODES.sprintRight)
       ? TUNING.player.sprintSpeed
       : TUNING.player.walkSpeed;
@@ -3160,11 +3240,22 @@ function updatePlayer(delta: number) {
   const desiredZ =
     (-Math.cos(player.yaw) * forward + Math.sin(player.yaw) * side) *
     (moving ? speed : 0);
-  const response = Math.min(1, delta * TUNING.player.acceleration);
+  const response = Math.min(1, delta * (water.swimming ? WATER_MOVEMENT.acceleration : TUNING.player.acceleration));
   if (artilleryView.aiming) player.velocity.set(0, 0, 0);
   player.velocity.x += (desiredX - player.velocity.x) * response;
   player.velocity.z += (desiredZ - player.velocity.z) * response;
-  player.verticalVelocity -= TUNING.player.gravity * delta;
+  if (water.wet) {
+    const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
+    if (horizontalSpeed > speed) player.velocity.multiplyScalar(speed / horizontalSpeed);
+  }
+  if (water.swimming) {
+    player.verticalVelocity = water.velocity(player.position.y, player.verticalVelocity, swimInput(), delta);
+    if (serverSwimY !== undefined) {
+      const error = serverSwimY - player.position.y;
+      player.verticalVelocity = THREE.MathUtils.clamp(player.verticalVelocity + error * 2,
+        -WATER_MOVEMENT.dive, WATER_MOVEMENT.rise);
+    }
+  } else player.verticalVelocity -= TUNING.player.gravity * delta;
   const desired = { x: player.velocity.x * delta, z: player.velocity.z * delta };
   const id = network?.localId;
   const { x, y, z } = player.position;
@@ -3181,7 +3272,7 @@ function updatePlayer(delta: number) {
     playerHeight,
   );
   player.position.set(movement.feet.x, movement.feet.y, movement.feet.z);
-  player.grounded = movement.grounded;
+  player.grounded = !water.swimming && movement.grounded;
   if (movement.grounded || movement.hitCeiling) player.verticalVelocity = 0;
 
 }
@@ -3464,7 +3555,7 @@ function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   }
   const { slot, movement } = localLivingRigPose();
   if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
-    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot);
+    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot, localSoldierColor());
     localRigWeapon = slot;
     registerRagdollInspection(LOCAL_RAGDOLL_ID, "player",
       network?.localId ? network.teamOf(network.localId) : 0);
@@ -3491,7 +3582,7 @@ function updateTrainingMirror(delta: number): void {
   const yaw = player.yaw + Math.PI;
   const position = { x, y, z };
   if (!ragdollSystem.has(PRACTICE_TARGET_ID)) {
-    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot);
+    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot, localSoldierColor());
     mirrorWeapon = slot;
   } else if (mirrorWeapon !== slot) {
     ragdollSystem.setHeldWeapon(PRACTICE_TARGET_ID, slot);
@@ -4104,7 +4195,7 @@ browserInput = new BrowserInputAdapter(
     worldInspector.setHeld(true);
   } else if (event.code === CONTROL_CODES.jump && hqLadderState !== "free") {
     hqLadderState = "releasing";
-  } else if (event.code === CONTROL_CODES.jump && player.grounded) {
+  } else if (event.code === CONTROL_CODES.jump && !water.swimming && player.grounded) {
     player.verticalVelocity = TUNING.player.jumpStrength;
     player.grounded = false;
   } else if (event.code === CONTROL_CODES.interact && network?.status === "online") {
@@ -4213,6 +4304,7 @@ function animate(now: number) {
   );
   const delta = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
   previousTime = now;
+  if (runtimeMapDefinition?.waterBodies?.length) waterSeconds += delta;
   const fractureImpactWaitMs = Math.max(RUNTIME_MAP_FRACTURE_IMPACT_WAIT_MS, netConditions.latencyMs + netConditions.jitterMs + 50);
   runtimeMapFractureClient?.flushExpired(now, fractureImpactWaitMs);
   const victory = sessionMenu.baseVictory;
@@ -4277,6 +4369,7 @@ function animate(now: number) {
     verticalVelocity: player.verticalVelocity,
     aiming: aimHeld && !isHoldingObject(),
     equippedWeapon: localWeaponSlot(),
+    swimInput: water.swimming ? swimInput() : undefined,
     hqLadder: hqLadderIntent(),
   });
   if (physicsSandbox && gameplayReady()) {
@@ -4433,6 +4526,14 @@ function animate(now: number) {
   fieldToolVisuals.showPreview(fieldToolPreview && preview ? { kind: fieldToolPreview, point: preview.point, yaw: player.yaw,
     valid: !preview.reason, heldOwner: artilleryView.moving ? artilleryView.owner : undefined } : undefined);
   spotMarkers.update(now);
+  if (runtimeMapDefinition?.waterBodies?.length) {
+    const speed = pointerLocked ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
+    runtimeMapScene?.updateWater(waterSeconds, player.position,
+      water.wet && !playerHealth.dead ? Math.min(1, speed / WATER_MOVEMENT.swimSpeed) : 0);
+    cameraWater.sample(runtimeMapDefinition, camera.position, waterSeconds);
+    renderer.domElement.style.filter = !victoryShot && cameraWater.submerged(camera.position.y)
+      ? "brightness(0.78) sepia(0.32) hue-rotate(135deg) saturate(1.4)" : "";
+  }
   if (victoryShot) {
     victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect);
     victoryCamera.render(scene, renderer);

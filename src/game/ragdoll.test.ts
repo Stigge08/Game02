@@ -8,6 +8,29 @@ import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
 
 describe("client ragdoll presentation", () => {
+  it("updates the soldier's body tint without changing skin or losing it after a hit flash", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    const rigs = new RagdollSystem(world, new THREE.Scene());
+    try {
+      rigs.spawn("actor", "player", { position: { x: 0, y: 0, z: 0 }, powered: true });
+      const mesh = (name: string) => rigs.meshes("actor")[RAGDOLL_PARTS.findIndex(part => part.name === name)];
+      const color = (name: string) => (mesh(name).material as THREE.MeshToonMaterial).color.getHex();
+      const skin = color("head");
+      rigs.setBodyColor("actor", 0xe15d59);
+      expect(color("chest")).toBe(0xe15d59);
+      expect(color("head")).toBe(skin);
+      rigs.flash("actor");
+      rigs.setBodyColor("actor", 0x4aa3df);
+      rigs.update(0.13);
+      expect(color("chest")).toBe(0x4aa3df);
+      expect(color("head")).toBe(skin);
+    } finally {
+      rigs.remove("actor");
+      world.free();
+    }
+  });
+
   it("exposes the currently held fallback weapon's muzzle for effects", async () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
