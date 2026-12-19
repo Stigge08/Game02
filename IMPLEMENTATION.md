@@ -1,3 +1,9 @@
+## River crossings — 2026-12-19
+
+- Added an optional seeded river, two Blender-authored Field Bridges, a centre ford and a supply road. The bridge exports 18 structural components and 18 attached details. Existing non-river maps exclude bridges from random building lots.
+- Focused CI on d8bc621 passed 159 tests and 7 selected server tests, type-checking and build. Coverage includes editor JSON conversion, official folder loading, deck collision sampling and water contact. A local sweep checked 1,500 mountainous layouts for placement and road clearance using exported building dimensions. It excluded rendering and network sessions.
+- Playtest walking, swimming, bot routes, destruction and frame rate on the target hardware. Water currents remain outside this implementation.
+
 ## Settlement layouts and road paint — 2026-12-19
 
 - Added Auto, Village, Urban, Military compound and Classic Grid to Generate Map. Saved recipes retain the choice. Terrain weights carry roads through normal map export and Deploy conversion. Existing building and barrel assets now form style-specific lots and cover groups.

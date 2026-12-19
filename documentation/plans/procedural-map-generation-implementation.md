@@ -110,3 +110,11 @@ The main avenue, spawn approaches and central crossing remain open. The flanks b
 Road paint uses ordinary terrain blend weights, even on flat ground. Road edges soften on large maps because the terrain uses 97 × 97 samples. The exported terrain and objects use the existing runtime path. Editing the terrain or moving buildings after generation does not reroute roads. No new building meshes or bot routing data are included.
 
 For visual verification, hold the seed constant and compare the three layouts from above. Save and reopen each map and import it in Deploy. Check intersections, visibility from both spawns, foliage on road shoulders, and performance on the M1.
+
+## River crossings
+
+Choose **Generate Map → Water → River with bridges and ford**. This option works with all settlement layouts and terrain styles. It occupies the negative-Z flank and replaces the lake or coastal water option. The saved recipe stores `river: true`.
+
+Two neutral, 24 m Field Bridges connect the outer approaches to the far-bank road and paired ammunition stops. The middle crossing is a wading route with 0.4 m of water at its deepest point at mean surface height. The generator aligns the bed to the terrain grid at each bridge and varies the banks from the seed between crossings. Bridge positions use deck height as their origin. The deck and curbs use the normal structural damage and collision system. The channel uses the existing lake polygon with calm waves and has no current.
+
+To playtest, save and reopen the map, then import it in Deploy. Walk both sides of each bridge, swim under the deck, wade through the middle and check both bank exits. Check damage and collision after a blast, reconnect and restart. Inspect player and bot routes and measure frame rate on the M1.
