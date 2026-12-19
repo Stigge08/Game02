@@ -239,9 +239,14 @@ Updated 2026-12-19.
 - Runtime custom-map scene now creates and disposes water surface meshes.
 - Added runtime renderer/cleanup coverage, including assertions that authored wave settings reach the shader uniforms.
 
+### Implemented in the next editor slice
+
+- Added a Water panel to Map Editor with click-to-place polygon vertices, live outline preview, finish/cancel controls, water-body selection, surface elevation editing, calm/moderate/rough wave presets and delete.
+- Water creation uses the shared polygon validator and the same runtime water surface renderer for its editor preview.
+- Water body data is included in map save/export snapshots and Map Editor undo/redo history. Loading a map restores its water preview; removing the editor disposes water and draft-preview resources.
+
 ### Not yet implemented
 
-- Map Editor polygon drawing, selection, inspector controls, history/undo integration and visible editor preview.
 
 - Terrain-derived depth/shoreline foam and proper shallow/deep transparency.
 - Runtime synchronized simulation-time source shared with server gameplay sampling.
