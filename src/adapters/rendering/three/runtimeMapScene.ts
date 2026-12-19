@@ -7,6 +7,7 @@ import { brickQuaternion } from "../../../../shared/fracture.js";
 import { type MapTerrainData } from "../../../../shared/mapTerrain.js";
 import { createTerrainSplatMaterial, disposeTerrainSplatMaterial } from "./terrainMaterial.js";
 import { createTerrainDecorationGroup } from "./terrainDecoration.js";
+import { createWaterSurfaceMesh } from "./waterSurface.js";
 import type { MapTerrainDecorationExclusion } from "../../../../shared/mapTerrainDecoration.js";
 
 export type RuntimeMapScene = Readonly<{
@@ -222,6 +223,13 @@ export async function buildRuntimeMapScene(
       scene.add(ground);
       added.push(ground);
       ownedResources.push({ geometry: groundGeometry, material: groundMaterial });
+    }
+
+    for (const waterBody of map.waterBodies ?? []) {
+      const water = createWaterSurfaceMesh(waterBody);
+      scene.add(water);
+      added.push(water);
+      ownedResources.push({ geometry: water.geometry, material: water.material });
     }
 
     // Load authored GLB visuals first so structural profiles can bind to their named Blender meshes.
