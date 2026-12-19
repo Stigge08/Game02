@@ -93,7 +93,8 @@ import {
   TARGET_YAW,
   type TargetDef,
 } from "../shared/targets";
-import { RemotePlayers } from "./game/remotePlayers";
+import { avatarColor, RemotePlayers } from "./game/remotePlayers";
+import { soldierTeamColor } from "./presentation/soldierPalette";
 import { SessionWorldLoad } from "./game/sessionWorldLoad";
 import { networkLabel } from "./net/networkStatus";
 import { fetchOfficialMapCatalog } from "./net/officialMapCatalog.js";
@@ -564,6 +565,17 @@ network = serverUrl
         remotePlayerPositions.set(id, { x: pose.x, y: pose.y, z: pose.z });
         remotePlayers?.add(id, pose, performance.now() / 1000, actor?.team, actor?.bot);
         registerRagdollInspection(id, "player", actor?.team ?? 0);
+      },
+      onPlayerTeam: (id, team) => {
+        if (id === network?.localId) {
+          const color = soldierTeamColor(team);
+          ragdollSystem?.setBodyColor(LOCAL_RAGDOLL_ID, color);
+          if (trainingState?.mirror) ragdollSystem?.setBodyColor(PRACTICE_TARGET_ID, color);
+          registerRagdollInspection(LOCAL_RAGDOLL_ID, "player", team);
+        } else {
+          remotePlayers?.setTeam(id, team);
+          registerRagdollInspection(id, "player", team);
+        }
       },
       onRemotePose: (id, pose, swimming) => {
         const previous = remotePlayerPositions.get(id);
@@ -1043,7 +1055,9 @@ network = serverUrl
           velocity: local ? localPlayerVelocity() : replay ? { x: snapshot.vx, y: snapshot.vy, z: snapshot.vz } : undefined,
           impulse: replay ? { x: snapshot.ix, y: snapshot.iy, z: snapshot.iz } : undefined,
           remaining: snapshot.remaining,
-        }, snapshot.weaponSlot);
+        }, snapshot.weaponSlot, snapshot.kind === "player"
+          ? soldierTeamColor(network?.teamOf(snapshot.id) ?? 0, local ? undefined : avatarColor(snapshot.id))
+          : undefined);
         registerRagdollInspection(ragdollId, snapshot.kind, network?.teamOf(snapshot.id) ?? 0);
       },
       onRagdollRemove: (id) => {
@@ -3105,6 +3119,10 @@ function beginLifecycleCamera(attacker?: string): void {
   lifecycleCamera.begin(player.yaw, valid ? attacker : undefined);
 }
 
+function localSoldierColor(): number {
+  return soldierTeamColor(network?.localId ? network.teamOf(network.localId) : 0);
+}
+
 function beginLocalDownedPresentation(): void {
   hqLadderState = "free";
   if (!ragdollSystem) return;
@@ -3112,7 +3130,7 @@ function beginLocalDownedPresentation(): void {
     localRigWeapon = localWeaponSlot();
     ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", {
       position: player.position, yaw: player.yaw, velocity: localPlayerVelocity(), powered: true,
-    }, localRigWeapon);
+    }, localRigWeapon, localSoldierColor());
   }
   ragdollSystem.setMovement(LOCAL_RAGDOLL_ID, {
     velocity: localPlayerVelocity(), yaw: player.yaw, grounded: player.grounded, downed: true,
@@ -3516,7 +3534,7 @@ function updateLocalPlayerRig(delta: number, victoryShot: boolean): void {
   }
   const { slot, movement } = localLivingRigPose();
   if (!ragdollSystem.has(LOCAL_RAGDOLL_ID)) {
-    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot);
+    ragdollSystem.spawn(LOCAL_RAGDOLL_ID, "player", { position: player.position, yaw: player.yaw, powered: true }, slot, localSoldierColor());
     localRigWeapon = slot;
     registerRagdollInspection(LOCAL_RAGDOLL_ID, "player",
       network?.localId ? network.teamOf(network.localId) : 0);
@@ -3543,7 +3561,7 @@ function updateTrainingMirror(delta: number): void {
   const yaw = player.yaw + Math.PI;
   const position = { x, y, z };
   if (!ragdollSystem.has(PRACTICE_TARGET_ID)) {
-    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot);
+    ragdollSystem.spawn(PRACTICE_TARGET_ID, "player", { position, yaw, powered: true, presentationOnly: true }, slot, localSoldierColor());
     mirrorWeapon = slot;
   } else if (mirrorWeapon !== slot) {
     ragdollSystem.setHeldWeapon(PRACTICE_TARGET_ID, slot);

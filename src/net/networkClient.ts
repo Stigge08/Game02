@@ -155,6 +155,7 @@ export type NetworkEvents = {
   onHqLadderPose?: (pose: HqLadderPose) => void;
   /** Current helmet visibility for local and remote soldiers, replayed on world sync. */
   onPlayerHelmet?: (id: string, equipped: boolean) => void;
+  onPlayerTeam?: (id: string, team: number) => void;
   onRemoteAlive?: (id: string, alive: boolean) => void;
   onRemoteDowned?: (id: string, downed: boolean) => void;
   onStatus?: (status: NetworkStatus, detail?: string) => void;
@@ -699,6 +700,7 @@ export class NetworkClient implements NetworkPort {
       emitClassLoadout();
       const emitHelmet = (equipped: boolean) => this.events.onPlayerHelmet?.(id, equipped);
       callbacks.listen(player, "helmetEquipped", emitHelmet, false);
+      callbacks.listen(player, "team", (team) => this.events.onPlayerTeam?.(id, team), false);
       if (id === room.sessionId) {
         emitHelmet(player.helmetEquipped);
         callbacks.onChange(player, () => {
@@ -933,6 +935,7 @@ export class NetworkClient implements NetworkPort {
         const loadout = classLoadoutOf(player);
         if (id === room.sessionId) {
           this.events.onLocalClassLoadout?.(loadout);
+          this.events.onPlayerTeam?.(id, player.team);
           this.events.onPlayerHelmet?.(id, player.helmetEquipped);
           continue;
         }

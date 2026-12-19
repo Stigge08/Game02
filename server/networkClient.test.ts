@@ -94,8 +94,10 @@ describe("network client", () => {
     const staleKey = `${OFFICIAL_MAP_ROOM_PREFIX}${"b".repeat(64)}`;
     const catalogSpy = vi.spyOn(officialMaps, "officialMapCatalog").mockReturnValue([{ roomKey, map }]);
     const storage = memoryStorage();
-    const client = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage });
-    const peer = new NetworkClient(URL);
+    const localTeamChanged = vi.fn();
+    const remoteTeamChanged = vi.fn();
+    const client = new NetworkClient(URL, { onPlayerTeam: localTeamChanged }, undefined, GAME_ROOM, { storage });
+    const peer = new NetworkClient(URL, { onPlayerTeam: remoteTeamChanged });
     let imported: NetworkClient | undefined;
     let reloaded: NetworkClient | undefined;
     try {
@@ -114,13 +116,19 @@ describe("network client", () => {
       peer.setRuntimeMap(map, roomKey);
       await peer.connect();
       expect(transport(peer).roomId).toBe(originalRoom.roomId);
+      client.sendTrainingAction({ kind: "switch-team", team: 2 });
+      await expect.poll(() => localTeamChanged.mock.calls).toContainEqual([originalPlayer, 2]);
+      await expect.poll(() => remoteTeamChanged.mock.calls).toContainEqual([originalPlayer, 2]);
 
-      imported = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage: memoryStorage(storage.values) });
+      const importedTeamChanged = vi.fn();
+      imported = new NetworkClient(URL, { onPlayerTeam: importedTeamChanged }, undefined, GAME_ROOM, { storage: memoryStorage(storage.values) });
       imported.setRuntimeMap(map);
       await imported.connect();
       expect(imported.resumed).toBe(false);
       expect(imported.snapshot?.runtimeMap).toEqual(map);
       expect(transport(imported).roomId).not.toBe(originalRoom.roomId);
+      imported.sendTrainingAction({ kind: "switch-team", team: 2 });
+      await expect.poll(() => importedTeamChanged.mock.calls).toContainEqual([imported!.localId, 2]);
 
       reloaded = new NetworkClient(URL, {}, undefined, GAME_ROOM, { storage: memoryStorage(storage.values) });
       reloaded.setRuntimeMap(map, roomKey);
@@ -130,6 +138,7 @@ describe("network client", () => {
       await reloaded.connect();
       expect(reloaded.resumed).toBe(true);
       expect(reloaded.localId).toBe(originalPlayer);
+      expect(reloaded.teamOf(originalPlayer!)).toBe(2);
       expect(transport(reloaded).roomId).toBe(originalRoom.roomId);
 
       reloaded.setRuntimeMap(undefined);
