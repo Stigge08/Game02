@@ -1,3 +1,4 @@
+import { scoreboardPlayer } from "../../shared/gameState.js";
 import { Callbacks, Client, type Room } from "@colyseus/sdk";
 import type { ExplosiveNetState, GameState, PlayerState, ProjectileNetState, RagdollNetState } from "../../shared/gameState.js";
 import type { RubbleChunk } from "../../shared/rubble.js";
@@ -296,16 +297,7 @@ export class NetworkClient implements NetworkPort {
     if (!room || this.statusValue !== "online") return undefined;
     const round = room.state.round;
     return {
-      players: Array.from(room.state.players, ([id, player]) => ({
-        id,
-        team: player.team,
-        bot: player.bot,
-        classId: player.classId,
-        kills: player.kills,
-        deaths: player.deaths,
-        alive: player.alive,
-        downed: player.downed,
-      })),
+      players: Array.from(round.winner ? room.state.finalScoreboard.values() : room.state.players.values(), scoreboardPlayer),
       round: {
         number: round.number,
         active: round.active,
@@ -313,6 +305,8 @@ export class NetworkClient implements NetworkPort {
         blue: round.blue,
         red: round.red,
         blueBase: round.blueBase,
+        blueBaseTotal: round.blueBaseTotal,
+        redBaseTotal: round.redBaseTotal,
         redBase: round.redBase,
         owner: round.owner,
         contested: round.contested,

@@ -1,3 +1,9 @@
+## Authoritative scoreboard and team contributions
+
+- The server now records combat, actual teammate support, Checkpoint contribution and enemy structural damage, and calculates contribution points with one policy. Completed rounds replicate a frozen scoreboard. See the [scoreboard attribution rules](documentation/systems/match-scoreboard.md).
+- Automated verification passed: 1,067 tests in the full suite, 32 focused tests, five targeted room tests, TypeScript checks and the production build.
+- Owner acceptance remains for two clients, reconnect, mobile layout and official/imported map switching.
+
 ## Player combat tuning
 
 - Centralized firearm, launcher, carried explosive, ballistics and armor settings in `shared/playerCombatTuning.ts` with existing balance values. The repository owner approves changes to weapon tuning.
@@ -795,7 +801,7 @@ No browser, gameplay or two-client playtest was run. Restart the server and relo
 
 ### Production UI — Phase 6 live scoreboard implementation
 
-Merged in PR #60.
+Merged in PR #60. This entry describes the original scoreboard. See [current scoring and attribution](documentation/systems/match-scoreboard.md).
 
 - Added a non-pausing live scoreboard overlay with separate Blue/Red rosters for Checkpoint and Base Destruction, and a non-competitive Training Range roster.
 - Player rows use a canonical SVG emblem for Assault, Medic, Support, Engineer or Recon, plus player/bot identity, local-player highlighting, kills, deaths and K/D.

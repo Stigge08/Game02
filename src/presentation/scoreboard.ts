@@ -1,4 +1,4 @@
-import { BASE_BRICK_IDS, baseStandingPercent } from "../../shared/baseDestruction.js";
+import { baseStandingPercent } from "../../shared/baseDestruction.js";
 import type { ScoreboardSource } from "../application/ports/network.js";
 import { classLabel, createClassIcon } from "./classIcons.js";
 
@@ -14,7 +14,16 @@ export type ScoreboardRow = {
   local: boolean;
   classId: string;
   className: string;
+  assists: number;
+  damageDealt: number;
+  revives: number;
+  healingDone: number;
+  ammoSupplied: number;
+  repairsDone: number;
   score: number;
+  objectivePoints: number;
+  captures: number;
+  structureDamage: number;
   kills: number;
   deaths: number;
   kd: string;
@@ -28,17 +37,6 @@ export type ScoreboardModel = {
   groups: { id: "blue" | "red" | "range"; label: string; score?: string; rows: ScoreboardRow[] }[];
   note: string;
 };
-
-function simulatedBonus(id: string, round: number): number {
-  // Stable per actor and round; this is presentation-only until the server tracks points.
-  let hash = 2166136261;
-  for (let index = 0; index < id.length; index++) {
-    hash ^= id.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  hash ^= round;
-  return 150 + ((hash >>> 0) % 351) + Math.max(0, round) * 351;
-}
 
 function kdRatio(kills: number, deaths: number): string {
   return deaths === 0 ? (kills === 0 ? "0.00" : kills.toFixed(2)) : (kills / deaths).toFixed(2);
@@ -54,16 +52,25 @@ export function buildScoreboardModel(
   }
 
   const sorted = [...source.players].sort((a, b) =>
-    a.team - b.team || Number(b.bot) - Number(a.bot) || b.kills - a.kills || a.id.localeCompare(b.id));
-  const rows = sorted.map((player, index): ScoreboardRow => ({
+    a.team - b.team || b.contributionScore - a.contributionScore || b.kills - a.kills || a.id.localeCompare(b.id));
+  const rows = sorted.map((player): ScoreboardRow => ({
     id: player.id,
     team: player.team,
-    name: player.id === localId ? "YOU" : player.bot ? `BOT ${index + 1}` : `PLAYER ${index + 1}`,
+    name: player.id === localId ? "YOU" : `${player.bot ? "BOT" : "PLAYER"} ${player.id}`,
     bot: player.bot,
     local: player.id === localId,
     classId: player.classId,
     className: classLabel(player.classId),
-    score: player.kills * 100 + simulatedBonus(player.id, source.round.number),
+    assists: player.assists,
+    damageDealt: player.damageDealt,
+    revives: player.revives,
+    healingDone: player.healingDone,
+    ammoSupplied: player.ammoSupplied,
+    repairsDone: player.repairsDone,
+    score: player.contributionScore,
+    objectivePoints: player.objectivePoints,
+    captures: player.captures,
+    structureDamage: player.structureDamage,
     kills: player.kills,
     deaths: player.deaths,
     kd: kdRatio(player.kills, player.deaths),
@@ -74,9 +81,9 @@ export function buildScoreboardModel(
   if (mode === "training") {
     return {
       title: "TRAINING RANGE",
-      summary: `LIVE SANDBOX · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
+      summary: `LIVE SANDBOX · SESSION STATS · ${rows.length} ${rows.length === 1 ? "ACTOR" : "ACTORS"}`,
       groups: [{ id: "range", label: "Range roster", rows }],
-      note: "PTS* is simulated. Kills and deaths are server-tracked; player labels are placeholders because session display names are not stored. Assists and support totals are not tracked yet.",
+      note: "Player labels identify the current session.",
     };
   }
 
@@ -95,12 +102,12 @@ export function buildScoreboardModel(
         { id: "blue", label: "Blue team", score: String(source.round.blue), rows: rows.filter(row => row.team === 1) },
         { id: "red", label: "Red team", score: String(source.round.red), rows: rows.filter(row => row.team === 2) },
       ],
-      note: "Team scores, kills and deaths are server-authoritative. PTS* is simulated; player labels are placeholders because session display names are not stored. Assists and support totals are not tracked yet.",
+      note: "Player labels identify the current session.",
     };
   }
 
-  const blueTotal = BASE_BRICK_IDS[1].length;
-  const redTotal = BASE_BRICK_IDS[2].length;
+  const blueTotal = source.round.blueBaseTotal;
+  const redTotal = source.round.redBaseTotal;
   const bluePercent = blueTotal ? baseStandingPercent(source.round.blueBase, blueTotal) : 0;
   const redPercent = redTotal ? baseStandingPercent(source.round.redBase, redTotal) : 0;
   const outcome = source.round.winner === 1 ? " · BLUE WINS"
@@ -110,10 +117,10 @@ export function buildScoreboardModel(
     title: "BASE DESTRUCTION",
     summary: `ROUND ${source.round.number} · BLUE BASE ${bluePercent}%  —  RED BASE ${redPercent}%${outcome}${source.round.active ? " · LIVE ROUND" : " · ROUND INACTIVE"}`,
     groups: [
-      { id: "blue", label: "Blue team", score: `${bluePercent}% standing`, rows: rows.filter(row => row.team === 1) },
-      { id: "red", label: "Red team", score: `${redPercent}% standing`, rows: rows.filter(row => row.team === 2) },
+      { id: "blue", label: "Blue team", score: `${bluePercent}% standing${blueTotal && bluePercent === 0 ? " · respawns locked" : ""}`, rows: rows.filter(row => row.team === 1) },
+      { id: "red", label: "Red team", score: `${redPercent}% standing${redTotal && redPercent === 0 ? " · respawns locked" : ""}`, rows: rows.filter(row => row.team === 2) },
     ],
-    note: "Base standing, kills and deaths are server-authoritative. PTS* is simulated; player labels are placeholders because session display names are not stored. Assists and support totals are not tracked yet.",
+    note: "Player labels identify the current session.",
   };
 }
 
@@ -227,7 +234,7 @@ export class MatchScoreboard {
       const columns = document.createElement("div");
       columns.className = "scoreboard-columns";
       columns.setAttribute("role", "row");
-      for (const label of ["PLAYER", "PTS* (SIMULATED)", "K", "D", "K/D"]) {
+      for (const label of ["PLAYER", "SCORE", "K", "D"]) {
         const cell = document.createElement("span");
         cell.setAttribute("role", "columnheader");
         cell.textContent = label;
@@ -241,7 +248,7 @@ export class MatchScoreboard {
         const empty = document.createElement("p");
         empty.className = "scoreboard-empty";
         empty.setAttribute("role", "cell");
-        empty.setAttribute("aria-colspan", "5");
+        empty.setAttribute("aria-colspan", "4");
         empty.textContent = "No players";
         emptyRow.append(empty);
         table.append(emptyRow);
@@ -264,9 +271,17 @@ export class MatchScoreboard {
         role.className = "scoreboard-player-role";
         role.textContent = `${row.className.toUpperCase()}${row.bot ? " · BOT" : row.local ? " · YOU" : ""}`;
         identity.append(document.createElement("span"));
-        identity.lastElementChild!.append(name, role);
+        const contribution = document.createElement("small");
+        contribution.className = "scoreboard-player-contribution";
+        contribution.textContent = [
+          `A ${row.assists}`, `DMG ${Math.round(row.damageDealt)}`, `HEAL ${Math.round(row.healingDone)}`,
+          `REV ${row.revives}`, `AMMO ${row.ammoSupplied}`, `REPAIR ${Math.round(row.repairsDone)}`,
+          ...(this.mode === "checkpoint" ? [`CAP ${row.captures}`, `OBJ ${Math.round(row.objectivePoints)}`] : []),
+          ...(this.mode === "base-destruction" ? [`STRUCT ${Math.round(row.structureDamage)}`] : []),
+        ].join(" · ");
+        identity.lastElementChild!.append(name, role, contribution);
         item.append(identity);
-        for (const value of [String(row.score), String(row.kills), String(row.deaths), row.kd]) {
+        for (const value of [String(row.score), String(row.kills), String(row.deaths)]) {
           const cell = document.createElement("span");
           cell.className = "scoreboard-stat";
           cell.setAttribute("role", "cell");

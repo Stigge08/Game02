@@ -498,8 +498,13 @@ describe("game room", () => {
         return weapon.reserveAmmo;
       };
       expect(trySupply(-6)).toBe(weapon.reserve);
+      const enemyIndex = runtimePhysics.world.teamBrickIds[2][0];
+      const damage = Math.min(10, local.bricks.bricks[enemyIndex].maxIntegrity - 1);
+      local.damageBricks([{ index: enemyIndex, damage }], actor, 3, actor.id);
+      expect(actor.structureDamage).toBe(damage);
       const teamBricks = runtimePhysics.world.teamBrickIds[1];
-      local.damageBricks(teamBricks.map((index) => ({ index, damage: local.bricks.bricks[index].maxIntegrity })), actor, 3);
+      local.damageBricks(teamBricks.map((index) => ({ index, damage: local.bricks.bricks[index].maxIntegrity })), actor, 3, actor.id);
+      expect(actor.structureDamage).toBe(damage);
       expect(local.state.round.blueBase).toBe(0);
       expect(trySupply(-6)).toBe(0);
       expect(trySupply(0)).toBe(weapon.reserve);
@@ -1314,6 +1319,8 @@ describe("game room", () => {
       // Put the actor at the point without waiting for a full human traversal.
       Object.assign(host, { x: CHECKPOINT_POINT.x, z: CHECKPOINT_POINT.z });
       await expect.poll(() => room.state.round.blue, { timeout: 5000 }).toBeGreaterThan(0);
+      await expect.poll(() => room.state.players.get(host.id)?.objectivePoints).toBeGreaterThan(0);
+      expect(room.state.players.get(host.id)?.captures).toBe(1);
       const screen = CHECKPOINT_BRICKS.find(({ componentId }) => componentId === "checkpoint-spawn-screen-1")!;
       const damaged = [CHECKPOINT_BRICKS[0], screen];
       local.damageBricks(damaged.map(({ index, maxIntegrity }) => ({ index, damage: maxIntegrity })), { x: 6, y: 1, z: 0 }, 3);
@@ -1331,6 +1338,8 @@ describe("game room", () => {
       const snapshots: SessionSnapshot[] = [];
       room.onMessage(SESSION_MESSAGES.snapshot, (value) => snapshots.push(value));
       host.kills += 1;
+      await expect.poll(() => room.state.finalScoreboard.get(host.id)?.kills)
+        .toBe(results[0].players.find(player => player.id === host.id)?.kills);
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots[0]?.result).toEqual(results[0]);
       guest = await new Client(`http://localhost:${PORT}`).joinById<GameState>(room.roomId);
@@ -1351,6 +1360,7 @@ describe("game room", () => {
       room.send(SESSION_MESSAGES.synchronize, {});
       await expect.poll(() => snapshots.length).toBe(2);
       expect(snapshots[1].result).toBeUndefined();
+      expect(room.state.finalScoreboard.size).toBe(0);
     } finally {
       await guest?.leave();
       await room.leave();
@@ -2108,6 +2118,8 @@ describe("game room", () => {
       reviver.send(MESSAGES.reviveIntent, { victimId: victim.sessionId });
       await expect.poll(() => revived.length, { timeout: 3500 }).toBe(1);
       await expect.poll(() => victim.state.players.get(victim.sessionId)?.downed).toBe(false);
+      await expect.poll(() => victim.state.players.get(reviver.sessionId)?.revives).toBe(1);
+      expect(victim.state.players.get(reviver.sessionId)?.damageDealt).toBe(PLAYER_MAX_HEALTH);
       expect(victim.state.players.get(victim.sessionId)).toMatchObject({
         alive: true, downed: false, health: 80, deaths: 0, helmetEquipped: false,
       });
@@ -2906,6 +2918,7 @@ describe("game room", () => {
         expect(owner.state.medicalKits.get(kit.id)?.remaining).toBeCloseTo(MEDICAL_KIT.capacity.standard - 5);
       }, { timeout: 2000, interval: 25 });
       expect(mover.state.medicalKits.get(kit.id)?.supplyFraction).toBeCloseTo((MEDICAL_KIT.capacity.standard - 5) / MEDICAL_KIT.capacity.standard);
+      await expect.poll(() => mover.state.players.get(owner.sessionId)?.healingDone).toBeCloseTo(5);
       expect(feedback.find((status) => status?.state === "healing" && status.origin)?.origin)
         .toMatchObject({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) });
       expect(ownerFeedback.some((status) => status?.origin)).toBe(false);
@@ -3028,6 +3041,7 @@ describe("game room", () => {
       }
       expect([...suppliesA, ...suppliesB, ...suppliesC].some(({ result, origin }) => result !== "resupplied" && origin)).toBe(false);
       expect(suppliesB.find(({ result }) => result === "resupplied")?.stickyAmmo).toBe(STICKY_BOMB_CAPACITY);
+      await expect.poll(() => mover.state.players.get(owner.sessionId)?.ammoSupplied).toBe(2);
       expect(suppliesA.find(({ result }) => result === "resupplied")?.stickyAmmo).toBeUndefined();
       const roundsPerLoadout = PERSONAL_WEAPONS.reduce((total, weapon) => total + weapon.reserve, 0) +
         STICKY_BOMB_CAPACITY + GRENADE_CAPACITY;

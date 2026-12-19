@@ -3036,7 +3036,7 @@ button {
 .scoreboard-columns,
 .scoreboard-player {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px 32px 32px 48px;
+  grid-template-columns: minmax(0, 1fr) 48px 26px 26px;
   align-items: center;
   gap: 6px;
 }
@@ -3116,7 +3116,7 @@ button {
   .scoreboard-content { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .scoreboard-team { padding: 9px; }
   .scoreboard-columns,
-  .scoreboard-player { grid-template-columns: minmax(0, 1fr) 42px 25px 25px 39px; gap: 4px; }
+  .scoreboard-player { grid-template-columns: minmax(0, 1fr) 38px 23px 23px; gap: 4px; }
   .scoreboard-columns { font-size: 8px; }
   .scoreboard-player { min-height: 46px; padding-inline: 5px; font-size: 10px; }
   .scoreboard-player-name { font-size: 10px; }
@@ -3677,3 +3677,5 @@ button {
   justify-content: flex-end;
   margin: 0.75rem 0 0;
 }
+
+.scoreboard-player-contribution { overflow-wrap: anywhere; }
