@@ -197,7 +197,10 @@ export async function buildRuntimeMapScene(
   }));
 
   const cleanup = () => {
-    for (const root of added) scene.remove(root);
+    for (const root of added) {
+      root.traverse(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); });
+      scene.remove(root);
+    }
     for (const resource of ownedResources) {
       resource.geometry.dispose();
       for (const material of Array.isArray(resource.material) ? resource.material : [resource.material]) {
@@ -213,7 +216,7 @@ export async function buildRuntimeMapScene(
       scene.add(terrain);
       added.push(terrain);
       ownedResources.push({ geometry: terrain.geometry, material: terrain.material });
-      const decoration = await createTerrainDecorationGroup(map.terrain, runtimeTerrainDecorationExclusions(map), loader);
+      const decoration = await createTerrainDecorationGroup(map.terrain, runtimeTerrainDecorationExclusions(map), loader, map.waterBodies);
       if (decoration) {
         decoration.name = "runtime-map-terrain-decoration";
         scene.add(decoration);

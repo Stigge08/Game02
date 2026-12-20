@@ -47,8 +47,16 @@ describe("runtime map scene", () => {
     expect(shader.fragmentShader).toContain("terrainTbn");
     expect(shader.fragmentShader).toContain("terrainRoughness4");
     expect(shader.uniforms.terrainSplatMap.value).toBe(splat);
+    expect(shader.uniforms.terrainBiome.value).toBe(0);
+    updateTerrainSplatMaterial(terrainMaterial, { ...paintedTerrain,
+      appearance: { biome: "alpine", variation: 80, beach: "white", seed: 33,
+        shades: ["savanna", "alpine", "alpine", "alpine", "alpine"] } });
+    expect(shader.uniforms.terrainBiome.value).toBe(1);
+    expect((shader.uniforms.terrainTint0.value as THREE.Color).getHex()).toBe(0xc3ac52);
+    expect((shader.uniforms.terrainTint4.value as THREE.Color).getHex()).toBe(0xf3f8ff);
     const splatBytes = splat.image.data;
     updateTerrainSplatMaterial(terrainMaterial, { ...paintedTerrain, materialWeights: Array.from({ length: 45 }, (_, index) => index % 5 === 2 ? 255 : 0) });
+    expect(shader.uniforms.terrainBiome.value).toBe(0);
     expect(terrainMaterial.userData.terrainSplatMap).toBe(splat);
     expect(splat.image.data).toBe(splatBytes);
     expect(Array.from(splat.image.data.slice(4, 8))).toEqual([0, 0, 255, 0]);

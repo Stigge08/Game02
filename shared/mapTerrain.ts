@@ -1,3 +1,4 @@
+import { parseTerrainAppearance, type TerrainAppearance } from "./terrainBiomes.js";
 export const MAP_TERRAIN_LIMITS = Object.freeze({
   minResolution: 2,
   maxResolution: 257,
@@ -26,6 +27,8 @@ export type MapTerrainData = Readonly<{
   materialId: MapTerrainMaterialId;
   /** Optional per-sample 8-bit blend weights in MAP_TERRAIN_MATERIALS order. Each sample sums to 255. */
   materialWeights?: readonly number[];
+  appearance?: TerrainAppearance;
+  manualPaint?: readonly number[];
 }>;
 
 export type MapTerrainFootprint = Readonly<{
@@ -92,6 +95,9 @@ export function validateMapTerrain(value: unknown): MapTerrainData {
   if (!MAP_TERRAIN_MATERIALS.includes(materialId as MapTerrainMaterialId)) {
     throw new Error("Map terrain material is unsupported.");
   }
+  const mask = candidate.manualPaint;
+  if (mask !== undefined && (!Array.isArray(mask) || mask.length !== heights.length ||
+      mask.some(v => v !== 0 && v !== 1))) throw new Error("Invalid manual paint mask.");
   if (materialWeights !== undefined && (!Array.isArray(materialWeights) ||
       materialWeights.length !== (resolutionX as number) * (resolutionZ as number) * MAP_TERRAIN_MATERIALS.length ||
       materialWeights.some((weight) => !Number.isInteger(weight) || weight < 0 || weight > 255) ||
@@ -109,6 +115,8 @@ export function validateMapTerrain(value: unknown): MapTerrainData {
     resolutionZ: resolutionZ as number,
     heights: [...heights] as number[],
     materialId: materialId as MapTerrainMaterialId,
+    ...(mask && { manualPaint: [...mask] }),
+    ...(candidate.appearance === undefined ? {} : { appearance: parseTerrainAppearance(candidate.appearance, heights.length) }),
     ...(materialWeights !== undefined ? { materialWeights: [...materialWeights] as number[] } : {}),
   };
 }
@@ -239,6 +247,7 @@ export function applyMapTerrainMaterialBrush(
   }
   const channel = MAP_TERRAIN_MATERIALS.indexOf(materialId);
   const channelCount = MAP_TERRAIN_MATERIALS.length;
+  const manualPaint = [...(terrain.manualPaint ?? new Array<number>(terrain.heights.length).fill(0))];
   const weights = terrain.materialWeights ? [...terrain.materialWeights] : Array.from(
     { length: terrain.resolutionX * terrain.resolutionZ * channelCount },
     (_, index) => index % channelCount === MAP_TERRAIN_MATERIALS.indexOf(terrain.materialId) ? 255 : 0,
@@ -258,6 +267,7 @@ export function applyMapTerrainMaterialBrush(
       const t = 1 - distance / radius;
       const influence = t * t * (3 - 2 * t) * strength;
       if (influence <= 0) continue;
+      manualPaint[z * terrain.resolutionX + x] = 1;
       const offset = (z * terrain.resolutionX + x) * channelCount;
       const previous = weights.slice(offset, offset + channelCount);
       const oldTarget = previous[channel];
@@ -282,5 +292,5 @@ export function applyMapTerrainMaterialBrush(
       }
     }
   }
-  return { ...terrain, materialWeights: weights };
+  return { ...terrain, manualPaint, materialWeights: weights };
 }

@@ -1,3 +1,5 @@
+import { biomePainter, type PaintSettings } from "./biomePainting.js";
+import { findWaterBodyAtPoint } from "../../shared/mapWater.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
 import { BARREL_RADIUS } from "../../shared/barrels.js";
 import { FIELD_BUILDINGS } from "../../shared/fieldBuildings.js";
@@ -29,11 +31,17 @@ function footprint(id: string, yaw: number) {
   return Math.abs(Math.sin(yaw)) > 0.5 ? { w: d, d: w } : { w, d };
 }
 
-export function padRadius(object: MapObjectData): number {
-  if (object.kind === "marker") return object.markerType === "spawn-point" || object.markerType === "objective" ? 9 : 4;
-  if (object.kind === "group") return 0;
+// Grade from the rotated walls, leaving a level apron on every side.
+// Markers and small props retain their circular clearances.
+export function foundationPad(object: MapObjectData) {
+  if (object.kind === "group") return undefined;
+  if (object.kind === "marker") {
+    const margin = object.markerType === "spawn-point" || object.markerType === "objective" ? 9 : 4;
+    return { w: 0, d: 0, margin };
+  }
   const { w, d } = footprint(object.assetId!, object.rotation[1]);
-  return Math.hypot(w, d) + 1;
+  return AUTHORED_STRUCTURE_PROFILES[object.assetId!] ? { w, d, margin: 2 }
+    : { w: 0, d: 0, margin: Math.hypot(w, d) + 1 };
 }
 
 export function hashSeed(seed: string): number {
@@ -102,31 +110,68 @@ export function streets(half: number, recipe?: Recipe): Box[] {
 }
 
 // Rasterize once into standard editable terrain weights, including on flat maps.
-export function paintRoads(map: CustomMapData, half: number): void {
+export function paintRoads(map: CustomMapData, half: number, override?: PaintSettings): void {
   const style = settlementStyle(map.generation);
-  if (style === "classic" && !map.generation?.settings.river) return;
+  const naturalOnly = style === "classic" && !map.generation?.settings.river;
+  const options = override ?? map.generation?.settings.paint;
+  if (options?.painting === "off" || (naturalOnly && !map.terrain && !options)) return;
   const terrain = map.terrain ?? createFlatMapTerrain(
     { originX: -half, originZ: -half, width: 2 * half, depth: 2 * half },
     { resolutionX: 97, resolutionZ: 97 });
-  const roads = streets(half, map.generation);
+  const roads = naturalOnly ? [] : streets(half, map.generation);
+  const phase = hashSeed(map.generation?.seed ?? "") / 2 ** 32 * Math.PI * 2;
+  const clamp = (value: number) => Math.max(0, Math.min(1, value));
+  const submerged = terrain.heights.map((height, i) => {
+    const body = findWaterBodyAtPoint(map.waterBodies ?? [], terrain.originX + i % terrain.resolutionX * terrain.width / (terrain.resolutionX - 1),
+      terrain.originZ + Math.floor(i / terrain.resolutionX) * terrain.depth / (terrain.resolutionZ - 1));
+    return !!body && height < body.surfaceY;
+  });
   const step = terrain.width / (terrain.resolutionX - 1);
+  const stepZ = terrain.depth / (terrain.resolutionZ - 1);
+  const painter = options && biomePainter(options, hashSeed(map.generation?.seed ?? map.id), terrain, submerged, step);
+  const lots = painter ? map.objects.flatMap(object => {
+    if (!object.assetId || object.assetId === BRIDGE_ASSET || !AUTHORED_STRUCTURE_PROFILES[object.assetId]) return [];
+    return [{ x: object.position[0], z: object.position[2], ...footprint(object.assetId, object.rotation[1]) }];
+  }) : [];
   const shoulder = Math.max(1.2, step * 0.7);
   const weights: number[] = [];
   for (let i = 0; i < terrain.heights.length; i++) {
     const x = terrain.originX + i % terrain.resolutionX * step;
-    const z = terrain.originZ + Math.floor(i / terrain.resolutionX) * step;
+    const z = terrain.originZ + Math.floor(i / terrain.resolutionX) * stepZ;
     let distance = Infinity;
     for (const road of roads) {
       distance = Math.min(distance, Math.max(Math.abs(x - road.x) - road.w, Math.abs(z - road.z) - road.d));
     }
     const coverage = Math.round(255 * Math.max(0, Math.min(1, 0.5 - distance / (2 * shoulder))));
-    const rock = Math.round(coverage * (style === "urban" ? 0.85 : style === "military" ? 0.45 : 0));
-    for (const material of MAP_TERRAIN_MATERIALS) {
-      weights.push(material === "grass" ? 255 - coverage : material === "rock" ? rock :
-        material === "dirt" ? coverage - rock : 0);
+    const n = terrain.resolutionX;
+    let slope = 0, shore = 0;
+    for (const delta of [-n, n, -1, 1]) {
+      const j = i + delta;
+      if (j < 0 || j >= terrain.heights.length || (Math.abs(delta) === 1 && Math.floor(i / n) !== Math.floor(j / n))) continue;
+      slope = Math.max(slope, Math.abs(terrain.heights[i] - terrain.heights[j]) / (Math.abs(delta) === 1 ? step : stepZ));
+      if (submerged[i] !== submerged[j]) shore = 1;
     }
+    // Allocate from the remaining weight so rounding never changes the total.
+    const paving = Math.round(coverage * (style === "urban" ? 0.85 : style === "military" ? 0.45 : 0));
+    if (painter) {
+      let wear = 0;
+      for (const lot of lots) {
+        const edge = Math.max(Math.abs(x - lot.x) - lot.w, Math.abs(z - lot.z) - lot.d);
+        wear = Math.max(wear, clamp(1 - edge / Math.max(3, step)));
+      }
+      const blend = painter.paint(i, x, z, slope, coverage, paving, wear);
+      for (const material of MAP_TERRAIN_MATERIALS) weights.push(blend[material]);
+      continue;
+    }
+    const sand = Math.round((255 - coverage) * (shore ? 0.92 : submerged[i] ? 0.6 : 0));
+    const stone = Math.round((255 - coverage - sand) * clamp((slope - 0.14) / 0.32));
+    const soil = 255 - coverage - sand - stone;
+    const patch = Math.sin(Math.abs(x) / 13 + phase) * Math.cos(z / 17 - phase);
+    const dirt = Math.round(soil * clamp(0.12 + patch * 0.42 + slope * 0.5));
+    const blend = { grass: soil - dirt, dirt: coverage - paving + dirt, rock: paving + stone, sand, snow: 0 };
+    for (const material of MAP_TERRAIN_MATERIALS) weights.push(blend[material]);
   }
-  map.terrain = { ...terrain, materialWeights: weights };
+  map.terrain = { ...terrain, materialWeights: weights, ...(painter && { appearance: painter.appearance }) };
 }
 
 export function planSites(settings: ProceduralMapSettings, half: number, random: () => number,
@@ -285,6 +330,7 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
 export function verifyStreets(map: CustomMapData, half: number): void {
   const roads = streets(half, map.generation);
   const occupied: Box[] = [];
+  const obstacles: Box[] = [];
   const river = map.generation?.settings.river;
   const bridges = map.objects.filter(object => object.assetId === BRIDGE_ASSET);
   if (river && (bridges.length !== 2 || ![-1, 1].every(side => bridges.some(bridge =>
@@ -304,14 +350,22 @@ export function verifyStreets(map: CustomMapData, half: number): void {
         (!spawn && !objective && roads.some(road => overlaps(road, box)))) {
       throw new Error("Generated placement obstructs another site or street: " + object.id);
     }
-    if (map.terrain) {
-      for (const dx of [-box.w, 0, box.w]) for (const dz of [-box.d, 0, box.d]) {
-        if (sampleMapTerrainHeight(map.terrain, x + dx, z + dz) !== 0) {
+    // Check the whole lot and a walkable apron around every building,
+    // including the interior between the original corner samples.
+    const apron = object.assetId && AUTHORED_STRUCTURE_PROFILES[object.assetId] ? 1 : 0;
+    const w = box.w + apron, d = box.d + apron;
+    for (let ix = 0; ix <= Math.ceil(2 * w); ix++) {
+      for (let iz = 0; iz <= Math.ceil(2 * d); iz++) {
+        const px = x - w + Math.min(ix, 2 * w), pz = z - d + Math.min(iz, 2 * d);
+        const water = findWaterBodyAtPoint(map.waterBodies ?? [], px, pz);
+        if (water && water.surfaceY >= 0) throw new Error("Flooded site at " + object.id);
+        if (object.position[1] !== 0 || (map.terrain && sampleMapTerrainHeight(map.terrain, px, pz) !== 0)) {
           throw new Error("Uneven foundation at " + object.id);
         }
       }
     }
     occupied.push(box);
+    if (object.assetId) obstacles.push(box);
   }
   for (const road of roads) {
     const horizontal = road.w > road.d;
@@ -327,9 +381,66 @@ export function verifyStreets(map: CustomMapData, half: number): void {
           if (Math.abs(Math.abs(x) - bridgeOffset(half)) <= 2.5 + 1e-6) continue;
           if (Math.abs(x) <= 2.5 && height !== undefined && height >= -2.25) continue;
         }
+        const water = findWaterBodyAtPoint(map.waterBodies ?? [], x, z);
+        if (water && water.surfaceY >= 0) throw new Error("Flooded street. Try another seed.");
         if (map.terrain && height !== 0) {
           throw new Error("Generated street lost its level approach. Try another seed.");
         }
+      }
+    }
+  }
+  verifyAccess(map, half, obstacles);
+}
+
+// Flood the main settlement on a metre grid. The river crossings and the
+// remote resupply road have separate deck and approach checks above.
+function verifyAccess(map: CustomMapData, half: number, obstacles: Box[]): void {
+  const radius = Math.ceil(half * 0.7);
+  const width = 2 * radius + 1;
+  const index = (x: number, z: number) => (z + radius) * width + x + radius;
+  const levels = new Float32Array(width * width).fill(NaN);
+  const seen = new Uint8Array(levels.length);
+  const queue = new Int32Array(levels.length);
+  const maxZ = Math.floor(half * 0.49);
+  for (let z = -maxZ; z <= maxZ; z++) {
+    for (let x = 1 - radius; x < radius; x++) {
+      const height = map.terrain ? sampleMapTerrainHeight(map.terrain, x, z) : 0;
+      if (height === undefined) continue;
+      const water = findWaterBodyAtPoint(map.waterBodies ?? [], x, z);
+      if (!water || height > water.surfaceY) levels[index(x, z)] = height;
+    }
+  }
+  for (const box of obstacles) {
+    for (let z = Math.ceil(box.z - box.d - 0.4); z <= box.z + box.d + 0.4; z++) {
+      for (let x = Math.ceil(box.x - box.w - 0.4); x <= box.x + box.w + 0.4; x++) {
+        levels[index(x, z)] = NaN;
+      }
+    }
+  }
+  const center = index(0, 0);
+  queue[0] = center;
+  seen[center] = 1;
+  const offsets = [-1, 1, -width, width];
+  let tail = 1;
+  for (let head = 0; head < tail; head++) {
+    const current = queue[head];
+    for (const offset of offsets) {
+      const next = current + offset;
+      if (!seen[next] && Math.abs(levels[next] - levels[current]) <= 0.55) {
+        seen[next] = 1;
+        queue[tail++] = next;
+      }
+    }
+  }
+  for (const object of map.objects) {
+    const [x, , z] = object.position;
+    if (object.markerType === "spawn-point" || object.markerType === "objective") {
+      if (!seen[index(Math.round(x), Math.round(z))]) throw new Error("Unreachable " + object.markerType + ": " + object.id);
+    } else if (object.assetId && object.assetId !== BRIDGE_ASSET && AUTHORED_STRUCTURE_PROFILES[object.assetId]) {
+      const { w, d } = footprint(object.assetId, object.rotation[1]);
+      if (![1, -1].some(sign => seen[index(Math.round(x + sign * (w + 1)), Math.round(z))] ||
+          seen[index(Math.round(x), Math.round(z + sign * (d + 1)))])) {
+        throw new Error("No accessible approach to " + object.id);
       }
     }
   }

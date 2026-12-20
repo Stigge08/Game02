@@ -178,3 +178,7 @@ The five production terrain material channels use the following Poly Haven textu
 The repository downloader selects 2K PNG diffuse, OpenGL normal and roughness maps and validates their dimensions. The source assets are downloaded from Poly Haven's official delivery host by `npm run terrain:materials:download`. The game loads only the bundled files; no runtime network dependency or paid service is introduced.
 
 **Fallback source:** ambientCG is the approved alternative provider. Its asset library is also published under CC0. If a Poly Haven asset is unavailable or unsuitable, choose a comparable tileable ambientCG ground material, verify its individual asset page and CC0 licence, then update the downloader and manifest provenance together. Do not silently substitute an asset with a different licence. Official licence references: https://polyhaven.com/license and https://docs.ambientcg.com/license/.
+
+### Biome trees
+
+The shared terrain foliage source also contains an original tapered pine with layered crowns and a broadleaf tree with overlapping irregular crowns. Both use vertex colours and a ground-level origin. Edit or regenerate them with the same Blender foliage workflow (`npm run terrain:foliage`). The named `terrain-pine` and `terrain-broadleaf` nodes in the exported GLB are internal decoration prototypes, with no new external assets or licences.

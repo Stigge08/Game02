@@ -124,3 +124,29 @@ To playtest, save and reopen the map, then import it in Deploy. Walk both sides 
 **Generate Map** places Signal HQ, Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House when the prefabs are available in the editor. Balanced layouts place one mirrored pair of each. Semi-random and fully random layouts place one of each. These placements set a minimum building count even at Low density. The generator uses the remaining density budget for ordinary lots.
 
 The seed controls each placement. Larger buildings get first choice of the lots, including space beyond the spawn streets. The generator projects the authored structural components onto the ground to check roads, spawns, other buildings and terrain foundations. Previously saved maps retain their authored objects. Regenerating an older seed uses the new placement rules.
+
+## Terrain, access and regeneration implementation
+
+The generator plans lots before shaping relief. It levels each rotated building footprint with a two-metre apron and grades the surrounding terrain. After water carving it samples the lot and a one-metre perimeter for uneven or flooded ground. A one-metre grid checks that spawns, objectives and at least one exterior approach per building connect to the centre. Streets and river crossings have separate checks. This approximation cannot establish doorway clearance or bot navigation.
+
+Editable material weights blend grass and seeded soil patches with rock on slopes and sand at water boundaries. Road coverage takes priority. Dry flat classic maps still omit terrain. Existing exports retain their stored heights and paint.
+
+Generate uses the displayed seed. Regenerate with new seed uses the current controls. Each successful replacement is one history step, including map identity, recipe, bounds, terrain, water and placed objects. Opening a file still resets history. Check undo and redo with unsaved edits, inspect entrances and shoreline transitions, and test exported maps in Deploy before acceptance.
+
+## Biome painting
+
+Choose a biome independently of relief and water. Random resolves from the seed. Try Alpine with Mountainous relief for snowy peaks or Tropical with an island and Wide beaches. In Advanced terrain, blank percentages use preset values. Snowline is relative to the generated peak, with 0 for snowfields and 100 for no snow. Climate variation changes patch distribution, while material variation controls broad colour shifts. Disabling automatic painting skips both road and natural paint.
+
+The generator retains five editable surface channels. Each of eight biomes supplies five colour targets, with four optional shoreline overrides. Pebbles blend sand and rock. The renderer reuses the existing Poly Haven detail textures and packs shade and shoreline information into spare blend texture channels. The 44 colour variants share the five source sets. Run `npm run terrain:materials:download -- --verify` to check local PNG signatures and dimensions against the expected 2K format without downloading.
+
+Generation settings retain the recipe. Saved terrain retains the resolved appearance, optional shore mask and weight bytes. Opening older maps without appearance uses the original rendering. Regenerating from the dialog applies the selected biome. Changing water or sculpting after generation does not recalculate shoreline paint. Check colour balance at ground level, beach transitions, peak coverage and map switching in the editor and Deploy.
+
+## Editing materials and vegetation
+
+In Terrain → Material browser, choose a thumbnail to activate the brush. Brush opacity scales strength. Sample surface selects the strongest interpolated channel at the clicked position. Whole-map shades changes one family's colour across the map. The original seed and generation recipe stay available for regeneration.
+
+Repaint circle uses the current biome and brush radius. Repaint entire terrain applies the selected biome, resets shade overrides and preserves the terrain heights. Both operations record one undo step. Preserve manual weights skips samples touched by the material brush. Uncheck it to replace their weights and clear protection in the repainted area. Protection applies to channel weights, so a change to the whole palette still affects colour. Older exports lack brush history and cannot infer protection.
+
+Biome maps use deterministic clearings and groves. Alpine areas use pines and warmer forests use broadleaf trees. The generator excludes submerged sites, steep ground, snow and authored object buffers. Desert and Arctic maps have no forests. Trees, rocks, shrubs and grass are visual decoration without collision or damage. The same renderer handles official and imported terrain.
+
+Settings → Gameplay → Terrain detail controls grass distance (32, 62 or 110 m) and the rock and shrub range (1.8 times that distance). Performance disables decoration shadow casting. Trees keep their full placement across presets. The preference is local to the browser. The editor and gameplay refresh small detail batches after four metres of camera travel or a quality change.

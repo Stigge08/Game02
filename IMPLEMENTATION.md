@@ -1,3 +1,20 @@
+## Terrain editing, forests and detail presets
+
+- The material browser adds five PBR thumbnails, whole-map family shades, opacity, sampling, circular and full repainting, and saved manual weight protection. See [terrain editing and vegetation](documentation/plans/procedural-map-generation-implementation.md#editing-materials-and-vegetation).
+- The Blender foliage source includes pine and broadleaf trees. Biome groves share deterministic render-only placement. Performance, Balanced and High presets adjust decoration distance and shadow casting.
+- 116 focused tests, all 1,101 branch tests across 138 files, TypeScript checks and the production build passed. A server-backed Chromium editor smoke generated Alpine terrain, changed the grass shade, painted and sampled snow, repainted a circle and the full terrain, then verified Alpine undo and Jungle redo. All five thumbnails loaded.
+- The [terrain benchmark](documentation/plans/performance-benchmark.md#terrain-and-second-client-checks) ran on Apple M1 Metal at 1280 × 720, Balanced, with five bots and controlled destruction. The official map averaged 60.0 FPS with a 48.4 FPS 1% low over five seconds. The flat jungle custom fixture averaged 60.0 FPS with a 52.5 FPS 1% low over 30 seconds. Both maps passed the post-sample two-client join check. These averages allow frame dips. Large forested mountains, higher resolutions and sustained multiplayer load still need evaluation.
+
+## Biome terrain painting
+
+- The generator now offers eight biomes, seeded random selection and advanced paint controls. The editor and runtime render 44 colour variants from the same five PBR sets. See [biome painting](documentation/plans/procedural-map-generation-implementation.md#biome-painting).
+- Routine verification passed with 103 focused tests across seven files, client and server type checks, production build and offline PNG checks on 15 textures. See the later editor and benchmark checks above.
+
+## Generated map terrain and regeneration
+
+- The generator grades rotated building footprints, paints terrain and checks foundations and access. Generate and Regenerate participate in editor undo and redo. See the [generator plan](documentation/plans/procedural-map-generation-implementation.md).
+- 71 focused tests passed across generator, editor, map data and official loading. The production build and both TypeScript checks passed. See the later editor and benchmark checks above.
+
 ## Authoritative scoreboard and team contributions
 
 - The server now records combat, actual teammate support, Checkpoint contribution and enemy structural damage, and calculates contribution points with one policy. Completed rounds replicate a frozen scoreboard. See the [scoreboard attribution rules](documentation/systems/match-scoreboard.md).
@@ -1446,7 +1463,7 @@ Generated Base Destruction team spawns now anchor to their own team-building gro
 ## Lightweight automated performance playtest
 
 - Added `npm run benchmark`, a dedicated Playwright/Colyseus progressive load test, temporary normal-map import fixtures, a benchmark-only camera/capture hook and JSON/Actions summaries. The isolated benchmark server can create up to 50 genuine AI bots without changing normal authored-map limits or exposing a control endpoint.
-- Workflow runs for pull requests and pushes to main; metrics are informational. Hosted FPS must not be used as evidence of M1 frame rate.
+- The workflow now targets newly opened PRs to `main` and owner-approved manual runs only; metrics are informational. Hosted FPS must not be used as evidence of M1 frame rate.
 - Pinned the benchmark workflow to `ubuntu-24.04`. Chromium installation passed in GitHub Actions run 50550217347, which then stopped after the official stage on two browser 404s. The short local run reproduced both requests to `/favicon.ico`. With an inline favicon and source URLs in console errors, the official and imported five-bot stages passed in pinned headless Chromium on macOS, with structural damage and no runtime errors. Three scenario tests, type checks and the production build passed. Full-duration hosted verification remains pending.
 - GitHub Actions run 50550844322 passed the official stage and imported stages through 30 bots/buildings, then hit the 90-second deployment deadline at 40 buildings before bots were added. Runtime scenes now decode each repeated GLB once per scene and clone its placements. The benchmark allows 180 seconds for deployment and records the browser connection and server join state on failure. The local five-second rollout reached 40 before the change, and a targeted rerun with GLB reuse passed the official and 40-bot custom stages with damage and no runtime errors. Twenty focused tests, type checks and the production build passed. The full hosted 50-bot workflow remains unverified.
 - Focused fixture and existing performance monitor tests (5), client/server type checks and production build passed. A short browser run passed the official Training Range and 5-bot/5-building imported stage, with real structural damage and no runtime errors. Full-duration GitHub Actions execution and hardware M1 acceptance are pending.

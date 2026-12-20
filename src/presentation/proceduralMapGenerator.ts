@@ -1,5 +1,5 @@
 import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
-import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
+import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, foundationPad, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
 import { validateMapWaterBodies } from "../../shared/mapWater.js";
 import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
@@ -89,13 +89,18 @@ function addRelief(map: CustomMapData, half: number, seed: string,
   });
   for (const object of map.objects) {
     const [x, , z] = object.position;
-    const radius = padRadius(object) + step * Math.SQRT2;
+    const pad = foundationPad(object);
+    if (!pad) continue;
+    // Include all vertices used to interpolate the edges of the apron.
+    const radius = pad.margin + step * Math.SQRT2;
     const row = (z + half) / step;
     const col = (Math.abs(x) + half) / step;
-    const reach = Math.ceil(radius / step);
+    const reach = Math.ceil((radius + Math.max(pad.w, pad.d)) / step);
     for (let j = Math.max(0, Math.floor(row) - reach); j <= Math.min(n - 1, row + reach); j++) {
       for (let k = Math.max(0, Math.floor(col) - reach); k <= Math.min(n - 1, col + reach); k++) {
-        if (Math.hypot(j - row, k - col) * step <= radius) {
+        const dx = Math.max(0, Math.abs(k - col) * step - pad.w);
+        const dz = Math.max(0, Math.abs(j - row) * step - pad.d);
+        if (Math.hypot(dx, dz) <= radius) {
           heights[j * n + k] = heights[j * n + n - 1 - k] = 0;
         }
       }

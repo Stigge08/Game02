@@ -1,3 +1,4 @@
+import { bindTerrainQuality, updateTerrainDetail } from "./adapters/rendering/three/terrainDecoration.js";
 import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../shared/waterMovement.js";
 import * as THREE from "three";
 import type { BoxCollider } from "./game/collision";
@@ -1247,6 +1248,7 @@ const settingsControlsHost = getElement<HTMLElement>("#settings-controls-host");
 renderControlsLegend(settingsControlsHost);
 const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
+bindTerrainQuality(getElement<HTMLSelectElement>("#terrain-quality"));
 const mouseSensitivity = getElement<HTMLInputElement>(
   "#mouse-sensitivity",
 );
@@ -4588,6 +4590,8 @@ function animate(now: number) {
       camera.position.set(centerX + Math.sin(angle) * radius, Math.max(12, radius * 0.45), centerZ + Math.cos(angle) * radius);
       camera.lookAt(centerX, 2, centerZ);
     }
+    const detail = scene.children.find(child => child.name === "runtime-map-terrain-decoration");
+    if (detail) updateTerrainDetail(detail, camera.position);
     renderer.render(scene, camera);
     if (automatedBenchmark) {
       automatedBenchmark.connected = network?.status === "online";

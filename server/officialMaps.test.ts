@@ -67,10 +67,11 @@ it("loads compatible modes, skips bad or duplicate files, and versions maps by c
     writeFileSync(file, JSON.stringify({ ...authored, name: "New revision" }));
     expect(loadOfficialMaps(folder)[0].roomKey).not.toBe(entry.roomKey);
 
-    const { map } = generateProceduralMap(DEFAULT_PROCEDURAL_MAP_SETTINGS, "official-field-buildings", getMapEditorCatalog());
+    const { map } = generateProceduralMap({ ...DEFAULT_PROCEDURAL_MAP_SETTINGS, terrainStyle: "hilly", includeLake: true, paint: { biome: "tropical", beach: "white" } }, "official-field-buildings", getMapEditorCatalog());
     const exported = JSON.stringify(map);
     writeFileSync(file, exported);
     const [generated] = loadOfficialMaps(folder);
+    expect(generated.map.terrain?.appearance?.biome).toBe("tropical");
     expect(generated.map).toEqual(convertCustomMapToRuntime(parseCustomMap(JSON.parse(exported)), "training-range"));
     expect(generated.roomKey).not.toBe(entry.roomKey);
   } finally {

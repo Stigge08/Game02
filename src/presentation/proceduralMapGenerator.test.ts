@@ -310,3 +310,83 @@ it("keeps bridges out of ordinary building lots and rejects conflicting waters",
   expect(() => generateProceduralMap(settings({ river: true, islands: "single" }), "mix", assets)).toThrow(/river/);
   expect(() => generateProceduralMap(settings({ river: true }), "missing", assets.filter(a => a.id !== "field-bridge"))).toThrow(/Field Bridge/);
 });
+
+it("blends shoreline, slope and soil weights on classic terrain", () => {
+  const { map } = generateProceduralMap(settings({ settlement: undefined, terrainStyle: "mountainous", includeLake: true }), "blend", assets);
+  const weights = map.terrain!.materialWeights!;
+  const totals = [0, 0, 0, 0, 0];
+  for (let i = 0; i < weights.length; i += 5) {
+    const cell = weights.slice(i, i + 5);
+    if (cell.reduce((a, b) => a + b, 0) !== 255) throw new Error("Invalid blend");
+    cell.forEach((value, j) => totals[j] += value);
+  }
+  expect(totals.slice(0, 4).every(value => value > 0)).toBe(true);
+});
+
+it("rejects flooded lots and isolated spawns", () => {
+  const { map } = generateProceduralMap(settings({ mode: "training-range", terrainStyle: "lake" }), "access", assets);
+  const half = map.bounds.maxX;
+  const spawn = map.objects.find(o => o.markerType === "spawn-point")!;
+  const lake = map.waterBodies![0];
+  const square = (x: number, z: number, r: number): typeof lake => ({
+    ...lake, surfaceY: 1, polygon: [[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r]],
+  });
+  map.waterBodies = [square(spawn.position[0], spawn.position[2], 2)];
+  expect(() => verifyStreets(map, half)).toThrow(/Flooded site/);
+  map.objects = [spawn];
+  spawn.position = [half * 0.56, 0, 0];
+  map.terrain = undefined;
+  const x = spawn.position[0];
+  map.waterBodies = Array.from({ length: 4 }, (_, i) => ({
+    ...lake, surfaceY: 1, polygon: square(0, 0, 1).polygon.map(([a,b]) =>
+      i < 2 ? [x + a * 9, b + (i ? 8 : -8)] : [x + a + (i === 2 ? 8 : -8), b * 9]),
+  }));
+  expect(() => verifyStreets(map, half)).toThrow(/Unreachable/);
+});
+
+import { BIOME_NAMES } from "../../shared/terrainBiomes.js";
+import { readPaintControls } from "./biomeControls.js";
+
+it.each(BIOME_NAMES)("round trips %s materials through the custom runtime", biome => {
+  const options = settings({ terrainStyle: "mountainous", islands: "single", paint: { biome, beach: "white" } });
+  const { map } = generateProceduralMap(options, "mountain", assets);
+  const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
+  expect(saved.generation?.settings.paint).toEqual(options.paint);
+  const terrain = convertCustomMapToRuntime(saved, options.mode).terrain!;
+  expect(terrain.appearance?.biome).toBe(biome);
+  expect(terrain.appearance?.shore?.some(v => v > 0)).toBe(true);
+  expect(terrain).toEqual(map.terrain);
+  const weights = terrain.materialWeights!;
+  const total = (channel: number) => weights.reduce((sum, value, i) => sum + (i % 5 === channel ? value : 0), 0);
+  expect(total(4) > 0).toBe(biome === "alpine" || biome === "arctic");
+  if (biome === "desert") expect(total(3)).toBeGreaterThan(total(0));
+  if (biome === "jungle") expect(total(0)).toBeGreaterThan(total(2));
+});
+
+it("applies seed-based presets and respects advanced overrides", () => {
+  const data = new FormData();
+  data.set("biome", "random");
+  data.set("snow", "0");
+  data.set("variation", "0");
+  const paint = readPaintControls(data);
+  const make = () => generateProceduralMap(settings({ paint, terrainStyle: "flat" }), "winter", assets).map;
+  const map = make();
+  expect(map.terrain).toEqual(make().terrain);
+  expect(map.terrain?.appearance?.variation).toBe(0);
+  expect(map.terrain?.materialWeights?.[4]).toBe(255);
+  expect(() => parseCustomMap({ ...map, terrain: { ...map.terrain, appearance: { ...map.terrain!.appearance, shore: [300] } } })).toThrow();
+  data.set("grass", "101");
+  expect(() => readPaintControls(data)).toThrow();
+  const off = generateProceduralMap(settings({ terrainStyle: "hilly", paint: { ...paint, painting: "off" } }), "winter", assets);
+  expect(off.map.terrain!.materialWeights).toBeUndefined();
+});
+
+it("widens beaches without changing geometry or lots", () => {
+  const make = (width: "narrow" | "wide") => generateProceduralMap(settings({ islands: "single",
+    paint: { biome: "tropical", width } }), "beach", assets).map;
+  const narrow = make("narrow"), wide = make("wide");
+  expect(wide.objects).toEqual(narrow.objects);
+  expect(wide.terrain!.heights).toEqual(narrow.terrain!.heights);
+  const sand = (map: typeof wide) => map.terrain!.materialWeights!.reduce((sum, x, i) => sum + (i % 5 === 3 ? x : 0), 0);
+  expect(sand(wide)).toBeGreaterThan(sand(narrow));
+});

@@ -282,6 +282,54 @@ def make_bush(materials):
     bpy.context.collection.objects.link(obj)
     return obj
 
+def make_tree(pine):
+    # Tapered boles and irregular overlapping crowns, baked to one vertex-coloured mesh.
+    rng = random.Random(340 if pine else 792)
+    points, faces, colours = [], [], []
+
+    def section(x, y, z, rings, colour, sides=9):
+        start = len(points)
+        for layer, (height, radius) in enumerate(rings):
+            for i in range(sides):
+                angle = math.tau * (i + layer * 0.21) / sides
+                r = radius * rng.uniform(.82, 1.15)
+                points.append((x + math.cos(angle)*r, y + math.sin(angle)*r,
+                               z + height + rng.uniform(-.12, .12)*radius))
+                if layer:
+                    a = start + (layer-1)*sides + i
+                    b = start + (layer-1)*sides + (i+1) % sides
+                    faces.append((a, b, b+sides, a+sides))
+                    colours.append(tuple(v * rng.uniform(.82, 1.13) for v in colour))
+        faces.append(tuple(reversed(range(start, start+sides))))
+        colours.append(colour)
+        faces.append(tuple(range(len(points)-sides, len(points))))
+        colours.append(colour)
+
+    section(0, 0, 0, [(-.35,.27), (.55,.16), (4.7,.07)], (.16,.082,.038))
+    if pine:
+        for i in range(6):
+            w = 1.48 - i*.145
+            section(0, 0, 1.6+i*.77, [(0,w*.65),(.25,w),(1.2,w*.56),(2,.03)],
+                    (.036+i*.009,.118+i*.022,.064+i*.007))
+    else:
+        for i in range(7):
+            a = math.tau*i/6
+            r = 1.15 if i < 6 else 0
+            section(math.cos(a)*r, math.sin(a)*r, rng.uniform(2.6,3.35) if r else 4,
+                    [(0,.46),(.48,1.25),(1.46,1.41),(2.3,.52)], (.077+i*.013,.21+i*.018,.044))
+    name = "terrain-pine" if pine else "terrain-broadleaf"
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(points, [], faces)
+    mesh.materials.append(material(name, (1,1,1)))
+    attr = mesh.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="CORNER")
+    for face, color in zip(mesh.polygons, colours):
+        for loop in face.loop_indices:
+            attr.data[loop].color = (*color, 1)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
 def place_origin_at_ground(obj):
     bpy.context.scene.cursor.location = (0, 0, 0)
     bpy.ops.object.select_all(action="DESELECT")
@@ -304,10 +352,11 @@ def main():
         material("Shrub leaf · sunlit yellow green", (0.39, 0.40, 0.13)),
         material("Shrub leaf · muted bronze", (0.34, 0.23, 0.095)),
     ]
-    objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_materials)]
+    objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_materials), make_tree(True), make_tree(False)]
     for obj in objects:
         place_origin_at_ground(obj)
         obj.select_set(False)
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:

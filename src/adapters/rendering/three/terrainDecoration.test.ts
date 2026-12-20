@@ -34,3 +34,23 @@ describe("terrain decoration GLB prototypes", () => {
     expect((parts[1].material as THREE.Material[])).toHaveLength(2);
   });
 });
+
+import { updateTerrainDetail, releaseTerrainDetail } from "./terrainDecoration.js";
+
+it("culls small detail batches with camera travel and releases their instance buffers", () => {
+  const group = new THREE.Group();
+  const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 2);
+  mesh.userData.detail = { kind: "grass", matrices: [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(180, 0, 0)] };
+  group.add(mesh);
+  updateTerrainDetail(group, new THREE.Vector3());
+  expect(mesh.count).toBe(1);
+  updateTerrainDetail(group, new THREE.Vector3(90, 0, 0));
+  expect(mesh.count).toBe(0);
+  updateTerrainDetail(group, new THREE.Vector3(180, 0, 0));
+  expect(mesh.count).toBe(1);
+  expect(mesh.instanceMatrix.array[12]).toBe(180);
+  let disposed = false;
+  mesh.addEventListener("dispose", () => disposed = true);
+  releaseTerrainDetail(group);
+  expect(disposed).toBe(true);
+});

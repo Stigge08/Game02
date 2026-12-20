@@ -12,7 +12,7 @@ npx playwright install chromium
 npm run benchmark
 ```
 
-The dedicated GitHub Actions workflow runs automatically on all pull requests and pushes to main, and can be dispatched manually. It uploads the JSON report and writes a table to the job summary. Superseded PR runs are cancelled.
+The dedicated workflow runs automatically only when a new pull request targeting `main` opens. Updates, reopened PRs, pushes and merges do not trigger it. Only the repository owner can dispatch or rerun the benchmark job. Local benchmarks require explicit owner approval for that run. It uploads the JSON report and writes a table to the job summary. Superseded PR runs are cancelled.
 
 The benchmark runs on `ubuntu-24.04`, which Playwright 1.58.2 supports for installing Chromium and its Linux dependencies.
 
@@ -55,3 +55,13 @@ The browser frame measurement uses actual rendered-frame intervals. Server tick 
 Crashes, map/load/connection failures, incorrect roster, no valid frame/tick samples, or failed controlled destruction fail the workflow, while performance values are informational. Partial completed-stage reports and the failure reason are preserved.
 
 The normal `B` in-game benchmark and existing `benchmark:m4` / `benchmark:fracture` commands remain unchanged. No runtime monitoring service, database, regression gate, or automatic optimization is included.
+
+## Terrain and second-client checks
+
+Run a bounded benchmark on the official Training Range followed by a jungle-painted custom fixture with five bots and controlled destruction.
+
+```sh
+BENCHMARK_TERRAIN=1 BENCHMARK_TWO_CLIENTS=1 BENCHMARK_MAX_BOTS=5 BENCHMARK_MAX_BUILDINGS=5 BENCHMARK_SECONDS=30 npm run benchmark
+```
+
+The terrain flag adds a flat painted heightfield to the transient custom fixture and directs output to `benchmark-results/terrain/report.json`. The two-client flag joins a second page after the timed interval, checks that both pages are connected to the expected map, checks the peer bot count and verifies two connections in the authoritative room. A successful stage records `peerVerified`. FPS measures the first viewport alone. This workload does not cover every generated relief, biome, resolution or graphics preset.

@@ -1081,3 +1081,19 @@
 @media(max-width:900px){.map-editor-terrain-panel{min-width:0}}
 
 .map-editor-terrain-brush>[data-action="toggle-terrain-paint"].is-active{background:#d5ed9c;color:#17221a;border-color:#d5ed9c}
+
+.map-editor-generator-dialog { overflow-y: auto; }
+.map-editor-generator-dialog footer { flex-wrap: wrap; }
+.generator-terrain { border-block: 1px solid #39493e; padding: 12px 0; }
+.generator-terrain summary { cursor: pointer; color: #b6d59f; font: bold 12px monospace; }
+.generator-terrain p { color: #a7b9ac; font-size: 12px; line-height: 1.5; }
+
+.terrain-swatches { padding: 8px 0; font: 11px monospace; color: #b6d59f; }
+.terrain-swatches summary { cursor: pointer; }
+.terrain-swatches div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 8px 0; }
+.terrain-swatches [data-swatch] { padding: 2px; min-width: 0; font-size: 9px; }
+.terrain-swatches img { width: 100%; aspect-ratio: 1; display: block; margin-bottom: 4px; }
+.terrain-swatches label { display: block; margin: 8px 0; }
+.terrain-swatches .shade-row { grid-template-columns: repeat(8, 1fr); }
+.terrain-swatches [data-shade] { padding: 0; min-width: 0; height: 24px; }
+.terrain-swatches [data-shade][aria-pressed="true"] { outline: 2px solid white; outline-offset: 1px; }

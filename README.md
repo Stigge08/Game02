@@ -110,6 +110,6 @@ npx playwright install chromium
 npm run benchmark
 ```
 
-The benchmark uses a temporary production-mode client build and a loopback-only server. It first checks an official Training Range, then starts fresh imported-map sessions with 5, 10, 20, 30, 40 and 50 bots/buildings (30 seconds each). On your Mac the Chromium window runs headed by default; keep it visible and use consistent power/display settings. GitHub Actions uses headless Chromium and runs on every pull request and push to main, including merges. FPS on hosted software rendering is not comparable to the M1 60 FPS target.
+The benchmark uses a temporary production-mode client build and a loopback-only server. It first checks an official Training Range, then starts fresh imported-map sessions with 5, 10, 20, 30, 40 and 50 bots/buildings (30 seconds each). On your Mac the Chromium window runs headed by default; keep it visible and use consistent power/display settings. GitHub Actions runs the headless benchmark automatically only when a new pull request targeting `main` opens. Manual runs require explicit owner approval. FPS on hosted software rendering is not comparable to the M1 60 FPS target.
 
 The GitHub Actions summary and local `benchmark-results/report.json` contain frame timing, server tick and physics timing, draw calls, triangles, body/debris counts, memory and runtime errors. Timings are informational, not pass/fail thresholds. See [Performance benchmark details](documentation/plans/performance-benchmark.md).

@@ -2,8 +2,8 @@ name: Performance Benchmark
 
 on:
   pull_request:
-  push:
     branches: [main]
+    types: [opened]
   workflow_dispatch:
     inputs:
       max_bots:
@@ -36,6 +36,8 @@ concurrency:
 
 jobs:
   benchmark:
+    # Only the initial PR run is automatic. Owner dispatch or rerun constitutes approval.
+    if: (github.event_name == 'pull_request' && github.run_attempt == 1) || github.triggering_actor == github.repository_owner
     # Playwright 1.58.2 supports Ubuntu 24.04 for Chromium dependency installation.
     runs-on: ubuntu-24.04
     timeout-minutes: 25

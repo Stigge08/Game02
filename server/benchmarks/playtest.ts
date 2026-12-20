@@ -1,3 +1,4 @@
+import { paintRoads } from "../../src/presentation/proceduralLayout.js";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,8 @@ function integer(name: string, fallback: number, min: number, max: number): numb
   return value;
 }
 const settings = {
+  terrain: process.env.BENCHMARK_TERRAIN === "1",
+  twoClients: process.env.BENCHMARK_TWO_CLIENTS === "1",
   maxBots: integer("BENCHMARK_MAX_BOTS", 50, 5, 50),
   maxBuildings: integer("BENCHMARK_MAX_BUILDINGS", 50, 5, 50),
   seconds: integer("BENCHMARK_SECONDS", 30, 2, 120),
@@ -24,13 +27,14 @@ const settings = {
   destruction: process.env.BENCHMARK_DESTRUCTION !== "0",
   headless: Boolean(process.env.CI) || process.env.BENCHMARK_HEADLESS === "1",
 };
-const output = "benchmark-results";
+const output = settings.terrain ? "benchmark-results/terrain" : "benchmark-results";
 // Dense maps can require more than 90 seconds to deploy on hosted software rendering.
 const DEPLOY_TIMEOUT_MS = 180_000;
 const mean = (values: readonly number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const peak = (values: readonly number[]) => values.length ? Math.max(...values) : null;
 const mib = (bytes: number) => bytes / 1024 / 1024;
 type StageResult = {
+  peerVerified?: boolean;
   source: string; bots: number; buildings: number; seconds: number; elapsedSeconds: number;
   fps: number; lowFps: number; p95FrameMs: number; frames: number;
   serverTicks: number; serverTickMeanMs: number | null; serverTickP95Ms: number | null;
@@ -45,7 +49,7 @@ let failure: string | null = null;
 const report = () => ({
   schemaVersion: 1, commit: process.env.GITHUB_SHA ?? null, settings, node: process.version,
   platform: `${process.platform} ${process.arch}`, cpu: cpus()[0]?.model,
-  note: "One actual browser and server-owned bots, not 50 connected human clients. Hosted software-rendered FPS is relative only. Tick timing excludes patch encoding and transport. Server memory includes the benchmark harness and Vite build process.",
+  note: "One measured viewport and server-owned bots. Optional peer joins after timing. Hosted software-rendered FPS is relative only. Tick timing excludes patch encoding and transport. Server memory includes the benchmark harness and Vite build process.",
   results, failure,
 });
 function writeReport() {
@@ -91,6 +95,7 @@ GameRoom.prototype["tick"] = function(deltaMs: number) {
 
 async function runStage(browser: Browser, clientUrl: string, serverUrl: string, stage: Stage, official?: ReturnType<typeof officialMapCatalog>[number]) {
   const map = official ? undefined : benchmarkMap(stage.buildings, settings.seed);
+  if (map && settings.terrain) paintRoads(map, map.bounds.maxX, { biome: "jungle" });
   const mapId = official?.map.id ?? map!.id;
   const selection = official ? `official:${mapId}` : `custom:${mapId}`;
   // Official cards use the official: key; use the actual card selection via the arrival route.
@@ -180,6 +185,26 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
     });
     writeReport();
     if (errors.length) throw new Error(errors.join("\n"));
+    // Join after the sample window so the second viewport does not skew the FPS baseline.
+    if (settings.twoClients) {
+      const peer = await context.newPage();
+      peer.on("pageerror", e => errors.push(e.message));
+      peer.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+      await peer.goto(url.href, { waitUntil: "domcontentloaded" });
+      await peer.waitForFunction(({ id, bots }) => {
+        const b = window.__game02Benchmark;
+        return b?.ready && b.connected && b.mapId === id && b.bots === bots;
+      }, { id: mapId, bots: stage.bots }, { timeout: DEPLOY_TIMEOUT_MS });
+      const primaryConnected = await page.evaluate(id => {
+        const b = window.__game02Benchmark;
+        return b?.connected && b.ready && b.mapId === id;
+      }, mapId);
+      if (!primaryConnected || room.clients.length !== 2 || errors.length) throw new Error("Peer synchronization failed " + errors.join(" "));
+      results[results.length - 1].peerVerified = true;
+      writeReport();
+      console.log("Two clients synchronized on " + source);
+      await peer.close();
+    }
   } catch (error) {
     const connectionStatus = await page.locator("#connection-status").textContent({ timeout: 5_000 })
       .catch(() => null);
