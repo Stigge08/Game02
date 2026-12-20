@@ -134,6 +134,10 @@ const terrainColorBlend = `
   vec2 variation = terrainDetail.ga - vec2(128.0 / 255.0);
   terrainBlendedColor *= vec3(1.0) + terrainBiome * (vec3(0.62, 0.51, 0.4) * variation.x + vec3(0.21, 0.04, -0.23) * variation.y);
   diffuseColor.rgb = terrainWeightSum > 0.0001 ? terrainBlendedColor / terrainWeightSum : terrainColor0;
+  float soil = sin(terrainWorldUv.x*.69 + sin(terrainWorldUv.y*.53)) * cos(terrainWorldUv.y*.47);
+  float value = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
+  diffuseColor.rgb = mix(vec3(value), diffuseColor.rgb, .86) * (.84 + .105*soil);
+  diffuseColor.rgb *= mix(vec3(.77,.79,.72), vec3(1.), terrainBiome);
 `;
 
 const terrainNormalBlend = `
@@ -207,6 +211,7 @@ export function createTerrainSplatMaterial(
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + terrainShaderUniforms)
       .replace("#include <color_fragment>", "#include <color_fragment>\n" + terrainColorBlend)
+      .replace("#include <opaque_fragment>", "outgoingLight *= vec3(.91,.92,.89);\n#include <opaque_fragment>")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + terrainNormalBlend);
     if (style === "standard") {
       shader.fragmentShader = shader.fragmentShader.replace(

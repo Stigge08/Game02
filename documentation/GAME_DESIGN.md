@@ -34,6 +34,10 @@ The defining contrast is:
 
 Detail should reward close inspection without making the overall image noisy. Large shapes and combat readability always take priority over tiny surface decoration.
 
+### Landscape mood and motion
+
+Use *The Legend of Zelda: Breath of the Wild* and *Tears of the Kingdom* as references for readable landscapes and the way wind travels across a field. Give Game02 a more mature, grounded military character through realistic proportions, restrained local colours and visible wear. A gust should ripple through uneven grass, break around a muddy vehicle rut and catch the taller seed heads beyond it. Keep soldiers and cover easy to distinguish throughout the motion.
+
 ### Cel shading, outlines and shape language
 
 - Use clear, intentionally designed cel-shaded value steps. Lighting should create readable planes rather than a smooth photorealistic gradient everywhere.

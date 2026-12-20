@@ -30,39 +30,48 @@ def material(name, color, roughness=0.9):
     return mat
 
 
-def make_grass(mat):
-    """Build a low, airy tuft of distinct narrow blades (never a rounded cap)."""
-    vertices, faces = [], []
-    blade_count = 32
-    for _ in range(blade_count):
-        angle = random.random() * math.tau
-        radius = random.uniform(0.025, 0.30)
-        height = random.uniform(0.29, 0.58)
-        lean = random.uniform(0.09, 0.24)
-        width = random.uniform(0.008, 0.017)
-        base_x, base_y = math.cos(angle) * radius, math.sin(angle) * radius
-        side_x, side_y = -math.sin(angle), math.cos(angle)
-        start = len(vertices)
-        # A tapered, slightly curved blade with its own silhouette.
-        for segment in range(5):
-            t = segment / 4.0
-            bend = lean * (t ** 1.65)
-            center_x = base_x + math.cos(angle) * bend
-            center_y = base_y + math.sin(angle) * bend
-            half_width = width * (1.0 - t) ** 1.25
-            z = height * t
-            vertices.append((center_x - side_x * half_width, center_y - side_y * half_width, z))
-            vertices.append((center_x + side_x * half_width, center_y + side_y * half_width, z))
-        for segment in range(4):
-            a = start + segment * 2
-            faces.append((a, a + 1, a + 3, a + 2))
-    mesh = bpy.data.meshes.new("Individual narrow grass blades")
-    mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(mat)
-    mesh.update()
-    obj = bpy.data.objects.new("terrain-grass", mesh)
-    bpy.context.collection.objects.link(obj)
-    return obj
+def make_patch(kind):
+    """Single draw per species, with dark roots and sunlit tips."""
+    rng = random.Random(kind)
+    points, faces, colours = [], [], []
+    reed = kind == "reed"
+    flower = kind == "flower"
+    distant = kind == "tall-far"
+    tall = kind == "tall" or distant
+    count = 10 if distant else 44 if tall else 6 if flower else 12 if reed else 26
+    for i in range(count):
+        angle = rng.random() * math.tau
+        outward = Vector((math.cos(angle), math.sin(angle), 0))
+        side = Vector((-outward.y, outward.x, 0))
+        base = outward * rng.uniform(.03, .32 if reed or flower else .52)
+        height = rng.uniform(.7, 1.24) if reed else rng.uniform(.24, .52)
+        lean = rng.uniform(.05, .13 if flower else .25)
+        width = .009 if flower else rng.uniform(.016, .029)
+        if tall:
+            height = rng.uniform(1.13, 1.43)
+            width = rng.uniform(.145, .205) if distant else rng.uniform(.034, .064)
+            lean *= 1.45
+        tone = rng.uniform(.76, 1.18)
+        start = len(points)
+        for t in (0, .55, 1):
+            center = base + outward * lean * t*t + Vector((0, 0, height*t-.035))
+            edge = side * width * (1-.89*t*t)
+            points.extend((tuple(center-edge), tuple(center+edge)))
+        for j in (start, start+2):
+            faces.append((j,j+1,j+3,j+2))
+            colours.append(tuple(v*tone for v in ((.043,.069,.023) if j==start else (.135,.186,.059))))
+        if flower or (reed and i%3==0):
+            tip = len(points)
+            points.append(tuple(center))
+            for k in range(6):
+                a = math.tau*k/6
+                r = .016 if reed else .048
+                points.append(tuple(center + Vector((r*math.cos(a),r*math.sin(a),.16 if reed else .014))))
+            for k in range(6):
+                faces.append((tip,tip+1+k,tip+1+(k+1)%6))
+                colours.append((.29,.135,.04) if reed else (.96,.69,.27) if i%2 else (.86,.83,.68))
+    return coloured_mesh("terrain-"+kind, points, faces, colours)
+
 
 def join_icos(name, pieces, mat):
     objects = []
@@ -282,6 +291,44 @@ def make_bush(materials):
     bpy.context.collection.objects.link(obj)
     return obj
 
+def make_palm():
+    rng = random.Random(7731)
+    points, faces, colours = [], [], []
+    for level in range(17):
+        t = level / 16
+        z = 6*t-.3
+        radius = .14 + .14*(1-t)**5 + .022*(level%2)
+        for i in range(8):
+            a = math.tau*i/8
+            points.append((.83*t*t+radius*math.cos(a),radius*math.sin(a),z))
+            if level:
+                v = level*8+i
+                w = level*8+(i+1)%8
+                faces.append((v-8,w-8,w,v))
+                colours.append((.16,.104,.062) if level%2 else (.098,.063,.038))
+    for i in range(19):
+        a = i*2.4
+        axis = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-axis.y,axis.x,0))
+        length = rng.uniform(2.1,3.1)
+        lift = 1.65-i*.17
+        for j in range(12):
+            t = j/11
+            spine = Vector((.83,0,5.7+lift*t+3.4*t*(1-t)))+axis*length*t
+            k = len(points)
+            points.append(tuple(spine))
+            if j:
+                for sign in (-1,1):
+                    width = .46*math.sin(math.pi*(t-.04))**.6
+                    tip = spine+side*width*sign+axis*.22-Vector((0,0,width*.64))
+                    v = len(points)
+                    points.extend([tuple(tip),tuple(tip-axis*.17)])
+                    faces.append((previous,k,v,v+1))
+                    colours.append((.045,.109+.035*t,.041) if i<15 else (.149,.129,.048))
+            previous = k
+    return coloured_mesh("terrain-palm", points, faces, colours)
+
+
 def make_tree(pine):
     # Tapered boles and irregular overlapping crowns, baked to one vertex-coloured mesh.
     rng = random.Random(340 if pine else 792)
@@ -308,16 +355,20 @@ def make_tree(pine):
     section(0, 0, 0, [(-.35,.27), (.55,.16), (4.7,.07)], (.16,.082,.038))
     if pine:
         for i in range(6):
-            w = 1.48 - i*.145
+            w = 1.63 - i*.181
             section(0, 0, 1.6+i*.77, [(0,w*.65),(.25,w),(1.2,w*.56),(2,.03)],
-                    (.036+i*.009,.118+i*.022,.064+i*.007))
+                    (.024+i*.006,.061+i*.012,.039+i*.005))
     else:
         for i in range(7):
             a = math.tau*i/6
             r = 1.15 if i < 6 else 0
             section(math.cos(a)*r, math.sin(a)*r, rng.uniform(2.6,3.35) if r else 4,
-                    [(0,.46),(.48,1.25),(1.46,1.41),(2.3,.52)], (.077+i*.013,.21+i*.018,.044))
+                    [(0,.46),(.48,1.25),(1.46,1.41),(rng.uniform(1.9,2.7),.52)], (.049+i*.009,.103+i*.013,.034))
     name = "terrain-pine" if pine else "terrain-broadleaf"
+    return coloured_mesh(name, points, faces, colours)
+
+
+def coloured_mesh(name, points, faces, colours):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(points, [], faces)
     mesh.materials.append(material(name, (1,1,1)))
@@ -342,7 +393,9 @@ def place_origin_at_ground(obj):
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     clear_scene()
-    grass_mat = material("Grass · shaded meadow", (0.12, 0.25, 0.055))
+    # Preserve the original seeded rock and shrub shapes.
+    for _ in range(32 * 5):
+        random.random()
     rock_mat = material("Stone · weathered medium grey", (0.28, 0.29, 0.30), 0.96)
     bush_materials = [
         material("Shrub · dark woody stems", (0.19, 0.13, 0.075)),
@@ -352,7 +405,8 @@ def main():
         material("Shrub leaf · sunlit yellow green", (0.39, 0.40, 0.13)),
         material("Shrub leaf · muted bronze", (0.34, 0.23, 0.095)),
     ]
-    objects = [make_grass(grass_mat), make_rocks(rock_mat), make_bush(bush_materials), make_tree(True), make_tree(False)]
+    objects = [make_patch(kind) for kind in ("grass", "tall", "tall-far", "reed", "flower")]
+    objects.extend([make_palm(), make_rocks(rock_mat), make_bush(bush_materials), make_tree(True), make_tree(False)])
     for obj in objects:
         place_origin_at_ground(obj)
         obj.select_set(False)

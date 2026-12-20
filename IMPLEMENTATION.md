@@ -1,3 +1,8 @@
+## Natural vegetation 1A–1E
+
+- [Terrain vegetation](documentation/plans/procedural-map-generation-implementation.md#natural-forests-and-vegetation) now uses Blender ground plants, seeded biome patches, woodland edges and shared shader wind. Terrain detail adjusts grass density and range.
+- Blender export and 30 focused tests passed, including real GLB loading, official and custom terrain batches, bank placement and stationary wind updates. Stage 1F browser and M1 review remains pending.
+
 ## On-demand soldier physics
 
 - Living Blender soldiers use pose-based hit regions and directional reactions. Knockdown and death allocate 15 Rapier bodies per soldier. Recovery releases them. The procedural fallback retains powered bodies.

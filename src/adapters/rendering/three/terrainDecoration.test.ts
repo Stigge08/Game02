@@ -70,3 +70,52 @@ it("exports bark and green foliage in the primary vertex channel used by the ins
     expect(indices.some(i => color.getY(i) > color.getX(i) * 1.3)).toBe(true);
   }
 });
+
+import { createTerrainDecorationGroup } from "./terrainDecoration.js";
+import { createFlatMapTerrain } from "../../../../shared/mapTerrain.js";
+
+it("shares gust timing across real official and custom batches, including stationary frames", async () => {
+  const bytes = readFileSync("art/environment/terrain-foliage/terrain-foliage.glb");
+  const loader = new GLTFLoader();
+  loader.loadAsync = () => loader.parseAsync(Uint8Array.from(bytes).buffer, "");
+  const official = JSON.parse(readFileSync("maps/official/training-range-official.game02map.json", "utf8"));
+  const custom = { ...createFlatMapTerrain({originX:-40, originZ:-40, width:80, depth:80},
+    {resolutionX:33, resolutionZ:33, materialId:"grass"}),
+    appearance: { biome:"temperate", seed:42, variation:50, beach:"auto" } as const };
+  const camera = new THREE.Vector3();
+  let clock: THREE.IUniform | undefined;
+  for (const terrain of [official.terrain, custom]) {
+    const group = (await createTerrainDecorationGroup(terrain, [], loader))!;
+    updateTerrainDetail(group, camera);
+    const grass = group.getObjectByName("terrain-decoration-grass") as THREE.InstancedMesh;
+    expect(grass.count).toBeGreaterThan(0);
+    expect(grass.count).toBeLessThan(grass.userData.detail.matrices.length);
+    expect(grass.instanceColor).toBeTruthy();
+    expect(grass.castShadow).toBe(false);
+    const cover = group.getObjectByName("terrain-decoration-tall") as THREE.InstancedMesh;
+    const count = cover.count;
+    updateTerrainDetail(group, cover.boundingSphere!.center);
+    const near = cover.geometry.getAttribute("position").count;
+    updateTerrainDetail(group, new THREE.Vector3(500,0,500));
+    expect(cover.geometry.getAttribute("position").count).toBeLessThan(near);
+    expect(cover.count).toBe(count);
+    updateTerrainDetail(group, camera);
+    expect(group.getObjectByName("terrain-decoration-flower")).toBeTruthy();
+    if (terrain === custom) expect(group.getObjectByName("terrain-decoration-broadleaf")).toBeTruthy();
+    for (const child of group.children) {
+      const material = (child as THREE.Mesh).material as THREE.Material;
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.toon.vertexShader,
+        fragmentShader: THREE.ShaderLib.toon.fragmentShader };
+      material.onBeforeCompile(shader as never, {} as never);
+      clock ??= shader.uniforms.windSeconds;
+      expect(shader.uniforms.windSeconds).toBe(clock);
+      expect(shader.vertexShader).toContain("float gust");
+    }
+    const version = grass.instanceMatrix.version;
+    clock!.value = -1;
+    updateTerrainDetail(group, camera);
+    expect(clock!.value).toBeGreaterThanOrEqual(0);
+    expect(grass.instanceMatrix.version).toBe(version);
+    releaseTerrainDetail(group);
+  }
+});

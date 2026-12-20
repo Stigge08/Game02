@@ -1,14 +1,14 @@
 // Each row follows the saved grass, dirt, rock, sand, snow channel order.
 // Colours are sRGB targets. Texture relief and fine colour detail come from the PBR set.
 export const BIOMES = {
-  temperate: { colors: [0x819553, 0x896445, 0x85827b, 0xd6bc88, 0xe7eff4], grass: 80, rock: 45, moisture: 52, snow: 100 },
-  alpine:    { colors: [0x738a49, 0x806950, 0x737880, 0xb9ae95, 0xf3f8ff], grass: 84, rock: 70, moisture: 45, snow: 64 },
-  tropical:  { colors: [0x67a637, 0x986039, 0x73796a, 0xfff6df, 0xe5faff], grass: 91, rock: 34, moisture: 73, snow: 100 },
-  jungle:    { colors: [0x42762d, 0x593824, 0x556044, 0xe2c890, 0xd6eae9], grass: 94, rock: 26, moisture: 94, snow: 100 },
-  desert:    { colors: [0xb9a358, 0xb36a37, 0xb78056, 0xedc47c, 0xfff1de], grass: 4, rock: 44, moisture: 6, snow: 100 },
-  arctic:    { colors: [0x859079, 0x655b54, 0x4e5662, 0xb5b7b2, 0xd8ebff], grass: 10, rock: 56, moisture: 36, snow: 0 },
-  savanna:   { colors: [0xc3ac52, 0xa15330, 0x94684c, 0xd4a15b, 0xf6ede5], grass: 67, rock: 32, moisture: 24, snow: 100 },
-  volcanic:  { colors: [0x70763e, 0x594941, 0x39383d, 0x373538, 0xcacbd0], grass: 15, rock: 90, moisture: 20, snow: 100 },
+  temperate: { colors: [0x566139, 0x72543e, 0x66645d, 0xc0a77e, 0xd5ddde], grass: 80, rock: 45, moisture: 52, snow: 100 },
+  alpine:    { colors: [0x49553d, 0x655343, 0x565d62, 0xa89c85, 0xe1e8ec], grass: 84, rock: 70, moisture: 45, snow: 64 },
+  tropical:  { colors: [0x36623d, 0x78492f, 0x525953, 0xe0cfac, 0xdce8e7], grass: 91, rock: 34, moisture: 73, snow: 100 },
+  jungle:    { colors: [0x284931, 0x513625, 0x424b40, 0xb7a079, 0xc8d7d5], grass: 94, rock: 26, moisture: 94, snow: 100 },
+  desert:    { colors: [0x887443, 0x965c3c, 0x865e46, 0xcca66f, 0xe6ded0], grass: 4, rock: 44, moisture: 6, snow: 100 },
+  arctic:    { colors: [0x666e60, 0x524b45, 0x454d56, 0x908c82, 0xc8d7df], grass: 10, rock: 56, moisture: 36, snow: 0 },
+  savanna:   { colors: [0x937b3c, 0x854b2e, 0x735544, 0xbe925c, 0xe0d7ca], grass: 67, rock: 32, moisture: 24, snow: 100 },
+  volcanic:  { colors: [0x4e5336, 0x483932, 0x323134, 0x393635, 0xb8bdc1], grass: 15, rock: 90, moisture: 20, snow: 100 },
 } as const;
 export type Biome = keyof typeof BIOMES;
 export const BIOME_NAMES = Object.keys(BIOMES) as Biome[];

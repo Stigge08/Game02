@@ -52,8 +52,8 @@ describe("runtime map scene", () => {
       appearance: { biome: "alpine", variation: 80, beach: "white", seed: 33,
         shades: ["savanna", "alpine", "alpine", "alpine", "alpine"] } });
     expect(shader.uniforms.terrainBiome.value).toBe(1);
-    expect((shader.uniforms.terrainTint0.value as THREE.Color).getHex()).toBe(0xc3ac52);
-    expect((shader.uniforms.terrainTint4.value as THREE.Color).getHex()).toBe(0xf3f8ff);
+    expect((shader.uniforms.terrainTint0.value as THREE.Color).getHex()).toBe(0x937b3c);
+    expect((shader.uniforms.terrainTint4.value as THREE.Color).getHex()).toBe(0xe1e8ec);
     const splatBytes = splat.image.data;
     updateTerrainSplatMaterial(terrainMaterial, { ...paintedTerrain, materialWeights: Array.from({ length: 45 }, (_, index) => index % 5 === 2 ? 255 : 0) });
     expect(shader.uniforms.terrainBiome.value).toBe(0);

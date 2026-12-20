@@ -103,6 +103,12 @@ export class RagdollSystem {
 
   ids() { return this.visuals.keys(); }
 
+  *standingRoots(exclude: string) {
+    for (const [id, visual] of this.visuals) {
+      if (id !== exclude && visual.visible && this.isPowered(id)) yield visual.root;
+    }
+  }
+
   has(id: string): boolean {
     return this.visuals.has(id);
   }

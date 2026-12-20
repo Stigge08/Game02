@@ -1,4 +1,5 @@
 import { currentEditorPreview } from "./presentation/editorPlaytest.js";
+import { setGrassContacts } from "./adapters/rendering/three/vegetationWind.js";
 import { bindTerrainQuality, updateTerrainDetail } from "./adapters/rendering/three/terrainDecoration.js";
 import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../shared/waterMovement.js";
 import * as THREE from "three";
@@ -4642,7 +4643,11 @@ function animate(now: number) {
     }
     runtimeMapBuildingArt?.updateDetail(camera.position, camera.zoom * 76 / camera.fov);
     const detail = runtimeMapScene?.terrainDetail;
-    if (detail) updateTerrainDetail(detail, camera.position);
+    if (detail) {
+      updateTerrainDetail(detail, camera.position);
+      setGrassContacts(camera.position, playerHealth.dead ? undefined : player.position,
+        ragdollSystem?.standingRoots(LOCAL_RAGDOLL_ID));
+    }
     const renderStart = measuring ? performance.now() : 0;
     if (!document.documentElement.classList.contains("editor-playtesting")) renderer.render(scene, camera);
     const renderMs = measuring ? performance.now() - renderStart : 0;

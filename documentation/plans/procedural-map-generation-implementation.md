@@ -152,12 +152,28 @@ The generator retains five editable surface channels. Each of eight biomes suppl
 
 Generation settings retain the recipe. Saved terrain retains the resolved appearance, optional shore mask and weight bytes. Opening older maps without appearance uses the original rendering. Regenerating from the dialog applies the selected biome. Changing water or sculpting after generation does not recalculate shoreline paint. Check colour balance at ground level, beach transitions, peak coverage and map switching in the editor and Deploy.
 
+## Natural forests and vegetation
+
+### 1A–1E. Grass, woodland edges and shared wind
+
+Follow the [landscape art direction](../GAME_DESIGN.md#landscape-mood-and-motion). Editor previews, official terrain and imported terrain use the same seeded placement and instancing system.
+
+- **1A.** Blade heights and colours vary within Blender clumps. Meadow patches vary in size, density and tint. Ground plants shrink over the last 32% of their range. Terrain detail keeps one in four grass clumps on low, half on medium and all on high. Batches of 256 or fewer retain every clump within range.
+- **1B.** Temperate groves mix pines and broadleaf trees. Alpine forests use pines and jungle broadleaf trees grow taller.
+- **1C.** Wildflowers cluster in open grass. Reeds require nearby water above the terrain surface. Bushes favour woodland edges on biome maps.
+- **1D.** Open patches retain ground cover while dense canopy thins grass. Terrain paint, slope, authored buffers and water constrain placement.
+- **1E.** A vertex shader moves grass, reeds, flowers, bushes and trees with shared world-space gusts. Roots stay fixed. Rocks stay still.
+
+### 1F. Owner review pending
+
+Compare all Terrain detail levels on official and imported maps. Inspect bank placement, canopy motion, transitions and sightlines from soldier height. Measure M1 frame cost before adjusting final densities.
+
 ## Editing materials and vegetation
 
 In Terrain → Material browser, choose a thumbnail to activate the brush. Brush opacity scales strength. Sample surface selects the strongest interpolated channel at the clicked position. Whole-map shades changes one family's colour across the map. The original seed and generation recipe stay available for regeneration.
 
 Repaint circle uses the current biome and brush radius. Repaint entire terrain applies the selected biome, resets shade overrides and preserves the terrain heights. Both operations record one undo step. Preserve manual weights skips samples touched by the material brush. Uncheck it to replace their weights and clear protection in the repainted area. Protection applies to channel weights, so a change to the whole palette still affects colour. Older exports lack brush history and cannot infer protection.
 
-Biome maps use deterministic clearings and groves. Alpine areas use pines and warmer forests use broadleaf trees. The generator excludes submerged sites, steep ground, snow and authored object buffers. Desert and Arctic maps have no forests. Trees, rocks, shrubs and grass are visual decoration without collision or damage. The same renderer handles official and imported terrain.
+Biome maps use deterministic clearings and groves. Alpine areas use pines and warmer forests use broadleaf trees. The generator excludes submerged sites, steep ground, snow and authored object buffers. Desert and Arctic maps have no forests. Trees, rocks, shrubs, flowers, reeds and grass are visual decoration without collision or damage. The same renderer handles official and imported terrain.
 
 Settings → Gameplay → Terrain detail controls grass distance (32, 62 or 110 m) and the rock and shrub range (1.8 times that distance). Performance disables decoration shadow casting. Trees keep their full placement across presets. The preference is local to the browser. The editor and gameplay refresh small detail batches after four metres of camera travel or a quality change.

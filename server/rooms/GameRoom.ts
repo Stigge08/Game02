@@ -144,6 +144,7 @@ import { chooseSpawnPoint, eligibleSpawnPoints, eligibleTrainingRangeSpawnPoints
 import { RUNTIME_MAP_DEFAULTS, RUNTIME_MAP_LIMITS, runtimeMapRoomKey, type RuntimeMapDefinition, type RuntimeMapEntity } from "../../shared/runtimeMap.js";
 import { createRuntimeMapPhysics, type RuntimeMapPhysics } from "./runtimeMapPhysics.js";
 import { runtimeMapCollapsedTeams, runtimeMapSupplyStanding } from "../../shared/runtimeMapSupply.js";
+import { grassConcealment } from "../../shared/mapTerrainDecoration.js";
 import { parseRuntimeMapOption } from "./runtimeMapOptions.js";
 import { isOfficialMapRoomKey } from "../../shared/officialMaps.js";
 import { officialMapCatalog } from "../officialMaps.js";
@@ -234,6 +235,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Replaceable so tests can choose the respawn point. */
   private readonly trainingPlayerSpawns = TRAINING_RANGE_SPAWN_POINTS;
   private runtimeMapDefinition?: RuntimeMapDefinition;
+  private hiddenInGrass = grassConcealment();
   private runtimeMapKey = runtimeMapRoomKey(undefined);
   private runtimeMapPhysics?: RuntimeMapPhysics;
   pickSpawn = () => chooseSpawnPoint(eligibleTrainingRangeSpawnPoints(this.runtimeMapPhysics?.world.spawnPoints ?? this.trainingPlayerSpawns));
@@ -1759,6 +1761,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const x = point.x - origin.x, y = point.y - origin.y, z = point.z - origin.z;
       const distance = Math.hypot(x, y, z);
       if (distance < 1e-4 || distance >= nearest) continue;
+      if (this.hiddenInGrass(opponent, distance, origin.y)) continue;
       const direction = { x: x / distance, y: y / distance, z: z / distance };
       if ((Math.sin(actor.yaw) * x - Math.cos(actor.yaw) * z) < Math.hypot(x, z) * Math.cos(BOT.visionHalfAngleRadians)) continue;
       if (nearestBlocker(origin, direction, this.shotBlockers) < distance || this.boxes?.castBox(origin, direction, distance)) continue;
@@ -2327,6 +2330,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         throw new Error("Requested runtime map ID does not match the map payload.");
       }
     }
+    this.hiddenInGrass = grassConcealment(this.runtimeMapDefinition);
     if (this.roomId) await this.setMetadata({
       ...this.metadata, scenario: scenario.id, runtimeMapId: this.runtimeMapKey,
     });

@@ -8,7 +8,7 @@ import { type MapTerrainData } from "../../../../shared/mapTerrain.js";
 import { createTerrainSplatMaterial, disposeTerrainSplatMaterial } from "./terrainMaterial.js";
 import { createTerrainDecorationGroup } from "./terrainDecoration.js";
 import { createWaterSurfaceMesh } from "./waterSurface.js";
-import type { MapTerrainDecorationExclusion } from "../../../../shared/mapTerrainDecoration.js";
+import { runtimeTerrainDecorationExclusions } from "../../../../shared/mapTerrainDecoration.js";
 
 export type RuntimeMapScene = Readonly<{
   terrainDetail?: THREE.Object3D;
@@ -169,16 +169,7 @@ export function createRuntimeTerrainMesh(terrain: MapTerrainData): THREE.Mesh {
   return mesh;
 }
 
-function runtimeTerrainDecorationExclusions(map: RuntimeMapDefinition): MapTerrainDecorationExclusion[] {
-  return map.entities.flatMap((entity) => {
-    if (entity.kind === "group") return [];
-    if (entity.kind === "spawn-point") return [{ x: entity.spawn.position.x, z: entity.spawn.position.z, radius: 2.2 }];
-    if (entity.kind === "objective") return [{ x: entity.position[0], z: entity.position[2], radius: entity.radius + 1 }];
-    const [x, , z] = entity.transform.position;
-    const radius = entity.kind === "structure" ? 5.5 : entity.kind === "supply" ? 1.8 : 2.4;
-    return [{ x, z, radius }];
-  });
-}
+
 
 /** Builds the client presentation from the validated shared runtime map definition. */
 export async function buildRuntimeMapScene(

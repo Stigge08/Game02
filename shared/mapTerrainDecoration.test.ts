@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFlatMapTerrain, type MapTerrainData } from "./mapTerrain.js";
-import { generateMapTerrainDecorations } from "./mapTerrainDecoration.js";
+import { generateMapTerrainDecorations, grassConcealment } from "./mapTerrainDecoration.js";
 
 function paintedTerrain(materialId: MapTerrainData["materialId"]): MapTerrainData {
   const flat = createFlatMapTerrain({ originX: -40, originZ: -40, width: 80, depth: 80 },
@@ -9,6 +9,21 @@ function paintedTerrain(materialId: MapTerrainData["materialId"]): MapTerrainDat
 }
 
 describe("deterministic terrain decoration layout", () => {
+  it("uses the same dense tropical cover for rendering and crouched bot concealment", () => {
+    const terrain = { ...paintedTerrain("grass"),
+      appearance: { biome:"tropical", seed:42, variation:50, beach:"auto" } as const };
+    const plants = generateMapTerrainDecorations(terrain);
+    expect(plants.some(p=>p.kind==="palm")).toBe(true);
+    const hidden = grassConcealment({formatVersion:1,id:"test",name:"Test",mode:"training-range",
+      terrain,entities:[],bounds:{minX:-40,maxX:40,minZ:-40,maxZ:40}});
+    const patch = plants.find(p=>p.kind==="tall" && hidden({...p,crouching:true},10,1.6));
+    expect(patch).toBeDefined();
+    const target = {...patch!,crouching:true};
+    expect(hidden(target,3,1.6)).toBe(false);
+    expect(hidden(target,10,8)).toBe(false);
+    expect(hidden({...target,crouching:false},10,1.6)).toBe(false);
+    expect(grassConcealment()(target,10,1.6)).toBe(false);
+  });
   it("repeats the same placement layout for identical terrain data", () => {
     const terrain = paintedTerrain("grass");
     expect(generateMapTerrainDecorations(terrain)).toEqual(generateMapTerrainDecorations(terrain));
@@ -70,4 +85,16 @@ it("creates repeatable biome forests with dry ground, clearings and no desert tr
     .some(i => i.kind === "broadleaf" || i.kind === "pine")).toBe(false);
   expect(generateMapTerrainDecorations(land, [], [{ id: "lake", kind: "lake", surfaceY: 2, waves: [],
     polygon: [[-40,-40],[40,-40],[40,40],[-40,40]] }])).toHaveLength(0);
+});
+
+it("places reeds on low banks and wildflowers in grass, respecting water and clearances", () => {
+  const lake = { id: "lake", kind: "lake", surfaceY: .1, waves: [],
+    polygon: [[-40,-40],[0,-40],[0,40],[-40,40]] } as const;
+  const items = generateMapTerrainDecorations(paintedTerrain("grass"), [{x: 0, z: 0, radius: 5}], [lake]);
+  const reeds = items.filter(item => item.kind === "reed");
+  expect(reeds.length).toBeGreaterThan(0);
+  expect(reeds.every(i => i.x > 0 && i.x <= 2 && Math.hypot(i.x, i.z) > 5)).toBe(true);
+  expect(items.some(i => i.kind === "flower" && i.x > 2)).toBe(true);
+  expect(generateMapTerrainDecorations(paintedTerrain("grass"), [], [{...lake, surfaceY: -.2}])
+    .some(i => i.kind === "reed")).toBe(false);
 });
