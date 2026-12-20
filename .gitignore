@@ -3,3 +3,4 @@ dist/
 .vite/
 
 benchmark-results/
+*.DS_Store*
