@@ -7,6 +7,7 @@ export type ProceduralTeamLayout = "balanced" | "semi-random" | "fully-random";
 export type ProceduralTerrainStyle = "flat" | "lake" | "rolling" | "hilly" | "mountainous";
 
 export type ProceduralMapSettings = {
+  organic?: boolean;
   paint?: PaintSettings;
   mode: MapModeId;
   plannedPlayers: number;
@@ -28,6 +29,7 @@ export const SIZE_METRES: Record<ProceduralMapSize, number> = {
 export const DENSITY_FACTOR: Record<ProceduralDensity, number> = { none: 0, low: 0.65, medium: 1, high: 1.45 };
 
 export function validateSettings(settings: ProceduralMapSettings): void {
+  if (settings.organic !== undefined && typeof settings.organic !== "boolean") throw new Error("Invalid geography setting.");
   if (settings.paint !== undefined) parsePaint(settings.paint);
   if (!["training-range", "checkpoint", "base-destruction"].includes(settings.mode)) {
     throw new Error("Choose a supported game mode.");
@@ -76,6 +78,7 @@ export function parseGeneration(value: unknown): GenerationRecord {
   const { mode, plannedPlayers, size, buildingDensity, teamBuildingCount, coverDensity, teamLayout, terrainStyle, includeLake, islands, settlement, river } = record.settings;
   return { version: 1, seed: record.seed.trim(), settings: {
     mode, plannedPlayers, size, buildingDensity, coverDensity, teamLayout, terrainStyle,
+    ...(record.settings.organic === undefined ? {} : { organic: record.settings.organic }),
     ...(record.settings.paint === undefined ? {} : { paint: parsePaint(record.settings.paint) }),
     ...(teamBuildingCount === undefined ? {} : { teamBuildingCount }),
     ...(settlement === undefined ? {} : { settlement }),

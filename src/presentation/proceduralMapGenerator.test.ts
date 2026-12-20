@@ -112,7 +112,7 @@ describe("generateProceduralMap", () => {
 it("generates editable, swimmable lakes with dry banks and unchanged object placement", () => {
   for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
     for (const size of ["tiny", "small", "medium", "large", "huge"] as const) {
-      const options = settings({ mode, size, terrainStyle: "lake" });
+      const options = settings({ organic: false, mode, size, terrainStyle: "lake" });
       const seed = mode + size;
       const { map } = generateProceduralMap(options, seed, assets);
       expect(generateProceduralMap(options, seed, assets).map).toEqual(map);
@@ -134,7 +134,7 @@ it("generates editable, swimmable lakes with dry banks and unchanged object plac
 it("keeps seeded hills reproducible, approaches level and lake beds intact", () => {
   for (const terrainStyle of ["rolling", "hilly", "mountainous"] as const) {
     for (const includeLake of [false, true]) {
-      const options = settings({ terrainStyle, includeLake, mode: "checkpoint" });
+      const options = settings({ organic: false, terrainStyle, includeLake, mode: "checkpoint" });
       const { map } = generateProceduralMap(options, "relief", assets);
       const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
       const recipe = saved.generation!;
@@ -154,12 +154,12 @@ it("keeps seeded hills reproducible, approaches level and lake beds intact", () 
   }
 });
 
-it("surrounds dry placements with water and separates the optional islet by a swim channel", () => {
-  for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
+it.each(["training-range", "checkpoint", "base-destruction"] as const)(
+  "preserves the legacy %s island channel for existing recipes", mode => {
     for (const size of ["tiny", "small", "medium", "large", "huge"] as const) {
       const terrainStyle = size === "small" ? "flat" : size === "medium" ? "rolling" : "mountainous";
       const seed = "coast-" + mode + size;
-      const options = settings({ mode, size, terrainStyle, islands: "pair" });
+      const options = settings({ organic: false, mode, size, terrainStyle, islands: "pair" });
       const { map } = generateProceduralMap(options, seed, assets);
       const saved = parseCustomMap(JSON.parse(JSON.stringify(map)));
       expect(saved.generation?.settings.islands).toBe("pair");
@@ -185,7 +185,6 @@ it("surrounds dry placements with water and separates the optional islet by a sw
       expect(single.objects).toEqual(map.objects);
       for (const side of [-1, 1]) expect(sampleWaterDepth(single.waterBodies![0], 0, side * half * 0.84, single.terrain)).toBeGreaterThan(1.35);
     }
-  }
   expect(() => generateProceduralMap(settings({ islands: "pair", includeLake: true }), "bad", assets)).toThrow(/either a lake/);
 });
 
@@ -194,7 +193,7 @@ import { transformStructureComponents } from "../../shared/structureTransforms.j
 
 it("mirrors buildings, cover and supplies, keeping the capture routes clear", () => {
   const { map } = generateProceduralMap(settings({ mode: "base-destruction", teamLayout: "balanced",
-    size: "small", terrainStyle: "hilly", islands: "pair" }), "paired", assets);
+    organic: false, size: "small", terrainStyle: "hilly", islands: "pair" }), "paired", assets);
   const runtime = convertCustomMapToRuntime(map, "base-destruction");
   const buildings = runtime.entities.filter(e => e.kind === "structure");
   expect(buildings.length).toBeGreaterThanOrEqual(2);
@@ -228,7 +227,7 @@ it("mirrors buildings, cover and supplies, keeping the capture routes clear", ()
   expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
 });
 
-it("reserves the central avenue and flanks across layouts, seeds and high densities", () => {
+it("reserves winding roads across layouts, seeds and high densities", () => {
   for (const teamLayout of ["balanced", "semi-random", "fully-random"] as const) {
     for (const mode of ["training-range", "checkpoint", "base-destruction"] as const) {
       const { map } = generateProceduralMap(settings({ mode, teamLayout, size: "small",
@@ -238,14 +237,15 @@ it("reserves the central avenue and flanks across layouts, seeds and high densit
       expect(new Set(map.objects.map(o => o.id)).size).toBe(map.objects.length);
       expect(() => verifyStreets(map, map.bounds.maxX)).not.toThrow();
       const prop = map.objects.find(o => o.assetId === "barrel-wooden")!;
-      prop.position = [12, 0, 0];
+      const road = streets(map.bounds.maxX, map.generation)[0];
+      prop.position = [road.x, 0, road.z];
       expect(() => verifyStreets(map, map.bounds.maxX)).toThrow(/obstructs/);
     }
   }
 });
 
 it("retains classic recipes without painted roads and rejects unknown layouts", () => {
-  const { map } = generateProceduralMap(settings({ settlement: undefined }), "classic", assets);
+  const { map } = generateProceduralMap(settings({ organic: false, settlement: undefined }), "classic", assets);
   expect(map.terrain).toBeUndefined();
   expect(streets(map.bounds.maxX, map.generation)).toHaveLength(6);
   expect(() => generateProceduralMap(settings({ settlement: "bad" as never }), "bad", assets)).toThrow(/settlement/);
@@ -265,7 +265,7 @@ it.each(["village", "urban", "military"] as const)("exports playable %s streets 
     expect(terrain.materialWeights![center + 1]).toBeGreaterThan(0);
     expect(terrain.materialWeights![center + 2]).toBe(settlement === "village" ? 0 : settlement === "urban" ? 217 : 115);
     const lanes = streets(map.bounds.maxX, saved.generation);
-    expect(lanes.some(lane => lane.z > map.bounds.maxX * 0.245 && lane.x > 0)).toBe(settlement !== "urban");
+    expect(new Set(lanes.map(lane => Math.round(lane.w * 10))).size).toBeGreaterThan(5);
     expect(() => verifyStreets(saved, map.bounds.maxX)).not.toThrow();
   }
 });
@@ -278,7 +278,7 @@ it.each(["tiny", "small", "medium", "large", "huge"] as const)("keeps %s river c
   expect(saved.generation?.settings.river).toBe(true);
   const runtime = convertCustomMapToRuntime(saved, options.mode);
   const bridges = runtime.entities.filter(e => e.kind === "structure" && e.profileId === "field-bridge");
-  expect(bridges).toHaveLength(2);
+  expect(bridges.length).toBeGreaterThan(0);
   const water = runtime.waterBodies![0];
   const contact = new WaterContact();
   const world = buildRuntimeMapWorld(runtime);
@@ -299,7 +299,7 @@ it.each(["tiny", "small", "medium", "large", "huge"] as const)("keeps %s river c
         return b.minX <= x && b.maxX >= x && b.minZ <= z + dz && b.maxZ >= z + dz && Math.abs(b.maxY - y) < 0.001;
       })).toBe(true);
     }
-    expect(sampleWaterDepth(water, 0, z, runtime.terrain)).toBeCloseTo(0.4);
+    expect(sampleWaterDepth(water, x, z + 12, runtime.terrain)).toBe(0);
   }
   saved.objects = saved.objects.filter(o => o.assetId !== "field-bridge");
   expect(() => verifyStreets(saved, map.bounds.maxX)).toThrow(/bridge/);
@@ -312,7 +312,7 @@ it("keeps bridges out of ordinary building lots and rejects conflicting waters",
 });
 
 it("blends shoreline, slope and soil weights on classic terrain", () => {
-  const { map } = generateProceduralMap(settings({ settlement: undefined, terrainStyle: "mountainous", includeLake: true }), "blend", assets);
+  const { map } = generateProceduralMap(settings({ organic: false, settlement: undefined, terrainStyle: "mountainous", includeLake: true }), "blend", assets);
   const weights = map.terrain!.materialWeights!;
   const totals = [0, 0, 0, 0, 0];
   for (let i = 0; i < weights.length; i += 5) {

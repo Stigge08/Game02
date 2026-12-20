@@ -182,3 +182,5 @@ The repository downloader selects 2K PNG diffuse, OpenGL normal and roughness ma
 ### Biome trees
 
 The shared terrain foliage source also contains an original tapered pine with layered crowns and a broadleaf tree with overlapping irregular crowns. Both use vertex colours and a ground-level origin. Edit or regenerate them with the same Blender foliage workflow (`npm run terrain:foliage`). The named `terrain-pine` and `terrain-broadleaf` nodes in the exported GLB are internal decoration prototypes, with no new external assets or licences.
+
+The foliage exporter explicitly selects the Blender attribute `Color` for glTF `COLOR_0`. The instanced terrain material reads this primary attribute. Exporting all unused colour attributes with Blender’s material default can place an all-white fallback first, hiding the painted bark and leaves. The GLB regression test loads both trees and checks for brown and green vertices.

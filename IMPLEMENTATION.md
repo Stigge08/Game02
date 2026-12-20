@@ -1,3 +1,9 @@
+## Organic map generation and tree colour correction
+
+- New non-classic generator layouts use [organic geography](documentation/plans/procedural-map-generation-implementation.md#organic-geography) for terrain-aware routes, valleys, variable crossings, archipelagos and dry lots. The access check includes far-bank supplies and bridge decks. The existing water surfaces remain level.
+- The Blender foliage export now uses authored bark and canopy colours in the primary vertex channel. Both tree meshes passed GLB colour checks.
+- Routine verification passed with 118 focused tests in 11 files including a 60-seed sweep, official and custom map conversion, TypeScript checks and production build. Visual and gameplay checks remain pending. No new benchmark was run.
+
 ## Terrain editing, forests and detail presets
 
 - The material browser adds five PBR thumbnails, whole-map family shades, opacity, sampling, circular and full repainting, and saved manual weight protection. See [terrain editing and vegetation](documentation/plans/procedural-map-generation-implementation.md#editing-materials-and-vegetation).

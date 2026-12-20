@@ -1,3 +1,4 @@
+import { geography } from "./proceduralGeography.js";
 import { biomePainter, type PaintSettings } from "./biomePainting.js";
 import { findWaterBodyAtPoint } from "../../shared/mapWater.js";
 import { AUTHORED_STRUCTURE_PROFILES } from "../../shared/authoredStructures.js";
@@ -79,6 +80,7 @@ export const riverCenter = (half: number) => -0.625 * half;
 export const bridgeOffset = (half: number) => 0.43 * half;
 
 export function streets(half: number, recipe?: Recipe): Box[] {
+  if (recipe?.settings.organic) return geography(half, recipe, hashSeed(recipe.seed)).roads;
   const style = settlementStyle(recipe);
   const roads: Box[] = [];
   for (const side of [-1, 0, 1]) {
@@ -112,7 +114,7 @@ export function streets(half: number, recipe?: Recipe): Box[] {
 // Rasterize once into standard editable terrain weights, including on flat maps.
 export function paintRoads(map: CustomMapData, half: number, override?: PaintSettings): void {
   const style = settlementStyle(map.generation);
-  const naturalOnly = style === "classic" && !map.generation?.settings.river;
+  const naturalOnly = !map.generation?.settings.organic && style === "classic" && !map.generation?.settings.river;
   const options = override ?? map.generation?.settings.paint;
   if (options?.painting === "off" || (naturalOnly && !map.terrain && !options)) return;
   const terrain = map.terrain ?? createFlatMapTerrain(
@@ -134,15 +136,28 @@ export function paintRoads(map: CustomMapData, half: number, override?: PaintSet
     return [{ x: object.position[0], z: object.position[2], ...footprint(object.assetId, object.rotation[1]) }];
   }) : [];
   const shoulder = Math.max(1.2, step * 0.7);
+  // Rasterize only the bounds of each sampled curve segment, including
+  // its soft shoulder. Avoid a full network scan at every terrain vertex.
+  const distances = new Float64Array(terrain.heights.length).fill(Infinity);
+  for (const road of roads) {
+    const col = (road.x - terrain.originX) / step;
+    const row = (road.z - terrain.originZ) / stepZ;
+    const dw = (road.w + shoulder) / step, dd = (road.d + shoulder) / stepZ;
+    for (let j = Math.max(0, Math.ceil(row-dd)); j <= Math.min(row+dd, terrain.resolutionZ-1); j++) {
+      for (let k = Math.max(0, Math.ceil(col-dw)); k <= Math.min(col+dw, terrain.resolutionX-1); k++) {
+        const i = j * terrain.resolutionX + k;
+        const dx = (k-col)*step, dz = (j-row)*stepZ;
+        const distance = map.generation?.settings.organic ? Math.hypot(dx,dz)-road.w
+          : Math.max(Math.abs(dx)-road.w, Math.abs(dz)-road.d);
+        distances[i] = Math.min(distances[i], distance);
+      }
+    }
+  }
   const weights: number[] = [];
   for (let i = 0; i < terrain.heights.length; i++) {
     const x = terrain.originX + i % terrain.resolutionX * step;
     const z = terrain.originZ + Math.floor(i / terrain.resolutionX) * stepZ;
-    let distance = Infinity;
-    for (const road of roads) {
-      distance = Math.min(distance, Math.max(Math.abs(x - road.x) - road.w, Math.abs(z - road.z) - road.d));
-    }
-    const coverage = Math.round(255 * Math.max(0, Math.min(1, 0.5 - distance / (2 * shoulder))));
+    const coverage = Math.round(255 * clamp(0.5 - distances[i] / (2 * shoulder)));
     const n = terrain.resolutionX;
     let slope = 0, shore = 0;
     for (const delta of [-n, n, -1, 1]) {
@@ -182,7 +197,9 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
   const training = settings.mode === "training-range";
   const base = settings.mode === "base-destruction";
   const sx = half * 0.43, sz = half * 0.12;
-  const blocked: Box[] = [...streets(half, recipe), { x: 0, z: 0, w: 6, d: 6 }];
+  const organic = recipe?.settings.organic ? geography(half, recipe, hashSeed(recipe.seed)) : undefined;
+  const routes = streets(half, recipe);
+  const blocked: Box[] = [...routes, { x: 0, z: 0, w: 6, d: 6 }];
   if (training) blocked.push({ x: 0, z: 0.34 * half, w: 6, d: 6 });
   else for (const sign of [-1, 1]) blocked.push({ x: sign * sx, z: sz, w: 6, d: 6 });
   const result: Site[] = [];
@@ -193,6 +210,12 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     const gap = site.asset && AUTHORED_STRUCTURE_PROFILES[site.asset.id] ? 2 : 0.65;
     const fieldBuilding = site.asset && FIELD_BUILDINGS.has(site.asset.id);
     for (const candidate of batch) {
+      if (organic && organic.bridges.some(b => overlaps(candidate, { ...b, w: 4, d: 13 }))) return false;
+      if (organic && organic.wet) {
+        for (const dx of [-candidate.w, 0, candidate.w]) for (const dz of [-candidate.d, 0, candidate.d]) {
+          if ((sampleMapTerrainHeight(organic.terrain, candidate.x + dx, candidate.z + dz) ?? -1) < 0) return false;
+        }
+      }
       if (Math.abs(candidate.x) + candidate.w > half * (fieldBuilding ? 0.62 : 0.53) ||
           Math.abs(candidate.z) + candidate.d > half * (candidate.marker ? 0.96 : fieldBuilding ? 0.42 : 0.45) ||
           blocked.some(b => overlaps(candidate, b)) || result.some(b => overlaps(candidate, b, gap))) return false;
@@ -209,15 +232,27 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
   // Resupply off the travel lanes, outside the capture circle. Both teams
   // have a medical and an ammunition stop even in low-density games.
   for (const [marker, z] of [["ammo-crate", -sz], ["medical-crate", -0.24 * half - 5]] as const) {
-    const across = settings.river && marker === "ammo-crate";
+    const across = !organic && settings.river && marker === "ammo-crate";
     if (!place({ marker, x: across ? -half * 0.28 : -sx + 7, z: across ? -half * 0.91 : z, yaw: 0, w: 1.5, d: 1.5 }, true)) {
-      throw new Error("No safe location for " + marker);
+      let placed = false;
+      if (organic) for (let i = 0; i < 160 && !placed; i++) {
+        const road = routes[Math.floor(random() * routes.length)];
+        if (Math.abs(road.z) > half * 0.39) continue;
+        placed = place({ marker, x: -Math.abs(road.x), z: road.z + (i % 2 ? 6 : -6), yaw: 0, w: 1.5, d: 1.5 }, true);
+      }
+      if (!placed) throw new Error("No safe location for " + marker);
     }
   }
   const outpost = base ? (buildings.find(b => b.id === "relay-outpost") ?? buildings.find(b => b.id === "field-outpost")) : undefined;
   if (!training && outpost) {
     // Screen the direct spawn-to-spawn sightline, leaving two exits.
-    if (!place(structure(outpost, -sx + 11, sz, 0), true)) throw new Error("Spawn screen has insufficient clearance.");
+    let placed = place(structure(outpost, -sx + 11, sz, 0), true);
+    if (organic) for (let i = 0; i < 96 && !placed; i++) {
+      const angle = i * 2.4;
+      const radius = 11 + i / 12;
+      placed = place(structure(outpost, -sx + radius * Math.cos(angle), sz + radius * Math.sin(angle), 0), true);
+    }
+    if (!placed) throw new Error("Spawn screen has insufficient clearance.");
   }
 
   // Give the largest prefabs first choice of the lots. The remaining density
@@ -231,10 +266,20 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     let placed = false;
     for (let attempt = 0; attempt < 500 && !placed; attempt++) {
       const side = balanced || random() < 0.5 ? -1 : 1;
-      const x = side * half * (0.08 + random() * 0.54);
-      const z = half * (random() * 0.84 - 0.42);
+      const road = organic && attempt < 160 ? routes[Math.floor(random() * routes.length)] : undefined;
+      const x = road ? side * Math.abs(road.x) : side * half * (0.08 + random() * 0.54);
+      const z = road ? road.z + (attempt % 2 ? 1 : -1) * (8 + random()*7) : half * (random() * 0.84 - 0.42);
       const yaw = Math.floor(random() * 4) * Math.PI / 2;
       placed = place(structure(asset, x, z, yaw), base || balanced);
+    }
+    // A narrow frontage between two curves can be missed by random attempts.
+    if (!placed && organic) {
+      for (let x = 4; x < half * 0.62 && !placed; x++) {
+        for (let z = -Math.floor(half * 0.42); z <= half * 0.42 && !placed; z++) {
+          placed = place(structure(asset, -x, z, 0), base || balanced) ||
+            place(structure(asset, -x, z, Math.PI / 2), base || balanced);
+        }
+      }
     }
     if (!placed) throw new Error("No clear building lot for " + asset.name + ". Increase map size.");
   }
@@ -255,6 +300,11 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     } else if (style === "military" && block < 24) {
       x = half * (0.26 + random() * 0.08);
       z = half * (block % 2 ? -0.12 : 0.36);
+    }
+    if (organic) {
+      const frontage = routes[Math.floor(random() * routes.length)];
+      x = Math.abs(frontage.x);
+      z = frontage.z + (block % 2 ? -1 : 1) * (7 + random() * 6);
     }
     const yaw = row < 0 ? Math.PI : 0;
     for (let lot = 0; lot < 3 && result.length - 4 < goal; lot++) {
@@ -307,6 +357,11 @@ export function planSites(settings: ProceduralMapSettings, half: number, random:
     let x = sign * (i < 2 ? 8 + random() * 2 : 6 + random() * (sx - 10));
     const lane = [0, -1, 1][i % 3];
     let z = laneZ(half, recipe, lane, x) + (i % 2 ? -1 : 1) * (3.6 + random() * 1.4);
+    if (organic) {
+      const edge = routes[Math.floor(random() * routes.length)];
+      x = sign * Math.abs(edge.x);
+      z = edge.z + (i % 2 ? 1 : -1) * (edge.d + 1 + random() * 2);
+    }
     const nearBuilding = style !== "classic" && i % 3 === 2 && clusters.length > 0;
     if (nearBuilding) {
       const anchor = clusters[Math.floor(random() * clusters.length)];
@@ -331,8 +386,16 @@ export function verifyStreets(map: CustomMapData, half: number): void {
   const roads = streets(half, map.generation);
   const occupied: Box[] = [];
   const obstacles: Box[] = [];
-  const river = map.generation?.settings.river;
+  const plan = map.generation?.settings.organic ? geography(half, map.generation, hashSeed(map.generation.seed)) : undefined;
+  const river = !plan && map.generation?.settings.river;
   const bridges = map.objects.filter(object => object.assetId === BRIDGE_ASSET);
+  if (plan && (bridges.length !== plan.bridges.length || plan.bridges.some(({x,z}) =>
+    !bridges.some(b => b.position[0] === x && b.position[2] === z && b.position[1] === 0 &&
+      b.rotation.every(v => v === 0) && b.scale.every(v => v === 1)) ||
+    !map.terrain || (sampleMapTerrainHeight(map.terrain,x,z) ?? 0) > -3.8 ||
+    [-12,12].some(dz => Math.abs(sampleMapTerrainHeight(map.terrain!,x,z+dz) ?? Infinity) > 0.01)))) {
+    throw new Error("Missing bridge or damaged bank at a required crossing.");
+  }
   if (river && (bridges.length !== 2 || ![-1, 1].every(side => bridges.some(bridge =>
     bridge.position[0] === side * bridgeOffset(half) && bridge.position[1] === 0 &&
     bridge.position[2] === riverCenter(half) && bridge.rotation.every(v => v === 0) &&
@@ -340,14 +403,14 @@ export function verifyStreets(map: CustomMapData, half: number): void {
   for (const object of map.objects) {
     if (object.kind === "group") continue;
     const [x, , z] = object.position;
-    if (river && object.assetId === BRIDGE_ASSET) continue;
+    if ((river || plan) && object.assetId === BRIDGE_ASSET) continue;
     const spawn = object.markerType === "spawn-point";
     const objective = object.markerType === "objective";
     const radius = spawn || objective ? 6 : 1.5;
     const box = { x, z, ...(object.assetId ? footprint(object.assetId, object.rotation[1]) : { w: radius, d: radius }) };
     if (occupied.some(other => overlaps(box, other)) ||
         Math.abs(x) + box.w >= half || Math.abs(z) + box.d >= half ||
-        (!spawn && !objective && roads.some(road => overlaps(road, box)))) {
+        (!spawn && !objective && !(plan && object.kind === "marker") && roads.some(road => overlaps(road, box)))) {
       throw new Error("Generated placement obstructs another site or street: " + object.id);
     }
     // Check the whole lot and a walkable apron around every building,
@@ -377,6 +440,7 @@ export function verifyStreets(map: CustomMapData, half: number): void {
         const x = road.x + (horizontal ? along : offset);
         const z = road.z + (horizontal ? offset : along);
         const height = map.terrain && sampleMapTerrainHeight(map.terrain, x, z);
+        if (plan?.bridges.some(b => Math.abs(x-b.x) <= 3 && Math.abs(z-b.z) < 12)) continue;
         if (river && Math.abs(z - riverCenter(half)) < 12) {
           if (Math.abs(Math.abs(x) - bridgeOffset(half)) <= 2.5 + 1e-6) continue;
           if (Math.abs(x) <= 2.5 && height !== undefined && height >= -2.25) continue;
@@ -384,7 +448,7 @@ export function verifyStreets(map: CustomMapData, half: number): void {
         const water = findWaterBodyAtPoint(map.waterBodies ?? [], x, z);
         if (water && water.surfaceY >= 0) throw new Error("Flooded street. Try another seed.");
         if (map.terrain && height !== 0) {
-          throw new Error("Generated street lost its level approach. Try another seed.");
+          throw new Error("Generated street lost its level approach at " + [x,z,height].join(", "));
         }
       }
     }
@@ -395,19 +459,22 @@ export function verifyStreets(map: CustomMapData, half: number): void {
 // Flood the main settlement on a metre grid. The river crossings and the
 // remote resupply road have separate deck and approach checks above.
 function verifyAccess(map: CustomMapData, half: number, obstacles: Box[]): void {
-  const radius = Math.ceil(half * 0.7);
+  const radius = Math.ceil(half * (map.generation?.settings.organic ? 0.93 : 0.7));
   const width = 2 * radius + 1;
   const index = (x: number, z: number) => (z + radius) * width + x + radius;
   const levels = new Float32Array(width * width).fill(NaN);
   const seen = new Uint8Array(levels.length);
   const queue = new Int32Array(levels.length);
-  const maxZ = Math.floor(half * 0.49);
+  const organic = map.generation?.settings.organic;
+  const maxZ = Math.floor(half * (organic ? 0.91 : 0.49));
+  const decks = map.objects.filter(o => o.assetId === BRIDGE_ASSET);
   for (let z = -maxZ; z <= maxZ; z++) {
     for (let x = 1 - radius; x < radius; x++) {
       const height = map.terrain ? sampleMapTerrainHeight(map.terrain, x, z) : 0;
       if (height === undefined) continue;
       const water = findWaterBodyAtPoint(map.waterBodies ?? [], x, z);
-      if (!water || height > water.surfaceY) levels[index(x, z)] = height;
+      if (organic && decks.some(b => Math.abs(b.position[0]-x) <= 2 && Math.abs(b.position[2]-z) <= 12)) levels[index(x,z)] = 0;
+      else if (!water || height > water.surfaceY) levels[index(x, z)] = height;
     }
   }
   for (const box of obstacles) {
@@ -432,9 +499,12 @@ function verifyAccess(map: CustomMapData, half: number, obstacles: Box[]): void 
       }
     }
   }
+  if (organic) for (const deck of decks) {
+    if (!seen[index(Math.round(deck.position[0]), Math.round(deck.position[2]))]) throw new Error("Unreachable bridge.");
+  }
   for (const object of map.objects) {
     const [x, , z] = object.position;
-    if (object.markerType === "spawn-point" || object.markerType === "objective") {
+    if ((organic && object.kind === "marker") || object.markerType === "spawn-point" || object.markerType === "objective") {
       if (!seen[index(Math.round(x), Math.round(z))]) throw new Error("Unreachable " + object.markerType + ": " + object.id);
     } else if (object.assetId && object.assetId !== BRIDGE_ASSET && AUTHORED_STRUCTURE_PROFILES[object.assetId]) {
       const { w, d } = footprint(object.assetId, object.rotation[1]);

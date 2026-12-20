@@ -365,6 +365,8 @@ def main():
     bpy.ops.export_scene.gltf(
         filepath=GLB_PATH,
         export_format="GLB",
+        export_vertex_color="NAME", export_vertex_color_name="Color",
+        export_all_vertex_colors=False,
         use_selection=True,
         export_apply=True,
         export_yup=True,

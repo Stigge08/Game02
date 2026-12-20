@@ -315,11 +315,11 @@ export class MapEditor {
             '<label>BUILDING DENSITY<select name="buildingDensity"><option value="none">None</option><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
             '<label data-team-building-field>TEAM BUILDINGS · BASE DESTRUCTION<select name="teamBuildingCount"><option value="1">1 per team</option><option value="2" selected>2 per team</option><option value="3">3 per team</option><option value="4">4 per team</option><option value="5">5 per team</option></select></label>' +
             '<label>COVER DENSITY<select name="coverDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
-            '<label>LAYOUT<select name="settlement"><option value="auto">Auto (by seed)</option><option value="village">Village</option><option value="urban">Urban</option><option value="military">Military compound</option><option value="classic">Classic grid</option></select></label>' +
+            '<label>LAYOUT<select name="settlement"><option value="auto">Auto (by seed)</option><option value="village">Village</option><option value="urban">Urban</option><option value="military">Military compound</option><option value="classic">Classic grid (legacy)</option></select></label>' +
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
             '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
             '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="rolling">Rolling</option><option value="hilly">Hilly</option><option value="mountainous">Mountainous</option></select></label>' +
-            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="river">River with bridges and ford</option><option value="pair">Island + smaller island</option><option value="single">Single island</option></select></label>' +
+            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="river">River network</option><option value="pair">Archipelago</option><option value="single">Single island</option></select></label>' +
           biomeSelect + '</div>' + advancedTerrain +
           '<p data-generator-status role="status">Generate uses the seed shown. Each time you open this dialog you get a new seed.</p>' +
           '<footer><button type="button" data-regenerate>Regenerate with new seed</button><button type="button" data-reuse-seed hidden>Reuse previous seed</button><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
@@ -2309,6 +2309,7 @@ export class MapEditor {
       buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
       ...(value("mode") === "base-destruction" ? { teamBuildingCount: Number(value("teamBuildingCount")) } : {}),
       coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
+      organic: value("settlement") !== "classic",
       ...(value("settlement") === "classic" ? {} : { settlement: value("settlement") as ProceduralMapSettings["settlement"] }),
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
       includeLake: water === "lake",

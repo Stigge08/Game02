@@ -85,7 +85,18 @@ Generate Map provides Flat, Rolling, Hilly and Mountainous terrain. Water is now
 
 The optional version 1 generation record inside the version 7 map stores the normalized seed and original settings. Older documents without this record still load. Generate Map restores the settings and offers a fresh editable seed each time. Choose **Reuse previous seed** to restore the saved seed. Generating with the original settings and seed rebuilds the original layout and discards manual changes after the existing unsaved-changes check.
 
-## Island layouts — 2026-12-19
+## Organic geography
+
+New Auto, Village, Urban and Military recipes set `organic: true`. Classic grid and older recipes without the flag keep the earlier layout algorithm. Opening a saved map retains its exported terrain and objects. Generating again from the editor uses the currently selected layout.
+
+- A common seeded heightfield drives route costs, valley tracing, building placement and terrain painting. Road controls relax toward low ground and away from water and steep slopes. Cubic interpolation creates variable-width approaches, optional loops, spurs and service trails. Buildings try sites along the network before searching other dry lots.
+- **River network** cuts one or two channels with varying headwaters, widths and tributaries. The generator compares shared and independent approaches, scores crossings near settlement hubs and reserves banks for 24 m Field Bridges. Far-bank trails lead to ammunition stops. Small tributaries can remain uncrossed. The riverbed deepens downstream. The existing water system uses a level surface and does not simulate currents.
+- **Archipelago** combines warped coastlines, scattered landmasses, inlets and optional cuts with bridges. The main gameplay area stays connected. Outlying islands without objectives may require swimming. **Single island** omits the satellite landmasses and channels. **Lake** creates a lake and a separate pond catchment.
+- Terrain grading preserves deck clearance. A metre-grid access check includes crossings, supplies, spawns, objectives and building approaches. It approximates walkability. Manually check sightlines, bridge clearance, travel times, coastlines and bot navigation after import.
+
+The following dated layout notes describe earlier recipes.
+
+## Legacy island layouts — 2026-12-19
 
 Choose **Generate Map → Water → Island + smaller island** for a main island and an unoccupied islet across a swimming channel. **Single island** leaves the islet out. Both work with each terrain style and preserve the original object layout. The seed sets the outline, wind and which end of the team centreline gets the islet. The existing polygon lake renderer covers the map bounds, with the heightfield defining both shores. Water ends at the playable boundary. These layouts are alternatives to the inland lake. The optional islands setting is saved in generation metadata.
 
@@ -97,7 +108,7 @@ Choose **Generate Map → Water → Island + smaller island** for a main island 
 - Place ammo and medical supplies off the routes on both sides. Stagger wooden barrel groups on lane edges, with explosives further from spawn. Verify foundations and routes before accepting the map through the Deploy eligibility and runtime conversion checks.
 - Layout changes alter regeneration of older seeds. Opening an existing saved map retains its authored objects. Verify sightlines, travel times, moving cover, bot path choices and performance in game.
 
-## Settlement layouts and road paint
+## Legacy settlement layouts and road paint
 
 Choose **Generate Map → Layout**. Auto selects a style deterministically from the seed. Pick a specific style to keep it while rolling seeds. The map name and generation status display the resolved style. Classic Grid retains the old placement algorithm for recipes that omit settlement.
 
@@ -111,7 +122,7 @@ Road paint uses ordinary terrain blend weights, even on flat ground. Road edges 
 
 For visual verification, hold the seed constant and compare the three layouts from above. Save and reopen each map and import it in Deploy. Check intersections, visibility from both spawns, foliage on road shoulders, and performance on the M1.
 
-## River crossings
+## Legacy river crossings
 
 Choose **Generate Map → Water → River with bridges and ford**. This option works with all settlement layouts and terrain styles. It occupies the negative-Z flank and replaces the lake or coastal water option. The saved recipe stores `river: true`.
 
