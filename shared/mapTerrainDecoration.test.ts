@@ -57,3 +57,17 @@ describe("deterministic terrain decoration layout", () => {
     expect(instances.some((item) => item.kind === "grass" || item.kind === "bush")).toBe(false);
   });
 });
+
+it("creates repeatable biome forests with dry ground, clearings and no desert trees", () => {
+  const appearance = { biome: "alpine", variation: 50, beach: "auto", seed: 70 } as const;
+  const land = { ...paintedTerrain("grass"), appearance };
+  const trees = generateMapTerrainDecorations(land).filter(i => i.kind === "pine");
+  expect(trees.length).toBeGreaterThan(0);
+  expect(trees).toEqual(generateMapTerrainDecorations(land).filter(i => i.kind === "pine"));
+  expect(generateMapTerrainDecorations({ ...land, appearance: { ...appearance, biome: "jungle" } })
+    .some(i => i.kind === "broadleaf")).toBe(true);
+  expect(generateMapTerrainDecorations({ ...land, appearance: { ...appearance, biome: "desert" } })
+    .some(i => i.kind === "broadleaf" || i.kind === "pine")).toBe(false);
+  expect(generateMapTerrainDecorations(land, [], [{ id: "lake", kind: "lake", surfaceY: 2, waves: [],
+    polygon: [[-40,-40],[40,-40],[40,40],[-40,40]] }])).toHaveLength(0);
+});

@@ -59,6 +59,8 @@ export class PoseTrack {
         ? before.pose.crouching ?? false
         : after.pose.crouching ?? false,
       aiming: t < 0.5 ? before.pose.aiming ?? false : after.pose.aiming ?? false,
+      ...((t < 0.5 ? before : after).pose.climbing ? { climbing: true } : {}),
+      ...((t < 0.5 ? before : after).pose.reloadDuration ? { reloadDuration: (t < 0.5 ? before : after).pose.reloadDuration } : {}),
       equippedWeapon: t < 0.5 ? before.pose.equippedWeapon ?? 0 : after.pose.equippedWeapon ?? 0,
       ...(before.pose.grounded === undefined && after.pose.grounded === undefined
         ? {}

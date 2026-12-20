@@ -1,3 +1,4 @@
+import { invalidateBlockers } from "./hitscan.js";
 import type { Aabb } from "../../shared/arena.js";
 import { buildRuntimeMapWorld, type RuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
 import type { RuntimeMapDefinition } from "../../shared/runtimeMap.js";
@@ -51,15 +52,16 @@ export async function createRuntimeMapPhysics(
   const supplyBounds = world.supplies.map(runtimeMapSupplyBounds);
   const supplyStations = world.supplies.map((supply, index) => runtimeMapSupplyStation(supply, supplyBounds[index]));
   const shotBlockers = [...staticColliders, ...supplyBounds, ...world.brickColliders];
+  invalidateBlockers(shotBlockers);
   const groundColliders = definition.terrain ? [] : runtimeMapGroundColliders(definition.bounds);
   const physicsArena = [...staticColliders, ...supplyBounds, ...groundColliders];
   const boxes = await BoxSim.create(shotBlockers, physicsArena, world.brickColliders,
     [...runtimeBarrels, ...(includeTrainingProps && definition.mode === "training-range" ? TRAINING_BARRELS : [])],
-    definition.terrain ? { terrain: definition.terrain } : {});
+    definition.terrain ? { terrain: definition.terrain } : {}, world.bricks.length > 256 ? world : undefined);
   const teamTotal = { 1: world.teamBrickIds[1].length, 2: world.teamBrickIds[2].length };
   const teamRemaining = { ...teamTotal };
   const refreshSupplyBlockers = () => {
-    if (supplyBounds.length === 0) return [];
+    invalidateBlockers(shotBlockers);
     const collapsed = runtimeMapCollapsedTeams(world);
     const active = supplyBounds.filter((_, index) => {
       const standing = runtimeMapSupplyStanding(world, world.supplies[index], collapsed);
@@ -79,7 +81,8 @@ export async function createRuntimeMapPhysics(
       }
       boxes.setBrickIntact(change.index, change.value > 0);
     }
-    if (changes.length && supplyBounds.length) refreshSupplyBlockers();
+    boxes.flushStructuralChanges();
+    if (changes.some(change => change.value <= 0)) refreshSupplyBlockers();
     return [...changes];
   };
   return {
@@ -94,7 +97,8 @@ export async function createRuntimeMapPhysics(
     reset: () => {
       const changes = world.integrity.restore([]);
       for (const change of changes) boxes.setBrickIntact(change.index, true);
-      if (supplyBounds.length) refreshSupplyBlockers();
+      boxes.flushStructuralChanges();
+      refreshSupplyBlockers();
       teamRemaining[1] = teamTotal[1];
       teamRemaining[2] = teamTotal[2];
       for (const { id, position, size } of runtimeBarrels) {

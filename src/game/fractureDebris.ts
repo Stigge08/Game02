@@ -218,6 +218,7 @@ export class FractureDebris implements FractureDebrisPort {
     }
     for (const piece of this.pieces.values()) {
       piece.age += delta;
+      if (piece.body.isSleeping()) { piece.impactSpeed = 0; continue; }
       if (piece.parts.length < 2) continue;
       const { x, y, z } = piece.body.linvel();
       const spin = piece.body.angvel();
@@ -303,7 +304,9 @@ export class FractureDebris implements FractureDebrisPort {
   private spawnBody(position: Vector, parts: readonly PiecePart[], linvel: Vector, angvel: Vector, shatterable: boolean,
     islandSource?: number): FracturePiece {
     while (this.pieces.size >= MAX_FRACTURE_PIECES) {
-      const oldest = this.pieces.keys().next().value;
+      // Reclaim settled fragments before interrupting an active collapse.
+      const oldest = [...this.pieces.values()].find(piece => piece.body.isSleeping())?.id ??
+        this.pieces.keys().next().value;
       if (oldest === undefined) break;
       this.remove(oldest);
     }

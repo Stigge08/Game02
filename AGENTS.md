@@ -46,7 +46,8 @@ This file is the required entry point for every AI-assisted change.
 - **Verify at the cheapest sufficient level** (defined in [documentation/DEVELOPMENT_GUIDELINES.md](documentation/DEVELOPMENT_GUIDELINES.md#4-test)):
   - **Routine** (every code change): focused tests for the changed code, `npm run check`, `npm run build`. Documentation-only changes need no commands.
   - **Branch** (once, when a feature branch is finished and before it merges): add the full `npm test`.
-  - **Milestone** (a roadmap exit gate is reached, or the owner asks): add browser and two-client smoke tests and relevant benchmarks.
+  - **Milestone** (a roadmap exit gate is reached, or the owner asks): add browser and two-client smoke tests. Benchmarks follow the separate rule below.
+  - **Benchmarks** — CI runs automatically only when a new pull request targeting `main` opens. Otherwise run benchmarks only on demand with explicit owner approval for that run. Branch or milestone approval alone does not authorize benchmarking.
 
   Do not run the full suite, browser, two-client or benchmark checks outside their level unless asked. Report which level ran and what was skipped.
 

@@ -2,10 +2,23 @@ name: Performance Benchmark
 
 on:
   pull_request:
-  push:
     branches: [main]
+    types: [opened]
   workflow_dispatch:
     inputs:
+      camera:
+        description: Camera route
+        type: choice
+        options: [ground, orbit]
+        default: ground
+      full:
+        description: Run all six progressive stages (diagnostics take precedence)
+        type: boolean
+        default: false
+      diagnostic:
+        description: Run independent sweeps and paired controls
+        type: boolean
+        default: false
       max_bots:
         description: Maximum bots (5–50)
         type: number
@@ -15,9 +28,9 @@ on:
         type: number
         default: 50
       seconds:
-        description: Seconds per stage (2–120)
-        type: number
-        default: 30
+        description: Override seconds per stage (2–120, blank for schedule defaults)
+        type: string
+        required: false
       seed:
         description: Fixture seed
         type: number
@@ -36,6 +49,8 @@ concurrency:
 
 jobs:
   benchmark:
+    # Only the initial PR run is automatic. Owner dispatch or rerun constitutes approval.
+    if: (github.event_name == 'pull_request' && github.run_attempt == 1) || github.triggering_actor == github.repository_owner
     # Playwright 1.58.2 supports Ubuntu 24.04 for Chromium dependency installation.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -50,9 +65,12 @@ jobs:
       - name: Progressive performance playtest
         timeout-minutes: 20
         env:
+          BENCHMARK_CAMERA: ${{ inputs.camera || 'ground' }}
+          BENCHMARK_FULL: ${{ inputs.full && '1' || '0' }}
+          BENCHMARK_DIAGNOSTIC: ${{ inputs.diagnostic && '1' || '0' }}
           BENCHMARK_MAX_BOTS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.max_bots) || '50' }}
           BENCHMARK_MAX_BUILDINGS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.max_buildings) || '50' }}
-          BENCHMARK_SECONDS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.seconds) || '30' }}
+          BENCHMARK_SECONDS: ${{ inputs.seconds || '' }}
           BENCHMARK_SEED: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.seed) || '12345' }}
           BENCHMARK_DESTRUCTION: ${{ github.event_name == 'workflow_dispatch' && inputs.destruction == false && '0' || '1' }}
         run: npm run benchmark
@@ -61,6 +79,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: performance-benchmark
-          path: benchmark-results/report.json
+          path: benchmark-results/**/report.json
           if-no-files-found: warn
           retention-days: 14

@@ -85,7 +85,18 @@ Generate Map provides Flat, Rolling, Hilly and Mountainous terrain. Water is now
 
 The optional version 1 generation record inside the version 7 map stores the normalized seed and original settings. Older documents without this record still load. Generate Map restores the settings and offers a fresh editable seed each time. Choose **Reuse previous seed** to restore the saved seed. Generating with the original settings and seed rebuilds the original layout and discards manual changes after the existing unsaved-changes check.
 
-## Island layouts — 2026-12-19
+## Organic geography
+
+New Auto, Village, Urban and Military recipes set `organic: true`. Classic grid and older recipes without the flag keep the earlier layout algorithm. Opening a saved map retains its exported terrain and objects. Generating again from the editor uses the currently selected layout.
+
+- A common seeded heightfield drives route costs, valley tracing, building placement and terrain painting. Road controls relax toward low ground and away from water and steep slopes. Cubic interpolation creates variable-width approaches, optional loops, spurs and service trails. Buildings try sites along the network before searching other dry lots.
+- **River network** cuts one or two channels with varying headwaters, widths and tributaries. The generator compares shared and independent approaches, scores crossings near settlement hubs and reserves banks for 24 m Field Bridges. Far-bank trails lead to ammunition stops. Small tributaries can remain uncrossed. The riverbed deepens downstream. The existing water system uses a level surface and does not simulate currents.
+- **Archipelago** combines warped coastlines, scattered landmasses, inlets and optional cuts with bridges. The main gameplay area stays connected. Outlying islands without objectives may require swimming. **Single island** omits the satellite landmasses and channels. **Lake** creates a lake and a separate pond catchment.
+- Terrain grading preserves deck clearance. A metre-grid access check includes crossings, supplies, spawns, objectives and building approaches. It approximates walkability. Manually check sightlines, bridge clearance, travel times, coastlines and bot navigation after import.
+
+The following dated layout notes describe earlier recipes.
+
+## Legacy island layouts — 2026-12-19
 
 Choose **Generate Map → Water → Island + smaller island** for a main island and an unoccupied islet across a swimming channel. **Single island** leaves the islet out. Both work with each terrain style and preserve the original object layout. The seed sets the outline, wind and which end of the team centreline gets the islet. The existing polygon lake renderer covers the map bounds, with the heightfield defining both shores. Water ends at the playable boundary. These layouts are alternatives to the inland lake. The optional islands setting is saved in generation metadata.
 
@@ -97,7 +108,7 @@ Choose **Generate Map → Water → Island + smaller island** for a main island 
 - Place ammo and medical supplies off the routes on both sides. Stagger wooden barrel groups on lane edges, with explosives further from spawn. Verify foundations and routes before accepting the map through the Deploy eligibility and runtime conversion checks.
 - Layout changes alter regeneration of older seeds. Opening an existing saved map retains its authored objects. Verify sightlines, travel times, moving cover, bot path choices and performance in game.
 
-## Settlement layouts and road paint
+## Legacy settlement layouts and road paint
 
 Choose **Generate Map → Layout**. Auto selects a style deterministically from the seed. Pick a specific style to keep it while rolling seeds. The map name and generation status display the resolved style. Classic Grid retains the old placement algorithm for recipes that omit settlement.
 
@@ -111,7 +122,7 @@ Road paint uses ordinary terrain blend weights, even on flat ground. Road edges 
 
 For visual verification, hold the seed constant and compare the three layouts from above. Save and reopen each map and import it in Deploy. Check intersections, visibility from both spawns, foliage on road shoulders, and performance on the M1.
 
-## River crossings
+## Legacy river crossings
 
 Choose **Generate Map → Water → River with bridges and ford**. This option works with all settlement layouts and terrain styles. It occupies the negative-Z flank and replaces the lake or coastal water option. The saved recipe stores `river: true`.
 
@@ -124,3 +135,29 @@ To playtest, save and reopen the map, then import it in Deploy. Walk both sides 
 **Generate Map** places Signal HQ, Relay Outpost, Orchard Farmhouse, Garrison Barracks and Courtyard House when the prefabs are available in the editor. Balanced layouts place one mirrored pair of each. Semi-random and fully random layouts place one of each. These placements set a minimum building count even at Low density. The generator uses the remaining density budget for ordinary lots.
 
 The seed controls each placement. Larger buildings get first choice of the lots, including space beyond the spawn streets. The generator projects the authored structural components onto the ground to check roads, spawns, other buildings and terrain foundations. Previously saved maps retain their authored objects. Regenerating an older seed uses the new placement rules.
+
+## Terrain, access and regeneration implementation
+
+The generator plans lots before shaping relief. It levels each rotated building footprint with a two-metre apron and grades the surrounding terrain. After water carving it samples the lot and a one-metre perimeter for uneven or flooded ground. A one-metre grid checks that spawns, objectives and at least one exterior approach per building connect to the centre. Streets and river crossings have separate checks. This approximation cannot establish doorway clearance or bot navigation.
+
+Editable material weights blend grass and seeded soil patches with rock on slopes and sand at water boundaries. Road coverage takes priority. Dry flat classic maps still omit terrain. Existing exports retain their stored heights and paint.
+
+Generate uses the displayed seed. Regenerate with new seed uses the current controls. Each successful replacement is one history step, including map identity, recipe, bounds, terrain, water and placed objects. Opening a file still resets history. Check undo and redo with unsaved edits, inspect entrances and shoreline transitions, and test exported maps in Deploy before acceptance.
+
+## Biome painting
+
+Choose a biome independently of relief and water. Random resolves from the seed. Try Alpine with Mountainous relief for snowy peaks or Tropical with an island and Wide beaches. In Advanced terrain, blank percentages use preset values. Snowline is relative to the generated peak, with 0 for snowfields and 100 for no snow. Climate variation changes patch distribution, while material variation controls broad colour shifts. Disabling automatic painting skips both road and natural paint.
+
+The generator retains five editable surface channels. Each of eight biomes supplies five colour targets, with four optional shoreline overrides. Pebbles blend sand and rock. The renderer reuses the existing Poly Haven detail textures and packs shade and shoreline information into spare blend texture channels. The 44 colour variants share the five source sets. Run `npm run terrain:materials:download -- --verify` to check local PNG signatures and dimensions against the expected 2K format without downloading.
+
+Generation settings retain the recipe. Saved terrain retains the resolved appearance, optional shore mask and weight bytes. Opening older maps without appearance uses the original rendering. Regenerating from the dialog applies the selected biome. Changing water or sculpting after generation does not recalculate shoreline paint. Check colour balance at ground level, beach transitions, peak coverage and map switching in the editor and Deploy.
+
+## Editing materials and vegetation
+
+In Terrain → Material browser, choose a thumbnail to activate the brush. Brush opacity scales strength. Sample surface selects the strongest interpolated channel at the clicked position. Whole-map shades changes one family's colour across the map. The original seed and generation recipe stay available for regeneration.
+
+Repaint circle uses the current biome and brush radius. Repaint entire terrain applies the selected biome, resets shade overrides and preserves the terrain heights. Both operations record one undo step. Preserve manual weights skips samples touched by the material brush. Uncheck it to replace their weights and clear protection in the repainted area. Protection applies to channel weights, so a change to the whole palette still affects colour. Older exports lack brush history and cannot infer protection.
+
+Biome maps use deterministic clearings and groves. Alpine areas use pines and warmer forests use broadleaf trees. The generator excludes submerged sites, steep ground, snow and authored object buffers. Desert and Arctic maps have no forests. Trees, rocks, shrubs and grass are visual decoration without collision or damage. The same renderer handles official and imported terrain.
+
+Settings → Gameplay → Terrain detail controls grass distance (32, 62 or 110 m) and the rock and shrub range (1.8 times that distance). Performance disables decoration shadow casting. Trees keep their full placement across presets. The preference is local to the browser. The editor and gameplay refresh small detail batches after four metres of camera travel or a quality change.

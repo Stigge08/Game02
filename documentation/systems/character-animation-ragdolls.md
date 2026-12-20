@@ -1,8 +1,95 @@
 # Character Animation and Ragdolls
 
+## Field soldier gameplay presentation
+
+Human players retain the initial step for 100 ms, then ease into sustained cadence by 280 ms. The visual limits are 2.4 cycles per second for forward sprinting, 2.15 for normal forward travel, 1.75 backward and 1.65 sideways. Each cycle includes both boots. The controller extends the stride and shortens the contact window to keep the supporting leg within reach. Bots, crouching and gameplay movement speeds retain their previous timing.
+
+### Team and class equipment
+
+Settings → Tools → Character Rig → Focus offers Class and Team controls after selecting a field soldier clip. Gameplay uses the existing team tint, class loadout and helmet state for local and replicated soldiers on either map source. Equipment shares the base skeleton through locomotion, ladder use, downing and death. It has no additional colliders, damage effects or movement costs.
+
+| Class | Visual identifiers |
+| --- | --- |
+| [Assault](../../art/characters/field-soldier/assault.png) | Extra magazine pouches and tan helmet tab |
+| [Medic](../../art/characters/field-soldier/medic.png) | Compact medical pack, teal cross and trauma pouches |
+| [Support](../../art/characters/field-soldier/support.png) | Heavy shoulder protection, two ammunition cases and linked ammunition |
+| [Engineer](../../art/characters/field-soldier/engineer.png) | Tool belt and orange identification tabs |
+| [Recon](../../art/characters/field-soldier/recon.png) | Low-profile vest, scarf and rangefinder pouch |
+
+Only Medic and Support carry packs. Each kit combines with the matching helmet and carrier geometry once per detail level. Recon replaces the standard carrier. The additional gear uses the same authored mesh at all distances. Inspect clipping and the cost of the new gear in the visual and performance pass.
+
+### Movement and physics
+
+The forward walk rolls from heel contact through weight acceptance to toe-off. Its 0.705 m stance covers half a cycle. Keep the ankle pivot offsets in the runtime aligned with the Blender walk when editing it. The armed torso counters pelvic rotation while the weapon follows the aim direction. Normal bot travel uses the brisk walk, with a transition to running above 3.85 m/s and back below 3.42 m/s.
+
+Ground movement shares one stride phase across walking, running, sprinting, backpedalling, strafing and crouch travel. Distance travelled advances the cycle using the Blender stance lengths, capped at 3.25 cycles per second. Smoothed speed and separate entry and exit thresholds select the gait. During stance each boot follows its support-local contact, with release on swing, large turns or excessive reach. In-place previews use supplied velocity and skip world-space planting.
+
+The client loads the motion GLB once per gameplay rig system. Third-person players, remote players, bots and training targets use independent skeletons and mixers. First-person weapon views stay separate. The procedural rig remains available while loading or if loading fails.
+
+Living Blender soldiers use 15 pose-aligned hit regions. Confirmed hits query reusable shapes outside the physics world and layer directional reactions onto locomotion for 0.34 seconds. These regions do not respond to passive physics contacts. Gameplay movement collision and server damage rules remain unchanged. Knockdown or death creates the connected Rapier rig on demand. Returning to living animation releases it.
+
+The handoff converts each of the 15 bone orientations from Blender bind space to body space and places the bodies from the shared joint anchors. Existing bounded velocities and impact impulses carry through the switch to dynamics. The visible skeleton follows interpolated body rotations and pelvis displacement while downed or dead. Nearby revivals blend back over the configured recovery interval. Teleports bypass the blend. The skin and colliders have different limb lengths, so contact accuracy needs visual review.
+
+Settings → Gameplay → Soldier detail adjusts distance thresholds. Balanced uses full detail through 20 m, medium through 52 m and low beyond that. Performance multiplies distance by 1.65 and High by 0.65. Medium and low sample living animation at up to 30 and 15 Hz respectively while updating root positions each frame. Off-camera living actors sample at up to 5 Hz. Reactions, physical falls and recovery bypass animation throttling. Actors share proxy geometry and the library identifies constant animation tracks once. The three body sections share one skeleton per actor. Geometry, clips and gear material are shared across actors. Eligible remote weapons use the existing instance batches.
+
+The lower body follows accepted feet positions, facing and velocity. Separate upper-body tracks blend combat poses over locomotion. Both map sources use existing ground probes for ankle placement and slope alignment. Climbers face the ladder and advance their cycle by vertical displacement. The server supplies mounted state and active reload duration. Neither field grants the client movement or firing authority.
+
+The right palm carries the held model and its muzzle. The left arm reaches for a support marker when available. The pistol uses the final two-handed draw pose. Reloads and switches use generic hand gestures. Individual magazines, stowed weapons and class-specific outfits remain future work. The inspector still shows the source animations without equipment.
+
+## Field soldier bind rig
+
+The [Blender reference](../production/assets-and-licenses.md#field-soldier-reference) is staged separately from gameplay. Metres, +Y forward and +Z up in Blender become −Z forward and +Y up in Three.js. The boot soles rest at zero and the helmet crown reaches 1.771 m. The 62 bones include a floor root, the 15 named ragdoll counterparts, two extra spine segments, neck, clavicles, toes, 30 finger joints and nine attachment bones. Matching names identify counterparts only. The A-pose and joint offsets still need explicit mapping to physics before handoff.
+
+- Animate the root for global displacement and pelvis for weight transfer. Fingers use thumb, index, middle, ring and little with 01–03 and a side suffix. In Blender enable the Bones viewport overlay and use the Body, Fingers and Attachments collections.
+- Bind-pose socket axes match game axes. Use `socket_weapon-right` or `socket_weapon-left` for grip alignment, `socket_helmet`, `socket_armor`, `socket_pack`, `socket_belt`, `socket_sling` and `socket_thigh-left` or `socket_thigh-right` for gear. Verify each equipment offset with its actual asset before runtime use.
+- Seven skinned sections share the skeleton and a vertex-colour palette. Keep BallisticHelmet and PlateCarrier independently removable. Runtime toon shading must preserve the GLB colour attribute. The 23,744-triangle reference has no lower-detail variants. The bind file stays unanimated.
+
+### Field soldier locomotion
+
+Open Character Rig → Focus → Field soldier to inspect the [motion library](../production/assets-and-licenses.md#field-soldier-motion-library). The inspector loads the animated GLB separately and pauses its procedural simulation while inspecting Blender actions. Speed, Pause, Restart and orbit controls work on individual clips. Select All animations to return to the procedural showcase.
+
+- Idle, Walk, Backpedal, StrafeLeft, StrafeRight, Run, Sprint, Crouch, CrouchWalk and Fall loop.
+- Lower and Rise link Idle and Crouch. Jump, Fall and Land share airborne boundary poses. TurnLeft and TurnRight pivot 90 degrees. WalkToLeft and WalkToRight end at the start of the corresponding strafe. Single plays hold their final pose until restarted or switched.
+- Motion is in place. The floor root remains fixed, including during jumps. Gameplay supplies displacement and facing. The inspector also exposes standalone turns and directional transitions for review.
+
+### Combat and ladder clips
+
+In Settings → Tools → Character Rig → Focus, choose a clip under Field soldier. Raise moves from Idle to Aim. Aim loops with breathing. Fire, Reload and Melee start and finish in Aim. SwitchWeapon moves from a rifle grip to a two-handed sidearm grip. Restart replays a single action. The hands are posed without props. These timings only control the preview.
+
+ClimbUp and ClimbDown alternate opposite hands and feet. Each cycle represents 0.56 m of travel across two nominal 0.28 m rungs. The inspector lowers the grid for boot clearance. Exact rung contact on scaled ladders needs visual review.
+
+### Follow-up TODOs
+
+Continue feature development. Keep the existing benchmark for regression tracking and address serious regressions as they appear. These follow-ups can wait until the relevant assets and systems stabilize.
+
+- [ ] Polish foot placement, movement cadence and transitions for players and bots.
+- [ ] Refine faces and rugged uniform details.
+- [ ] Animate carried equipment and hand interactions as described below.
+- [ ] Profile client animation, rendering, physics, building costs and memory allocations separately.
+- [ ] Use profiling results to decide whether to reduce bone updates, add geometry LODs, cull occluded objects or simplify intact buildings and fracture only damaged regions.
+- [ ] Verify visuals in the browser and repeat the M1 ground benchmark against the 60 FPS target.
+
+### Carried equipment and hand interactions (future feature)
+
+After locomotion and combat animation are established, show actual loadout items on the soldier. Use Blender clips and animation events to transfer items between equipment sockets and hands. Add item-specific anchors and support-hand inverse kinematics for two-handed grips.
+
+- Draw and stow a slung rifle or holstered sidearm.
+- Take a grenade from the chest rig, pull the pin and throw it. Retrieve a spare magazine from a pouch during reloads.
+- Show depleted equipment slots and handle dropped or slung weapons during ragdoll transitions.
+
+Keep inventory, ammunition and projectile release server-authoritative. Apply the same presentation to official and imported maps.
+
+## Current scope
+
 **Scope:** the shared soldier body, locomotion presentation, foot planting, downed transitions and client-simulated ragdolls. Delivery status and verification evidence are tracked in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
 
 The same shared rig definition drives offline and online character presentation. This is a presentation/physics system, not a client authority for online movement, damage or life state.
+
+## Runtime performance
+
+Procedural fallback soldiers share instanced draws with per-instance colours. Eligible opaque held-weapon meshes share batches by source geometry and material. Local meshes, sockets and ray targets keep their original hierarchy. Each batch supports 64 instances and falls back to the original meshes for excess actors.
+
+For the procedural fallback at a 60 Hz simulation rate, powered poses and kinematic targets update at 60 Hz through 30 metres, 30 Hz through 65 metres and 20 Hz farther away. The next update consumes accumulated time. Teleports, downed transitions and recovery bypass throttling. Dynamic bodies still use the full physics timestep. A settled death rig can sleep after all parts remain below 0.06 m/s and 0.15 rad/s for over 0.6 seconds. Impulses wake the bodies. The existing transient ragdoll cap and server-owned life state remain unchanged.
 
 ## Current rig and ragdoll implementation
 
@@ -20,7 +107,7 @@ Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/doc
 - Online: the server decides deaths and records only trigger data (position, yaw, velocity, impulse, weapon slot, lifetime) in `state.ragdolls`; every client simulates the rig. Late joiners older than 1 second spawn without replaying the impulse. The local player's own ragdoll uses local velocity.
 - Settle/sleep is used for inactive death ragdolls. Downed rigs now recover cosmetically from physics onto hands and knees; there is no player-controlled physics get-up mechanic. Respawn restores standing animation ownership. Timed death bodies are removed after 12 seconds.
 
-- **Targets have one model: their ragdoll.** All living parts are position-based kinematic bodies driven by animation before the existing physics step. Hit impulses produce bounded, decaying pose reactions instead of letting physics drag planted feet. Death switches the same connected bodies to dynamic simulation with damping, coherent bounded velocities and a once-only killing impulse. Powered rigs are persistent and outside the death-ragdoll budget/lifetime.
+- **Procedural fallback and rig inspector.** Living parts are position-based kinematic bodies driven by animation before the existing physics step. Hit impulses produce bounded, decaying pose reactions instead of letting physics drag planted feet. Death switches the same connected bodies to dynamic simulation with damping, coherent bounded velocities and a once-only killing impulse. Powered rigs are persistent and outside the death-ragdoll budget/lifetime.
 - Every firing target randomly receives one of the player's carbine, sidekick or launcher slots when it initially spawns and on each respawn. The server replicates that slot; the matching cloned model, projectile, rate and damage rule follow it. The stationary practice dummy does not fire.
 - **Shared living locomotion.** Original code-authored keys in [characterAnimationClips.ts](../../src/game/characterAnimationClips.ts) and the engine-neutral [ragdollAnimation.ts](../../src/game/ragdollAnimation.ts) controller cover idle, aim, walk/run, crouch, jump/fall/landing, directional blends, stationary turn steps and downed presentation. Actual root displacement drives gait phase; blocked movement does not walk in place. Quaternion blending, hysteresis and bounded pelvis offsets keep transitions independent of the gameplay root.
 - **Foot contacts and IK.** [characterFootPlant.ts](../../src/game/characterFootPlant.ts) stores support-local stance anchors and solves legs using the shared rig lengths and angular limits. The Rapier adapter rejects sensors, cosmetic bodies and disabled/removed supports; moving-support displacement is excluded from gait travel. Contacts release on airborne/downed/death transitions and reset on respawn/teleport. Tuning and measurable acceptance values live in [characterAnimationTuning.ts](../../src/game/characterAnimationTuning.ts).
@@ -31,9 +118,9 @@ Joint types follow the Rapier [JavaScript joint guide](https://www.rapier.rs/doc
 
 During incapacitation the third-person camera transfers to orbit the accepted attacker, or the victim if the attacker is unavailable. Victim focus follows the local ragdoll when present and falls back to the accepted player pose. Spectator yaw/pitch never changes the soldier's gameplay pose. Mouse input takes over the orbit, left-click returns to the victim, and revive/respawn restore normal camera control without a Deploy step.
 
-The punch coils the right shoulder and torso, drives the right arm through the impact pose while the left arm guards, and recovers to the equipped stance. First person uses the same timing with a glove and forearm model. Punch aim uses the current standing or crouching eye height. The server allows a narrow graze around actor bounds without increasing reach or allowing contact through cover. On confirmed actor contact, the client checks its local limb colliders along the unobstructed swing, including when the punch starts inside the gameplay hull, and puts a small impact puff at contact. Downed and limp rigs can also react along the unobstructed swing segment. Teammates show the same cosmetic reaction without gameplay damage.
+The punch coils the right shoulder and torso, drives the right arm through the impact pose while the left arm guards, and recovers to the equipped stance. First person uses the same timing with a glove and forearm model. Punch aim uses the current standing or crouching eye height. The server allows a narrow graze around actor bounds without increasing reach or allowing contact through cover. On confirmed actor contact, the client checks its local limb shapes along the unobstructed swing, including when the punch starts inside the gameplay hull, and puts a small impact puff at contact. Downed and limp rigs can also react along the unobstructed swing segment. Teammates show the same cosmetic reaction without gameplay damage.
 
-Confirmed firearm hits also check the struck actor's local limb colliders. The selected part flashes bright and the rest of the body gets a quarter-strength tint. A posed rig recoils at the selected joint after grip and foot placement; a limp rig receives a point impulse on that part, which can move connected joints. This is presentation only: weapon damage is not limb-specific, and blasts still use area reactions.
+Confirmed firearm hits also check the struck actor's local limb shapes. The selected part flashes bright and the rest of the body gets a quarter-strength tint. A posed rig recoils at the selected joint after grip and foot placement; a limp rig receives a point impulse on that part, which can move connected joints. This is presentation only: weapon damage is not limb-specific, and blasts still use area reactions.
 
 Downed ragdolls can show the same limb flash and recoil on punches and along the rifle or pistol's server-confirmed flight path. The cosmetic check ends at the accepted impact, so cover still blocks it. Bodies do not stop the bullet, take extra damage, or lose bleedout time from the effect.
 
@@ -71,7 +158,7 @@ The gameplay boom uses one padded ray, not a camera-volume sweep. Independent or
 - Sideways and diagonal movement also blend a visible torso roll toward the movement direction, for walking, running and crouching. Roll smooths through reversal/stopping, remains active during airborne movement and releases while downed or stationary. Forward/backward lean and aiming remain layered independently.
 - Straight forward/backward crouch now uses a longer one-metre full-cycle stride with proportionally larger foot travel, replacing rapid short steps without changing gameplay speed. The additional stride contribution fades to zero at equal forward/side input, preserving the existing diagonal cadence. Crouch foot travel fades in with toe stance, retains its last direction while stopping, and fades out into kneeling; the kneeling-leg rotation uses eased blending. Existing contact, joint-limit and eight-centimetre per-frame transition gates were not widened.
 - Stationary crouch blends into a right-knee-down stance with the left foot forward. The right leg follows authored kneeling keys instead of standing-foot IK; the left foot reacquires its support after the pose settles. Starting movement blends the kneeling leg back into duck-walk IK.
-- A new downed intent first releases the same bodies into full dynamic ragdoll physics for three seconds. The last interpolated visible pose transfers into physics; a bounded, yaw-relative cosmetic chest impulse starts the collapse. The impulse is a fallback, not replicated killing-hit direction.
+- A new downed intent starts full dynamic ragdoll physics for three seconds. The last interpolated visible pose transfers into physics; a bounded, yaw-relative cosmetic chest impulse starts the collapse. The impulse is a fallback, not replicated killing-hit direction.
 - After the collapse, physical transforms blend into a connected animated hands-and-knees pose over one second. Recovery blends the pelvis world transform and joint-local rotations, reconstructing shared joint anchors rather than independently dragging disconnected limbs. Downed players stay stomach-down until the server revives or kills them. Negative torso/pelvis pitch bends the upright torso forward in this rig; positive pitch bends it backward.
 - Revive during collapse or recovery immediately starts retargeting toward living animation. Final death cancels collapse/recovery and returns the rig to dynamic physics without an automatic get-up. Respawn clears visual phase state. Living remote avatars keep receiving movement/downed intent while temporarily dynamic; local downed visuals also observe authoritative state patches so duplicate messages do not restart the collapse.
 

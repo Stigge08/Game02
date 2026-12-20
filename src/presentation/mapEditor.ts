@@ -1,8 +1,14 @@
+import { ATMOSPHERES, parseAtmosphere, type Atmosphere } from "../../shared/atmosphere.js";
+import { openEditorPlaytest, playtestSnapshot } from "./editorPlaytest.js";
+import type { RuntimeMapMode } from "../../shared/runtimeMap.js";
+import { materialBrowser, pickSurface, repaint } from "./terrainRepaint.js";
+import type { Biome } from "../../shared/terrainBiomes.js";
+import { advancedTerrain, biomeSelect, readPaintControls, restorePaintControls } from "./biomeControls.js";
 import { transformWater, waterPreset } from "./waterEditor.js";
 import * as THREE from "three";
-import { applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
+import { MAP_TERRAIN_MATERIALS, applyMapTerrainBrush, applyMapTerrainMaterialBrush, createFlatMapTerrain, sampleMapTerrainHeight, type MapTerrainBrushMode, type MapTerrainMaterialId } from "../../shared/mapTerrain.js";
 import { createTerrainSplatMaterial, disposeTerrainSplatMaterial, updateTerrainSplatMaterial } from "../adapters/rendering/three/terrainMaterial.js";
-import { createTerrainDecorationGroup } from "../adapters/rendering/three/terrainDecoration.js";
+import { createTerrainDecorationGroup, updateTerrainDetail, releaseTerrainDetail } from "../adapters/rendering/three/terrainDecoration.js";
 import { createWaterSurfaceMesh, type WaterSurfaceMesh } from "../adapters/rendering/three/waterSurface.js";
 import { findWaterBodyAtPoint, validateMapWaterBodies, type MapWaterBody } from "../../shared/mapWater.js";
 import type { MapTerrainDecorationExclusion } from "../../shared/mapTerrainDecoration.js";
@@ -19,7 +25,7 @@ import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from ".
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"]; waterBodies?: readonly MapWaterBody[] };
+type MapEditorHistoryState = { atmosphere?: Atmosphere; id: string; generation?: CustomMapData["generation"]; mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"]; waterBodies?: readonly MapWaterBody[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
@@ -125,6 +131,7 @@ export class MapEditor {
   private gridHelper?: THREE.GridHelper;
   private terrainBrushActive = false;
   private terrainPaintActive = false;
+  private surfaceTool?: "pick" | "area";
   private terrainBrushPointerId?: number;
   private terrainBrushLastPoint?: THREE.Vector3;
   private terrainBrushFlattenHeight = 0;
@@ -183,6 +190,7 @@ export class MapEditor {
   private pitch = -0.42;
   private frame = 0;
   private disposed = false;
+  private endPlaytest?: ReturnType<typeof openEditorPlaytest>;
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
   private saveFileHandle?: MapSaveFileHandle;
@@ -249,7 +257,10 @@ export class MapEditor {
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
           '<div class="map-editor-selection-rectangle" aria-hidden="true"></div>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · BOX SELECT OR CLICK/DRAG · SHIFT ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
-          '<section class="map-editor-bounds-panel map-editor-collapsible" data-collapsible="playable-bounds"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><div class="map-editor-heading-actions"><span data-bounds-mode>AUTO</span><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Playable Bounds" title="Minimize">−</button></div></div><div class="map-editor-collapsible-body"><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div></section>' +
+          '<section class="map-editor-bounds-panel map-editor-collapsible" data-collapsible="playable-bounds"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><div class="map-editor-heading-actions"><span data-bounds-mode>AUTO</span><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Playable Bounds" title="Minimize">−</button></div></div><div class="map-editor-collapsible-body"><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label>' +
+          '<label class="map-editor-bounds-padding">PLAYTEST ATMOSPHERE<select data-atmosphere>' +
+          Object.entries(ATMOSPHERES).map(([id, p]) => `<option value="${id}">${p.label} · ${p.near}–${p.far} m</option>`).join("") +
+          '</select></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div></section>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -268,6 +279,7 @@ export class MapEditor {
                   '<label>MATERIAL<select data-terrain-material><option value="grass">Grass</option><option value="dirt">Dirt</option><option value="rock">Rock</option><option value="sand">Sand</option><option value="snow">Snow</option></select></label>' +
                 '</div>' +
                 '<div class="map-editor-terrain-actions"><button type="button" data-action="create-terrain">CREATE FLAT TERRAIN</button><button type="button" data-action="reset-terrain" disabled>RESET HEIGHTS</button></div>' +
+                materialBrowser +
                 '<div class="map-editor-terrain-brush">' +
                   '<label>SCULPT MODE<select data-terrain-brush-mode><option value="raise">Raise</option><option value="lower">Lower</option><option value="smooth">Smooth</option><option value="flatten">Flatten</option></select></label>' +
                   '<label>BRUSH RADIUS · <output data-terrain-radius-value>12</output> M<input data-terrain-radius type="range" min="1" max="60" step="1" value="12"></label>' +
@@ -297,7 +309,7 @@ export class MapEditor {
       '</div>' +
       '<section class="map-editor-modebar map-editor-collapsible" data-collapsible="available-modes">' +
         '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP PLAYABILITY CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
-        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Save drafts at any time. To playtest, save the JSON and use Import Custom Map JSON in Deploy. For official maps, copy an approved export to maps/official/, restart the server, and reload Deploy.</p></section></div>' +
+        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Playtest uses the current draft and normal mode spawns. Press Esc to return without changing your map.</p></section></div>' +
       '</section>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>' +
       '<dialog class="map-editor-generator-dialog" data-generator-dialog aria-labelledby="generator-title">' +
@@ -310,14 +322,14 @@ export class MapEditor {
             '<label>BUILDING DENSITY<select name="buildingDensity"><option value="none">None</option><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
             '<label data-team-building-field>TEAM BUILDINGS · BASE DESTRUCTION<select name="teamBuildingCount"><option value="1">1 per team</option><option value="2" selected>2 per team</option><option value="3">3 per team</option><option value="4">4 per team</option><option value="5">5 per team</option></select></label>' +
             '<label>COVER DENSITY<select name="coverDensity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>' +
-            '<label>LAYOUT<select name="settlement"><option value="auto">Auto (by seed)</option><option value="village">Village</option><option value="urban">Urban</option><option value="military">Military compound</option><option value="classic">Classic grid</option></select></label>' +
+            '<label>LAYOUT<select name="settlement"><option value="auto">Auto (by seed)</option><option value="village">Village</option><option value="urban">Urban</option><option value="military">Military compound</option><option value="classic">Classic grid (legacy)</option></select></label>' +
             '<label>TEAM LAYOUT<select name="teamLayout"><option value="balanced">Balanced / Mirrored</option><option value="semi-random">Semi-random</option><option value="fully-random">Fully random</option></select></label>' +
             '<label>SEED<input name="seed" type="text" maxlength="80" autocomplete="off" required></label>' +
             '<label>TERRAIN STYLE<select name="terrainStyle"><option value="flat">Flat</option><option value="rolling">Rolling</option><option value="hilly">Hilly</option><option value="mountainous">Mountainous</option></select></label>' +
-            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="river">River with bridges and ford</option><option value="pair">Island + smaller island</option><option value="single">Single island</option></select></label>' +
-          '</div>' +
+            '<label>WATER<select name="water"><option value="dry">None</option><option value="lake">Lake with sloping banks</option><option value="river">River network</option><option value="pair">Archipelago</option><option value="single">Single island</option></select></label>' +
+          biomeSelect + '</div>' + advancedTerrain +
           '<p data-generator-status role="status">Generate uses the seed shown. Each time you open this dialog you get a new seed.</p>' +
-          '<footer><button type="button" data-reuse-seed hidden>Reuse previous seed</button><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
+          '<footer><button type="button" data-regenerate>Regenerate with new seed</button><button type="button" data-reuse-seed hidden>Reuse previous seed</button><button type="button" data-generator-cancel>Cancel</button><button type="submit" class="is-primary">GENERATE</button></footer>' +
         '</form>' +
       '</dialog>';
     document.body.append(this.root);
@@ -427,7 +439,7 @@ export class MapEditor {
   private terrainDecorationExclusions(): MapTerrainDecorationExclusion[] {
     return [...this.objects.values()].flatMap(({ data }) => {
       if (data.kind === "group") return [];
-      let radius = data.kind === "structure-group" ? 5.5 : data.kind === "marker" ? 1.8 : 2.4;
+      let radius = data.kind === "structure-group" || (data.assetId && AUTHORED_STRUCTURE_PROFILES[data.assetId]) ? 5.5 : data.kind === "marker" ? 1.8 : 2.4;
       if (data.kind === "marker" && data.markerType === "spawn-point") radius = 2.2;
       if (data.kind === "marker" && data.markerType === "objective" && data.markerConfig?.kind === "objective") {
         radius = data.markerConfig.radius + 1;
@@ -440,16 +452,16 @@ export class MapEditor {
     const revision = ++this.terrainDecorationRevision;
     const terrain = this.map.terrain;
     if (!terrain) {
-      if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
+      if (this.terrainDecoration) releaseTerrainDetail(this.terrainDecoration);
       this.terrainDecoration = undefined;
       return;
     }
     // Keep the foliage stable while the user is actively sculpting/painting.
     // It is rebuilt once the editing tool is turned off.
     if (this.terrainBrushActive || this.terrainPaintActive) return;
-    void createTerrainDecorationGroup(terrain, this.terrainDecorationExclusions(), this.loader).then((group) => {
-      if (this.disposed || revision !== this.terrainDecorationRevision) return;
-      if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
+    void createTerrainDecorationGroup(terrain, this.terrainDecorationExclusions(), this.loader, this.map.waterBodies).then((group) => {
+      if (this.disposed || revision !== this.terrainDecorationRevision) { if (group) releaseTerrainDetail(group); return; }
+      if (this.terrainDecoration) releaseTerrainDetail(this.terrainDecoration);
       this.terrainDecoration = group;
       if (group) {
         group.name = "editor-terrain-decoration";
@@ -511,6 +523,14 @@ export class MapEditor {
       : "Create a flat heightmap, then enable sculpt mode and click or drag on the surface.";
     create.disabled = !!terrain;
     reset.disabled = !terrain;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".terrain-swatches button")) button.disabled = !terrain;
+    this.root.querySelector<HTMLSelectElement>("[data-repaint-biome]")!.value = terrain?.appearance?.biome ?? "temperate";
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-shade]")) {
+      const look = terrain?.appearance;
+      button.disabled = !look;
+      const active = look?.shades?.[Number(button.dataset.family)] ?? look?.biome;
+      button.setAttribute("aria-pressed", String(active === button.dataset.shade));
+    }
     sculpt.disabled = !terrain;
     paint.disabled = !terrain;
     const material = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]");
@@ -569,7 +589,7 @@ export class MapEditor {
       { resolutionX: terrain.resolutionX, resolutionZ: terrain.resolutionZ, elevation: 0, materialId: terrain.materialId },
     );
     this.map.terrain = terrain.materialWeights
-      ? { ...resetTerrain, materialWeights: [...terrain.materialWeights] }
+      ? { ...resetTerrain, manualPaint: terrain.manualPaint, appearance: terrain.appearance, materialWeights: [...terrain.materialWeights] }
       : resetTerrain;
     this.setTerrainBrushActive(false);
     this.updateTerrainVisuals();
@@ -587,7 +607,22 @@ export class MapEditor {
     this.setStatus("TERRAIN MATERIAL · " + materialId.toUpperCase());
   }
 
+  private repaintTerrain(point?: THREE.Vector3): void {
+    if (!this.map.terrain) return;
+    const biome = point ? this.map.terrain.appearance?.biome ?? "temperate" :
+      this.root.querySelector<HTMLSelectElement>("[data-repaint-biome]")!.value as Biome;
+    const protect = this.root.querySelector<HTMLInputElement>("[data-protect]")!.checked;
+    const radius = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-radius]")!.value);
+    this.map.terrain = repaint(this.getMapExport(), biome, protect, point && { x: point.x, z: point.z, radius });
+    this.setTerrainPaintActive(false);
+    this.updateTerrainVisuals();
+    this.refreshTerrainPanel();
+    this.recordHistory();
+    this.setStatus("TERRAIN REPAINTED · UNDO AVAILABLE");
+  }
+
   private setTerrainBrushActive(active: boolean): void {
+    this.surfaceTool = undefined;
     if (active && this.waterDrawing) this.setWaterDrawing(false);
     this.terrainBrushActive = active && !!this.map.terrain;
     this.terrainPaintActive = false;
@@ -602,6 +637,7 @@ export class MapEditor {
   }
 
   private setTerrainPaintActive(active: boolean): void {
+    this.surfaceTool = undefined;
     if (active && this.waterDrawing) this.setWaterDrawing(false);
     this.terrainPaintActive = active && !!this.map.terrain;
     if (this.terrainPaintActive) this.terrainBrushActive = false;
@@ -629,6 +665,16 @@ export class MapEditor {
     const hit = this.raycaster.intersectObject(this.terrainMesh, false)[0];
     if (!hit) return;
     const point = hit.point.clone();
+    if (this.surfaceTool) {
+      this.terrainBrushPointerId = undefined;
+      if (this.surfaceTool === "area") this.repaintTerrain(point);
+      else {
+        const id = pickSurface(this.map.terrain, point.x, point.z);
+        this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.value = id;
+        this.setTerrainPaintActive(true);
+      }
+      return;
+    }
     if (startStroke) {
       if (this.terrainBrushActive) this.terrainBrushFlattenHeight = sampleMapTerrainHeight(this.map.terrain, point.x, point.z) ?? point.y;
       this.terrainBrushLastPoint = point.clone();
@@ -665,8 +711,9 @@ export class MapEditor {
     const strength = Number(this.root.querySelector<HTMLInputElement>("[data-terrain-strength]")!.value);
     if (this.terrainPaintActive) {
       const materialId = this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.value as MapTerrainMaterialId;
+      const opacity = Number(this.root.querySelector<HTMLInputElement>("[data-opacity]")!.value) / 100;
       this.map.terrain = applyMapTerrainMaterialBrush(terrain, {
-        centerX: point.x, centerZ: point.z, radius, strength: Math.min(1, strength / 5), materialId,
+        centerX: point.x, centerZ: point.z, radius, strength: opacity * Math.min(1, strength / 5), materialId,
       });
     } else {
       this.map.terrain = applyMapTerrainBrush(terrain, {
@@ -1768,6 +1815,8 @@ export class MapEditor {
     this.boundsOutline!.geometry = new THREE.BufferGeometry().setFromPoints(points);
     const mode = this.root.querySelector<HTMLElement>("[data-bounds-mode]");
     if (mode) mode.textContent = bounds.mode.toUpperCase();
+    const atmosphere = this.root.querySelector<HTMLSelectElement>("[data-atmosphere]");
+    if (atmosphere) atmosphere.value = this.map.atmosphere ?? "daylight";
     if (forcePanel || !this.root.querySelector("[data-bound]:focus")) {
       for (const key of ["minX", "maxX", "minZ", "maxZ", "padding"] as const) {
         const input = this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`);
@@ -1828,13 +1877,50 @@ export class MapEditor {
       const state = document.createElement("span");
       state.className = mode.compatible ? "is-compatible" : "is-incomplete";
       state.textContent = mode.compatible ? "READY TO PLAYTEST" : "NOT READY";
-      item.append(heading, state);
+      item.append(heading);
+      if (mode.compatible) {
+        const play = document.createElement("button");
+        play.type = "button";
+        play.className = "is-primary";
+        play.dataset.playtest = mode.id;
+        play.textContent = "PLAYTEST";
+        play.setAttribute("aria-label", "Playtest " + mode.label);
+        play.onclick = () => this.playtest(mode.id);
+        item.append(play);
+      } else item.append(state);
       if (mode.missingRequirements.length) {
         const details = document.createElement("small");
         details.textContent = mode.missingRequirements.join(" ");
         item.append(details);
       }
       this.compatibility.append(item);
+    }
+  }
+
+  private playtest(mode: RuntimeMapMode): void {
+    if (this.endPlaytest || this.disposed) return;
+    try {
+      const draft = this.getMapExport();
+      // Match the Save action's settled positions without moving any editor meshes.
+      for (const object of draft.objects) {
+        const placed = this.objects.get(object.id);
+        const fall = placed && this.fallingObjects.get(placed);
+        if (fall) object.position[1] = fall.targetY;
+      }
+      const runtime = playtestSnapshot(draft, mode);
+      this.keys.clear();
+      this.lookActive = this.panActive = false;
+      this.endPlaytest = openEditorPlaytest(runtime, error => {
+        this.endPlaytest = undefined;
+        if (this.disposed) return;
+        this.resize();
+        this.canvas.focus();
+        this.setStatus(error ? "PLAYTEST FAILED · " + error : "RETURNED TO EDITOR · DRAFT PRESERVED");
+        this.frame = requestAnimationFrame(this.animate);
+      });
+      cancelAnimationFrame(this.frame);
+    } catch (error) {
+      this.setStatus("PLAYTEST FAILED · " + String(error));
     }
   }
 
@@ -2115,7 +2201,9 @@ export class MapEditor {
     }
   }
 
-  private async loadMapFile(file: File): Promise<void> {
+  private async loadMapFile(file: File, generated = false): Promise<void> {
+    const before = generated ? this.captureHistoryState() : undefined;
+    const handle = this.saveFileHandle;
     try {
       const parsed = parseCustomMap(JSON.parse(await file.text()));
       this.clearObjects();
@@ -2177,10 +2265,21 @@ export class MapEditor {
       this.refreshTerrainPanel();
       this.updatePlayableBounds(true);
       this.mapName.value = parsed.name;
-      this.savedSnapshot = this.getMapSnapshot();
-      this.resetHistory();
+      if (before) {
+        this.historyCurrent = before;
+        this.recordHistory();
+      } else {
+        this.savedSnapshot = this.getMapSnapshot();
+        this.resetHistory();
+      }
       this.setStatus("LOADED " + parsed.name.toUpperCase());
     } catch (error) {
+      if (before) {
+        this.restoreHistoryState(before);
+        this.historyCurrent = before;
+        this.saveFileHandle = handle;
+        throw error;
+      }
       this.setStatus("MAP LOAD FAILED: " + String(error));
     }
   }
@@ -2212,6 +2311,7 @@ export class MapEditor {
     const dialog = this.root.querySelector<HTMLDialogElement>("[data-generator-dialog]")!;
     const form = dialog.querySelector<HTMLFormElement>("[data-generator-form]")!;
     const values = this.map.generation ?? this.lastGeneration;
+    restorePaintControls(form, values?.settings.paint);
     (form.elements.namedItem("mode") as HTMLSelectElement).value = values?.settings.mode ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.mode;
     (form.elements.namedItem("plannedPlayers") as HTMLInputElement).value = String(values?.settings.plannedPlayers ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.plannedPlayers);
     (form.elements.namedItem("size") as HTMLSelectElement).value = values?.settings.size ?? DEFAULT_PROCEDURAL_MAP_SETTINGS.size;
@@ -2227,6 +2327,13 @@ export class MapEditor {
       (values?.settings.river ? "river" : terrain === "lake" || values?.settings.includeLake ? "lake" : "dry");
     (form.elements.namedItem("seed") as HTMLInputElement).value = nextMapSeed(values?.seed);
     const reuse = dialog.querySelector<HTMLButtonElement>("[data-reuse-seed]")!;
+    const regenerate = dialog.querySelector<HTMLButtonElement>("[data-regenerate]")!;
+    regenerate.hidden = !values;
+    regenerate.onclick = () => {
+      const field = form.elements.namedItem("seed") as HTMLInputElement;
+      field.value = nextMapSeed(field.value);
+      form.requestSubmit();
+    };
     reuse.hidden = !values;
     reuse.onclick = () => {
       if (values) (form.elements.namedItem("seed") as HTMLInputElement).value = values.seed;
@@ -2248,6 +2355,7 @@ export class MapEditor {
       buildingDensity: value("buildingDensity") as ProceduralMapSettings["buildingDensity"],
       ...(value("mode") === "base-destruction" ? { teamBuildingCount: Number(value("teamBuildingCount")) } : {}),
       coverDensity: value("coverDensity") as ProceduralMapSettings["coverDensity"],
+      organic: value("settlement") !== "classic",
       ...(value("settlement") === "classic" ? {} : { settlement: value("settlement") as ProceduralMapSettings["settlement"] }),
       teamLayout: value("teamLayout") as ProceduralMapSettings["teamLayout"],
       includeLake: water === "lake",
@@ -2258,15 +2366,27 @@ export class MapEditor {
     const seed = value("seed").trim();
     const status = dialog.querySelector<HTMLElement>("[data-generator-status]")!;
     try {
+      settings.paint = readPaintControls(formData);
       const result = generateProceduralMap(settings, seed, getMapEditorCatalog());
       const validated = parseCustomMap(JSON.parse(JSON.stringify(result.map)));
       if (this.getMapSnapshot() !== this.savedSnapshot &&
-          !window.confirm("Generating a map will replace the current unsaved layout. Continue?")) return;
-      this.lastGeneration = { settings: { ...settings }, seed };
+          !window.confirm("Replace the unsaved layout? Undo restores it.")) return;
+
+      if (this.map.atmosphere) validated.atmosphere = this.map.atmosphere;
       validated.name = result.summary.layout + " · " + settings.mode.replaceAll("-", " ") + " · " + seed.slice(0, 18);
-      dialog.close();
       const generatedFile = new File([JSON.stringify(validated)], "generated-map.game02map.json", { type: "application/json" });
-      await this.loadMapFile(generatedFile);
+      const buttons = dialog.querySelectorAll<HTMLButtonElement>("button");
+      if (dialog.hasAttribute("aria-busy")) return;
+      dialog.setAttribute("aria-busy", "true");
+      for (const button of buttons) button.disabled = true;
+      try {
+        await this.loadMapFile(generatedFile, true);
+      } finally {
+        dialog.removeAttribute("aria-busy");
+        for (const button of buttons) button.disabled = false;
+      }
+      this.lastGeneration = { settings: { ...settings }, seed };
+      dialog.close();
       this.setStatus("GENERATED " + result.summary.layout.toUpperCase() + " · " + settings.mode.toUpperCase() + " · SEED " + seed + " · " +
         result.summary.buildings + " BUILDINGS · " + result.summary.props + " PROPS");
     } catch (error) {
@@ -2382,6 +2502,12 @@ export class MapEditor {
       this.resetHistory();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
+    const atmosphere = this.root.querySelector<HTMLSelectElement>("[data-atmosphere]")!;
+    atmosphere.addEventListener("change", () => {
+      this.map.atmosphere = parseAtmosphere(atmosphere.value);
+      this.recordHistory();
+      this.refreshStatus();
+    });
     this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
     this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => this.applyAutoBounds(), { signal: this.abort.signal });
     this.root.querySelector('[data-action="create-terrain"]')!.addEventListener("click", () => this.createTerrainFromPanel(), { signal: this.abort.signal });
@@ -2392,6 +2518,34 @@ export class MapEditor {
     this.root.querySelector<HTMLSelectElement>("[data-water-select]")!.addEventListener("change", (e) => { this.selectedWaterId = (e.currentTarget as HTMLSelectElement).value || undefined; this.updateWaterMeshes(); }, { signal: this.abort.signal });
     this.root.querySelector<HTMLInputElement>("[data-water-level]")!.addEventListener("change", (e) => { const y = Number((e.currentTarget as HTMLInputElement).value); if (Number.isFinite(y)) this.updateSelectedWater({ surfaceY: y }); }, { signal: this.abort.signal });
     this.bindWaterOptions();
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-swatch]")) {
+      button.onclick = () => {
+        this.root.querySelector<HTMLSelectElement>("[data-terrain-material]")!.value = button.dataset.swatch!;
+        this.setTerrainPaintActive(true);
+      };
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-shade]")) {
+      button.onclick = () => {
+        const terrain = this.map.terrain;
+        const look = terrain?.appearance;
+        if (!terrain || !look) return;
+        const shades = MAP_TERRAIN_MATERIALS.map((_, i) => look.shades?.[i] ?? look.biome);
+        shades[Number(button.dataset.family)] = button.dataset.shade as Biome;
+        this.map.terrain = { ...terrain, appearance: { ...look, shades } };
+        if (this.terrainMesh) updateTerrainSplatMaterial(this.terrainMesh.material as THREE.MeshToonMaterial, this.map.terrain);
+        this.refreshTerrainPanel();
+        this.recordHistory();
+        this.setStatus("UPDATED " + button.title.toUpperCase() + " · UNDO AVAILABLE");
+      };
+    }
+    this.root.querySelector<HTMLButtonElement>("[data-repaint]")!.onclick = () => this.repaintTerrain();
+    for (const tool of ["pick", "area"] as const) {
+      this.root.querySelector<HTMLButtonElement>("[data-" + tool + "]")!.onclick = () => {
+        this.setTerrainPaintActive(true);
+        this.surfaceTool = tool;
+        this.setStatus(tool === "pick" ? "CLICK TO SAMPLE MATERIAL" : "CLICK TO REPAINT BRUSH AREA");
+      };
+    }
     this.root.querySelector('[data-action="reset-terrain"]')!.addEventListener("click", () => this.resetTerrainHeights(), { signal: this.abort.signal });
     this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-sculpt"]')!.addEventListener("click", () => this.setTerrainBrushActive(!this.terrainBrushActive), { signal: this.abort.signal });
     this.root.querySelector<HTMLButtonElement>('[data-action="toggle-terrain-paint"]')!.addEventListener("click", () => this.setTerrainPaintActive(!this.terrainPaintActive), { signal: this.abort.signal });
@@ -2681,6 +2835,10 @@ export class MapEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    if (this.endPlaytest) {
+      if (event.code === "Escape") { event.preventDefault(); void this.endPlaytest(); }
+      return;
+    }
     if (this.waterDrawing && event.code === "Escape") {
       event.preventDefault();
       this.setWaterDrawing(false);
@@ -2891,6 +3049,7 @@ export class MapEditor {
     this.moveCamera(delta);
     this.updateFallingObjects(delta);
     this.selectionHelper?.updateMatrixWorld(true);
+    if (this.terrainDecoration) updateTerrainDetail(this.terrainDecoration, this.camera.position);
     this.renderer.render(this.scene, this.camera);
     if (this.previewRenderer && this.previewRoot && this.libraryPanel.classList.contains("is-split-view")) {
       this.previewAngle += delta * 0.22;
@@ -2930,6 +3089,7 @@ export class MapEditor {
 
   private cloneHistoryState(state: MapEditorHistoryState): MapEditorHistoryState {
     return {
+      id: state.id, atmosphere: state.atmosphere, generation: structuredClone(state.generation),
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
       bounds: { ...state.bounds },
@@ -2959,7 +3119,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}), ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}) };
+    return { id: this.map.id, atmosphere: this.map.atmosphere, generation: structuredClone(this.map.generation), mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}), ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}) };
   }
 
   private updateHistoryButtons(): void {
@@ -2979,6 +3139,7 @@ export class MapEditor {
   private recordHistory(): void {
     const next = this.captureHistoryState();
     const simplify = (state: MapEditorHistoryState) => ({
+      id: state.id, atmosphere: state.atmosphere, generation: structuredClone(state.generation),
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
       bounds: state.bounds,
@@ -2999,6 +3160,9 @@ export class MapEditor {
     for (const object of this.objects.values()) this.scene.remove(object.root);
     this.objects.clear();
     this.fallingObjects.clear();
+    this.map.id = state.id;
+    this.map.atmosphere = state.atmosphere;
+    this.map.generation = structuredClone(state.generation);
     this.mapName.value = state.mapName;
     this.map.name = state.mapName.trim() || "Untitled Map";
     this.map.bounds = { ...state.bounds };
@@ -3015,6 +3179,7 @@ export class MapEditor {
       this.objects.set(object.data.id, object);
       this.scene.add(object.root);
     }
+    this.updatePlayableBounds(true);
     this.selectedIds.clear(); for (const id of state.selectedIds) if (this.objects.has(id)) this.selectedIds.add(id);
     this.updateTerrainDecoration();
     this.updateSelectionState(false); this.refreshHierarchy();
@@ -3050,7 +3215,7 @@ export class MapEditor {
   private getMapSnapshot(): string {
     return JSON.stringify({
       formatVersion: this.map.formatVersion,
-      id: this.map.id,
+      id: this.map.id, bounds: this.map.bounds, atmosphere: this.map.atmosphere, generation: this.map.generation,
       name: this.mapName?.value.trim() || this.map.name,
       ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}),
       ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}),
@@ -3072,12 +3237,13 @@ export class MapEditor {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    void this.endPlaytest?.();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.compatibilityTimer);
     this.abort.abort();
     this.cancelPendingPlacement();
     this.terrainDecorationRevision++;
-    if (this.terrainDecoration) this.scene.remove(this.terrainDecoration);
+    if (this.terrainDecoration) releaseTerrainDetail(this.terrainDecoration);
     this.terrainDecoration = undefined;
     for (const mesh of this.waterMeshes.values()) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
     this.waterMeshes.clear();

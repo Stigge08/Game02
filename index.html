@@ -483,6 +483,18 @@
               <div id="settings-controls-host"></div>
             </section>
             <section id="settings-gameplay-panel" class="settings-subpanel" role="tabpanel" aria-labelledby="settings-gameplay-tab">
+            <label for="terrain-quality">Terrain detail</label>
+            <select id="terrain-quality">
+              <option value="low">Performance</option>
+              <option value="medium" selected>Balanced</option>
+              <option value="high">High</option>
+            </select>
+            <label for="soldier-quality">Soldier detail</label>
+            <select id="soldier-quality">
+              <option value="low">Performance</option>
+              <option value="medium" selected>Balanced</option>
+              <option value="high">High</option>
+            </select>
             <label for="player-view">Camera view</label>
             <select id="player-view">
               <option value="first-person">First person</option>
@@ -569,9 +581,13 @@
             <section id="dev-rig-panel" class="dev-subpanel" role="tabpanel" aria-labelledby="dev-rig-tab" hidden>
               <section id="dev-animation-panel" class="dev-rig-showcase" aria-label="Character animation showcase">
                 <strong>CHARACTER RIG INSPECTOR</strong>
-                <p>Procedural soldier rigs and ragdoll scenarios. Drag to orbit and scroll to zoom; use Focus, Speed, Pause and Restart to inspect each movement and recovery.</p>
+                <p>Choose a Field soldier clip or a procedural rig under Focus. Drag to orbit and scroll to zoom. Use Restart to replay a transition.</p>
                 <div class="animation-gallery-actions">
                   <label>Focus <select id="animation-focus"><option value="-1">All animations</option></select></label>
+                  <label>Class <select id="animation-class" disabled></select></label>
+                  <label>Team <select id="animation-team" disabled>
+                    <option value="1">Blue</option><option value="2">Red</option>
+                  </select></label>
                   <label>Speed <select id="animation-speed">
                     <option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option>
                   </select></label>

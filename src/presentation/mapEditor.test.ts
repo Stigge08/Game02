@@ -83,7 +83,9 @@ it("round-trips an edited water copy without changing the source polygon", () =>
   expect(saved.waterBodies?.[1].waves[0].direction[1]).toBeCloseTo(1);
 });
 
-it("tracks created, edited and deleted water through undo, redo and export", () => {
+import { generateProceduralMap, DEFAULT_PROCEDURAL_MAP_SETTINGS } from "./proceduralMapGenerator.js";
+
+function historyEditor() {
   // Exercise document/history methods without constructing the WebGL viewport.
   const noop = () => {};
   const map = createEmptyMap();
@@ -93,11 +95,36 @@ it("tracks created, edited and deleted water through undo, redo and export", () 
     waterDraft: [[0, 0], [8, 0], [8, 8], [0, 8]], waterDrawing: true,
     root: { querySelector: () => null }, canvas: { style: {} },
     setWaterDrawing: (active: boolean) => { editor["waterDrawing"] = active; },
-    updateWaterMeshes: noop, refreshStatus: noop, setStatus: noop, cancelPendingPlacement: noop,
+    updatePlayableBounds: noop, updateWaterMeshes: noop, refreshStatus: noop, setStatus: noop, cancelPendingPlacement: noop,
     updateTerrainVisuals: noop, refreshTerrainPanel: noop, updateTerrainDecoration: noop,
     updateSelectionState: noop, refreshHierarchy: noop,
   });
   editor["resetHistory"]();
+  return { editor, map };
+}
+
+it("restores the previous document and recipe in one step after regeneration", async () => {
+  const { editor } = historyEditor();
+  Object.assign(editor, { waterDrawing: false, setTerrainBrushActive() {}, selectObject() {}, scene: new THREE.Scene() });
+  const load = async (seed: string) => {
+    const { map } = generateProceduralMap({ ...DEFAULT_PROCEDURAL_MAP_SETTINGS, terrainStyle: "lake" }, seed, getMapEditorCatalog());
+    // Isolate document history from GLB loading.
+    map.objects = [];
+    await editor["loadMapFile"](new File([JSON.stringify(map)], "generated.json"), true);
+    return editor["getMapSnapshot"]();
+  };
+  const first = await load("first");
+  const second = await load("second");
+  expect(second).not.toBe(first);
+  editor["undo"]();
+  expect(editor["getMapSnapshot"]()).toBe(first);
+  expect(editor["getMapExport"]().generation?.seed).toBe("first");
+  editor["redo"]();
+  expect(editor["getMapSnapshot"]()).toBe(second);
+});
+
+it("tracks created, edited and deleted water through undo, redo and export", () => {
+  const { editor, map } = historyEditor();
   const dry = editor["getMapSnapshot"]();
   editor["finishWaterDrawing"]();
   expect(editor["getMapSnapshot"]()).not.toBe(dry);

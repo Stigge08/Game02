@@ -72,7 +72,7 @@ import { SparringBrain, SPARRING_BRAIN_TUNING as BOT } from "./sparringBrain.js"
 import { PLAYER_MOVEMENT_TUNING } from "../../src/game/playerMovementTuning.js";
 import { separateFromHostiles } from "../../shared/actorSeparation.js";
 import { RagdollRegistry, type RagdollKind, type RagdollWeaponSlot } from "../../shared/ragdolls.js";
-import { nearestBlocker, paddedMeleeContact, playerBounds, prepareShot, rayBoxDistance, rayPoint, type ShotTarget, type Vec3 } from "./hitscan.js";
+import { RayIndex, invalidateBlockers, nearestBlocker, paddedMeleeContact, playerBounds, writePlayerBounds, prepareShot, rayBoxDistance, rayPoint, type ShotTarget, type Vec3 } from "./hitscan.js";
 import { BoxSim } from "./boxSim.js";
 import { ladderClimbSupported, moveOnLadder, startLadderClimb, type LadderClimb } from "./ladderClimb.js";
 import { BASE_DESTRUCTION_LADDERS } from "../../shared/baseHqLadders.js";
@@ -178,6 +178,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private readonly rubble = new SettledRubble();
   protected readonly mode: "range" | "checkpoint" | "base-destruction" = "range";
   private staticBlockers = SHOT_BLOCKERS;
+  private brickIndex?: RayIndex;
   private brickColliders = BRICK_COLLIDERS;
   private readonly bots = new Map<string, { brain: SparringBrain; reactionOffset: number; standing: boolean; move?: Vec3 }>();
   private botSequence = 0;
@@ -654,7 +655,7 @@ export class GameRoom extends Room<{ state: GameState }> {
         return { target, integrity, maximum: SENTRY.health };
       }
     } else if (target.kind === "brick") {
-      const index = this.boxes.brickIndexForCollider(hit.handle);
+      const index = this.boxes.brickIndexForCollider(hit.handle, origin, direction);
       if (index === undefined) return;
       const area = structuralRepairStatus(this.bricks, index, origin);
       if (!area || area.integrity === area.maximum) return;
@@ -979,21 +980,26 @@ export class GameRoom extends Room<{ state: GameState }> {
     origin: Vec3, direction: Vec3, range: number, rule: { damage: number; boxImpulse: number },
     ownerId: string, client?: Client, sentryId?: string, finish?: (distance: number) => void, melee = false,
   ): { hit: boolean; distance: number; material?: ImpactMaterial } {
-    const candidates: ShotTarget[] = [];
-    for (const player of this.state.players.values()) {
-      if (player.alive && (sentryId || (player.id !== ownerId && !player.downed))) {
-        candidates.push({ id: player.id, bounds: playerBounds(player) });
-      }
-    }
-    for (const target of this.sim.targets) {
-      if (target.alive) candidates.push({ id: target.def.id, bounds: targetBounds(target.x, target.z) });
-    }
     const staticDistance = nearestBlocker(origin, direction, this.shotBlockers);
     const wall = Math.min(range, staticDistance);
     let hit: { id: string; distance: number; point?: Vec3 } | undefined;
-    for (const target of candidates) {
-      const distance = rayBoxDistance(origin, direction, target.bounds);
-      if (distance !== undefined && distance <= wall && (!hit || distance < hit.distance)) hit = { id: target.id, distance };
+    // Only melee needs the second, padded contact pass.
+    const candidates: ShotTarget[] | undefined = melee ? [] : undefined;
+    let scratch: Aabb | undefined;
+    for (const player of this.state.players.values()) {
+      if (!player.alive || (!sentryId && (player.id === ownerId || player.downed))) continue;
+      const bounds = scratch ? writePlayerBounds(player, scratch) : playerBounds(player);
+      if (candidates) candidates.push({ id: player.id, bounds });
+      else scratch = bounds;
+      const distance = rayBoxDistance(origin, direction, bounds);
+      if (distance !== undefined && distance <= wall && (!hit || distance < hit.distance)) hit = { id: player.id, distance };
+    }
+    for (const target of this.sim.targets) {
+      if (!target.alive) continue;
+      const bounds = targetBounds(target.x, target.z);
+      candidates?.push({ id: target.def.id, bounds });
+      const distance = rayBoxDistance(origin, direction, bounds);
+      if (distance !== undefined && distance <= wall && (!hit || distance < hit.distance)) hit = { id: target.def.id, distance };
     }
     // Melee needs the entire unobstructed swing for the visual rig, not just the entry into its gameplay bounds.
     const reach = melee ? wall : Math.min(hit?.distance ?? range, wall);
@@ -1002,7 +1008,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const artillery = this.artilleryPhysics?.pick(origin, direction, reach);
     const unobstructed = Math.min(reach, boxHit?.distance ?? reach, device?.distance ?? reach, artillery?.distance ?? reach);
     const blocked = staticDistance <= range || !!boxHit || !!device || !!artillery;
-    if (melee) {
+    if (candidates) {
       if (hit && blocked && hit.distance >= unobstructed) hit = undefined;
       if (!hit) {
         for (const { id, bounds } of candidates) {
@@ -1120,14 +1126,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private firstBrickOnRay(origin: Vec3, direction: Vec3, reach: number): { index: number; distance: number } | undefined {
-    let nearest: { index: number; distance: number } | undefined;
-    for (const brick of this.bricks.bricks) {
-      if (!this.bricks.isIntact(brick.index)) continue;
-      const distance = rayBoxDistance(origin, direction, this.brickColliders[brick.index]);
-      if (distance === undefined || distance > reach + 1e-6) continue;
-      if (!nearest || distance < nearest.distance) nearest = { index: brick.index, distance };
-    }
-    return nearest;
+    this.brickIndex ??= new RayIndex(this.brickColliders);
+    return this.brickIndex.first(origin, direction, reach + 1e-6, index => this.bricks.isIntact(index));
   }
 
   /** Applies authoritative brick damage, tells clients where it came from and replicates the result. */
@@ -1187,6 +1187,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.boxes?.sandbox.setStaticColliderEnabled(index, standing);
       return standing;
     }) : this.staticBlockers;
+    invalidateBlockers(this.shotBlockers);
     this.shotBlockers.splice(0, this.shotBlockers.length, ...staticBlockers,
       ...(this.runtimeMapPhysics?.refreshSupplyBlockers() ?? []), ...intact, ...this.rubble.blockers());
   }
@@ -1925,6 +1926,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.canFight()) this.stepFirearmProjectiles(deltaMs / 1000);
     else this.firearmProjectiles.clear();
     this.tickSparring(deltaMs / 1000, players);
+    for (const player of players) {
+      const weapon = this.firearmAmmo.get(player.id)?.getActive();
+      player.climbing = this.hqClimbers.has(player.id);
+      player.reloadDuration = player.alive && !player.downed && weapon && weapon.reloadTimer > 0 ? weapon.reloadTime : 0;
+    }
     this.tickCheckpoint(deltaMs / 1000, players);
     this.tickFieldTools(deltaMs / 1000, players);
     const boxes = this.boxes;
@@ -2164,25 +2170,27 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.applyExplosion(position, shot.ownerId, undefined, undefined, "launcher");
       return { hit: true, distance };
     });
-    const sentryTargets = this.sim.targets.map((target) => ({
-      id: target.def.id, x: target.x, y: TARGET_HITBOXES[1].center[1], z: target.z, alive: target.alive,
-    }));
-    for (const actor of this.state.players.values()) sentryTargets.push({
-      id: actor.id, x: actor.x, y: actor.y + EYE_HEIGHT / 2, z: actor.z, alive: actor.alive && !actor.downed,
-    });
-    this.sentries?.step(delta, sentryTargets, (shot) => {
-      if (!this.sentryProjectiles.emit(shot)) return false;
-      this.broadcast(MESSAGES.weaponEffect, {
-        kind: SENTRY.variants[shot.variant].projectile === "impactGrenade" ? "sentry-shell" : "sentry-bullet",
-        shooterId: shot.id, origin: shot.origin,
-        end: { x: shot.origin.x + shot.direction.x * 0.2, y: shot.origin.y + shot.direction.y * 0.2,
-          z: shot.origin.z + shot.direction.z * 0.2 } } satisfies WeaponEffectMessage);
-      return true;
-    }, (point) => this.broadcast(MESSAGES.deployableDepleted, point), (ownerId, targetId) => {
-      if (ownerId === targetId || !this.canFight()) return false;
-      const owner = this.state.players.get(ownerId), target = this.state.players.get(targetId);
-      return owner !== undefined && (!target || !areAllies(owner.team, target.team));
-    });
+    if (this.sentries?.size) {
+      const sentryTargets = this.sim.targets.map((target) => ({
+        id: target.def.id, x: target.x, y: TARGET_HITBOXES[1].center[1], z: target.z, alive: target.alive,
+      }));
+      for (const actor of this.state.players.values()) sentryTargets.push({
+        id: actor.id, x: actor.x, y: actor.y + EYE_HEIGHT / 2, z: actor.z, alive: actor.alive && !actor.downed,
+      });
+      this.sentries?.step(delta, sentryTargets, (shot) => {
+        if (!this.sentryProjectiles.emit(shot)) return false;
+        this.broadcast(MESSAGES.weaponEffect, {
+          kind: SENTRY.variants[shot.variant].projectile === "impactGrenade" ? "sentry-shell" : "sentry-bullet",
+          shooterId: shot.id, origin: shot.origin,
+          end: { x: shot.origin.x + shot.direction.x * 0.2, y: shot.origin.y + shot.direction.y * 0.2,
+            z: shot.origin.z + shot.direction.z * 0.2 } } satisfies WeaponEffectMessage);
+        return true;
+      }, (point) => this.broadcast(MESSAGES.deployableDepleted, point), (ownerId, targetId) => {
+        if (ownerId === targetId || !this.canFight()) return false;
+        const owner = this.state.players.get(ownerId), target = this.state.players.get(targetId);
+        return owner !== undefined && (!target || !areAllies(owner.team, target.team));
+      });
+    }
     const liveSentries = new Set<string>();
     for (const snapshot of this.sentries?.snapshots() ?? []) {
       liveSentries.add(snapshot.id);
@@ -2342,6 +2350,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       const bricks = base ? BASE_BRICKS : CHECKPOINT_BRICKS;
       this.brickColliders = bricks.map(brickColliderBounds);
       this.bricks = new BrickIntegrity(bricks, base ? getBaseBrickAdjacency() : undefined);
+      invalidateBlockers(this.shotBlockers);
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       this.boxes = await BoxSim.create(this.shotBlockers, this.staticBlockers, this.brickColliders, base ? BASE_BARRELS : []);
       if (base) this.restoreBaseIntegrity();
@@ -2351,6 +2360,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.staticBlockers = scenario.colliders;
       this.brickColliders = scenario.bricks.map(brickColliderBounds);
       this.bricks = new BrickIntegrity(scenario.bricks);
+      invalidateBlockers(this.shotBlockers);
       this.shotBlockers.splice(0, this.shotBlockers.length, ...this.staticBlockers, ...this.brickColliders);
       const targetIds = new Set(this.mode === "range" ? scenario.targets.map((target) => target.id) : []);
       this.sim.targets.splice(0, this.sim.targets.length, ...this.sim.targets.filter((target) => targetIds.has(target.def.id)));

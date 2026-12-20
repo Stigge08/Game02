@@ -14,6 +14,9 @@ const TEAM_TRIM: Readonly<Record<1 | 2, number>> = { 1: 0x4c83a8, 2: 0xb66056 };
  * these cloned details are hidden with the brick they belong to.
  */
 export class RuntimeMapBuildingArt {
+  private readonly levels: { bounds: THREE.Box3; roots: THREE.Object3D[]; visible: boolean }[] = [];
+  private readonly broken = new Set<THREE.Object3D>();
+  private readonly culled = new Set<THREE.Object3D>();
   private readonly details = new Map<number, THREE.Object3D[]>();
   private readonly instances = new Map<number, Array<{ batch: THREE.InstancedMesh; slot: number; matrix: THREE.Matrix4 }>>();
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -38,6 +41,7 @@ export class RuntimeMapBuildingArt {
       const components = runtimeScene.structuralComponents.get(structure.id);
       const brickIds = world.componentBrickIds.get(structure.id);
       if (!visual || !components || !brickIds) continue;
+      const start = this.roots.length;
       visual.updateMatrixWorld(true);
 
       const batches = new Map<string, Array<{ source: THREE.Mesh; surface: THREE.Material; brick: number }>>();
@@ -97,6 +101,7 @@ export class RuntimeMapBuildingArt {
           detail.matrix.copy(child.matrixWorld);
           detail.matrixAutoUpdate = false;
           detail.visible = isIntact(nearest);
+          if (!detail.visible) this.broken.add(detail);
           detail.traverse((node) => {
             if (!(node instanceof THREE.Mesh)) return;
             node.material = Array.isArray(node.material) ? node.material.map(toon) : toon(node.material);
@@ -130,6 +135,23 @@ export class RuntimeMapBuildingArt {
         scene.add(batch);
         this.roots.push(batch);
       }
+      if (this.roots.length > start) {
+        this.levels.push({ bounds: new THREE.Box3().setFromObject(visual), roots: this.roots.slice(start), visible: true });
+      }
+    }
+  }
+
+  /** Cull cosmetic fittings only. Keep walls, openings and gameplay cover at every range. */
+  updateDetail(eye: THREE.Vector3, zoom = 1) {
+    for (const level of this.levels) {
+      const visible = level.bounds.distanceToPoint(eye) <= (level.visible ? 76 : 68) * Math.max(1, zoom);
+      if (visible === level.visible) continue;
+      level.visible = visible;
+      for (const root of level.roots) {
+        if (visible) this.culled.delete(root);
+        else this.culled.add(root);
+        root.visible = visible && !this.broken.has(root);
+      }
     }
   }
 
@@ -138,7 +160,11 @@ export class RuntimeMapBuildingArt {
       batch.setMatrixAt(slot, intact ? matrix : this.hidden);
       batch.instanceMatrix.needsUpdate = true;
     }
-    for (const detail of this.details.get(index) ?? []) detail.visible = intact;
+    for (const detail of this.details.get(index) ?? []) {
+      if (intact) this.broken.delete(detail);
+      else this.broken.add(detail);
+      detail.visible = intact && !this.culled.has(detail);
+    }
   }
 
   dispose(): void {
@@ -146,6 +172,9 @@ export class RuntimeMapBuildingArt {
       root.removeFromParent();
       if (root instanceof THREE.InstancedMesh) root.dispose();
     }
+    this.levels.length = 0;
+    this.culled.clear();
+    this.broken.clear();
     this.instances.clear();
     for (const material of this.materials) material.dispose();
     this.roots.length = 0;

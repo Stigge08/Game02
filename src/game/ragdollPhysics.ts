@@ -23,6 +23,7 @@ import { add, rotate, scale, length, subtract, blendCharacterPoses, type Charact
 import type { FootSupport, FootSupportQueries } from "./characterFootPlant.js";
 
 type Vector = { x: number; y: number; z: number };
+type Quaternion = Vector & { w:number };
 const RIG_CONTACT_TOLERANCE = 0.28;
 const FIREARM_RIG_DEPTH = 0.75;
 
@@ -62,6 +63,8 @@ type Rig = {
   recovery?: { source: CharacterPose; elapsed: number };
   wasDowned: boolean;
   posePaused?: boolean;
+  deferred?: number;
+  quiet?: number;
 };
 
 
@@ -69,6 +72,37 @@ function colliderFor(shape: RagdollShape): RAPIER.ColliderDesc {
   if (shape.kind === "box") return RAPIER.ColliderDesc.cuboid(...shape.half);
   if (shape.kind === "capsule") return RAPIER.ColliderDesc.capsule(shape.halfHeight, shape.radius);
   return RAPIER.ColliderDesc.ball(shape.radius);
+}
+
+// Standalone shapes use the same dimensions as dynamic bodies without registering
+// colliders, joints or broad-phase entries for an animated soldier.
+const hitShapes = new Map<RagdollPartName,RAPIER.Shape>();
+export function hitAnimatedParts(parts: ReadonlyMap<RagdollPartName,{position:Vector;quaternion:Quaternion}>,
+  origin:Vector, direction:Vector, impact:Vector, punchReach?:number) {
+  const ray = new RAPIER.Ray(origin,direction);
+  const reach = punchReach ?? length(subtract(impact,origin))+FIREARM_RIG_DEPTH;
+  let best = Infinity;
+  let result: {part:RagdollPartName;point:Vector} | undefined;
+  for (const [part,mesh] of parts) {
+    let shape = hitShapes.get(part);
+    if (!shape) {
+      shape = colliderFor(RAGDOLL_PARTS.find(p=>p.name===part)!.shape).shape;
+      hitShapes.set(part,shape);
+    }
+    const t = shape.castRay(ray,mesh.position,mesh.quaternion,reach,true);
+    if (t>=0 && t<best) {
+      best=t;
+      result={part,point:ray.pointAt(t)};
+    }
+  }
+  if (result) return result;
+  best = RIG_CONTACT_TOLERANCE+(punchReach===undefined ? 0 : PUNCH.contactRadius);
+  for (const [part,mesh] of parts) {
+    const point = hitShapes.get(part)!.projectPoint(mesh.position,mesh.quaternion,impact,false).point;
+    const distance = length(subtract(point,impact));
+    if (distance<best) { best=distance; result={part,point}; }
+  }
+  return result;
 }
 
 type RawJointSet = {
@@ -113,7 +147,7 @@ export class RagdollPhysics {
 
   constructor(private readonly world: RAPIER.World) {}
 
-  private readonly supportQueries: FootSupportQueries = {
+  readonly supportQueries: FootSupportQueries = {
     probe: (position) => {
       const ray = new RAPIER.Ray({ ...position, y: position.y + T.probeHeight }, { x: 0, y: -1, z: 0 });
       const hit = this.world.castRayAndGetNormal(
@@ -285,7 +319,7 @@ export class RagdollPhysics {
     if (rig) rig.posePaused = paused;
   }
 
-  prepareStep(delta: number): void {
+  prepareStep(delta: number, viewer?: Vector): void {
     for (const rig of this.rigs.values()) {
       if (rig.powered && rig.input.downed && !rig.wasDowned) {
         this.setPowered(rig, false);
@@ -308,7 +342,18 @@ export class RagdollPhysics {
         rig.recovery = { source, elapsed: 0 };
         rig.downedElapsed = undefined;
       }
-      if (!rig.powered) continue;
+      if (!rig.powered) {
+        // Never freeze a moving limb, a downed transition or an impulse response.
+        if (viewer && !rig.input.downed && !rig.parts.every(p => p.body.isSleeping())) {
+          const quiet = rig.parts.every(p => length(p.body.linvel()) < 0.06 && length(p.body.angvel()) < 0.15);
+          rig.quiet = quiet ? (rig.quiet ?? 0) + delta : 0;
+          if (rig.quiet > 0.6) {
+            for (const part of rig.parts) part.body.sleep();
+            rig.quiet = 0;
+          }
+        }
+        continue;
+      }
       if (rig.posePaused && rig.frame && !rig.input.discontinuity && !rig.recovery) continue;
       const previous = rig.frame;
       const input = { ...rig.input, position: rig.root, yaw: rig.yaw };
@@ -316,7 +361,15 @@ export class RagdollPhysics {
         x: rig.root.x - previous.transforms.pelvis.position.x,
         y: 0, z: rig.root.z - previous.transforms.pelvis.position.z,
       }) > T.teleportDistance);
-      rig.frame = rig.animation.update({ ...input, discontinuity }, delta, this.supportQueries);
+      const distance = viewer ? length(subtract(viewer, rig.root)) : 0;
+      const interval = distance > 65 ? 1 / 20 : distance > 30 ? 1 / 30 : 0;
+      const elapsed = delta + (rig.deferred ?? 0);
+      if (previous && !discontinuity && !rig.recovery && !input.downed && elapsed + 1e-8 < interval) {
+        rig.deferred = elapsed;
+        continue;
+      }
+      rig.deferred = 0;
+      rig.frame = rig.animation.update({ ...input, discontinuity }, elapsed, this.supportQueries);
       if (rig.recovery) {
         const weight = Math.min(1, rig.recovery.elapsed / T.downedRecoveryDuration);
         rig.frame.transforms = blendCharacterPoses(rig.recovery.source, rig.frame.transforms, weight * weight * (3 - 2 * weight));
@@ -452,6 +505,7 @@ export class RagdollPhysics {
 
   private setPowered(rig: Rig, powered: boolean): void {
     rig.powered = powered;
+    rig.deferred = rig.quiet = 0;
     if (powered) rig.animation.reset();
     else rig.animation.clearContacts();
     for (const part of rig.parts) {

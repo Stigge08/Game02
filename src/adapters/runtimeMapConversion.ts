@@ -76,6 +76,7 @@ export function convertCustomMapToRuntime(map: CustomMapData, mode: RuntimeMapMo
     name: map.name,
     mode,
     bounds: { minX: map.bounds.minX, maxX: map.bounds.maxX, minZ: map.bounds.minZ, maxZ: map.bounds.maxZ },
+    ...(map.atmosphere ? { atmosphere: map.atmosphere } : {}),
     ...(map.terrain ? { terrain: map.terrain } : {}),
     ...(map.waterBodies ? { waterBodies: map.waterBodies } : {}),
     entities,

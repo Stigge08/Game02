@@ -1,5 +1,21 @@
 # Asset Sources, Licenses and Provenance
 
+## Field soldier reference
+
+Original Game02 geometry and vertex colours created in Blender 5.3.1 with [the builder](../../scripts/blender/build_field_soldier.py). No downloaded models, textures or motion data. [Editable scene](../../art/characters/field-soldier/field-soldier.blend) · [GLB](../../art/characters/field-soldier/field-soldier.glb) · [Front](../../art/characters/field-soldier/front.png) · [Portrait](../../art/characters/field-soldier/portrait.png) · [Articulation](../../art/characters/field-soldier/pose.png) · [Back](../../art/characters/field-soldier/back.png).
+
+From the repository root, `blender -b --factory-startup --python-exit-code 1 -P scripts/blender/build_field_soldier.py` rebuilds and overwrites all six files. Preserve any manual edits before rebuilding. The saved scene uses Cycles Toon for review. For a manual glTF export, connect the existing Principled node to Material Output, select only FieldSoldier and its seven child meshes, include vertex colours and all bones including non-deforming sockets, and disable animations and leaf bones. The script exports before adding the review lights, floor or camera and saves before applying the temporary test pose.
+
+### Field soldier motion library
+
+The original [class kits](../../art/characters/field-soldier/field-soldier-kits.blend) use the reference rig. Run `blender -b -t 4 --python-exit-code 1 -P scripts/blender/build_field_soldier.py -- --kits` to rebuild the editable scene, [equipment GLB](../../art/characters/field-soldier/field-soldier-kits.glb) and five rear views. The [kit builder](../../scripts/blender/field_soldier_kits.py) uses the base builder's Blender geometry and colour tools. The scene opens on Medic. Toggle the kit meshes for other roles and hide PlateCarrier when displaying Recon. Rebuilding overwrites manual edits to the kit scene.
+
+Run `blender -b --python-exit-code 1 -P scripts/blender/build_soldier_lods.py` from the repository root to regenerate the medium and low GLBs from the editable bind scene. Blender decimation retains seven source sections and the original bone order. The three exports contain 23,744, 10,151 and 3,189 triangles respectively. The gameplay loader combines five gear sections while retaining separate fatigues and helmet geometry.
+
+The 26 actions include 18 locomotion clips, six combat clips and two ladder cycles. Combat and ladder poses use original wrist targets baked into the same skeleton. The export contains the soldier only.
+
+The original [Blender actions](../../art/characters/field-soldier/field-soldier-motion.blend) and [animated GLB](../../art/characters/field-soldier/field-soldier-motion.glb) use the reference rig above. No external motion capture or third-party assets. Run `blender -b -t 4 --python-exit-code 1 -P scripts/blender/animate_field_soldier.py` from the repository root to regenerate both from the bind scene. Save manual action edits separately first. The [animation script](../../scripts/blender/animate_field_soldier.py) bakes 30 samples per second. Inspect individual actions in Blender’s Action Editor. [Sprint](../../art/characters/field-soldier/sprint.png) and [crouch walk](../../art/characters/field-soldier/crouch-walk.png) are separate review renders.
+
 This document defines the 3D asset authoring workflow and records asset provenance and third-party runtime dependencies. Keep source, license and usage status explicit when adding or replacing assets.
 
 ## Field buildings
@@ -178,3 +194,9 @@ The five production terrain material channels use the following Poly Haven textu
 The repository downloader selects 2K PNG diffuse, OpenGL normal and roughness maps and validates their dimensions. The source assets are downloaded from Poly Haven's official delivery host by `npm run terrain:materials:download`. The game loads only the bundled files; no runtime network dependency or paid service is introduced.
 
 **Fallback source:** ambientCG is the approved alternative provider. Its asset library is also published under CC0. If a Poly Haven asset is unavailable or unsuitable, choose a comparable tileable ambientCG ground material, verify its individual asset page and CC0 licence, then update the downloader and manifest provenance together. Do not silently substitute an asset with a different licence. Official licence references: https://polyhaven.com/license and https://docs.ambientcg.com/license/.
+
+### Biome trees
+
+The shared terrain foliage source also contains an original tapered pine with layered crowns and a broadleaf tree with overlapping irregular crowns. Both use vertex colours and a ground-level origin. Edit or regenerate them with the same Blender foliage workflow (`npm run terrain:foliage`). The named `terrain-pine` and `terrain-broadleaf` nodes in the exported GLB are internal decoration prototypes, with no new external assets or licences.
+
+The foliage exporter explicitly selects the Blender attribute `Color` for glTF `COLOR_0`. The instanced terrain material reads this primary attribute. Exporting all unused colour attributes with Blender’s material default can place an all-white fallback first, hiding the painted bark and leaves. The GLB regression test loads both trees and checks for brown and green vertices.

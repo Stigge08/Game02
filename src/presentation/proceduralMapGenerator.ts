@@ -1,5 +1,6 @@
+import { geography } from "./proceduralGeography.js";
 import { evaluateMapPlayability } from "../adapters/runtimeMapConversion.js";
-import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, padRadius, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
+import { BRIDGE_ASSET, bridgeOffset, riverCenter, hashSeed, foundationPad, planSites, streets, verifyStreets, paintRoads, settlementStyle } from "./proceduralLayout.js";
 import { validateMapWaterBodies } from "../../shared/mapWater.js";
 import { waterPreset } from "./waterEditor.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
@@ -89,13 +90,18 @@ function addRelief(map: CustomMapData, half: number, seed: string,
   });
   for (const object of map.objects) {
     const [x, , z] = object.position;
-    const radius = padRadius(object) + step * Math.SQRT2;
+    const pad = foundationPad(object);
+    if (!pad) continue;
+    // Include all vertices used to interpolate the edges of the apron.
+    const radius = pad.margin + step * Math.SQRT2;
     const row = (z + half) / step;
     const col = (Math.abs(x) + half) / step;
-    const reach = Math.ceil(radius / step);
+    const reach = Math.ceil((radius + Math.max(pad.w, pad.d)) / step);
     for (let j = Math.max(0, Math.floor(row) - reach); j <= Math.min(n - 1, row + reach); j++) {
       for (let k = Math.max(0, Math.floor(col) - reach); k <= Math.min(n - 1, col + reach); k++) {
-        if (Math.hypot(j - row, k - col) * step <= radius) {
+        const dx = Math.max(0, Math.abs(k - col) * step - pad.w);
+        const dz = Math.max(0, Math.abs(j - row) * step - pad.d);
+        if (Math.hypot(dx, dz) <= radius) {
           heights[j * n + k] = heights[j * n + n - 1 - k] = 0;
         }
       }
@@ -185,6 +191,63 @@ function carveRiver(map: CustomMapData, half: number, seed: string): void {
     polygon: [[-half, -0.8 * half], [half, -0.8 * half], [half, -0.45 * half], [-half, -0.45 * half]],
     waves: waterPreset("calm", 0),
   }]);
+}
+
+function gradeNetwork(map: CustomMapData, half: number, plan: ReturnType<typeof geography>) {
+  const { terrain, bridges, roads } = plan;
+  const heights = [...terrain.heights];
+  const n = terrain.resolutionX, step = terrain.width / (n - 1);
+  // Reserve interpolation support around each road and apron. The signed
+  // distance to the pad also limits how steeply adjacent ground can rise.
+  function grade(x: number, z: number, w: number, d: number) {
+    const col = (x + half) / step, row = (z + half) / step;
+    const dx = (w + 1) / step + 2, dz = (d + 1) / step + 2;
+    for (let j = Math.max(0, Math.ceil(row-dz)); j <= Math.min(n-1,row+dz); j++) {
+      for (let k = Math.max(0, Math.ceil(col-dx)); k <= Math.min(n-1,col+dx); k++) {
+        if (Math.abs(k-col)*step <= w+step+1e-6 && Math.abs(j-row)*step <= d+step+1e-6) heights[j*n+k] = 0;
+      }
+    }
+  }
+  for (const road of roads) grade(road.x,road.z,road.w,road.d);
+  for (const object of map.objects) {
+    const pad = foundationPad(object);
+    if (pad) grade(object.position[0], object.position[2], pad.w+pad.margin, pad.d+pad.margin);
+  }
+  for (const dir of [1,-1]) {
+    for (let k = 0; k < heights.length; k++) {
+      const i = dir === 1 ? k : heights.length - 1 - k;
+      if (heights[i] <= 0) continue;
+      for (const delta of [dir, dir*n]) {
+        if (Math.abs(delta) === 1 && Math.floor(i/n) !== Math.floor((i-delta)/n)) continue;
+        const h = heights[i-delta];
+        if (h !== undefined) heights[i] = Math.min(heights[i], Math.max(0,h) + step * 0.39);
+      }
+    }
+  }
+  // Deck ends are 12 m from the origin. Restore the excavated bed beneath
+  // the span after grading its two approaches.
+  for (const b of bridges) {
+    heights.forEach((_, i) => {
+      if (Math.abs(i%n*step-half-b.x) <= 3+step && Math.abs(Math.floor(i/n)*step-half-b.z) < 12)
+        heights[i] = terrain.heights[i];
+    });
+  }
+  map.terrain = { ...terrain, heights: heights.map(h => Math.round(h*100)/100 || 0) };
+  if (plan.wet) {
+    // Separate lake and pond catchments are editable independently. Islands
+    // and connected channels share a plane so there are no overlapping waves.
+    const basins = plan.lakeSide ? [plan.lakeSide, -plan.lakeSide] : [0];
+    map.waterBodies = validateMapWaterBodies(basins.map((sign, i) => {
+      const minZ = sign === 1 ? half * 0.34 : -half;
+      const maxZ = sign === -1 ? -half * 0.34 : half;
+      return {
+        id: map.id + "-watershed-" + i, name: i ? "Ponds" : plan.lakeSide ? "Lake" : "Watershed",
+        kind: i ? "pond" : "lake", surfaceY: -1.8,
+        appearance: map.generation?.settings.islands ? "lagoon" : "alpine",
+        polygon: [[-half,minZ],[half,minZ],[half,maxZ],[-half,maxZ]], waves: waterPreset("calm"),
+      };
+    }));
+  }
 }
 
 function objectId(seedHash: string, index: number): string {
@@ -291,6 +354,7 @@ export function generateProceduralMap(
         object.markerConfig.assignment === `team-${team}`);
       if (spawn) {
         spawn.parentId = teamGroups?.get(team);
+        if (settings.organic) continue;
         const outward = team === 1 ? -1 : 1;
         const candidates = [
           [anchor.x + outward * (anchor.w + 12), anchor.z],
@@ -306,21 +370,34 @@ export function generateProceduralMap(
     }
   }
 
-  const style = settings.terrainStyle;
-  if (style === "lake" || settings.includeLake) carveLake(map, half, normalizedSeed);
-  if (style !== "flat" && style !== "lake") addRelief(map, half, normalizedSeed, style);
-
-  if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
-
-  if (settings.river) {
-    if (!buildingAssets.some(asset => asset.id === BRIDGE_ASSET && asset.url)) {
-      throw new Error("River generation needs the Field Bridge asset.");
+  if (settings.organic && map.generation) {
+    const plan = geography(half, map.generation, hashSeed(normalizedSeed));
+    if (plan.bridges.length && !buildingAssets.some(asset => asset.id === BRIDGE_ASSET && asset.url)) {
+      throw new Error("Generated crossings need the Field Bridge asset.");
     }
-    carveRiver(map, half, normalizedSeed);
-    for (const sign of [-1, 1]) {
-      add({ id: objectId(seedHash, nextId++), kind: "asset", assetId: BRIDGE_ASSET,
-        name: sign < 0 ? "West bridge" : "East bridge",
-        position: [sign * bridgeOffset(half), 0, riverCenter(half)], rotation: [...IDENTITY], scale: [...UNIT_SCALE] });
+    for (const stop of plan.stops) {
+      add(makeMarker(objectId(seedHash, nextId++), "ammo-crate", [stop.x,0,stop.z]));
+    }
+    gradeNetwork(map, half, plan);
+    plan.bridges.forEach(({x,z}, i) => add({ id: objectId(seedHash, nextId++), kind: "asset", assetId: BRIDGE_ASSET,
+      name: "Bridge " + (i + 1), position: [x,0,z], rotation: [...IDENTITY], scale: [...UNIT_SCALE] }));
+  } else {
+    const style = settings.terrainStyle;
+    if (style === "lake" || settings.includeLake) carveLake(map, half, normalizedSeed);
+    if (style !== "flat" && style !== "lake") addRelief(map, half, normalizedSeed, style);
+
+    if (settings.islands) carveIslands(map, half, normalizedSeed, settings.islands);
+
+    if (settings.river) {
+      if (!buildingAssets.some(asset => asset.id === BRIDGE_ASSET && asset.url)) {
+        throw new Error("River generation needs the Field Bridge asset.");
+      }
+      carveRiver(map, half, normalizedSeed);
+      for (const sign of [-1, 1]) {
+        add({ id: objectId(seedHash, nextId++), kind: "asset", assetId: BRIDGE_ASSET,
+          name: sign < 0 ? "West bridge" : "East bridge",
+          position: [sign * bridgeOffset(half), 0, riverCenter(half)], rotation: [...IDENTITY], scale: [...UNIT_SCALE] });
+      }
     }
   }
   paintRoads(map, half);
@@ -351,6 +428,7 @@ export const DEFAULT_PROCEDURAL_MAP_SETTINGS: ProceduralMapSettings = {
   buildingDensity: "medium",
   coverDensity: "medium",
   teamLayout: "balanced",
+  organic: true,
   settlement: "auto",
   terrainStyle: "flat",
 };

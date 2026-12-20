@@ -13,6 +13,7 @@ function create() {
     setRootPose: vi.fn(),
     setBodyColor: vi.fn(),
     setMovement: vi.fn(),
+    pauseMotion: vi.fn(),
     setHeldWeapon: vi.fn(),
     revive: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = true; }),
     kill: vi.fn((id: string) => { const rig = rigs.get(id); if (rig) rig.powered = false; }),
@@ -23,6 +24,15 @@ function create() {
 }
 
 describe("remote players", () => {
+  it("uses replicated ladder and reload state for remote animation", () => {
+    const { controller, players } = create();
+    players.add("a", { ...pose(0), climbing: true }, 0);
+    players.update(.15);
+    expect(controller.setMovement).toHaveBeenLastCalledWith("a", expect.objectContaining({ climbing: true }), 1/60);
+    players.pushPose("a", { ...pose(1), reloadDuration: 1.5 }, .25);
+    players.update(.4);
+    expect(controller.setMovement).toHaveBeenLastCalledWith("a", expect.objectContaining({ reloadDuration: 1.5 }), 1/60);
+  });
   it("creates and drives a powered shared rig from smoothed network poses", () => {
     const { rigs, controller, players } = create();
     players.add("a", pose(0), 0);

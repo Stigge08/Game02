@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FRACTURE_FADE_SECONDS, type Brick } from "../../../../shared/fracture.js";
+import { FRACTURE_FADE_SECONDS, type FractureRegion, type Brick } from "../../../../shared/fracture.js";
 import type { FracturePiece, PieceShape } from "../../../game/fractureDebris.js";
 
 const DAMAGE_COLOR = new THREE.Color(0x282421);
@@ -14,6 +14,9 @@ function jitter(index: number): number {
 export class BrickRenderer {
   readonly mesh: THREE.InstancedMesh;
   readonly paneMesh?: THREE.InstancedMesh;
+  private readonly regionByBrick = new Map<number, FractureRegion>();
+  private readonly damaged = new Set<number>();
+  private readonly dense: number[] = [];
   private readonly slots: { mesh: THREE.InstancedMesh; instance: number }[];
   private readonly baseColors: THREE.Color[];
   private readonly matrices: THREE.Matrix4[];
@@ -25,6 +28,7 @@ export class BrickRenderer {
     colorFor: (materialId: string) => THREE.ColorRepresentation,
     material: THREE.Material,
     glassMaterial: THREE.Material,
+    regions?: readonly FractureRegion[],
   ) {
     const paneCount = bricks.filter(({ kind }) => kind === "pane").length;
     const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -53,19 +57,79 @@ export class BrickRenderer {
         new THREE.Vector3(...brick.position), rotation, new THREE.Vector3(...brick.size),
       );
     });
-    bricks.forEach((brick) => {
-      const { mesh, instance } = this.slots[brick.index];
-      mesh.setMatrixAt(instance, this.matrices[brick.index]);
-      mesh.setColorAt(instance, this.baseColors[brick.index]);
+    bricks.forEach((_, index) => {
+      const { mesh, instance } = this.slots[index];
+      mesh.setMatrixAt(instance, this.matrices[index]);
+      mesh.setColorAt(instance, this.baseColors[index]);
     });
+    if (regions) {
+      // Compact opaque slots in place. Glass retains its own transparent batch.
+      this.mesh.count = 0;
+      for (const region of regions) {
+        if (region.shape.kind === "pane") continue;
+        for (const id of region.members) this.regionByBrick.set(id, region);
+        this.drawRegion(region);
+      }
+    }
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
+  }
+
+  private append(id: number) {
+    const slot = this.mesh.count++;
+    this.dense[slot] = id;
+    this.slots[id].instance = slot;
+    this.mesh.setMatrixAt(slot, this.matrices[id]);
+    this.mesh.setColorAt(slot, this.baseColors[id]);
+  }
+
+  private drawRegion({ members, shape }: FractureRegion) {
+    const id = members[0];
+    this.append(id);
+    const matrix = this.matrices[id].clone().setPosition(...shape.position);
+    matrix.scale(new THREE.Vector3(...shape.size).divide(new THREE.Vector3(...this.bricks[id].size)));
+    this.mesh.setMatrixAt(this.slots[id].instance, matrix);
+  }
+
+  private release(id: number) {
+    const slot = this.slots[id].instance;
+    const tail = this.dense.pop()!;
+    this.mesh.count--;
+    if (tail === id) return;
+    this.dense[slot] = tail;
+    this.slots[tail].instance = slot;
+    const matrix = new THREE.Matrix4();
+    this.mesh.getMatrixAt(this.mesh.count, matrix);
+    this.mesh.setMatrixAt(slot, matrix);
+    this.mesh.getColorAt(this.mesh.count, this.color);
+    this.mesh.setColorAt(slot, this.color);
   }
 
   /** Applies one encoded brick value (integrity > 0 is visible, darkened by damage). */
   setBrick(index: number, value: number): void {
     const brick = this.bricks[index];
     if (!brick) throw new RangeError(`Unknown brick: ${index}`);
+    const region = this.regionByBrick.get(index);
+    if (region) {
+      const detailed = region.members.some(id => this.damaged.has(id));
+      if (value === brick.maxIntegrity) this.damaged.delete(index);
+      else this.damaged.add(index);
+      const split = region.members.some(id => this.damaged.has(id));
+      if (!split && !detailed) return;
+      if (split !== detailed) {
+        if (split) {
+          this.release(region.members[0]);
+          for (const id of region.members) this.append(id);
+        } else {
+          for (const id of region.members) this.release(id);
+          this.drawRegion(region);
+        }
+        this.mesh.instanceMatrix.needsUpdate = true;
+        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+        // All detailed cells remain inside the original tile envelope.
+        if (!split) return;
+      }
+    }
     const { mesh, instance } = this.slots[index];
     mesh.setMatrixAt(instance, value > 0 ? this.matrices[index] : HIDDEN);
     const damage = value > 0 ? 1 - value / brick.maxIntegrity : 0;
@@ -86,6 +150,7 @@ export class BrickRenderer {
   }
 
   isVisible(index: number): boolean {
+    if (this.regionByBrick.has(index) && !this.damaged.has(index)) return true;
     const { mesh, instance } = this.slots[index];
     const matrix = new THREE.Matrix4();
     mesh.getMatrixAt(instance, matrix);
@@ -202,5 +267,53 @@ export class FracturePieceRenderer {
       this.colors.set(materialId, color);
     }
     return color;
+  }
+}
+
+/** One culling volume per occupied cell, keeping every fracture region indivisible.
+ * The network and inspection systems continue to address global brick IDs. */
+export class SpatialBrickRenderer {
+  private readonly cells: BrickRenderer[] = [];
+  private readonly routing: { cell: BrickRenderer; local: number }[] = [];
+
+  constructor(scene: THREE.Scene, bricks: readonly Brick[], colorFor: (id: string) => THREE.ColorRepresentation,
+    material: THREE.Material, glass: THREE.Material, regions: readonly FractureRegion[]) {
+    const groups = new Map<string, FractureRegion[]>();
+    const cellSize = 40;
+    for (const region of regions) {
+      const [x, , z] = region.shape.position;
+      const key = Math.round(x / cellSize) + "," + Math.round(z / cellSize);
+      const group = groups.get(key) ?? [];
+      group.push(region);
+      groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      const local: Brick[] = [];
+      const tiles = group.map(({ members, shape }) => ({
+        shape,
+        members: members.map(id => {
+          const index = local.length;
+          local.push(bricks[id]);
+          return index;
+        }),
+      }));
+      const cell = new BrickRenderer(scene, local, colorFor, material, glass, tiles);
+      this.cells.push(cell);
+      let index = 0;
+      for (const region of group) for (const id of region.members) this.routing[id] = { cell, local: index++ };
+      // Use the entire pristine envelope, including for a mid-match join.
+      cell.mesh.computeBoundingSphere();
+      cell.paneMesh?.computeBoundingSphere();
+    }
+  }
+
+  setBrick(index: number, value: number) {
+    const { cell, local } = this.routing[index];
+    cell.setBrick(local, value);
+  }
+
+  dispose() {
+    for (const cell of this.cells) cell.dispose();
+    this.routing.length = this.cells.length = 0;
   }
 }

@@ -1,3 +1,4 @@
+import type { MapWaterBody } from "../../../../shared/mapWater.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_CATALOG } from "../../../presentation/assetBrowserCatalog.js";
@@ -15,6 +16,7 @@ const MESH_NAMES: Readonly<Record<MapTerrainDecorationKind, string>> = {
   grass: "terrain-grass",
   rock: "terrain-rock",
   bush: "terrain-bush",
+  pine: "terrain-pine", broadleaf: "terrain-broadleaf",
 };
 let prototypePromise: Promise<ReadonlyMap<MapTerrainDecorationKind, Prototype> | undefined> | undefined;
 
@@ -74,7 +76,7 @@ function instanceMatrix(instance: { x: number; y: number; z: number; yaw: number
 }
 
 /**
- * Builds three batched, render-only detail layers. Instances use the same
+ * Builds batched, render-only detail layers. Instances use the same
  * deterministic terrain-derived layout in editor and runtime and never add
  * physics bodies or map-file entities.
  */
@@ -82,10 +84,11 @@ export async function createTerrainDecorationGroup(
   terrain: MapTerrainData,
   exclusions: readonly MapTerrainDecorationExclusion[] = [],
   loader: GLTFLoader = new GLTFLoader(),
+  water: readonly MapWaterBody[] = [],
 ): Promise<THREE.Group | undefined> {
   const prototypes = await loadPrototypes(loader);
   if (!prototypes) return undefined;
-  const placements = generateMapTerrainDecorations(terrain, exclusions);
+  const placements = generateMapTerrainDecorations(terrain, exclusions, water);
   const group = new THREE.Group();
   group.name = "terrain-decoration";
   for (const kind of Object.keys(MESH_NAMES) as MapTerrainDecorationKind[]) {
@@ -93,6 +96,7 @@ export async function createTerrainDecorationGroup(
     if (!instances.length) continue;
     const prototype = prototypes.get(kind);
     if (!prototype) continue;
+    const matrices = instances.map(instanceMatrix);
     prototype.parts.forEach((part, partIndex) => {
       const mesh = new THREE.InstancedMesh(part.geometry, part.material, instances.length);
       mesh.name = "terrain-decoration-" + kind + (prototype.parts.length > 1 ? "-part-" + partIndex : "");
@@ -102,8 +106,10 @@ export async function createTerrainDecorationGroup(
       mesh.castShadow = kind !== "grass";
       mesh.receiveShadow = kind !== "grass";
       mesh.frustumCulled = true;
-      mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-      instances.forEach((instance, index) => mesh.setMatrixAt(index, instanceMatrix(instance)));
+      const tree = kind === "pine" || kind === "broadleaf";
+      if (!tree) mesh.userData.detail = { matrices, kind };
+      mesh.instanceMatrix.setUsage(tree ? THREE.StaticDrawUsage : THREE.DynamicDrawUsage);
+      matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
       group.add(mesh);
@@ -111,4 +117,45 @@ export async function createTerrainDecorationGroup(
   }
   group.userData.terrainDecorationCount = placements.length;
   return group;
+}
+
+const ranges = { low: 32, medium: 62, high: 110 };
+let quality: keyof typeof ranges = "medium";
+export function bindTerrainQuality(field: HTMLSelectElement) {
+  const key = "game02.terrainDetail";
+  const saved = localStorage.getItem(key);
+  if (saved && Object.hasOwn(ranges, saved)) field.value = saved;
+  quality = field.value as keyof typeof ranges;
+  field.addEventListener("change", () => {
+    quality = field.value as keyof typeof ranges;
+    localStorage.setItem(key, quality);
+  });
+}
+
+// Keep all tree silhouettes. Compact smaller detail batches only after moving
+// several metres, so stationary frames require no matrix uploads.
+export function updateTerrainDetail(group: THREE.Object3D, camera: THREE.Vector3) {
+  const previous = group.userData.detailCamera as THREE.Vector3 | undefined;
+  if (group.userData.quality === quality && previous && previous.distanceToSquared(camera) < 16) return;
+  group.userData.detailCamera = camera.clone();
+  group.userData.quality = quality;
+  for (const mesh of group.children) {
+    if (!(mesh instanceof THREE.InstancedMesh)) continue;
+    const detail = mesh.userData.detail;
+    mesh.castShadow = quality !== "low" && detail?.kind !== "grass";
+    if (!detail) continue;
+    const range = ranges[quality] * (detail.kind === "grass" ? 1 : 1.8);
+    let count = 0;
+    for (const matrix of detail.matrices as THREE.Matrix4[]) {
+      const e = matrix.elements;
+      if ((e[12] - camera.x) ** 2 + (e[14] - camera.z) ** 2 <= range ** 2) mesh.setMatrixAt(count++, matrix);
+    }
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+export function releaseTerrainDetail(group: THREE.Group) {
+  group.removeFromParent();
+  for (const mesh of group.children) if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
 }

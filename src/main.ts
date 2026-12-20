@@ -1,3 +1,5 @@
+import { currentEditorPreview } from "./presentation/editorPlaytest.js";
+import { bindTerrainQuality, updateTerrainDetail } from "./adapters/rendering/three/terrainDecoration.js";
 import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../shared/waterMovement.js";
 import * as THREE from "three";
 import type { BoxCollider } from "./game/collision";
@@ -36,6 +38,7 @@ import { ArtilleryView } from "./presentation/artilleryView";
 import { CROUCH_EYE_HEIGHT, EYE_HEIGHT, REVIVE_RANGE_METRES, type HqLadderIntent } from "../shared/protocol";
 import { SENTRY, sentryVariantForTool } from "../shared/sentry";
 import { PlayerHealth } from "./game/playerHealth";
+import { StructuralColliders } from "./game/structuralColliders";
 import type { PhysicsSandbox } from "./game/physicsSandbox";
 import { PLAYER_MOVEMENT_TUNING } from "./game/playerMovementTuning";
 import { separateFromHostiles } from "../shared/actorSeparation";
@@ -62,7 +65,7 @@ import type { GameState } from "../shared/gameState";
 import { DamageIndicator } from "./presentation/damageIndicator";
 import {
   brickColliderBounds,
-  brickQuaternion,
+
   BrickIntegrity,
   connectedGroups,
   MAX_FRACTURE_PIECES,
@@ -101,6 +104,7 @@ import { networkLabel } from "./net/networkStatus";
 import { fetchOfficialMapCatalog } from "./net/officialMapCatalog.js";
 import { conditionsFromSearch, NetSimulator } from "./net/netConditions";
 import { PerformanceMonitor } from "./performanceMonitor";
+import { benchmarkRoute, positionBenchmarkCamera } from "./benchmarkCamera.js";
 import type { BenchmarkCapture, BenchmarkFrame } from "./benchmarkCapture.js";
 import { GameHud } from "./presentation/hud";
 import { GameMenu, handleRespawnShortcut } from "./presentation/menu";
@@ -134,11 +138,12 @@ import { MuzzleEffects } from "./presentation/muzzleEffects";
 import { ConfirmationDialog } from "./presentation/confirmationDialog";
 import type { RagdollSystem } from "./game/ragdoll";
 import {
+  applyAtmosphere,
   createThreeWorld,
   createToonMaterialFactory,
   resizeThreeViewport,
 } from "./adapters/rendering/three/world";
-import { BrickRenderer, FracturePieceRenderer } from "./adapters/rendering/three/fractureRenderer";
+import { BrickRenderer, SpatialBrickRenderer, FracturePieceRenderer } from "./adapters/rendering/three/fractureRenderer";
 import type { NetworkPort } from "./application/ports/network";
 import type { CollapseMotion } from "../shared/structuralSupport";
 import type { RubbleChunk } from "../shared/rubble";
@@ -287,6 +292,7 @@ try {
   console.error("Invalid game server configuration", error);
   networkDetail = error instanceof Error ? error.message : "Invalid game server configuration";
 }
+const editorPreview = currentEditorPreview();
 const playMode = getPlayMode(window.location.search);
 const checkpoint = playMode === CHECKPOINT_ROOM;
 const baseDestruction = playMode === BASE_DESTRUCTION_ROOM;
@@ -303,7 +309,7 @@ if (!selectedScenario) {
 const developmentScenario = selectedScenario;
 let recoveryStorage: Storage | undefined;
 try {
-  recoveryStorage = window.sessionStorage;
+  if (!editorPreview) recoveryStorage = window.sessionStorage;
 } catch (error: unknown) {
   console.warn("Same-tab reload recovery is unavailable because session storage is disabled", error);
 }
@@ -479,9 +485,11 @@ network = serverUrl
           removeRagdoll(target.id);
         }
         for (const change of runtimeMapWorld?.integrity.restore([]) ?? []) {
+          structuralColliders?.changed(change.index);
           runtimeMapBrickRenderer?.setBrick(change.index, change.value);
           runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
         }
+        structuralColliders?.flush();
         for (const collider of runtimeMapColliders) collider.setEnabled(true);
         syncRuntimeMapStructureVisibility();
         spawnTargetRigs();
@@ -667,7 +675,7 @@ network = serverUrl
         }
         if (effect.kind === "punch-impact") {
           if (effect.contact === "actor") {
-            const contact = ragdollSystem?.physics.hitActorAlong(
+            const contact = ragdollSystem?.hitActorAlong(
               effect.target === network?.localId ? LOCAL_RAGDOLL_ID : effect.target,
               effect.origin, effect.direction, effect.point, effect.reach);
             showImpactPuff(contact?.point ?? effect.point, 0xc3b8a2, 0.13, 0.19);
@@ -1247,6 +1255,13 @@ const settingsControlsHost = getElement<HTMLElement>("#settings-controls-host");
 renderControlsLegend(settingsControlsHost);
 const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
+bindTerrainQuality(getElement<HTMLSelectElement>("#terrain-quality"));
+const soldierQuality = getElement<HTMLSelectElement>("#soldier-quality");
+function applySoldierQuality() {
+  const value = soldierQuality.value;
+  if (ragdollSystem) ragdollSystem.quality = value==="low" || value==="high" ? value : "medium";
+}
+soldierQuality.addEventListener("change",applySoldierQuality);
 const mouseSensitivity = getElement<HTMLInputElement>(
   "#mouse-sensitivity",
 );
@@ -1362,6 +1377,7 @@ function finishDeployArrival(): void {
   document.documentElement.classList.remove("deploy-arrival");
 }
 function handleSessionWorldFailure(error: unknown): void {
+  if (editorPreview) { editorPreview.exit(String(error)); return; }
   sessionWorldError = `Map could not be loaded: ${error instanceof Error ? error.message : String(error)}`;
   console.error("Could not install the session world", error);
   finishDeployArrival();
@@ -1380,8 +1396,10 @@ function updateConnectionControls(): void {
     scoreboard.hide();
     setToast("DEPLOYED", 4, "CLICK THE GAME TO CAPTURE THE MOUSE");
     finishDeployArrival();
+    editorPreview?.ready();
   } else if (deployOnArrival && (status === "error" || status === "ended" || (status === "online" && sessionMenu.ended))) {
     finishDeployArrival();
+    if (editorPreview) { editorPreview.exit(networkDetail ?? "Game server unavailable."); return; }
     if (!sessionMenu.resultsOpen) gameMenu.openDeployMenu();
   }
   playButton.disabled = !sessionMenu.mapSelected || (pendingSession ? sessionSwitchInProgress : !gameplayReady() || sessionMenu.ended);
@@ -1446,6 +1464,7 @@ async function navigateSession(href: string): Promise<void> {
   window.location.href = href;
 }
 function cancelConnection(): void {
+  if (editorPreview) { editorPreview.exit(); return; }
   // Invalidate an in-flight connection attempt immediately. If there is no
   // pending attempt, this is simply a safe route back to the Deploy menu.
   const shouldDisconnect = canCancelConnection();
@@ -1658,7 +1677,12 @@ let benchmarkLastFrame: number | undefined;
 const automatedBenchmark: BenchmarkCapture | undefined =
   import.meta.env.MODE === "benchmark" && new URLSearchParams(location.search).has("benchmark")
     ? {
-      ready: false, mapId: null, bots: 0, connected: false, renderer: "unknown", width: 0, height: 0,
+      ready: false, mapId: null,
+      get bots() {
+        // Only materialize a scoreboard when the harness actually checks the roster.
+        return network?.getScoreboardSnapshot()?.players.filter(actor => actor.bot).length ?? 0;
+      },
+      connected: false, renderer: "unknown", width: 0, height: 0,
       start() {
         benchmarkFrames.length = 0;
         benchmarkStarted = performance.now();
@@ -1669,6 +1693,9 @@ const automatedBenchmark: BenchmarkCapture | undefined =
         return benchmarkFrames.slice();
       },
     } : undefined;
+const captureParams = automatedBenchmark && new URLSearchParams(location.search);
+const cameraRoute = benchmarkRoute(captureParams?.get("camera") ?? undefined);
+const benchmarkFixture = captureParams?.get("deployMap")?.startsWith("custom:") ?? false;
 if (automatedBenchmark) {
   const gl = renderer.getContext();
   const info = gl.getExtension("WEBGL_debug_renderer_info");
@@ -1758,7 +1785,7 @@ let officialShotBlockers: THREE.Object3D[] = [];
 let runtimeMapWorld: RuntimeMapWorld | undefined;
 let runtimeMapDefinition: RuntimeMapDefinition | undefined;
 let runtimeMapScene: RuntimeMapScene | undefined;
-let runtimeMapBrickRenderer: BrickRenderer | undefined;
+let runtimeMapBrickRenderer: SpatialBrickRenderer | undefined;
 let runtimeMapBuildingArt: RuntimeMapBuildingArt | undefined;
 let runtimeMapDebrisIndexes: number[] = [];
 let runtimeMapFractureClient: RuntimeMapFractureClient | undefined;
@@ -1766,6 +1793,7 @@ let runtimeMapBarrelIndexes: number[] = [];
 let runtimeMapMeshes = new Set<THREE.Object3D>();
 let runtimeMapInspectionRoots: THREE.Object3D[] = [];
 const ragdollInspectionRoots = new Map<string, THREE.Mesh[]>();
+let structuralColliders: StructuralColliders | undefined;
 const runtimeMapColliders: ReturnType<PhysicsSandbox["addStaticBoxCollider"]>[] = [];
 const runtimeSupplyColliders = new Map<string, ReturnType<PhysicsSandbox["addStaticBoxCollider"]>>();
 const baseLockers: { mesh: THREE.Mesh; details: THREE.Group; collider: number }[] = [];
@@ -2208,11 +2236,14 @@ function clearRuntimeMap(): void {
   runtimeMapScene = undefined;
   runtimeMapWorld = undefined;
   runtimeMapDefinition = undefined;
+  applyAtmosphere(scene, camera);
   impacts.clear();
   for (let index = shotBlockers.length - 1; index >= 0; index--) {
     if (runtimeMapMeshes.has(shotBlockers[index])) shotBlockers.splice(index, 1);
   }
   runtimeMapMeshes.clear();
+  structuralColliders?.dispose();
+  structuralColliders = undefined;
   for (const collider of runtimeMapColliders.splice(0)) physicsSandbox?.removeStaticBoxCollider(collider);
   runtimeSupplyColliders.clear();
 }
@@ -2249,14 +2280,18 @@ async function applyRuntimeMap(
     nextWorld.integrity.restore(brickSnapshot);
     runtimeMapWorld = nextWorld;
     runtimeMapDefinition = map;
+    applyAtmosphere(scene, camera, map.atmosphere);
     runtimeMapFractureClient = new RuntimeMapFractureClient(nextWorld, fractureDebris, runtimeMapDebrisIndexes, {
       settledSources: () => new Set([...serverRubble.values()].map(({ chunk }) => chunk.source)),
       onBrickChange: (change) => {
-        runtimeMapColliders[change.index]?.setEnabled(change.value > 0);
+        structuralColliders?.changed(change.index);
         runtimeMapBrickRenderer?.setBrick(change.index, change.value);
         runtimeMapBuildingArt?.setBrick(change.index, change.value > 0);
       },
-      onChangesApplied: () => syncRuntimeMapStructureVisibility(true),
+      onChangesApplied: () => {
+        structuralColliders?.flush();
+        syncRuntimeMapStructureVisibility(true);
+      },
     });
     const stagedRoot = new THREE.Group();
     const nextScene = await buildRuntimeMapScene(map, stagedRoot);
@@ -2274,7 +2309,7 @@ async function applyRuntimeMap(
     };
     scene.add(stagedRoot);
     registerRuntimeMapInspection(map, nextScene.roots);
-    runtimeMapBrickRenderer = new BrickRenderer(
+    runtimeMapBrickRenderer = new SpatialBrickRenderer(
       scene,
       nextWorld.bricks,
       (materialId) => WORLD_MATERIALS[materialId as WorldMaterialId] ?? 0xc3b295,
@@ -2284,6 +2319,7 @@ async function applyRuntimeMap(
       brickRenderer?.paneMesh
         ? (Array.isArray(brickRenderer.paneMesh.material) ? brickRenderer.paneMesh.material[0] : brickRenderer.paneMesh.material)
         : toonMaterial(0xffffff, { transparent: true, opacity: 0.42, depthWrite: false }),
+      nextWorld.regions,
     );
     runtimeMapBuildingArt = new RuntimeMapBuildingArt(
       scene, map, nextWorld, nextScene, toonMaterial, (index) => nextWorld.integrity.isIntact(index),
@@ -2303,22 +2339,7 @@ async function applyRuntimeMap(
       removeRagdoll(target.id);
     }
     for (let index = 0; index < officialColliderCount; index += 1) physicsSandbox?.setStaticColliderEnabled(index, false);
-    for (const brick of nextWorld.bricks) {
-      const collider = physicsSandbox?.addStaticBoxCollider(
-        { x: brick.position[0], y: brick.position[1], z: brick.position[2] },
-        { x: brick.size[0], y: brick.size[1], z: brick.size[2] },
-      );
-      if (!collider) continue;
-      const rotation = brickQuaternion(brick);
-      collider.setRotation({ x: rotation.qx, y: rotation.qy, z: rotation.qz, w: rotation.qw });
-      collider.setEnabled(nextWorld.integrity.isIntact(brick.index));
-      runtimeMapColliders.push(collider);
-      if (brick.kind !== "pane") {
-        // The GLB component is the visual source; the collider remains authoritative on the server.
-      }
-    }
-    // Keep brick colliders at the start of this array because replicated brick
-    // indexes address runtimeMapColliders directly.
+    if (physicsSandbox) structuralColliders = new StructuralColliders(physicsSandbox, nextWorld);
     for (const ground of map.terrain ? [] : runtimeMapGroundColliders(map.bounds)) {
       const collider = physicsSandbox?.addStaticBoxCollider(
         { x: (ground.minX + ground.maxX) / 2, y: (ground.minY + ground.maxY) / 2, z: (ground.minZ + ground.maxZ) / 2 },
@@ -2508,7 +2529,7 @@ function removeRagdoll(id: string): void {
 function registerRagdollInspection(id: string, kind: "player" | "target", team = 0): void {
   if (!ragdollSystem) return;
   unregisterRagdollInspection(id);
-  const parts = ragdollSystem.physics.parts(id) ?? [];
+  const parts = RAGDOLL_PARTS;
   const meshes = ragdollSystem.meshes(id);
   const registered: THREE.Mesh[] = [];
   for (const part of parts) {
@@ -2526,7 +2547,14 @@ function registerRagdollInspection(id: string, kind: "player" | "target", team =
       groupId: id,
       childObjects: connected,
       diagnostics: () => {
-        const body = part.body, collider = part.collider;
+        const physical = ragdollSystem?.physics.parts(id)?.[index];
+        if (!physical) return [
+          "4. TRANSFORM", `   Position: ${mesh.position.toArray().map(n=>n.toFixed(2)).join(", ")}`,
+          "5. PHYSICS", `   Animated hit shape: ${definition.shape.kind}`,
+          "6. DAMAGE", "   Server-authoritative actor damage",
+          "9. RAGDOLL", `   Part: ${part.name}`, "   Physics activates on downing or death",
+        ];
+        const {body,collider} = physical;
         const position = body.translation(), velocity = body.linvel();
         const remaining = ragdollSystem?.remaining(id);
         const lifetime = remaining === undefined ? "Unavailable" : Number.isFinite(remaining) ? `${remaining.toFixed(1)} s` : "Persistent";
@@ -2711,6 +2739,8 @@ function localWeaponView(slot: number) {
 function playMuzzleEffect(shooterId: string, slot: 0 | 1 | 2): void {
   const own = shooterId === network?.localId;
   const actor = own ? LOCAL_RAGDOLL_ID : shooterId;
+  ragdollSystem?.fire(actor);
+  if (own) ragdollSystem?.fire(PRACTICE_TARGET_ID);
   const loadout = own ? soldierClassSelection.activeLoadout : remoteLoadouts.get(shooterId);
   const weapon = slot === 0 ? loadout?.primaryWeaponId ?? "arc-carbine"
     : slot === 1 ? "sidekick" : loadout?.launcherId ?? "grenade-launcher";
@@ -2850,6 +2880,10 @@ function createCharacterHeldWeapon(slot: RagdollWeaponSlot, id: string): THREE.G
   }
   weapon.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
+    if (!Array.isArray(object.material) && object.material.visible && !object.material.transparent &&
+        !(object instanceof THREE.SkinnedMesh) && !object.morphTargetInfluences) {
+      object.userData.batchSource = object.geometry.uuid + ":" + object.material.uuid;
+    }
     object.geometry = object.geometry.clone();
     if (Array.isArray(object.material)) {
       object.material = object.material.map((material) => material.clone());
@@ -3328,7 +3362,7 @@ function playerEyePosition(): THREE.Vector3 {
 
 function playerAimObjects(): THREE.Object3D[] {
   const rigs = ragdollSystem;
-  const actors = rigs ? [...rigs.physics.ids()].filter(id => id !== LOCAL_RAGDOLL_ID).flatMap(id => [...rigs.meshes(id)]) : [];
+  const actors = rigs ? [...rigs.ids()].filter(id => id !== LOCAL_RAGDOLL_ID).flatMap(id => [...rigs.meshes(id)]) : [];
   return [...shotBlockers, ...cameraSurfaces, ...actors];
 }
 let heldRepair: RepairTarget | undefined;
@@ -3363,6 +3397,11 @@ function aimedRepair(): RepairStatus | undefined {
       return { target: { kind: "sentry", id: sentry.id }, integrity: sentry.health, maximum: SENTRY.health };
     }
   } else {
+    if (runtimeMapWorld && structuralColliders) {
+      const eye = playerEyePosition();
+      const id = structuralColliders.hitBrick(hit.handle, eye, playerAimDirection());
+      return id === undefined ? undefined : structuralRepairStatus(runtimeMapWorld.integrity, id, eye);
+    }
     const index = brickByCollider.get(hit.handle);
     if (index !== undefined && bricks.isIntact(index)) {
       return structuralRepairStatus(bricks, index, playerEyePosition());
@@ -3572,6 +3611,9 @@ function localLivingRigPose() {
   return {
     slot,
     movement: {
+      climbing: hqLadderState === "mounted",
+      playerControlled: true,
+      reloadDuration: weaponSystem.getActive().reloadTimer > 0 ? weaponSystem.getActive().reloadTime : 0,
       punchElapsed,
       velocity: pointerLocked ? localPlayerVelocity() : { x: 0, y: 0, z: 0 },
       yaw: player.yaw, pitch: player.pitch, grounded: player.grounded,
@@ -3828,7 +3870,7 @@ function requestPointerLock() {
     sessionMenu.showNotice("Restart the finished round before deploying.");
     return;
   }
-  canvas.requestPointerLock();
+  browserInput.requestPointerLock();
 }
 
 function closeTrainingMenu(): void {
@@ -3889,6 +3931,11 @@ browserInput = new BrowserInputAdapter(
       if (locked && !gameplayReady()) {
         document.exitPointerLock();
         return;
+      }
+      // Browsers consume Escape while the mouse is captured. Handle the
+      // resulting unlock too, except for intentional training and downed UI.
+      if (editorPreview && pointerLocked && !locked && !trainingUnlock && !network?.localState.downed) {
+        editorPreview.exit();
       }
       pointerLocked = locked;
       if (!locked && artilleryView.aiming) exitArtillery();
@@ -4330,6 +4377,9 @@ updateHud();
 let previousTime = performance.now();
 let animationSampleTime = previousTime / 1000;
 function animate(now: number) {
+  const measuring = benchmarkStarted !== undefined;
+  const frameStart = measuring ? performance.now() : 0;
+  let simulationMs = 0, rigMs = 0;
   requestAnimationFrame(animate);
   damageIndicator.update(player.yaw, now);
   performanceMonitor.sample(now);
@@ -4415,21 +4465,27 @@ function animate(now: number) {
   if (physicsSandbox && gameplayReady()) {
     const timestep = physicsSandbox.world.timestep;
     followServerBoxes(delta);
+    const simulationStart = measuring ? performance.now() : 0;
     physicsSandbox.step(delta, () => {
       animationSampleTime += timestep;
       if (Math.abs(now / 1000 - animationSampleTime) > 0.25) animationSampleTime = now / 1000;
+      const rigStart = measuring ? performance.now() : 0;
       remotePlayers?.update(animationSampleTime, timestep, trainingState?.frozen);
+      if (measuring) rigMs += performance.now() - rigStart;
       const { x: previousPlayerX, z: previousPlayerZ } = player.position;
       playerView.capturePosition(player.position);
       if (pointerLocked && !lifecycleCamera.active && !performanceMonitor.isBenchmarking && !playerHealth.dead) updatePlayer(timestep);
       updateServerTargets(timestep, previousPlayerX, previousPlayerZ);
       updateTrainingMirror(timestep);
       if (!performanceMonitor.isBenchmarking) updateLocalPlayerRig(timestep, victoryShot);
-      ragdollSystem?.prepareStep(timestep);
+      const prepareStart = measuring ? performance.now() : 0;
+      ragdollSystem?.prepareStep(timestep, camera.position, camera);
+      if (measuring) rigMs += performance.now() - prepareStart;
     }, () => {
       if (cosmeticEvents) fractureDebris?.afterStep(cosmeticEvents, timestep);
       fractureDebris?.step(timestep);
     }, cosmeticEvents);
+    if (measuring) simulationMs = performance.now() - simulationStart;
     if (!performanceMonitor.isBenchmarking) {
       const moving = player.velocity.lengthSq() > 0.01 && player.grounded;
       const bob = moving ? Math.sin(now * 0.009) * 0.018 : 0;
@@ -4441,10 +4497,13 @@ function animate(now: number) {
     if (pointerLocked && !lifecycleCamera.active && !playerHealth.dead) updateWeapon(delta);
   }
   updateBoxFires(delta);
+  const syncStart = measuring ? performance.now() : 0;
   const expiredRagdolls = ragdollSystem?.update(
     pointerLocked || network?.status === "online" ? delta : 0,
     physicsSandbox?.interpolationAlpha ?? 1,
   ) ?? [];
+  ragdollSystem?.batchSoldiers(LOCAL_RAGDOLL_ID);
+  if (measuring) rigMs += performance.now() - syncStart;
   for (const id of expiredRagdolls) unregisterRagdollInspection(id);
   if (network?.status === "online") {
     medicalKitVisuals.interpolate(delta);
@@ -4474,9 +4533,8 @@ function animate(now: number) {
   updateHeldBombModel(proximityBombView, weaponHolder.visible && proximityBombView.visible, delta);
   detonatorView.update(weaponHolder.visible && detonatorModel.visible, delta);
   repairFeedback.animate(now / 1000);
-  for (const mesh of ragdollSystem?.meshes(LOCAL_RAGDOLL_ID) ?? []) {
-    mesh.visible = victoryShot || playerHealth.dead || (!performanceMonitor.isBenchmarking && (artilleryView.aiming || playerView.bodyVisible));
-  }
+  ragdollSystem?.setVisible(LOCAL_RAGDOLL_ID,
+    victoryShot || playerHealth.dead || (!performanceMonitor.isBenchmarking && (artilleryView.aiming || playerView.bodyVisible)));
   updateTransientEffects(delta);
   const selectedView = localWeaponView(visibleWeaponSlot);
   const frame = {
@@ -4576,24 +4634,22 @@ function animate(now: number) {
   }
   if (victoryShot) {
     victoryCamera.update(reduceVictoryMotion.matches ? 0 : delta, camera.aspect);
+    runtimeMapBuildingArt?.updateDetail(victoryCamera.camera.position);
     victoryCamera.render(scene, renderer);
   } else {
     if (automatedBenchmark && benchmarkStarted !== undefined && runtimeMapDefinition) {
-      // Repeatable spectator orbit; the real player and server simulation remain untouched.
-      const bounds = runtimeMapDefinition.bounds;
-      const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 0.32;
-      const centerX = (bounds.minX + bounds.maxX) / 2;
-      const centerZ = (bounds.minZ + bounds.maxZ) / 2;
-      const angle = (now - benchmarkStarted) * 0.00035;
-      camera.position.set(centerX + Math.sin(angle) * radius, Math.max(12, radius * 0.45), centerZ + Math.cos(angle) * radius);
-      camera.lookAt(centerX, 2, centerZ);
+      positionBenchmarkCamera(camera, runtimeMapDefinition, (now - benchmarkStarted) / 1000, cameraRoute, benchmarkFixture);
     }
-    renderer.render(scene, camera);
+    runtimeMapBuildingArt?.updateDetail(camera.position, camera.zoom * 76 / camera.fov);
+    const detail = runtimeMapScene?.terrainDetail;
+    if (detail) updateTerrainDetail(detail, camera.position);
+    const renderStart = measuring ? performance.now() : 0;
+    if (!document.documentElement.classList.contains("editor-playtesting")) renderer.render(scene, camera);
+    const renderMs = measuring ? performance.now() - renderStart : 0;
     if (automatedBenchmark) {
       automatedBenchmark.connected = network?.status === "online";
       automatedBenchmark.ready = gameplayReady() && hasDeployed;
       automatedBenchmark.mapId = runtimeMapDefinition?.id ?? null;
-      automatedBenchmark.bots = network?.getScoreboardSnapshot()?.players.filter(actor => actor.bot).length ?? 0;
       automatedBenchmark.width = canvas.width;
       automatedBenchmark.height = canvas.height;
       if (benchmarkStarted !== undefined && automatedBenchmark.ready) {
@@ -4602,6 +4658,8 @@ function animate(now: number) {
           const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
           benchmarkFrames.push({
             ms: renderedAt - benchmarkLastFrame,
+            updateMs: renderStart - frameStart, simulationMs, rigMs, renderMs,
+            rigs: ragdollSystem?.size ?? 0,
             calls: renderer.info.render.calls,
             triangles: renderer.info.render.triangles,
             bodies: physicsSandbox?.world.bodies.len() ?? 0,
@@ -4812,7 +4870,18 @@ function updatePhysicsReadout(delta: number) {
 }
 
 async function start() {
-  if (serverUrl) {
+  if (editorPreview) {
+    if (!network) { editorPreview.exit(networkDetail ?? "A game server is required."); return; }
+    editorPreview.disconnect = () => network!.disconnect();
+    window.addEventListener("keydown", event => {
+      if (event.code !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      editorPreview.exit();
+    }, true);
+    sessionMenu.selectEditorPreview(editorPreview.runtime);
+    deployOnArrival = true;
+  } else if (serverUrl) {
     try {
       sessionMenu.setOfficialMaps(await fetchOfficialMapCatalog(serverUrl));
     } catch (error) {
@@ -4822,7 +4891,7 @@ async function start() {
   }
   const arrivalUrl = new URL(window.location.href);
   const arrivalMap = arrivalUrl.searchParams.get("deployMap");
-  if (arrivalMap !== null) {
+  if (!editorPreview && arrivalMap !== null) {
     deployOnArrival = !pendingSession && sessionMenu.selectMap(arrivalMap);
     if (!deployOnArrival) {
       finishDeployArrival();
@@ -4848,11 +4917,14 @@ async function start() {
     (actorId, handle) => actorId === network?.localId && (physicsPlayer?.isCollider(handle) ?? false),
     () => runtimeMapDefinition?.bounds);
   fractureDebris = new FractureDebris(physicsSandbox.world, ARENA_BRICKS);
-  ragdollSystem = new RagdollSystem(physicsSandbox.world, scene, createCharacterHeldWeapon, (id) => {
+  const omitRigs = automatedBenchmark && new URLSearchParams(location.search).get("rigs") === "0";
+  ragdollSystem = omitRigs ? undefined : new RagdollSystem(physicsSandbox.world, scene, createCharacterHeldWeapon, (id) => {
     const local = id === LOCAL_RAGDOLL_ID || id === PRACTICE_TARGET_ID;
     const loadout = local ? soldierClassSelection.activeLoadout : remoteLoadouts.get(id);
     if (loadout) return { classId: loadout.classId, helmetEquipped: playerHelmets.get(local ? LOCAL_RAGDOLL_ID : id) ?? false };
-  });
+  }, () => runtimeMapWorld?.ladders ?? (baseDestruction ? BASE_DESTRUCTION_LADDERS : []));
+  applySoldierQuality();
+  await ragdollSystem?.loadSoldiers().catch(error => console.warn("Using procedural soldier fallback", error));
   spawnTargetRigs();
   for (const brick of ARENA_BRICKS) {
     const index = brickColliderBase + brick.index;
@@ -4878,6 +4950,7 @@ async function start() {
 }
 
 void start().catch((error: unknown) => {
+  if (editorPreview) { editorPreview.exit(String(error)); return; }
   console.error("Failed to start physics sandbox", error);
   finishDeployArrival();
   physicsStatus.hidden = false;

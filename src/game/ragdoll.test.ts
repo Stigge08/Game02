@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FieldSoldierLibrary } from "../presentation/fieldSoldierRuntime";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RagdollSystem } from "./ragdoll.js";
@@ -8,6 +11,65 @@ import { CHARACTER_ANIMATION_TUNING as T } from "./characterAnimationTuning.js";
 import { PLAYER_MOVEMENT_TUNING as M } from "./playerMovementTuning.js";
 
 describe("client ragdoll presentation", () => {
+  it("uses bone hits while alive and allocates Rapier only through downing and death", async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({x:0,y:-9.81,z:0});
+    const scene = new THREE.Scene();
+    const rigs = new RagdollSystem(world,scene);
+    const bytes = await readFile(new URL("../../art/characters/field-soldier/field-soldier-motion.glb",import.meta.url));
+    const library = new FieldSoldierLibrary(await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,""));
+    const position={x:0,y:0,z:0}, start={position,powered:true};
+    const motion={velocity:{x:2,y:0,z:0},yaw:0,grounded:true};
+    const frame = () => { rigs.prepareStep(1/60); world.step(); rigs.update(1/60); };
+    try {
+      rigs.spawn("early","player",start);
+      await rigs.loadSoldiers(Promise.resolve(library));
+      frame();
+      rigs.remove("early");
+      rigs.spawn("a","player",start);
+      rigs.revive("a",position,0);
+      expect(world.bodies.len()).toBe(0);
+      expect(rigs.isPowered("a")).toBe(true);
+      const head = scene.getObjectByName("head")!;
+      const before = head.quaternion.clone();
+      const center = rigs.meshes("a")[2].position.clone();
+      const hit = rigs.hitActorAlong("a",center.clone().add(new THREE.Vector3(0,0,-2)),{x:0,y:0,z:1},center);
+      expect(hit?.part).toBe("head");
+      for (let i=0;i<4;i++) frame();
+      expect(head.quaternion.angleTo(before)).toBeGreaterThan(.1);
+      expect(world.bodies.len()).toBe(0);
+      for (let i=0;i<24;i++) frame();
+      const camera = new THREE.PerspectiveCamera(60,1,.1,100);
+      camera.position.z=-8;
+      const chestBone = scene.getObjectByName("chest")!;
+      const still = chestBone.quaternion.clone();
+      rigs.prepareStep(1/60,camera.position,camera);
+      rigs.update(1/60);
+      expect(chestBone.quaternion.angleTo(still)).toBeLessThan(.001);
+      rigs.applyBlast({x:-1,y:1,z:0},4,6);
+      for (let i=0;i<4;i++) frame();
+      expect(chestBone.quaternion.angleTo(still)).toBeGreaterThan(.1);
+      expect(world.bodies.len()).toBe(0);
+      rigs.setMovement("a",{...motion,downed:true},1/60);
+      frame();
+      expect(world.bodies.len()).toBe(15);
+      expect(rigs.isPowered("a")).toBe(false);
+      rigs.setMovement("a",motion,1/60);
+      frame();
+      expect(world.bodies.len()).toBe(0);
+      rigs.kill("a",{x:1,y:0,z:0});
+      expect(world.bodies.len()).toBe(15);
+      const chest = rigs.physics.parts("a")![1].body;
+      const vx = chest.linvel().x;
+      expect(vx).toBeGreaterThan(2);
+      rigs.kill("a",{x:1,y:0,z:0});
+      expect(chest.linvel().x).toBeCloseTo(vx);
+      rigs.revive("a",position,0);
+      frame();
+      expect(world.bodies.len()).toBe(0);
+      expect(world.impulseJoints.len()).toBe(0);
+    } finally { rigs.remove("a"); world.free(); }
+  });
   it("updates the soldier's body tint without changing skin or losing it after a hit flash", async () => {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -220,4 +282,32 @@ describe("client ragdoll presentation", () => {
     expect(scene.children).toHaveLength(0);
     world.free();
   });
+});
+
+it("batches live remote bodies, preserves local rendering and bypasses distant throttling on death", async () => {
+  await RAPIER.init();
+  const scene = new THREE.Scene();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const rigs = new RagdollSystem(world, scene);
+  const viewer = { x: 0, y: 0, z: 0 };
+  try {
+    for (const [i, id] of ["local", "far", "near"].entries()) {
+      rigs.spawn(id, "player", { position: { x: i === 1 ? 80 : i, y: 0, z: 0 }, powered: true });
+    }
+    rigs.prepareStep(1/60, viewer);
+    const far = rigs.physics.animationFrame("far"), near = rigs.physics.animationFrame("near");
+    world.step();
+    rigs.prepareStep(1/60, viewer);
+    expect(rigs.physics.animationFrame("far")).toBe(far);
+    expect(rigs.physics.animationFrame("near")).not.toBe(near);
+    rigs.batchSoldiers("local");
+    const groups = scene.children.filter(o => o instanceof THREE.InstancedMesh);
+    expect(groups).toHaveLength(RAGDOLL_PARTS.length);
+    expect(groups.every(g => g.count === 2)).toBe(true);
+    expect((rigs.meshes("local")[0].material as THREE.Material).visible).toBe(true);
+    rigs.kill("far");
+    expect(rigs.isPowered("far")).toBe(false);
+    for (const id of ["far", "near", "local"]) rigs.remove(id);
+    expect(scene.children).toHaveLength(0);
+  } finally { world.free(); }
 });

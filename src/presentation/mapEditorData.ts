@@ -1,3 +1,4 @@
+import { parseAtmosphere, type Atmosphere } from "../../shared/atmosphere.js";
 import { parseGeneration, type GenerationRecord } from "./generationSettings.js";
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
 import { AUTHORED_BUILDING_ASSET_IDS } from "../../shared/authoredAssetIds.js";
@@ -62,6 +63,7 @@ export type CustomMapData = {
   name: string;
   objects: MapObjectData[];
   bounds: MapBoundsData;
+  atmosphere?: Atmosphere;
   /** Optional authored heightfield. Omitted maps retain the legacy flat ground. */
   terrain?: MapTerrainData;
   /** Optional authored water bodies. Omitted maps retain their existing dry-world behaviour. */
@@ -410,6 +412,7 @@ export function parseCustomMap(value: unknown): CustomMapData {
   const terrain = candidate.terrain === undefined ? undefined : validateMapTerrain(candidate.terrain);
   const waterBodies = candidate.waterBodies === undefined ? undefined : validateMapWaterBodies(candidate.waterBodies);
   return { formatVersion: MAP_FILE_FORMAT_VERSION, id: candidate.id, name: candidate.name, objects, bounds,
+    ...(candidate.atmosphere === undefined ? {} : { atmosphere: parseAtmosphere(candidate.atmosphere) }),
     ...(candidate.generation === undefined ? {} : { generation: parseGeneration(candidate.generation) }),
     ...(terrain ? { terrain } : {}), ...(waterBodies ? { waterBodies } : {}) };
 }

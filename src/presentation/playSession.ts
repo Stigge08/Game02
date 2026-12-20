@@ -500,6 +500,16 @@ export class PlaySessionMenu {
   }
 
 
+  /** Use the normal runtime selection callback without importing or remembering a draft. */
+  selectEditorPreview(runtime: RuntimeMapDefinition): void {
+    const id = "custom:" + runtime.id;
+    this.selection = new DeploySelectionState([id]);
+    this.selection.selectMap(id);
+    this.selectedRuntimeMap = { runtime };
+    this.onRuntimeMapSelected?.(runtime);
+    this.onDeployAvailabilityChange?.();
+  }
+
   selectMap(mapId: string, focusClass = true): boolean {
     if (!this.selection.selectMap(mapId)) return false;
     this.selectedRuntimeMap = this.runtimeMapChoices.get(mapId);

@@ -1,3 +1,6 @@
+import { CHARACTER_ANIMATION_TUNING } from "./characterAnimationTuning.js";
+import { SoldierBatches } from "./soldierBatches.js";
+import { FieldSoldierLibrary, FieldSoldierRuntime, type SoldierMotion } from "../presentation/fieldSoldierRuntime";
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import {
@@ -7,15 +10,26 @@ import {
   type RagdollShape,
   type RagdollWeaponSlot,
 } from "../../shared/ragdolls.js";
-import { RagdollPhysics, type RagdollStart } from "./ragdollPhysics.js";
-import type { RagdollMovementInput, RagdollAnimationState } from "./ragdollAnimation.js";
+import { RagdollPhysics, hitAnimatedParts, type RagdollStart } from "./ragdollPhysics.js";
+import type { RagdollAnimationState } from "./ragdollAnimation.js";
 import { DEFAULT_SOLDIER_COLOR } from "../presentation/soldierPalette";
 import { SoldierProtectionView } from "../presentation/soldierProtectionView";
 import { SoldierTorsoMesh } from "./soldierBodyGeometry.js";
 import type { SoldierClassId } from "../../shared/soldierClasses.js";
+import type { MapLadder } from "../../shared/mapLadders";
 
 type Vector = { x: number; y: number; z: number };
 type Visual = {
+  presentationOnly?: boolean;
+  elapsed: number;
+  distance: number;
+  soldier?: FieldSoldierRuntime;
+  root: Vector;
+  motion?: SoldierMotion;
+  paused?: boolean;
+  visible: boolean;
+  helmet: boolean;
+  classId?: SoldierClassId;
   kind: RagdollKind;
   meshes: Map<RagdollPartName, THREE.Mesh>;
   weapon?: THREE.Group;
@@ -36,10 +50,40 @@ function geometryFor(shape: RagdollShape): THREE.BufferGeometry {
   return new THREE.SphereGeometry(shape.radius, 12, 8);
 }
 
-/** Presentation for client-simulated ragdolls: meshes follow the Rapier rig built by RagdollPhysics. */
+/** Living soldiers use skeletal animation. Physics owns falls and the procedural fallback. */
 export class RagdollSystem {
+  quality: "low"|"medium"|"high" = "medium";
+  private library?: FieldSoldierLibrary;
+  private readonly frustum = new THREE.Frustum();
+  private readonly projection = new THREE.Matrix4();
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(),1.6);
+  private readonly proxyGeometry = new Map<RagdollPartName,THREE.BufferGeometry>();
+  private culling = false;
+
+  async loadSoldiers(load = FieldSoldierLibrary.load()): Promise<void> {
+    this.library = await load;
+  }
+
+  fire(id: string): void {
+    this.visuals.get(id)?.soldier?.fire();
+  }
+
+  setVisible(id: string, visible: boolean): void {
+    const visual = this.visuals.get(id);
+    if (!visual) return;
+    visual.visible = visible;
+    if (visual.soldier) visual.soldier.root.visible = visible;
+    for (const mesh of visual.meshes.values()) mesh.visible = visible && !visual.soldier;
+  }
+
+  pauseMotion(id: string, paused: boolean): void {
+    const visual = this.visuals.get(id);
+    if (visual) visual.paused = paused;
+    this.physics.setPosePaused(id, paused);
+  }
   readonly physics: RagdollPhysics;
   private readonly visuals = new Map<string, Visual>();
+  private readonly batches: SoldierBatches;
   private readonly weaponQuaternion = new THREE.Quaternion();
 
   constructor(
@@ -47,16 +91,20 @@ export class RagdollSystem {
     private readonly scene: THREE.Scene,
     private readonly createHeldWeapon: (slot: RagdollWeaponSlot, id: string) => THREE.Group = (slot) => this.buildHeldWeapon(slot),
     private readonly protectionFor?: (id: string) => { classId: SoldierClassId; helmetEquipped: boolean } | undefined,
+    private readonly laddersForMap?: () => readonly MapLadder[],
   ) {
     this.physics = new RagdollPhysics(world);
+    this.batches = new SoldierBatches(scene);
   }
 
   get size(): number {
-    return this.physics.size;
+    return this.visuals.size;
   }
 
+  ids() { return this.visuals.keys(); }
+
   has(id: string): boolean {
-    return this.physics.has(id);
+    return this.visuals.has(id);
   }
 
   kind(id: string): RagdollKind | undefined {
@@ -64,12 +112,14 @@ export class RagdollSystem {
   }
 
   remaining(id: string): number | undefined {
-    return this.physics.remaining(id);
+    return this.physics.remaining(id) ?? (this.has(id) ? Infinity : undefined);
   }
 
   isPersistent(id: string): boolean {
-    return this.physics.isPersistent(id);
+    return this.physics.isPersistent(id) || this.animated(id);
   }
+
+  private animated(id:string) { return this.has(id) && !this.physics.has(id); }
 
   spawn(
     id: string,
@@ -78,19 +128,21 @@ export class RagdollSystem {
     weaponSlot: RagdollWeaponSlot = 0,
     bodyColor: THREE.ColorRepresentation = kind === "target" ? 0xcf7955 : DEFAULT_SOLDIER_COLOR,
   ): boolean {
-    if (this.physics.has(id)) return true;
-    for (const evicted of this.physics.spawn(id, start)) this.removeVisual(evicted);
+    if (this.has(id)) return true;
+    const lightweight = this.library && start.powered;
+    if (!lightweight) for (const evicted of this.physics.spawn(id, start)) this.removeVisual(evicted);
     const meshes = new Map<RagdollPartName, THREE.Mesh>();
     const tinted: Visual["tinted"] = new Map();
     const materials: THREE.Material[] = [];
     for (const part of RAGDOLL_PARTS) {
       const color = part.name === "head" ? (kind === "target" ? 0xe4c695 : 0xf0c9a0) : bodyColor;
       const material = new THREE.MeshToonMaterial({ color });
-      const geometry = geometryFor(part.shape);
-      const mesh = part.name === "chest" || part.name === "pelvis"
+      const geometry = (lightweight && this.proxyGeometry.get(part.name)) || geometryFor(part.shape);
+      if (lightweight) this.proxyGeometry.set(part.name,geometry);
+      const mesh = !lightweight && (part.name === "chest" || part.name === "pelvis")
         ? new SoldierTorsoMesh(part.name, geometry, material)
         : new THREE.Mesh(geometry, material);
-      this.scene.add(mesh);
+      if (!lightweight) this.scene.add(mesh);
       meshes.set(part.name, mesh);
       materials.push(material);
       tinted.set(part.name, { material, base: material.color.clone() });
@@ -101,15 +153,18 @@ export class RagdollSystem {
       if (child instanceof THREE.Mesh) materials.push(child.material as THREE.Material);
     });
     const previous = new Map<RagdollPartName, { position: THREE.Vector3; rotation: THREE.Quaternion }>();
-    for (const part of this.physics.parts(id)!) {
+    for (const part of this.physics.parts(id) ?? []) {
       const p = part.body.translation(), q = part.body.rotation();
       previous.set(part.name, { position: new THREE.Vector3(p.x, p.y, p.z), rotation: new THREE.Quaternion(q.x, q.y, q.z, q.w) });
     }
     const supportGrip = weapon.getObjectByName("weapon_support_grip")?.position;
     const protection = new SoldierProtectionView(meshes.get("head")!, meshes.get("chest")!);
-    this.visuals.set(id, { kind, meshes, weapon, weaponSlot, supportGrip, materials, tinted, flash: 0, previous, protection });
+    this.visuals.set(id, { kind, meshes, weapon, weaponSlot, supportGrip, materials, tinted, flash: 0, previous, protection,
+      root: { ...start.position }, presentationOnly:start.presentationOnly, visible: true, helmet: true, elapsed:0, distance:0,
+      motion: { yaw:start.yaw ?? 0, grounded:true, velocity:start.velocity ?? {x:0,y:0,z:0} } });
     this.refreshProtection(id);
     this.sync(id);
+    if (lightweight) this.updateSoldier(id,this.visuals.get(id)!,0);
     return true;
   }
 
@@ -124,7 +179,9 @@ export class RagdollSystem {
   }
 
   meshes(id: string): readonly THREE.Mesh[] {
-    return [...(this.visuals.get(id)?.meshes.values() ?? [])];
+    const visual = this.visuals.get(id);
+    if (!visual) return [];
+    return [...visual.meshes.values()];
   }
 
   weaponMuzzle(id: string, slot: RagdollWeaponSlot): THREE.Vector3 | undefined {
@@ -139,7 +196,12 @@ export class RagdollSystem {
 
   refreshProtection(id: string): void {
     const loadout = this.protectionFor?.(id);
-    this.visuals.get(id)?.protection.set(loadout?.classId, loadout?.helmetEquipped ?? false);
+    const visual = this.visuals.get(id);
+    if (visual) {
+      visual.helmet = loadout?.helmetEquipped ?? true;
+      visual.classId = loadout?.classId;
+    }
+    if (!this.library) visual?.protection.set(loadout?.classId, loadout?.helmetEquipped ?? false);
   }
 
   setHeldWeapon(id: string, slot: RagdollWeaponSlot): void {
@@ -182,30 +244,47 @@ export class RagdollSystem {
   }
 
   isPowered(id: string): boolean {
-    return this.physics.isPowered(id);
+    return this.animated(id) || this.physics.isPowered(id);
   }
 
   setRootPose(id: string, position: Vector, yaw: number): void {
+    const visual = this.visuals.get(id);
+    if (visual) Object.assign(visual.root, position);
     this.physics.setRootPose(id, position, yaw);
   }
 
-  setMovement(id: string, input: RagdollMovementInput, delta: number): void {
-    if (input.downed && this.physics.isPowered(id) && this.physics.movementState(id) !== "downed") {
+  setMovement(id: string, input: SoldierMotion, delta: number): void {
+    const visual = this.visuals.get(id);
+    if (visual) visual.motion = input;
+    if (input.downed && this.isPowered(id) && this.physics.movementState(id) !== "downed") {
       this.transferVisiblePose(id);
     }
-    const supportGrip = this.visuals.get(id)?.supportGrip;
+    if (this.animated(id)) return;
+    const supportGrip = visual?.supportGrip;
     this.physics.setMovement(id, supportGrip ? { ...input, supportGrip } : input, delta);
   }
 
-  prepareStep(delta: number): void {
+  prepareStep(delta: number, viewer?: Vector, camera?:THREE.Camera): void {
+    this.culling = !!camera;
+    if (camera) {
+      camera.updateWorldMatrix(true,false);
+      this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     for (const [id, visual] of this.visuals) {
-      for (const part of this.physics.parts(id) ?? []) {
+      if (viewer) {
+        const p = this.animated(id) ? visual.root : visual.meshes.get("pelvis")!.position;
+        visual.distance = Math.hypot(p.x-viewer.x,p.y-viewer.y,p.z-viewer.z);
+      }
+      const parts = this.physics.parts(id);
+      if (!parts) continue;
+      for (const part of parts) {
         const p = part.body.translation(), q = part.body.rotation(), previous = visual.previous.get(part.name)!;
         previous.position.set(p.x, p.y, p.z);
         previous.rotation.set(q.x, q.y, q.z, q.w);
       }
     }
-    this.physics.prepareStep(delta);
+    if (!this.physics.size) return;
+    this.physics.prepareStep(delta, viewer);
     for (const [id, visual] of this.visuals) {
       if (!this.physics.animationFrame(id)?.discontinuity) continue;
       for (const part of this.physics.parts(id) ?? []) {
@@ -217,15 +296,25 @@ export class RagdollSystem {
   }
 
   movementState(id: string): RagdollAnimationState | undefined {
+    if (this.animated(id)) return this.visuals.get(id)?.soldier?.movementState();
     return this.physics.movementState(id);
   }
 
   pelvisPosition(id: string): THREE.Vector3 | undefined {
-    return this.visuals.get(id)?.meshes.get("pelvis")?.position;
+    const visual = this.visuals.get(id);
+    return visual?.meshes.get("pelvis")?.position;
+  }
+
+  hitActorAlong(id:string, origin:Vector, direction:Vector, point:Vector, reach?:number) {
+    const visual = this.visuals.get(id);
+    if (!visual || !this.animated(id)) return this.physics.hitActorAlong(id,origin,direction,point,reach);
+    const hit = hitAnimatedParts(visual.meshes,origin,direction,point,reach);
+    if (hit) visual.soldier!.react(hit.part,direction,reach===undefined ? 1 : 1.5);
+    return hit;
   }
 
   firearmImpact(id: string, origin: Vector, direction: Vector, point: Vector): void {
-    const contact = this.physics.hitActorAlong(id, origin, direction, point);
+    const contact = this.hitActorAlong(id, origin, direction, point);
     this.flash(id, 0.12, contact?.part, 0.25);
   }
 
@@ -247,13 +336,21 @@ export class RagdollSystem {
   }
 
   kill(id: string, impulse?: Vector): void {
-    if (this.physics.isPowered(id)) this.transferVisiblePose(id);
+    if (this.isPowered(id)) this.transferVisiblePose(id);
     this.physics.kill(id, impulse);
   }
 
   private transferVisiblePose(id: string): void {
     const visual = this.visuals.get(id);
+    if (visual && this.animated(id)) {
+      this.physics.spawn(id,{powered:true,position:visual.root,yaw:visual.motion?.yaw,
+        velocity:visual.motion?.velocity,presentationOnly:visual.presentationOnly});
+      for (const part of this.physics.parts(id)!) {
+        visual.previous.set(part.name,{position:new THREE.Vector3(),rotation:new THREE.Quaternion()});
+      }
+    }
     if (visual && this.physics.isPowered(id)) {
+      visual.soldier?.capture(visual.meshes);
       for (const part of this.physics.parts(id) ?? []) {
         const mesh = visual.meshes.get(part.name)!;
         part.body.setTranslation(mesh.position, true);
@@ -265,17 +362,27 @@ export class RagdollSystem {
   }
 
   revive(id: string, position: Vector, yaw: number): void {
+    this.setRootPose(id, position, yaw);
     this.physics.revive(id, position, yaw);
     this.sync(id);
     const visual = this.visuals.get(id);
-    if (visual) for (const [name, mesh] of visual.meshes) {
-      visual.previous.get(name)!.position.copy(mesh.position);
-      visual.previous.get(name)!.rotation.copy(mesh.quaternion);
+    if (visual) visual.motion = { yaw, velocity:{x:0,y:0,z:0}, grounded:true };
+    if (visual) for (const [name, previous] of visual.previous) {
+      const mesh = visual.meshes.get(name)!;
+      previous.position.copy(mesh.position);
+      previous.rotation.copy(mesh.quaternion);
     }
   }
 
   applyBlast(origin: Vector, radius: number, maxSpeedChange: number): void {
     this.physics.applyBlast(origin, radius, maxSpeedChange);
+    for (const [id,visual] of this.visuals) {
+      if (!this.animated(id) || visual.presentationOnly) continue;
+      const direction = new THREE.Vector3().copy(visual.root).sub(origin);
+      direction.y+=1;
+      const intensity = maxSpeedChange*(1-direction.length()/radius);
+      if (intensity>0) visual.soldier?.react("chest",direction.normalize(),Math.min(2,intensity*.4),true);
+    }
   }
 
   update(delta: number, alpha = 1): string[] {
@@ -283,6 +390,7 @@ export class RagdollSystem {
     for (const id of removed) this.removeVisual(id);
     for (const [id, visual] of this.visuals) {
       this.sync(id, alpha);
+      this.updateSoldier(id, visual, delta);
       if (visual.flash <= 0) continue;
       visual.flash -= delta;
       if (visual.flash <= 0) {
@@ -296,6 +404,23 @@ export class RagdollSystem {
   remove(id: string): void {
     this.physics.remove(id);
     this.removeVisual(id);
+  }
+
+  batchSoldiers(localId: string): void {
+    this.batches.begin();
+    for (const [id, visual] of this.visuals) {
+      if (id === localId || visual.kind !== "player" || !visual.visible) continue;
+      if (!visual.soldier) for (const [name, mesh] of visual.meshes) {
+        if (mesh.visible) this.batches.add(name, mesh, visual.tinted.get(name)!.material.color);
+      }
+      const weapon = visual.weapon;
+      if (!weapon?.visible || !weapon.parent?.visible) continue;
+      weapon.updateWorldMatrix(true, true);
+      weapon.traverseVisible(child => {
+        if (child instanceof THREE.Mesh && child.userData.batchSource) this.batches.add(child.userData.batchSource, child);
+      });
+    }
+    this.batches.finish();
   }
 
   private sync(id: string, alpha = 1): void {
@@ -313,28 +438,99 @@ export class RagdollSystem {
         mesh.position.lerp(previous.position, 1 - alpha);
         mesh.quaternion.slerp(previous.rotation, 1 - alpha);
       }
+      if (!mesh.parent) mesh.updateMatrixWorld();
     }
     const aim = this.physics.isPowered(id) ? this.physics.animationFrame(id)?.weaponRotation : undefined;
-    if (visual.weapon && aim) {
+    if (!visual.soldier && visual.weapon && aim) {
       const hand = visual.meshes.get("hand-right")!;
       this.weaponQuaternion.set(aim.x, aim.y, aim.z, aim.w);
       visual.weapon.quaternion.copy(hand.quaternion).invert().multiply(this.weaponQuaternion);
     }
   }
 
+  private updateSoldier(id: string, visual: Visual, delta: number): void {
+    const { motion, weapon, weaponSlot } = visual;
+    if (!this.library) return;
+    const dynamic = !this.isPowered(id) || motion?.downed;
+    const fresh = !visual.soldier;
+    if (!visual.soldier) {
+      visual.soldier = new FieldSoldierRuntime(this.library);
+      visual.protection.dispose();
+      this.scene.add(visual.soldier.root);
+      this.setVisible(id,visual.visible);
+    }
+    const distance = visual.distance * (this.quality==="low" ? 1.65 : this.quality==="high" ? .65 : 1);
+    const level = distance>52 ? 2 : distance>20 ? 1 : 0;
+    visual.soldier.detail(level,visual.classId);
+    visual.elapsed += delta;
+    if (dynamic) {
+      if (fresh && weapon && weaponSlot!==-1) {
+        visual.soldier.follow(visual.meshes,weapon);
+        visual.soldier.grip.position.set(0,0,0);
+        visual.soldier.grip.quaternion.identity();
+        visual.soldier.grip.attach(weapon);
+        return;
+      }
+      visual.soldier.follow(visual.meshes,weapon);
+      visual.elapsed = 0;
+      return;
+    }
+    const intent = motion ?? { yaw:0,grounded:true,velocity:{x:0,y:0,z:0} };
+    if (this.physics.has(id)) {
+      this.physics.remove(id);
+      visual.previous.clear();
+    }
+    const changed = weaponSlot!==-1 && weapon?.parent!==visual.soldier.grip;
+    this.bounds.center.copy(visual.root);
+    const teleported = visual.soldier.root.position.distanceToSquared(this.bounds.center) >
+      CHARACTER_ANIMATION_TUNING.teleportDistance ** 2;
+    this.bounds.center.y += .9;
+    const hidden = !visual.visible || (this.culling && !this.frustum.intersectsSphere(this.bounds));
+    const interval = hidden ? .2 : level===2 ? 1/15 : level===1 ? 1/30 : 0;
+    if (!fresh && !changed && !visual.soldier.inTransition && !intent.discontinuity &&
+        !teleported && (visual.paused || visual.elapsed+1e-8 < interval)) {
+      const root = visual.soldier.root.position;
+      const dx=visual.root.x-root.x, dy=visual.root.y-root.y, dz=visual.root.z-root.z;
+      if (dx || dy || dz) for (const mesh of visual.meshes.values()) {
+        mesh.position.x+=dx;
+        mesh.position.y+=dy;
+        mesh.position.z+=dz;
+        mesh.updateMatrixWorld();
+      }
+      root.copy(visual.root);
+      return;
+    }
+    if (weapon && weaponSlot !== -1 && weapon.parent !== visual.soldier.grip) {
+      weapon.quaternion.identity();
+      weapon.traverse(node => {
+        if (node instanceof THREE.Mesh && node.userData.batchSource) node.material.visible = true;
+      });
+    }
+    visual.soldier.update(visual.paused ? 0 : visual.elapsed,visual.root,intent,weaponSlot,weapon,
+      visual.tinted.get("chest")!.material.color,visual.helmet,this.physics.supportQueries.probe,
+      intent.climbing ? this.laddersForMap?.() : undefined,this.physics.supportQueries.resolve);
+    visual.soldier.updateProxies(visual.meshes);
+    visual.elapsed = 0;
+  }
+
   private removeVisual(id: string): void {
     const visual = this.visuals.get(id);
     if (!visual) return;
+    if (visual.soldier) {
+      if (visual.weapon) visual.meshes.get("hand-right")!.add(visual.weapon);
+      visual.soldier.dispose();
+    }
     visual.protection.dispose();
-    for (const mesh of visual.meshes.values()) {
+    for (const [name,mesh] of visual.meshes) {
       if (mesh instanceof SoldierTorsoMesh) mesh.disposeRaycastProxy();
       mesh.traverse((child) => {
-        if (child instanceof THREE.Mesh) child.geometry.dispose();
+        if (child instanceof THREE.Mesh && child.geometry!==this.proxyGeometry.get(name)) child.geometry.dispose();
       });
       this.scene.remove(mesh);
     }
     for (const material of visual.materials) material.dispose();
     this.visuals.delete(id);
+    if (!this.visuals.size) { this.batches.begin(); this.batches.finish(); }
   }
 
   private buildHeldWeapon(slot: RagdollWeaponSlot): THREE.Group {

@@ -8,7 +8,9 @@ import { ARENA_COLLIDERS, BRICK_COLLIDERS, PRISTINE_SHOT_BLOCKERS, type Aabb } f
 import { BLAST_RADIUS, BOMB_BODY, EXPLOSIVE_RULES, isAdhesiveBomb, proximityBombArmed, PROXIMITY_BOMB, type BlastSource, type ExplosiveKind } from "../../shared/explosives.js";
 import { attachBomb, followBombAttachment, releaseBombAttachment, type BombAttachment } from "../../src/game/bombAttachment.js";
 import { EYE_HEIGHT, GRAB_REACH, PLAYER_BODY_HEIGHT, PLAYER_BODY_RADIUS } from "../../shared/protocol.js";
-import { nearestBlocker, type Vec3 } from "./hitscan.js";
+import { StructuralColliders } from "../../src/game/structuralColliders.js";
+import type { RuntimeMapWorld } from "../../shared/runtimeMapWorld.js";
+import { nearestBlocker, rayBoxDistance, type Vec3 } from "./hitscan.js";
 import { TARGET_HITBOXES } from "../../shared/targets.js";
 import { BOXES } from "../../shared/physicsBoxes.js";
 import { EXPLOSIVE_BARREL, ExplosiveBarrels } from "../../shared/barrels.js";
@@ -73,6 +75,7 @@ export class BoxSim {
   readonly barrels: ExplosiveBarrels;
   private readonly characterController: RAPIER.KinematicCharacterController;
   private readonly blastTransparentColliders = new Set<number>();
+  private regions?: StructuralColliders;
   private readonly brickCount: number;
   private readonly impactAt = new Map<number, number>();
   private readonly events = new RAPIER.EventQueue(true);
@@ -108,9 +111,10 @@ export class BoxSim {
   private elapsed = 0;
 
   private constructor(readonly sandbox: PhysicsSandbox, private readonly blockers: readonly Aabb[],
-    private readonly brickBase: number, bricks: readonly Aabb[], boxes: typeof BOXES) {
+    private readonly brickBase: number, private readonly bricks: readonly Aabb[], boxes: typeof BOXES, map?: RuntimeMapWorld) {
     this.brickCount = bricks.length;
-    bricks.forEach(({ blocksBlast }, index) => {
+    if (map) this.regions = new StructuralColliders(sandbox, map, 0.0001);
+    else bricks.forEach(({ blocksBlast }, index) => {
       if (blocksBlast === false) this.blastTransparentColliders.add(sandbox.staticColliders[brickBase + index].handle);
     });
     this.barrels = new ExplosiveBarrels(boxes);
@@ -123,8 +127,8 @@ export class BoxSim {
   }
 
   static async create(blockers: readonly Aabb[] = PRISTINE_SHOT_BLOCKERS,
-    arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES, physicsOptions: PhysicsSandboxOptions = {}): Promise<BoxSim> {
-    return new BoxSim(await createPhysicsSandbox([...arena, ...bricks], boxes, physicsOptions), blockers, arena.length, bricks, boxes);
+    arena = ARENA_COLLIDERS, bricks = BRICK_COLLIDERS, boxes = BOXES, physicsOptions: PhysicsSandboxOptions = {}, map?: RuntimeMapWorld): Promise<BoxSim> {
+    return new BoxSim(await createPhysicsSandbox(map ? arena : [...arena, ...bricks], boxes, physicsOptions), blockers, arena.length, bricks, boxes, map);
   }
 
   moveSoldier(id: string, delta: Vec3): Vec3 | undefined {
@@ -154,24 +158,42 @@ export class BoxSim {
     if (!Number.isInteger(index) || index < 0 || index >= this.brickCount) {
       throw new RangeError(`Unknown brick: ${index}`);
     }
-    this.sandbox.setStaticColliderEnabled(this.brickBase + index, intact);
+    if (this.regions) this.regions.changed(index);
+    else this.sandbox.setStaticColliderEnabled(this.brickBase + index, intact);
   }
 
+  flushStructuralChanges() { this.regions?.flush(); }
+
   isBrickIntact(index: number): boolean {
+    if (this.regions) return !!this.regions.collider(index);
     const collider = this.sandbox.staticColliders[this.brickBase + index];
     if (!collider) throw new RangeError(`Unknown brick: ${index}`);
     return this.sandbox.isColliderEnabled(collider.handle);
   }
 
-  brickIndexForCollider(handle: number): number | undefined {
+  brickIndexForCollider(handle: number, origin?: Vec3, direction?: Vec3): number | undefined {
+    if (this.regions) {
+      return origin && direction ? this.regions.hitBrick(handle, origin, direction) : this.regions.members(handle)?.[0];
+    }
     const index = this.sandbox.staticColliders.findIndex((collider) => collider.handle === handle) - this.brickBase;
     return index >= 0 && index < this.brickCount ? index : undefined;
   }
 
   /** True when nothing but the brick itself lies between the blast and `point`. */
   brickBlastExposed(origin: Vec3, index: number, point: Vec3, sourceCollider?: number): boolean {
-    const collider = this.sandbox.staticColliders[this.brickBase + index];
-    if (!collider) throw new RangeError(`Unknown brick: ${index}`);
+    const collider = this.regions ? this.regions.collider(index) : this.sandbox.staticColliders[this.brickBase + index];
+    if (!collider) return false;
+    // Excluding the entire coarse collider must not let a blast through its neighbours.
+    const siblings = this.regions?.members(collider.handle);
+    if (siblings && siblings.length > 1) {
+      const dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
+      const length = Math.hypot(dx, dy, dz);
+      if (length > 0.001) {
+        const ray = { x: dx / length, y: dy / length, z: dz / length };
+        for (const id of siblings) if (id !== index &&
+          (rayBoxDistance(origin, ray, this.bricks[id]) ?? Infinity) <= length - 0.001) return false;
+      }
+    }
     return this.blastStrength(origin, point, undefined, collider.handle, sourceCollider) > 0;
   }
 
@@ -589,6 +611,7 @@ export class BoxSim {
         distance - 0.001, true, undefined, undefined, undefined, excludeBody,
         (collider) => collider.handle !== excludeCollider && collider.handle !== additionalExcludeCollider && this.sandbox.isColliderEnabled(collider.handle) && !this.targetColliders.has(collider.handle) &&
           !this.explosives.has(collider.handle) && !this.blastTransparentColliders.has(collider.handle) &&
+          this.bricks[this.regions?.members(collider.handle)?.[0] ?? -1]?.blocksBlast !== false &&
           ![...this.players.values()].some((player) => player.collider.handle === collider.handle),
       );
       if (hit) return 0;

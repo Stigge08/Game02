@@ -1,3 +1,4 @@
+import { parseAtmosphere, type Atmosphere } from "./atmosphere.js";
 import { BUILDING_LADDERS, FIELD_BUILDINGS } from "./fieldBuildings.js";
 import type { StructuralComponent } from "./structures.js";
 import { getSoldierClassDefinition } from "./soldierClasses.js";
@@ -48,6 +49,7 @@ export type RuntimeMapDefinition = Readonly<{
   name: string;
   mode: RuntimeMapMode;
   bounds: Readonly<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
+  atmosphere?: Atmosphere;
   terrain?: MapTerrainData;
   waterBodies?: readonly MapWaterBody[];
   entities: readonly RuntimeMapEntity[];
@@ -90,6 +92,7 @@ export function validateRuntimeMap(map: RuntimeMapDefinition): void {
       [minX, maxX, minZ, maxZ].some((value) => Math.abs(value) > RUNTIME_MAP_LIMITS.maxCoordinateMagnitude)) {
     throw new Error(`Runtime map bounds are invalid. Use Playable Bounds to keep the X/Z edges within +/-${RUNTIME_MAP_LIMITS.maxCoordinateMagnitude} m, with a positive width and depth no larger than ${RUNTIME_MAP_LIMITS.maxBoundsExtent} m.`);
   }
+  if (map.atmosphere !== undefined) parseAtmosphere(map.atmosphere);
   if (map.terrain !== undefined) {
     const terrain = validateMapTerrain(map.terrain);
     if (terrain.originX > minX || terrain.originX + terrain.width < maxX || terrain.originZ > minZ || terrain.originZ + terrain.depth < maxZ) {

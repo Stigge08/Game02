@@ -1,5 +1,9 @@
 # Full-screen Map Editor
 
+## Atmosphere
+
+Choose **Playable Bounds → Playtest Atmosphere** to set the map's gameplay fog and background colour. Daylight fades from 60–165 m, Clear sky from 120–320 m, Warm haze from 45–130 m and Morning mist from 27–62 m. The camera clips ten metres beyond full fog. The editor workspace stays clear for authoring. Playtest and Deploy apply the saved preset. Optional `atmosphere` values are `daylight`, `clear`, `haze` and `mist`. Older exports default to daylight. Regeneration retains the selection and history restores it.
+
 ## Goal
 
 Provide a map-authoring workspace that opens full-screen from Settings > Tools. It is available to every player, but edits are local files only. It must not mutate a running multiplayer world or publish maps automatically.

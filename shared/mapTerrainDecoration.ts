@@ -1,10 +1,11 @@
+import { findWaterBodyAtPoint, type MapWaterBody } from "./mapWater.js";
 import {
   MAP_TERRAIN_MATERIALS,
   sampleMapTerrainHeight,
   type MapTerrainData,
 } from "./mapTerrain.js";
 
-export type MapTerrainDecorationKind = "grass" | "rock" | "bush";
+export type MapTerrainDecorationKind = "grass" | "rock" | "bush" | "pine" | "broadleaf";
 export type MapTerrainDecorationInstance = Readonly<{
   kind: MapTerrainDecorationKind;
   x: number;
@@ -92,15 +93,20 @@ function isExcluded(x: number, z: number, exclusions: readonly MapTerrainDecorat
 export function generateMapTerrainDecorations(
   terrain: MapTerrainData,
   exclusions: readonly MapTerrainDecorationExclusion[] = [],
+  water: readonly MapWaterBody[] = [],
 ): readonly MapTerrainDecorationInstance[] {
   const seed = terrainSeed(terrain);
   const output: MapTerrainDecorationInstance[] = [];
-  const counts: Record<MapTerrainDecorationKind, number> = { grass: 0, rock: 0, bush: 0 };
+  const counts: Record<MapTerrainDecorationKind, number> = { grass: 0, rock: 0, bush: 0, pine: 0, broadleaf: 0 };
   const minX = terrain.originX + 1;
   const maxX = terrain.originX + terrain.width - 1;
   const minZ = terrain.originZ + 1;
   const maxZ = terrain.originZ + terrain.depth - 1;
 
+  const biome = terrain.appearance?.biome;
+  const phase = (terrain.appearance?.seed ?? seed) / 2 ** 32 * Math.PI * 2;
+  const grove = (x: number, z: number) => 0.5 + 0.32 * Math.sin(x / 16 + phase + Math.cos(z / 18))
+    + 0.22 * Math.cos(z / 11 - phase) + 0.1 * Math.sin(x / 5 + z / 7);
   const scatter = (
     kind: MapTerrainDecorationKind,
     cellSize: number,
@@ -126,11 +132,17 @@ export function generateMapTerrainDecorations(
         if (!eligible(px, pz, slope)) continue;
         const y = sampleMapTerrainHeight(terrain, px, pz);
         if (y === undefined) continue;
+        const body = findWaterBodyAtPoint(water, px, pz);
+        if (body && y < body.surfaceY + 0.12) continue;
+        if (biome && kind !== "rock" && grove(px, pz) < 0.18) continue;
+        if (biome && kind === "bush" && materialWeightAt(terrain, px, pz, "grass") < 0.32) continue;
         output.push({
           kind, x: px, y, z: pz,
           yaw: random() * Math.PI * 2,
           scale: scaleMin + random() * (scaleMax - scaleMin),
-          normalX: normal.x, normalY: normal.y, normalZ: normal.z,
+          ...(kind === "pine" || kind === "broadleaf"
+            ? { normalX: 0, normalY: 1, normalZ: 0 }
+            : { normalX: normal.x, normalY: normal.y, normalZ: normal.z }),
         });
         counts[kind] += 1;
       }
@@ -149,5 +161,14 @@ export function generateMapTerrainDecorations(
       materialWeightAt(terrain, x, z, "dirt") >= 0.45) && slope <= 0.48,
     0.68, 260, 1.6, 0.72, 1.3);
 
+  if (biome) {
+    const density = { jungle: 0.98, tropical: 0.82, temperate: 0.68, alpine: 0.72,
+      savanna: 0.26, desert: 0, volcanic: 0.13, arctic: 0 }[biome];
+    if (density) scatter(biome === "alpine" ? "pine" : "broadleaf", 5.4, 0x832dd2,
+      (x, z, slope) => slope < 0.42 && grove(x, z) > 0.68 - density * 0.36 &&
+        materialWeightAt(terrain, x, z, "grass") > 0.48 &&
+        materialWeightAt(terrain, x, z, "snow") < 0.18,
+      density, 1100, 3.2, 0.73, 1.36);
+  }
   return output;
 }
