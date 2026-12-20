@@ -15,6 +15,7 @@ export class ArtilleryPhysics {
   }
   collider(owner: string): number | undefined { return this.bodies.get(owner)?.collider(0).handle; }
   pick(origin: { x: number; y: number; z: number }, direction: { x: number; y: number; z: number }, reach: number) {
+    if (!this.bodies.size) return;
     const hit = this.world.castRay(new RAPIER.Ray(origin, direction), reach, true,
       undefined, undefined, undefined, undefined, (collider) => this.ownerFor(collider.handle) !== undefined);
     const owner = hit ? this.ownerFor(hit.collider.handle) : undefined;

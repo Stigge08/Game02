@@ -5,9 +5,9 @@ import { convertCustomMapToRuntime } from "../../src/adapters/runtimeMapConversi
 export const STAGES = [5, 10, 20, 30, 40, 50] as const;
 export type Stage = { bots: number; buildings: number };
 
-export function stages(maxBots: number, maxBuildings: number): Stage[] {
+export function stages(maxBots: number, maxBuildings: number, counts: readonly number[] = STAGES): Stage[] {
   const result: Stage[] = [];
-  for (const count of [...STAGES, Math.max(maxBots, maxBuildings)].sort((a, b) => a - b)) {
+  for (const count of [...counts, Math.max(maxBots, maxBuildings)].sort((a, b) => a - b)) {
     const next = { bots: Math.min(count, maxBots), buildings: Math.min(count, maxBuildings) };
     if (!result.some(s => s.bots === next.bots && s.buildings === next.buildings)) result.push(next);
   }
@@ -55,4 +55,38 @@ export function percentile(values: readonly number[], fraction: number): number 
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
+}
+
+export type Workload = Stage & { destruction: boolean; rigs: boolean };
+
+export function diagnosticStages(maxBots: number, maxBuildings: number): Workload[] {
+  const cases: Workload[] = [];
+  function add(stage: Stage, destruction = false, rigs = true) {
+    if (!cases.some(c => c.bots === stage.bots && c.buildings === stage.buildings &&
+      c.destruction === destruction && c.rigs === rigs)) cases.push({ ...stage, destruction, rigs });
+  }
+  for (const stage of [...stages(5, maxBuildings), ...stages(maxBots, 5)]) add(stage);
+  const peak = { bots: maxBots, buildings: maxBuildings };
+  for (const destruction of [false, true]) {
+    for (const rigs of [true, false]) add(peak, destruction, rigs);
+  }
+  return cases;
+}
+
+
+type Schedule = { maxBots: number; maxBuildings: number; diagnostic: boolean; full: boolean;
+  rigs: boolean; destruction: boolean; seconds?: number };
+
+export function benchmarkSchedule(options: Schedule) {
+  const { maxBots, maxBuildings, diagnostic, full, rigs, destruction, seconds } = options;
+  const workloads = diagnostic ? diagnosticStages(maxBots, maxBuildings)
+    : stages(maxBots, maxBuildings, full ? STAGES : [10, 30, 50])
+        .map(stage => ({ ...stage, rigs, destruction }));
+  return {
+    smokeSeconds: Math.min(5, seconds ?? 5),
+    workloads: workloads.map(stage => ({
+      ...stage,
+      seconds: seconds ?? (diagnostic || full || Math.max(stage.bots, stage.buildings) > 30 ? 30 : 20),
+    })),
+  };
 }

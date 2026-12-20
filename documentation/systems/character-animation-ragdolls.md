@@ -1,8 +1,48 @@
 # Character Animation and Ragdolls
 
+## Field soldier bind rig
+
+The [Blender reference](../production/assets-and-licenses.md#field-soldier-reference) is staged separately from gameplay. Metres, +Y forward and +Z up in Blender become −Z forward and +Y up in Three.js. The boot soles rest at zero and the helmet crown reaches 1.771 m. The 62 bones include a floor root, the 15 named ragdoll counterparts, two extra spine segments, neck, clavicles, toes, 30 finger joints and nine attachment bones. Matching names identify counterparts only. The A-pose and joint offsets still need explicit mapping to physics before handoff.
+
+- Animate the root for global displacement and pelvis for weight transfer. Fingers use thumb, index, middle, ring and little with 01–03 and a side suffix. In Blender enable the Bones viewport overlay and use the Body, Fingers and Attachments collections.
+- Bind-pose socket axes match game axes. Use `socket_weapon-right` or `socket_weapon-left` for grip alignment, `socket_helmet`, `socket_armor`, `socket_pack`, `socket_belt`, `socket_sling` and `socket_thigh-left` or `socket_thigh-right` for gear. Verify each equipment offset with its actual asset before runtime use.
+- Seven skinned sections share the skeleton and a vertex-colour palette. Keep BallisticHelmet and PlateCarrier independently removable. Runtime toon shading must preserve the GLB colour attribute. The 23,744-triangle reference has no lower-detail variants. The bind file stays unanimated.
+
+### Field soldier locomotion
+
+Open Character Rig → Focus → Field soldier to inspect the [motion library](../production/assets-and-licenses.md#field-soldier-motion-library). The inspector loads the animated GLB separately and pauses its procedural simulation while inspecting Blender actions. Speed, Pause, Restart and orbit controls work on individual clips. Select All animations to return to the procedural showcase.
+
+- Idle, Walk, Backpedal, StrafeLeft, StrafeRight, Run, Sprint, Crouch, CrouchWalk and Fall loop.
+- Lower and Rise link Idle and Crouch. Jump, Fall and Land share airborne boundary poses. TurnLeft and TurnRight pivot 90 degrees. WalkToLeft and WalkToRight end at the start of the corresponding strafe. Single plays hold their final pose until restarted or switched.
+- Motion is in place. The floor root remains fixed, including during jumps. Gameplay integration still needs world displacement, yaw reconciliation after turns, cadence matching, blending, equipment poses and physics handoff. No change to gameplay rigs or movement tuning.
+
+### Combat and ladder clips
+
+In Settings → Tools → Character Rig → Focus, choose a clip under Field soldier. Raise moves from Idle to Aim. Aim loops with breathing. Fire, Reload and Melee start and finish in Aim. SwitchWeapon moves from a rifle grip to a two-handed sidearm grip. Restart replays a single action. The hands are posed without props. These timings only control the preview.
+
+ClimbUp and ClimbDown alternate opposite hands and feet. Each cycle represents 0.56 m of travel across two nominal 0.28 m rungs. The inspector lowers the grid for boot clearance. Runtime integration must match playback to actual ladder spacing and movement, align weapon grips, and blend actions with locomotion.
+
+### Carried equipment and hand interactions (future feature)
+
+After locomotion and combat animation are established, show actual loadout items on the soldier. Use Blender clips and animation events to transfer items between equipment sockets and hands. Add item-specific anchors and support-hand inverse kinematics for two-handed grips.
+
+- Draw and stow a slung rifle or holstered sidearm.
+- Take a grenade from the chest rig, pull the pin and throw it. Retrieve a spare magazine from a pouch during reloads.
+- Show depleted equipment slots and handle dropped or slung weapons during ragdoll transitions.
+
+Keep inventory, ammunition and projectile release server-authoritative. Apply the same presentation to official and imported maps.
+
+## Current scope
+
 **Scope:** the shared soldier body, locomotion presentation, foot planting, downed transitions and client-simulated ragdolls. Delivery status and verification evidence are tracked in [IMPLEMENTATION.md](../../IMPLEMENTATION.md).
 
 The same shared rig definition drives offline and online character presentation. This is a presentation/physics system, not a client authority for online movement, damage or life state.
+
+## Runtime performance
+
+Remote soldier body parts share instanced draws with per-instance colours. Eligible opaque held-weapon meshes share batches by source geometry and material. Local meshes, sockets and ray targets keep their original hierarchy. Each batch supports 64 instances and falls back to the original meshes for excess actors.
+
+At a 60 Hz simulation rate, powered poses and kinematic targets update at 60 Hz through 30 metres, 30 Hz through 65 metres and 20 Hz farther away. The next update consumes accumulated time. Teleports, downed transitions and recovery bypass throttling. Dynamic bodies still use the full physics timestep. A settled death rig can sleep after all parts remain below 0.06 m/s and 0.15 rad/s for over 0.6 seconds. Impulses wake the bodies. The existing transient ragdoll cap and server-owned life state remain unchanged.
 
 ## Current rig and ragdoll implementation
 

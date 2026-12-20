@@ -51,6 +51,7 @@ function overhang(center: Point, contacts: readonly Contact[]): Point {
 }
 
 export class StructuralSupport {
+  private readonly roots = new Map<number, number[]>();
   private readonly masses: number[];
   private readonly adjacency: readonly number[][];
 
@@ -86,7 +87,7 @@ export class StructuralSupport {
         if (above(neighbor) && (ground || Math.abs(this.bounds[neighbor].minY - plane) <= this.tolerance)) seeds.add(neighbor);
       }
       if (!seeds.size) continue;
-      const below = ground ? undefined : this.groundedBelow(values, plane);
+      const below = ground ? undefined : this.groundedBelow(values, plane, seeds);
       const visited = new Set<number>();
       for (const seed of seeds) {
         if (!above(seed) || visited.has(seed)) continue;
@@ -155,12 +156,33 @@ export class StructuralSupport {
     return { footprint, strength: this.bricks[index].maxIntegrity / 100 };
   }
 
-  private groundedBelow(values: readonly number[], plane: number): Set<number> {
+  // Static connectivity is a conservative boundary even after damage or repairs.
+  // Cache only the foundations of islands reached by an actual structural cut.
+  private foundations(seed: number) {
+    const known = this.roots.get(seed);
+    if (known) return known;
+    const roots: number[] = [];
+    const queue = [seed];
+    this.roots.set(seed, roots);
+    for (let i = 0; i < queue.length; i++) {
+      const current = queue[i];
+      if (this.bricks[current].grounded) roots.push(current);
+      for (const neighbor of this.adjacency[current]) {
+        if (this.roots.has(neighbor)) continue;
+        this.roots.set(neighbor, roots);
+        queue.push(neighbor);
+      }
+    }
+    return roots;
+  }
+
+  private groundedBelow(values: readonly number[], plane: number, seeds: Set<number>): Set<number> {
     const grounded = new Set<number>();
     const queue: number[] = [];
-    for (const brick of this.bricks) if (brick.grounded && values[brick.index] > 0) {
-      grounded.add(brick.index);
-      queue.push(brick.index);
+    const islands = new Set([...seeds].map(seed => this.foundations(seed)));
+    for (const roots of islands) for (const index of roots) if (values[index] > 0) {
+      grounded.add(index);
+      queue.push(index);
     }
     for (let i = 0; i < queue.length; i++) for (const neighbor of this.adjacency[queue[i]]) {
       if (grounded.has(neighbor) || values[neighbor] <= 0 || this.bounds[neighbor].minY >= plane - this.tolerance) continue;

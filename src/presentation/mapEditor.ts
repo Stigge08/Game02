@@ -1,3 +1,4 @@
+import { ATMOSPHERES, parseAtmosphere, type Atmosphere } from "../../shared/atmosphere.js";
 import { openEditorPlaytest, playtestSnapshot } from "./editorPlaytest.js";
 import type { RuntimeMapMode } from "../../shared/runtimeMap.js";
 import { materialBrowser, pickSurface, repaint } from "./terrainRepaint.js";
@@ -24,7 +25,7 @@ import { intersectsScreenRect, nextSelection, type SelectionScreenRect } from ".
 import "./mapEditor.css";
 
 type PlacedObject = { data: MapObjectData; root: THREE.Object3D; label: string };
-type MapEditorHistoryState = { id: string; generation?: CustomMapData["generation"]; mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"]; waterBodies?: readonly MapWaterBody[] };
+type MapEditorHistoryState = { atmosphere?: Atmosphere; id: string; generation?: CustomMapData["generation"]; mapName: string; objects: PlacedObject[]; selectedIds: string[]; bounds: CustomMapData["bounds"]; terrain?: CustomMapData["terrain"]; waterBodies?: readonly MapWaterBody[] };
 type PendingPlacement = { entry: AssetCatalogEntry; root: THREE.Object3D; originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]> };
 type PendingMarkerPlacement = { type: GameplayMarkerType; root: THREE.Group; label: string };
 type MapSaveFileHandle = { name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> };
@@ -256,7 +257,10 @@ export class MapEditor {
           '<div class="map-editor-view-tools"><button type="button" data-action="toggle-box-select" aria-pressed="false" title="Drag a rectangle to select assets">BOX SELECT</button><span></span><button type="button" data-view="top" aria-pressed="false">TOP</button><button type="button" data-view="side" aria-pressed="false">SIDE</button><button type="button" data-view="free" aria-pressed="true">FREE</button></div>' +
           '<div class="map-editor-selection-rectangle" aria-hidden="true"></div>' +
           '<div class="map-editor-hint">WASD MOVE · RIGHT MOUSE LOOK · MIDDLE MOUSE DRAG PAN · WHEEL ZOOM · BOX SELECT OR CLICK/DRAG · SHIFT ADD/REMOVE · G MOVE / R ROTATE · Q / E ROTATE · DELETE REMOVE</div>' +
-          '<section class="map-editor-bounds-panel map-editor-collapsible" data-collapsible="playable-bounds"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><div class="map-editor-heading-actions"><span data-bounds-mode>AUTO</span><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Playable Bounds" title="Minimize">−</button></div></div><div class="map-editor-collapsible-body"><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div></section>' +
+          '<section class="map-editor-bounds-panel map-editor-collapsible" data-collapsible="playable-bounds"><div class="map-editor-bounds-heading"><strong>PLAYABLE BOUNDS</strong><div class="map-editor-heading-actions"><span data-bounds-mode>AUTO</span><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Playable Bounds" title="Minimize">−</button></div></div><div class="map-editor-collapsible-body"><div class="map-editor-bounds-fields"><label>MIN X<input data-bound="minX" type="number" step="1"></label><label>MAX X<input data-bound="maxX" type="number" step="1"></label><label>MIN Z<input data-bound="minZ" type="number" step="1"></label><label>MAX Z<input data-bound="maxZ" type="number" step="1"></label><label class="map-editor-bounds-padding">PADDING<input data-bound="padding" type="number" min="0" max="500" step="1"></label>' +
+          '<label class="map-editor-bounds-padding">PLAYTEST ATMOSPHERE<select data-atmosphere>' +
+          Object.entries(ATMOSPHERES).map(([id, p]) => `<option value="${id}">${p.label} · ${p.near}–${p.far} m</option>`).join("") +
+          '</select></label></div><div class="map-editor-bounds-actions"><button type="button" data-action="apply-bounds">APPLY</button><button type="button" data-action="auto-bounds">AUTO FIT</button></div></div></section>' +
           '<div class="map-editor-viewport-status" role="status">EMPTY MAP · 0 OBJECTS</div>' +
         '</main>' +
         '<aside class="map-editor-panel map-editor-inspector">' +
@@ -1811,6 +1815,8 @@ export class MapEditor {
     this.boundsOutline!.geometry = new THREE.BufferGeometry().setFromPoints(points);
     const mode = this.root.querySelector<HTMLElement>("[data-bounds-mode]");
     if (mode) mode.textContent = bounds.mode.toUpperCase();
+    const atmosphere = this.root.querySelector<HTMLSelectElement>("[data-atmosphere]");
+    if (atmosphere) atmosphere.value = this.map.atmosphere ?? "daylight";
     if (forcePanel || !this.root.querySelector("[data-bound]:focus")) {
       for (const key of ["minX", "maxX", "minZ", "maxZ", "padding"] as const) {
         const input = this.root.querySelector<HTMLInputElement>(`[data-bound="${key}"]`);
@@ -2366,6 +2372,7 @@ export class MapEditor {
       if (this.getMapSnapshot() !== this.savedSnapshot &&
           !window.confirm("Replace the unsaved layout? Undo restores it.")) return;
 
+      if (this.map.atmosphere) validated.atmosphere = this.map.atmosphere;
       validated.name = result.summary.layout + " · " + settings.mode.replaceAll("-", " ") + " · " + seed.slice(0, 18);
       const generatedFile = new File([JSON.stringify(validated)], "generated-map.game02map.json", { type: "application/json" });
       const buttons = dialog.querySelectorAll<HTMLButtonElement>("button");
@@ -2495,6 +2502,12 @@ export class MapEditor {
       this.resetHistory();
     });
     this.root.querySelector('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
+    const atmosphere = this.root.querySelector<HTMLSelectElement>("[data-atmosphere]")!;
+    atmosphere.addEventListener("change", () => {
+      this.map.atmosphere = parseAtmosphere(atmosphere.value);
+      this.recordHistory();
+      this.refreshStatus();
+    });
     this.root.querySelector('[data-action="apply-bounds"]')!.addEventListener("click", () => this.applyManualBounds());
     this.root.querySelector('[data-action="auto-bounds"]')!.addEventListener("click", () => this.applyAutoBounds(), { signal: this.abort.signal });
     this.root.querySelector('[data-action="create-terrain"]')!.addEventListener("click", () => this.createTerrainFromPanel(), { signal: this.abort.signal });
@@ -3076,7 +3089,7 @@ export class MapEditor {
 
   private cloneHistoryState(state: MapEditorHistoryState): MapEditorHistoryState {
     return {
-      id: state.id, generation: structuredClone(state.generation),
+      id: state.id, atmosphere: state.atmosphere, generation: structuredClone(state.generation),
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
       bounds: { ...state.bounds },
@@ -3106,7 +3119,7 @@ export class MapEditor {
       }
       return { data, root, label: object.label };
     });
-    return { id: this.map.id, generation: structuredClone(this.map.generation), mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}), ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}) };
+    return { id: this.map.id, atmosphere: this.map.atmosphere, generation: structuredClone(this.map.generation), mapName: this.mapName?.value ?? this.map.name, objects, selectedIds: [...this.selectedIds], bounds: { ...this.map.bounds }, ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}), ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}) };
   }
 
   private updateHistoryButtons(): void {
@@ -3126,7 +3139,7 @@ export class MapEditor {
   private recordHistory(): void {
     const next = this.captureHistoryState();
     const simplify = (state: MapEditorHistoryState) => ({
-      id: state.id, generation: structuredClone(state.generation),
+      id: state.id, atmosphere: state.atmosphere, generation: structuredClone(state.generation),
       mapName: state.mapName,
       selectedIds: [...state.selectedIds],
       bounds: state.bounds,
@@ -3148,6 +3161,7 @@ export class MapEditor {
     this.objects.clear();
     this.fallingObjects.clear();
     this.map.id = state.id;
+    this.map.atmosphere = state.atmosphere;
     this.map.generation = structuredClone(state.generation);
     this.mapName.value = state.mapName;
     this.map.name = state.mapName.trim() || "Untitled Map";
@@ -3201,7 +3215,7 @@ export class MapEditor {
   private getMapSnapshot(): string {
     return JSON.stringify({
       formatVersion: this.map.formatVersion,
-      id: this.map.id, bounds: this.map.bounds, generation: this.map.generation,
+      id: this.map.id, bounds: this.map.bounds, atmosphere: this.map.atmosphere, generation: this.map.generation,
       name: this.mapName?.value.trim() || this.map.name,
       ...(this.map.terrain ? { terrain: structuredClone(this.map.terrain) } : {}),
       ...(this.map.waterBodies ? { waterBodies: structuredClone(this.map.waterBodies) } : {}),

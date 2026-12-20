@@ -1,3 +1,49 @@
+## Field soldier combat and ladder preview
+
+- Extended the Blender source, animated GLB and Character Rig inspector with Raise, Aim, Fire, Reload, SwitchWeapon, Melee, ClimbUp and ClimbDown. Weapon props and gameplay integration remain pending.
+- Reviewed Blender renders. All 17 focused tests passed, including action joins, wrist movement and ladder contact. No browser, multiplayer or benchmark run.
+
+## Field soldier locomotion preview
+
+- Added 18 [Blender actions](documentation/systems/character-animation-ragdolls.md#field-soldier-locomotion) and independent toon-shaded playback in Character Rig → Focus. Gameplay soldiers remain unchanged.
+- Inspected Blender pose renders. All 15 focused soldier and showcase tests passed, including exported animation joins, foot placement, looping and replay. TypeScript checks and production build passed. Browser playback, multiplayer and performance remain unverified.
+
+## Field soldier reference and skeleton
+
+- Deferred [carried equipment and hand interactions](documentation/systems/character-animation-ragdolls.md#carried-equipment-and-hand-interactions-future-feature) until after locomotion and combat animation.
+
+- Added the original [field soldier](documentation/production/assets-and-licenses.md#field-soldier-reference), its Blender builder, a rigged GLB and four review renders. The existing soldier remains active. Weapon fit, gameplay integration, physics handoff and LODs are future steps.
+- Reopened the editable scene in bind pose and checked the exported model with Three.js. Fourteen focused tests passed across the soldier, protection and ragdoll suites. TypeScript checks and production build passed. No gameplay, multiplayer or performance run.
+
+## Shorter routine benchmark
+
+- The default local and PR ground benchmark schedules 75 seconds of measurement across four stages. The six-stage progressive and diagnostic modes remain available on demand.
+- Ten benchmark helper tests, TypeScript checks, production build and local workflow configuration checks passed. No timed benchmark or hosted job was run.
+
+## Ground-level benchmark default
+
+- Local and automatic PR benchmarks default to the ground camera. Manual dispatch offers ground or orbit with optional diagnostics. Report uploads cover both directory layouts. Trigger and owner approval rules are unchanged.
+- Seven benchmark helper tests, TypeScript, production build and local workflow configuration checks passed. No browser benchmark or hosted job was run.
+
+## Building visibility, server queries and benchmark routes
+
+- Added 40 m structural render cells and distance-based fitting visibility, including zoom and restoration after damage. Official and imported runtime maps share the renderer. The [Map Editor atmosphere selector](documentation/plans/fullscreen-map-editor.md#atmosphere) stores a validated preset. Default daylight fog spans 60–165 m.
+- Empty sentry and artillery collections skip unnecessary queries. Firearms reuse player bounds, and slab tests avoid axis allocations. The benchmark now reads the scoreboard on demand, reports long frames and heap changes, and offers a separate [ground camera](documentation/plans/performance-benchmark.md#ground-camera) report.
+- Routine verification passed with 102 GameRoom tests on an isolated rerun, 177 other focused tests, TypeScript checks and production build. One sentry targeting test failed once before passing on reruns. No full suite, visual playtest, two-client run or benchmark in this pass. Frame-rate impact and any connection between long frames and garbage collection remain unverified.
+
+## Runtime building and soldier optimization
+
+- Added indexed projectile and visibility queries, shared [adaptive building regions](documentation/systems/physics-destruction.md), localized support traversal and sleeping-first debris eviction. The existing component library, brick IDs, damage rules and server authority are retained.
+- Added [remote soldier instancing, distance-based pose updates and sleep handling](documentation/systems/character-animation-ragdolls.md#runtime-performance).
+- Routine verification passed with 102 GameRoom tests and 161 additional focused tests, including official and custom sessions, rotated collision openings, reset, repair queries, rig transitions and instance compaction. TypeScript and the production build passed. Full suite, two-client gameplay and visual review remain outstanding.
+
+## Building and actor performance diagnostics
+
+- Added [opt-in comparison stages and phase timings](documentation/plans/performance-benchmark.md#diagnostic-comparisons) to the isolated benchmark. Default CI workload and gameplay rules are unchanged.
+- The approved Apple M1 Chromium run completed official smoke and 15 custom stages with 30-second targets. Without scripted damage, 5 bots / 50 buildings gave 16.5 FPS and 2.1 server Hz, while 50 bots / 5 buildings gave 20.6 FPS and 18.9 Hz.
+- At 50/50 without scripted damage, visibility averaged 672 ms and firearm projectiles 627 ms of a 1,413 ms mean server tick. Omitting all client rigs raised 9.9 FPS to 16.8 and cut mean draw calls from 4,363 to 213. This includes living soldiers. Each peak scripted blast destroyed one brick. Large collapses remain unmeasured. Peak stages recorded only 21–28 ticks each and overran the timer under load.
+- Routine checks passed (31 focused tests, TypeScript and production build). No full suite or two-client test in this pass.
+
 ## Organic map generation and tree colour correction
 
 - New non-classic generator layouts use [organic geography](documentation/plans/procedural-map-generation-implementation.md#organic-geography) for terrain-aware routes, valleys, variable crossings, archipelagos and dry lots. The access check includes far-bank supplies and bridge decks. The existing water surfaces remain level.

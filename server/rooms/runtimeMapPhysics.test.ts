@@ -265,3 +265,37 @@ describe("runtime map server physics", () => {
     })).rejects.toThrow("Runtime map bounds are invalid.");
   });
 });
+
+it("opens a single brick on a rotated coarse wall and restores it on reset", async () => {
+  const panel = yawedWall.entities[0];
+  if (panel.kind !== "structure") throw new Error("Missing test wall");
+  const physics = await createRuntimeMapPhysics({ ...yawedWall, entities: [{
+    ...panel, transform: { ...panel.transform, position: [0, 2.5, 0] },
+    components: [{ ...panel.components[0], size: [14, 5, 0.2] }],
+  }] });
+  try {
+    const { boxes, world } = physics;
+    const sim = boxes.sandbox.world;
+    expect(sim.colliders.len()).toBeLessThan(world.bricks.length);
+    const ids = world.regions.find(region => region.members.length === 16)!.members;
+    const [a,b] = ids;
+    const point = (index: number) => {
+      const [x,y,z] = world.bricks[index].position;
+      return { x,y,z };
+    };
+    const origin = { ...point(b), x: 1 };
+    const direction = { x: -1, y: 0, z: 0 };
+    const cast = () => sim.castRay(new RAPIER.Ray(origin, direction), 2, true);
+    sim.step();
+    expect(boxes.brickIndexForCollider(cast()!.collider.handle, origin, direction)).toBe(b);
+    expect(boxes.brickBlastExposed(origin, b, point(b))).toBe(true);
+    expect(boxes.brickBlastExposed(point(a), b, point(b))).toBe(false);
+    physics.applyDamage([{ index: b, damage: 1000 }]);
+    sim.step();
+    expect(cast()).toBeNull();
+    expect(boxes.isBrickIntact(a)).toBe(true);
+    physics.reset();
+    sim.step();
+    expect(boxes.brickIndexForCollider(cast()!.collider.handle, origin, direction)).toBe(b);
+  } finally { physics.dispose(); }
+});

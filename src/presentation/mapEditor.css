@@ -972,6 +972,7 @@
   color: #a8b8a7;
   font: 8px monospace;
 }
+.map-editor-bounds-fields select,
 .map-editor-bounds-fields input {
   width: 100%;
   min-width: 0;

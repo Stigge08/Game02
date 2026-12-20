@@ -281,3 +281,13 @@ describe("editor to runtime map conversion", () => {
     expect(() => convertCustomMapToRuntime(map, "checkpoint")).toThrow(/Map is not ready for checkpoint/);
   });
 });
+
+it("round-trips optional map atmosphere and rejects unknown presets", () => {
+  const draft = createEmptyMap("Clear weather");
+  draft.objects.push(spawn("player", "inherit"));
+  expect(convertCustomMapToRuntime(draft, "training-range").atmosphere).toBeUndefined();
+  draft.atmosphere = "clear";
+  const runtime = convertCustomMapToRuntime(parseCustomMap(JSON.parse(JSON.stringify(draft))), "training-range");
+  expect(runtime.atmosphere).toBe("clear");
+  expect(() => parseCustomMap({ ...draft, atmosphere: "constructor" })).toThrow(/atmosphere/);
+});

@@ -10,7 +10,10 @@ import { GameRoom } from "../rooms/GameRoom.js";
 import { officialMapCatalog } from "../officialMaps.js";
 import { CUSTOM_MAP_LIBRARY_KEY } from "../../src/presentation/customMapLibrary.js";
 import type { BenchmarkFrame } from "../../src/benchmarkCapture.js";
-import { benchmarkMap, botSpawn, percentile, stages, type Stage } from "./scenario.js";
+import { benchmarkMap, botSpawn, percentile, benchmarkSchedule, type Workload } from "./scenario.js";
+
+import { benchmarkRoute } from "../../src/benchmarkCamera.js";
+import { frameSpikes, distribution, TickProfile } from "./profile.js";
 
 function integer(name: string, fallback: number, min: number, max: number): number {
   const value = Number(process.env[name] ?? fallback);
@@ -18,24 +21,34 @@ function integer(name: string, fallback: number, min: number, max: number): numb
   return value;
 }
 const settings = {
+  camera: benchmarkRoute(process.env.BENCHMARK_CAMERA),
+  full: process.env.BENCHMARK_FULL === "1" && process.env.BENCHMARK_DIAGNOSTIC !== "1",
+  diagnostic: process.env.BENCHMARK_DIAGNOSTIC === "1",
+  rigs: process.env.BENCHMARK_RIGS !== "0",
   terrain: process.env.BENCHMARK_TERRAIN === "1",
   twoClients: process.env.BENCHMARK_TWO_CLIENTS === "1",
   maxBots: integer("BENCHMARK_MAX_BOTS", 50, 5, 50),
   maxBuildings: integer("BENCHMARK_MAX_BUILDINGS", 50, 5, 50),
-  seconds: integer("BENCHMARK_SECONDS", 30, 2, 120),
+  seconds: process.env.BENCHMARK_SECONDS ? integer("BENCHMARK_SECONDS", 30, 2, 120) : undefined,
   seed: integer("BENCHMARK_SEED", 12345, 0, 2 ** 31 - 1),
   destruction: process.env.BENCHMARK_DESTRUCTION !== "0",
   headless: Boolean(process.env.CI) || process.env.BENCHMARK_HEADLESS === "1",
 };
-const output = settings.terrain ? "benchmark-results/terrain" : "benchmark-results";
+const { smokeSeconds, workloads } = benchmarkSchedule(settings);
+const output = join("benchmark-results", settings.camera === "ground" ? "ground" : "", settings.terrain ? "terrain" : "", settings.diagnostic ? "diagnostic" : "");
 // Dense maps can require more than 90 seconds to deploy on hosted software rendering.
 const DEPLOY_TIMEOUT_MS = 180_000;
 const mean = (values: readonly number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const peak = (values: readonly number[]) => values.length ? Math.max(...values) : null;
 const mib = (bytes: number) => bytes / 1024 / 1024;
-type StageResult = {
+type StageResult = Workload & {
+  serverPhasesMs: ReturnType<TickProfile["report"]>;
+  clientPhasesMs: Record<string, ReturnType<typeof distribution>>;
+  spikes: ReturnType<typeof frameSpikes>;
+  rigsPeak: number;
+  blastMs: number | null;
   peerVerified?: boolean;
-  source: string; bots: number; buildings: number; seconds: number; elapsedSeconds: number;
+  source: string; seconds: number; elapsedSeconds: number;
   fps: number; lowFps: number; p95FrameMs: number; frames: number;
   serverTicks: number; serverTickMeanMs: number | null; serverTickP95Ms: number | null;
   serverPhysicsMs: number | null; serverActiveBodies: number; serverTickHz: number; clientBodiesPeak: number | null;
@@ -47,7 +60,7 @@ type StageResult = {
 const results: StageResult[] = [];
 let failure: string | null = null;
 const report = () => ({
-  schemaVersion: 1, commit: process.env.GITHUB_SHA ?? null, settings, node: process.version,
+  schemaVersion: 3, commit: process.env.GITHUB_SHA ?? null, settings, node: process.version,
   platform: `${process.platform} ${process.arch}`, cpu: cpus()[0]?.model,
   note: "One measured viewport and server-owned bots. Optional peer joins after timing. Hosted software-rendered FPS is relative only. Tick timing excludes patch encoding and transport. Server memory includes the benchmark harness and Vite build process.",
   results, failure,
@@ -58,19 +71,19 @@ function writeReport() {
 }
 function summary() {
   const fmt = (n: number | null) => n === null ? "n/a" : n.toFixed(1);
-  const rows = results.map(r => `| ${r.source} | ${r.bots} | ${r.buildings} | ${fmt(r.fps)} | ${fmt(r.lowFps)} | ${fmt(r.p95FrameMs)} | ${fmt(r.serverTickP95Ms)} | ${fmt(r.serverTickHz)} | ${fmt(r.serverPhysicsMs)} | ${fmt(r.drawCallsMean)} | ${fmt(r.trianglesMean)} | ${r.serverActiveBodies} | ${fmt(r.clientHeapPeakMiB)} | ${fmt(r.serverRSSMiB)} | ${r.damagedBricks} |`);
+  const rows = results.map(r => `| ${r.source} (blast ${+r.destruction}, rigs ${+r.rigs}) | ${r.bots} | ${r.buildings} | ${fmt(r.fps)} | ${fmt(r.lowFps)} | ${fmt(r.p95FrameMs)} | ${r.spikes.over50} | ${fmt(r.serverTickP95Ms)} | ${fmt(r.serverTickHz)} | ${fmt(r.serverPhysicsMs)} | ${fmt(r.drawCallsMean)} | ${fmt(r.trianglesMean)} | ${r.serverActiveBodies} | ${fmt(r.clientHeapPeakMiB)} | ${fmt(r.serverRSSMiB)} | ${r.damagedBricks} |`);
   const markdown = [
-    "## Game02 performance playtest",
+    "## Game02 performance playtest · " + settings.camera,
     "Informational timings; crashes, missing stages, connection errors and invalid workload fail. Hosted FPS is not the M1 hardware baseline.",
-    "", "| Map | Bots | Buildings | FPS | 1% low | Frame p95 ms | Tick p95 ms | Tick Hz | Server physics ms | Draw calls | Triangles | Active server bodies | Client heap MiB | Server RSS MiB | Damaged bricks |",
-    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    "", "| Map | Bots | Buildings | FPS | 1% low | Frame p95 ms | >50 ms frames | Tick p95 ms | Tick Hz | Server physics ms | Draw calls | Triangles | Active server bodies | Client heap MiB | Server RSS MiB | Damaged bricks |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ...rows, "", failure ? "Benchmark failed; see report.json and job log." : "Benchmark completed.",
   ].join("\n");
   console.log(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + "\n");
 }
 
-let active: { room?: GameRoom; ticks: number[]; physicsMs: number; physicsSteps: number; sampling: boolean; errors: string[] } | undefined;
+let active: { profile: TickProfile; room?: GameRoom; ticks: number[]; physicsMs: number; physicsSteps: number; sampling: boolean; errors: string[] } | undefined;
 const originalJoin = GameRoom.prototype.onJoin;
 const originalTick = GameRoom.prototype["tick"];
 // Only this isolated process installs these hooks. Normal room limits and code stay unchanged.
@@ -81,10 +94,12 @@ GameRoom.prototype.onJoin = function(client, options) {
 GameRoom.prototype["tick"] = function(deltaMs: number) {
   const target = active?.room === this && active.sampling ? active : undefined;
   const start = performance.now();
+  target?.profile.begin();
   try { originalTick.call(this, deltaMs); }
   catch (error) { target?.errors.push(String(error)); throw error; }
   if (target) {
     target.ticks.push(performance.now() - start);
+    target.profile.end();
     const physics = this.boxes?.sandbox.takeStepStats();
     if (physics) {
       target.physicsMs += physics.averageMs * physics.steps;
@@ -93,18 +108,18 @@ GameRoom.prototype["tick"] = function(deltaMs: number) {
   }
 };
 
-async function runStage(browser: Browser, clientUrl: string, serverUrl: string, stage: Stage, official?: ReturnType<typeof officialMapCatalog>[number]) {
+async function runStage(browser: Browser, clientUrl: string, serverUrl: string, stage: Workload & { seconds: number }, official?: ReturnType<typeof officialMapCatalog>[number]) {
   const map = official ? undefined : benchmarkMap(stage.buildings, settings.seed);
   if (map && settings.terrain) paintRoads(map, map.bounds.maxX, { biome: "jungle" });
   const mapId = official?.map.id ?? map!.id;
   const selection = official ? `official:${mapId}` : `custom:${mapId}`;
   // Official cards use the official: key; use the actual card selection via the arrival route.
   const source = official ? "official smoke" : "custom";
-  const seconds = official ? Math.min(5, settings.seconds) : settings.seconds;
+  const { seconds } = stage;
   console.log(`Starting ${source}: ${stage.bots} bots / ${stage.buildings} buildings (${seconds}s)`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const errors: string[] = [];
-  active = { ticks: [], physicsMs: 0, physicsSteps: 0, sampling: false, errors };
+  active = { profile: new TickProfile(), ticks: [], physicsMs: 0, physicsSteps: 0, sampling: false, errors };
   const metrics = active;
   const page = await context.newPage();
   page.on("pageerror", e => errors.push(e.message));
@@ -121,6 +136,8 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
     url.searchParams.set("server", serverUrl);
     url.searchParams.set("deployMap", selection);
     url.searchParams.set("benchmark", "1");
+    url.searchParams.set("camera", settings.camera);
+    url.searchParams.set("rigs", stage.rigs ? "1" : "0");
     await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForFunction(id => window.__game02Benchmark?.ready && window.__game02Benchmark.mapId === id,
       mapId, { timeout: DEPLOY_TIMEOUT_MS });
@@ -135,22 +152,28 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
     await sleep(3_000);
     const startBricks = room.bricks.intactCount;
     room.boxes.sandbox.takeStepStats();
+    metrics.profile.instrument(room, ["tickSparring", "visibleOpponent", "moveBots", "stepFirearmProjectiles",
+      "tickBoxes", "tickFieldTools", "tickPlayerLifecycle", "damageBricks"]);
+    metrics.profile.instrument(room.boxes, ["step", "moveSoldier", "castBox"]);
     metrics.sampling = true;
     await page.evaluate(() => window.__game02Benchmark!.start());
     const start = performance.now();
     // Controlled damage through the existing authoritative blast + fracture path, during measurement.
     await sleep(seconds * 1000 / 3);
-    if (settings.destruction) {
+    let blastMs = null;
+    if (stage.destruction) {
       const wall = room.bricks.bricks.find(b => b.grounded && room.bricks.isIntact(b.index));
       const owner = room.clients[0]?.sessionId;
       if (!wall || !owner) throw new Error("No suitable structural destruction target");
       const [x, y, z] = wall.position;
       const position = { x, y, z };
+      const blastStart = performance.now();
       room.boxes.applyBlastImpulse(position, owner);
       room["applyExplosion"](position, owner, undefined, 1, "launcher");
       if (room.bricks.intactCount === startBricks) {
         room.damageBricks([{ index: wall.index, damage: wall.maxIntegrity * 2 }], position, 7, owner);
       }
+      blastMs = performance.now() - blastStart;
     }
     await sleep(Math.max(0, seconds * 1000 - (performance.now() - start)));
     const capture = await page.evaluate(() => {
@@ -169,9 +192,14 @@ async function runStage(browser: Browser, clientUrl: string, serverUrl: string, 
     let activeBodies = 0;
     room.boxes.sandbox.world.forEachRigidBody(body => { if (body.isDynamic() && !body.isSleeping()) activeBodies++; });
     const damagedBricks = startBricks - room.bricks.intactCount;
-    if (settings.destruction && damagedBricks <= 0) errors.push("Controlled destruction did not destroy any bricks");
+    if (stage.destruction && damagedBricks <= 0) errors.push("Controlled destruction did not destroy any bricks");
+    const rigsPeak = peak(frames.map(f => f.rigs))!;
+    if (stage.rigs !== (rigsPeak > 0)) errors.push("Client rig workload mismatch");
+    const phases = ["updateMs", "simulationMs", "rigMs", "renderMs"] as const;
     results.push({
-      source, ...stage, seconds, elapsedSeconds, fps: 1000 / frameMean,
+      spikes: frameSpikes(frames), rigsPeak, blastMs, serverPhasesMs: metrics.profile.report(),
+      clientPhasesMs: Object.fromEntries(phases.map(key => [key, distribution(frames.map(f => f[key]))])),
+      source, ...stage, elapsedSeconds, fps: 1000 / frameMean,
       lowFps: 1000 / mean([...frameMs].sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(frameMs.length * 0.01))))!,
       p95FrameMs: percentile(frameMs, 0.95)!, frames: frames.length,
       serverTicks: metrics.ticks.length, serverTickHz: metrics.ticks.length / elapsedSeconds, serverTickMeanMs: mean(metrics.ticks), serverTickP95Ms: percentile(metrics.ticks, 0.95),
@@ -244,10 +272,10 @@ try {
   });
   const official = officialMapCatalog().find(entry => entry.map.mode === "training-range");
   if (official) await runStage(browser, clientUrl, serverUrl, {
-    bots: 5, buildings: official.map.entities.filter(e => e.kind === "structure").length,
+    seconds: smokeSeconds, rigs: settings.rigs, destruction: settings.destruction, bots: 5, buildings: official.map.entities.filter(e => e.kind === "structure").length,
   }, official);
   else throw new Error("No official Training Range available for parity smoke");
-  for (const stage of stages(settings.maxBots, settings.maxBuildings)) {
+  for (const stage of workloads) {
     await runStage(browser, clientUrl, serverUrl, stage);
   }
 } catch (error) {

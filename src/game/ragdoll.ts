@@ -1,3 +1,4 @@
+import { SoldierBatches } from "./soldierBatches.js";
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import {
@@ -40,6 +41,7 @@ function geometryFor(shape: RagdollShape): THREE.BufferGeometry {
 export class RagdollSystem {
   readonly physics: RagdollPhysics;
   private readonly visuals = new Map<string, Visual>();
+  private readonly batches: SoldierBatches;
   private readonly weaponQuaternion = new THREE.Quaternion();
 
   constructor(
@@ -49,6 +51,7 @@ export class RagdollSystem {
     private readonly protectionFor?: (id: string) => { classId: SoldierClassId; helmetEquipped: boolean } | undefined,
   ) {
     this.physics = new RagdollPhysics(world);
+    this.batches = new SoldierBatches(scene);
   }
 
   get size(): number {
@@ -197,7 +200,7 @@ export class RagdollSystem {
     this.physics.setMovement(id, supportGrip ? { ...input, supportGrip } : input, delta);
   }
 
-  prepareStep(delta: number): void {
+  prepareStep(delta: number, viewer?: Vector): void {
     for (const [id, visual] of this.visuals) {
       for (const part of this.physics.parts(id) ?? []) {
         const p = part.body.translation(), q = part.body.rotation(), previous = visual.previous.get(part.name)!;
@@ -205,7 +208,7 @@ export class RagdollSystem {
         previous.rotation.set(q.x, q.y, q.z, q.w);
       }
     }
-    this.physics.prepareStep(delta);
+    this.physics.prepareStep(delta, viewer);
     for (const [id, visual] of this.visuals) {
       if (!this.physics.animationFrame(id)?.discontinuity) continue;
       for (const part of this.physics.parts(id) ?? []) {
@@ -298,6 +301,23 @@ export class RagdollSystem {
     this.removeVisual(id);
   }
 
+  batchSoldiers(localId: string): void {
+    this.batches.begin();
+    for (const [id, visual] of this.visuals) {
+      if (id === localId || visual.kind !== "player") continue;
+      for (const [name, mesh] of visual.meshes) {
+        if (mesh.visible) this.batches.add(name, mesh, visual.tinted.get(name)!.material.color);
+      }
+      const weapon = visual.weapon;
+      if (!weapon?.parent?.visible) continue;
+      weapon.updateWorldMatrix(true, true);
+      weapon.traverseVisible(child => {
+        if (child instanceof THREE.Mesh && child.userData.batchSource) this.batches.add(child.userData.batchSource, child);
+      });
+    }
+    this.batches.finish();
+  }
+
   private sync(id: string, alpha = 1): void {
     const parts = this.physics.parts(id);
     const visual = this.visuals.get(id);
@@ -335,6 +355,7 @@ export class RagdollSystem {
     }
     for (const material of visual.materials) material.dispose();
     this.visuals.delete(id);
+    if (!this.visuals.size) { this.batches.begin(); this.batches.finish(); }
   }
 
   private buildHeldWeapon(slot: RagdollWeaponSlot): THREE.Group {

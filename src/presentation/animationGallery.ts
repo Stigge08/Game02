@@ -6,7 +6,11 @@ import { ANIMATION_SHOWCASE, showcaseOrigin, sampleShowcase } from "../game/anim
 import { CHARACTER_ANIMATION_TUNING as T } from "../game/characterAnimationTuning.js";
 import { RagdollSystem } from "../game/ragdoll.js";
 
+import { FieldSoldierPreview, soldierLoops, soldierTransitions } from "./fieldSoldierPreview.js";
+
 export class AnimationGallery {
+  private soldier?: FieldSoldierPreview;
+  private inspectingSoldier = false;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -75,8 +79,36 @@ export class AnimationGallery {
       pause.textContent = this.paused ? "PLAY" : "PAUSE";
     }, { signal: this.listeners.signal });
     speed.addEventListener("change", () => { this.speed = Number(speed.value); }, { signal: this.listeners.signal });
-    focus.addEventListener("change", () => this.focus(Number(focus.value)), { signal: this.listeners.signal });
+    const motions = document.createElement("optgroup");
+    motions.label = "Field soldier · loading…";
+    focus.prepend(motions);
+    focus.value = "-1";
+    void FieldSoldierPreview.load().then(preview => {
+      if (this.listeners.signal.aborted) return preview.dispose();
+      this.soldier = preview;
+      motions.label = "Field soldier";
+      for (const name of [...soldierLoops, ...soldierTransitions]) {
+        motions.append(new Option(name.replace(/([a-z])([A-Z])/g, "$1 $2"), name));
+      }
+    }).catch(error => {
+      motions.label = "Field soldier unavailable";
+      console.warn("Could not load field soldier preview", error);
+    });
+    focus.addEventListener("change", () => {
+      const wasInspecting = this.inspectingSoldier;
+      this.inspectingSoldier = Number.isNaN(Number(focus.value));
+      if (!this.inspectingSoldier) return this.focus(Number(focus.value));
+      this.soldier!.play(focus.value);
+      for (const label of this.labels) label.element.hidden = true;
+      panel.querySelector<HTMLButtonElement>("#animation-revive")!.disabled = true;
+      if (!wasInspecting) {
+        this.controls.target.set(0, .88, 0);
+        this.camera.position.set(1.45, 1.2, -2.35);
+        this.controls.update();
+      }
+    }, { signal: this.listeners.signal });
     panel.querySelector("#animation-reset")!.addEventListener("click", () => {
+      if (this.inspectingSoldier) return this.soldier!.restart();
       this.time = 0;
       this.accumulator = 0;
       this.dead.clear();
@@ -93,6 +125,13 @@ export class AnimationGallery {
   }
 
   update(delta: number): void {
+    if (this.inspectingSoldier && this.soldier) {
+      const time = this.soldier.update(this.paused ? 0 : delta * this.speed);
+      this.controls.update();
+      this.renderer.render(this.soldier.scene, this.camera);
+      this.host.parentElement!.querySelector("#animation-time")!.textContent = `${time.toFixed(2)} s`;
+      return;
+    }
     if (!this.paused) {
       this.accumulator = Math.min(this.accumulator + delta * this.speed, T.maxDelta);
       while (this.accumulator >= PHYSICS_TIMESTEP) {
@@ -144,6 +183,7 @@ export class AnimationGallery {
     this.listeners.abort();
     this.resize.disconnect();
     this.controls.dispose();
+    this.soldier?.dispose();
     ANIMATION_SHOWCASE.forEach(entry => this.rigs.remove(entry.id));
     this.scene.traverse(object => {
       if (object instanceof THREE.LineSegments) {

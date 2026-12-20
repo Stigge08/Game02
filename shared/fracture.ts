@@ -43,9 +43,12 @@ export type Brick = {
 export type BrickChange = { index: number; value: number; previous: number; collapse?: CollapseMotion };
 export type BrickHit = { index: number; damage: number };
 
+/** An intact rectangular tile of a single authored wall, support, pane or roof. */
+export type FractureRegion = { members: number[]; shape: Brick };
+
 export function fractureComponent(component: StructuralComponent, firstIndex = 0,
     brickSize: number | readonly [number, number, number] = BRICK_SIZE,
-    maxIntegrity = BRICK_INTEGRITY[component.kind]): Brick[] {
+    maxIntegrity = BRICK_INTEGRITY[component.kind], regions?: FractureRegion[]): Brick[] {
   const counts = component.kind === "pane" ? [1, 1, 1] : component.size.map((extent, axis) =>
     Math.max(1, Math.round(extent / (typeof brickSize === "number" ? brickSize : brickSize[axis]))));
   const size = component.size.map((extent, axis) => extent / counts[axis]) as [number, number, number];
@@ -90,6 +93,20 @@ export function fractureComponent(component: StructuralComponent, firstIndex = 0
           grounded: component.kind !== "pane" && position[1] - extentY <= GROUND_TOLERANCE,
         });
       }
+    }
+  }
+  if (regions) {
+    const [nx, ny, nz] = counts;
+    const edge = 4;
+    for (let y = 0; y < ny; y += edge) for (let z = 0; z < nz; z += edge) for (let x = 0; x < nx; x += edge) {
+      const w = Math.min(edge, nx - x), h = Math.min(edge, ny - y), d = Math.min(edge, nz - z);
+      const members: number[] = [];
+      for (let j = y; j < y + h; j++) for (let k = z; k < z + d; k++) for (let i = x; i < x + w; i++) {
+        members.push(firstIndex + (j * nz + k) * nx + i);
+      }
+      const first = bricks[members[0] - firstIndex], last = bricks[members[members.length - 1] - firstIndex];
+      const position = first.position.map((v, axis) => (v + last.position[axis]) / 2) as Brick["position"];
+      regions.push({ members, shape: { ...first, position, size: [size[0] * w, size[1] * h, size[2] * d] } });
     }
   }
   return bricks;
@@ -243,13 +260,13 @@ export function connectedGroups(indexes: Iterable<number>, adjacency: readonly n
   return groups;
 }
 
-export function fractureMapStructures(components: readonly StructuralComponent[], firstIndex = 0): Brick[] {
+export function fractureMapStructures(components: readonly StructuralComponent[], firstIndex = 0, regions?: FractureRegion[]): Brick[] {
   const bricks: Brick[] = [];
   for (const part of components) {
     const [width, , depth] = part.size;
     const brickSize: Parameters<typeof fractureComponent>[2] = part.materialId !== "material-boundary" ? MAP_BRICK_SIZE
       : [width < depth ? width : PERIMETER_BRICK_SIZE, PERIMETER_BRICK_SIZE, depth < width ? depth : PERIMETER_BRICK_SIZE];
-    bricks.push(...fractureComponent(part, firstIndex + bricks.length, brickSize, part.maxIntegrity));
+    bricks.push(...fractureComponent(part, firstIndex + bricks.length, brickSize, part.maxIntegrity, regions));
   }
   return bricks;
 }

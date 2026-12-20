@@ -221,3 +221,31 @@ describe("client ragdoll presentation", () => {
     world.free();
   });
 });
+
+it("batches live remote bodies, preserves local rendering and bypasses distant throttling on death", async () => {
+  await RAPIER.init();
+  const scene = new THREE.Scene();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const rigs = new RagdollSystem(world, scene);
+  const viewer = { x: 0, y: 0, z: 0 };
+  try {
+    for (const [i, id] of ["local", "far", "near"].entries()) {
+      rigs.spawn(id, "player", { position: { x: i === 1 ? 80 : i, y: 0, z: 0 }, powered: true });
+    }
+    rigs.prepareStep(1/60, viewer);
+    const far = rigs.physics.animationFrame("far"), near = rigs.physics.animationFrame("near");
+    world.step();
+    rigs.prepareStep(1/60, viewer);
+    expect(rigs.physics.animationFrame("far")).toBe(far);
+    expect(rigs.physics.animationFrame("near")).not.toBe(near);
+    rigs.batchSoldiers("local");
+    const groups = scene.children.filter(o => o instanceof THREE.InstancedMesh);
+    expect(groups).toHaveLength(RAGDOLL_PARTS.length);
+    expect(groups.every(g => g.count === 2)).toBe(true);
+    expect((rigs.meshes("local")[0].material as THREE.Material).visible).toBe(true);
+    rigs.kill("far");
+    expect(rigs.isPowered("far")).toBe(false);
+    for (const id of ["far", "near", "local"]) rigs.remove(id);
+    expect(scene.children).toHaveLength(0);
+  } finally { world.free(); }
+});

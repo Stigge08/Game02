@@ -179,7 +179,10 @@ describe("runtime map scene", () => {
     const firstBrick = [...world.componentBrickIds.get("blue-building")!.values()][0]![0];
     const detail = scene.children.find((node) => node.name.startsWith("runtime-map-detail:"))!;
     expect(detail.visible).toBe(true);
+    art.updateDetail(new THREE.Vector3(200, 0, 0));
+    expect(detail.visible).toBe(false);
     art.setBrick(firstBrick, false);
+    art.updateDetail(new THREE.Vector3(4, 0, 8));
     expect(detail.visible).toBe(false);
     art.setBrick(firstBrick, true);
     expect(detail.visible).toBe(true);

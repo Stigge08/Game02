@@ -62,6 +62,8 @@ type Rig = {
   recovery?: { source: CharacterPose; elapsed: number };
   wasDowned: boolean;
   posePaused?: boolean;
+  deferred?: number;
+  quiet?: number;
 };
 
 
@@ -285,7 +287,7 @@ export class RagdollPhysics {
     if (rig) rig.posePaused = paused;
   }
 
-  prepareStep(delta: number): void {
+  prepareStep(delta: number, viewer?: Vector): void {
     for (const rig of this.rigs.values()) {
       if (rig.powered && rig.input.downed && !rig.wasDowned) {
         this.setPowered(rig, false);
@@ -308,7 +310,18 @@ export class RagdollPhysics {
         rig.recovery = { source, elapsed: 0 };
         rig.downedElapsed = undefined;
       }
-      if (!rig.powered) continue;
+      if (!rig.powered) {
+        // Never freeze a moving limb, a downed transition or an impulse response.
+        if (viewer && !rig.input.downed && !rig.parts.every(p => p.body.isSleeping())) {
+          const quiet = rig.parts.every(p => length(p.body.linvel()) < 0.06 && length(p.body.angvel()) < 0.15);
+          rig.quiet = quiet ? (rig.quiet ?? 0) + delta : 0;
+          if (rig.quiet > 0.6) {
+            for (const part of rig.parts) part.body.sleep();
+            rig.quiet = 0;
+          }
+        }
+        continue;
+      }
       if (rig.posePaused && rig.frame && !rig.input.discontinuity && !rig.recovery) continue;
       const previous = rig.frame;
       const input = { ...rig.input, position: rig.root, yaw: rig.yaw };
@@ -316,7 +329,15 @@ export class RagdollPhysics {
         x: rig.root.x - previous.transforms.pelvis.position.x,
         y: 0, z: rig.root.z - previous.transforms.pelvis.position.z,
       }) > T.teleportDistance);
-      rig.frame = rig.animation.update({ ...input, discontinuity }, delta, this.supportQueries);
+      const distance = viewer ? length(subtract(viewer, rig.root)) : 0;
+      const interval = distance > 65 ? 1 / 20 : distance > 30 ? 1 / 30 : 0;
+      const elapsed = delta + (rig.deferred ?? 0);
+      if (previous && !discontinuity && !rig.recovery && !input.downed && elapsed + 1e-8 < interval) {
+        rig.deferred = elapsed;
+        continue;
+      }
+      rig.deferred = 0;
+      rig.frame = rig.animation.update({ ...input, discontinuity }, elapsed, this.supportQueries);
       if (rig.recovery) {
         const weight = Math.min(1, rig.recovery.elapsed / T.downedRecoveryDuration);
         rig.frame.transforms = blendCharacterPoses(rig.recovery.source, rig.frame.transforms, weight * weight * (3 - 2 * weight));
@@ -452,6 +473,7 @@ export class RagdollPhysics {
 
   private setPowered(rig: Rig, powered: boolean): void {
     rig.powered = powered;
+    rig.deferred = rig.quiet = 0;
     if (powered) rig.animation.reset();
     else rig.animation.clearContacts();
     for (const part of rig.parts) {

@@ -1,3 +1,4 @@
+import { ATMOSPHERES, type Atmosphere } from "../../../../shared/atmosphere.js";
 import * as THREE from "three";
 
 export type ThreeWorld = {
@@ -38,15 +39,23 @@ export function resizeThreeViewport(
   renderer.setSize(width, height, false);
 }
 
+export function applyAtmosphere(scene: THREE.Scene, camera: THREE.PerspectiveCamera, preset: Atmosphere = "daylight") {
+  const { near, far, color } = ATMOSPHERES[preset];
+  scene.background = new THREE.Color(color);
+  scene.fog = new THREE.Fog(color, near, far);
+  camera.far = far + 10;
+  camera.updateProjectionMatrix();
+}
+
 export function createThreeWorld(
   canvas: HTMLCanvasElement,
   devicePixelRatio: number,
 ): ThreeWorld {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9eafa2);
-  scene.fog = new THREE.Fog(0x9eafa2, 27, 62);
+
 
   const camera = new THREE.PerspectiveCamera(76, 1, 0.1, 90);
+  applyAtmosphere(scene, camera);
   camera.rotation.order = "YXZ";
 
   const renderer = new THREE.WebGLRenderer({

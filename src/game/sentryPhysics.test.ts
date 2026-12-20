@@ -393,3 +393,13 @@ describe("SentryPhysics", () => {
     expect(halfExtents.z).toBeCloseTo(PHYSICS_ASSET_TUNING.sentry.halfExtents[2]);
   });
 });
+
+it("skips world enumeration on empty sentry ticks and bullet casts", () => {
+  const { world, sentries } = createWorld();
+  const enumerate = vi.spyOn(world, "forEachCollider");
+  try {
+    sentries.step(1 / 60, [], () => false);
+    expect(sentries.cast(EYE, { x: 0, y: 0, z: -1 }, 100)).toBeUndefined();
+    expect(enumerate).not.toHaveBeenCalled();
+  } finally { enumerate.mockRestore(); world.free(); }
+});

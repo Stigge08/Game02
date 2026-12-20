@@ -11,6 +11,7 @@ import { createWaterSurfaceMesh } from "./waterSurface.js";
 import type { MapTerrainDecorationExclusion } from "../../../../shared/mapTerrainDecoration.js";
 
 export type RuntimeMapScene = Readonly<{
+  terrainDetail?: THREE.Object3D;
   recordWake(id: string, x: number, y: number, z: number, seconds: number): void;
   updateWater(seconds: number, feet: THREE.Vector3, strength: number): void;
   roots: ReadonlyMap<string, THREE.Object3D>;
@@ -190,6 +191,7 @@ export async function buildRuntimeMapScene(
   const structuralComponents = new Map<string, ReadonlyMap<string, THREE.Object3D>>();
   const ownedResources: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }> = [];
   const added: THREE.Object3D[] = [];
+  let terrainDetail: THREE.Object3D | undefined;
   const waters: THREE.ShaderMaterial[] = [];
   // A fixed uniform budget keeps the cost independent of the room population.
   const wakes = Array.from({ length: 4 }, () => ({
@@ -218,6 +220,7 @@ export async function buildRuntimeMapScene(
       ownedResources.push({ geometry: terrain.geometry, material: terrain.material });
       const decoration = await createTerrainDecorationGroup(map.terrain, runtimeTerrainDecorationExclusions(map), loader, map.waterBodies);
       if (decoration) {
+        terrainDetail = decoration;
         decoration.name = "runtime-map-terrain-decoration";
         scene.add(decoration);
         added.push(decoration);
@@ -343,7 +346,7 @@ export async function buildRuntimeMapScene(
   }
 
   return {
-    roots,
+    terrainDetail, roots,
     structuralComponents,
     recordWake(id, x, y, z, seconds) {
       let slot = wakes[0];

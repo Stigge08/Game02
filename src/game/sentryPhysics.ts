@@ -187,6 +187,7 @@ const ARENA = innerArenaBounds();
 
 /** Owns sentry bodies and queries; the enclosing simulation remains the sole world-step owner. */
 export class SentryPhysics {
+  get size(): number { return this.sentries.size; }
   private readonly sentries = new Map<string, Sentry>();
   private fixedEntries = new Map<number, SpatialEntry>();
   private movingEntries = new Map<number, SpatialEntry>();
@@ -709,6 +710,7 @@ export class SentryPhysics {
     depleted: (point: SentryVector) => void = () => {},
     canTarget: (ownerId: string, targetId: string) => boolean = () => true): void {
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError("Invalid sentry timestep");
+    if (!this.sentries.size) return;
     this.refreshSpatialIndex();
     for (const [id, sentry] of [...this.sentries]) {
       if (sentry.replicated) continue;
@@ -786,6 +788,7 @@ export class SentryPhysics {
     if (!isFiniteVector(origin) || !isFiniteVector(direction) || !Number.isFinite(reach) || reach < 0) {
       return undefined;
     }
+    if (!this.sentries.size) return;
     this.refreshSpatialIndex();
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (length < 1e-6 || reach <= 0) return undefined;

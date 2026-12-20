@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { benchmarkMap, botSpawn, percentile, stages } from "./scenario.js";
+import { benchmarkSchedule, benchmarkMap, botSpawn, diagnosticStages, percentile, stages } from "./scenario.js";
 import { convertCustomMapToRuntime } from "../../src/adapters/runtimeMapConversion.js";
 import { RUNTIME_MAP_LIMITS } from "../../shared/runtimeMap.js";
 
@@ -22,5 +22,41 @@ describe("performance benchmark fixtures", () => {
   it("uses nearest-rank percentiles", () => {
     expect(percentile([100, 1, 2, 3], 0.95)).toBe(100);
     expect(percentile([], 0.95)).toBeNull();
+  });
+});
+
+describe("diagnostic workloads", () => {
+  it("isolates each axis, sharing the baseline and crossing both controls at peak", () => {
+    const cases = diagnosticStages(50, 50);
+    expect(cases).toHaveLength(15);
+    expect(cases.slice(0, 11)).toEqual([...stages(5, 50), ...stages(50, 5).slice(1)]
+      .map(stage => ({ ...stage, destruction: false, rigs: true })));
+    expect(diagnosticStages(5, 5)).toHaveLength(4);
+    for (const destruction of [true, false]) for (const rigs of [true, false]) {
+      expect(cases).toContainEqual({ bots: 50, buildings: 50, destruction, rigs });
+    }
+  });
+});
+
+
+describe("benchmark schedule", () => {
+  const defaults = { maxBots: 50, maxBuildings: 50, full: false, diagnostic: false, rigs: true, destruction: true };
+  it("measures 75 seconds including the official smoke", () => {
+    const { smokeSeconds, workloads } = benchmarkSchedule(defaults);
+    expect(smokeSeconds).toBe(5);
+    expect(workloads.map(w => [w.bots, w.buildings, w.seconds])).toEqual([[10,10,20],[30,30,20],[50,50,30]]);
+    expect(workloads.reduce((s,w) => s + w.seconds, smokeSeconds)).toBe(75);
+  });
+  it("retains the full and diagnostic schedules", () => {
+    const full = benchmarkSchedule({ ...defaults, full: true });
+    expect(full.workloads.map(w => w.bots)).toEqual([5,10,20,30,40,50]);
+    const diagnostic = benchmarkSchedule({ ...defaults, diagnostic: true, full: true });
+    expect(diagnostic.workloads).toHaveLength(15);
+    expect([...full.workloads, ...diagnostic.workloads].every(w => w.seconds === 30)).toBe(true);
+  });
+  it("honours independent caps and explicit durations", () => {
+    const plan = benchmarkSchedule({ ...defaults, maxBots: 5, maxBuildings: 12, seconds: 3 });
+    expect(plan.smokeSeconds).toBe(3);
+    expect(plan.workloads.map(w => [w.bots, w.buildings, w.seconds])).toEqual([[5,10,3],[5,12,3]]);
   });
 });

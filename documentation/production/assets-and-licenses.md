@@ -1,5 +1,17 @@
 # Asset Sources, Licenses and Provenance
 
+## Field soldier reference
+
+Original Game02 geometry and vertex colours created in Blender 5.3.1 with [the builder](../../scripts/blender/build_field_soldier.py). No downloaded models, textures or motion data. [Editable scene](../../art/characters/field-soldier/field-soldier.blend) · [GLB](../../art/characters/field-soldier/field-soldier.glb) · [Front](../../art/characters/field-soldier/front.png) · [Portrait](../../art/characters/field-soldier/portrait.png) · [Articulation](../../art/characters/field-soldier/pose.png) · [Back](../../art/characters/field-soldier/back.png).
+
+From the repository root, `blender -b --factory-startup --python-exit-code 1 -P scripts/blender/build_field_soldier.py` rebuilds and overwrites all six files. Preserve any manual edits before rebuilding. The saved scene uses Cycles Toon for review. For a manual glTF export, connect the existing Principled node to Material Output, select only FieldSoldier and its seven child meshes, include vertex colours and all bones including non-deforming sockets, and disable animations and leaf bones. The script exports before adding the review lights, floor or camera and saves before applying the temporary test pose.
+
+### Field soldier motion library
+
+The 26 actions include 18 locomotion clips, six combat clips and two ladder cycles. Combat and ladder poses use original wrist targets baked into the same skeleton. The export contains the soldier only.
+
+The original [Blender actions](../../art/characters/field-soldier/field-soldier-motion.blend) and [animated GLB](../../art/characters/field-soldier/field-soldier-motion.glb) use the reference rig above. No external motion capture or third-party assets. Run `blender -b -t 4 --python-exit-code 1 -P scripts/blender/animate_field_soldier.py` from the repository root to regenerate both from the bind scene. Save manual action edits separately first. The [animation script](../../scripts/blender/animate_field_soldier.py) bakes 30 samples per second. Inspect individual actions in Blender’s Action Editor. [Sprint](../../art/characters/field-soldier/sprint.png) and [crouch walk](../../art/characters/field-soldier/crouch-walk.png) are separate review renders.
+
 This document defines the 3D asset authoring workflow and records asset provenance and third-party runtime dependencies. Keep source, license and usage status explicit when adding or replacing assets.
 
 ## Field buildings

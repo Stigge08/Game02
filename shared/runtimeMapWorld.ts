@@ -1,6 +1,6 @@
 import { BUILDING_LADDERS } from "./fieldBuildings.js";
 import type { Aabb } from "./arena.js";
-import { brickAdjacency, brickColliderBounds, BrickIntegrity, fractureMapStructures, type Brick } from "./fracture.js";
+import { brickAdjacency, brickColliderBounds, BrickIntegrity, fractureMapStructures, type FractureRegion, type Brick } from "./fracture.js";
 import { validateRuntimeMap, type RuntimeMapDefinition, type RuntimeMapEntity } from "./runtimeMap.js";
 import type { SpawnPoint } from "./spawnPoints.js";
 import { BARREL_HEIGHT, BARREL_RADIUS } from "./barrels.js";
@@ -10,6 +10,7 @@ import { transformStructureComponents } from "./structureTransforms.js";
 export type RuntimeMapWorld = Readonly<{
   map: RuntimeMapDefinition;
   bricks: readonly Brick[];
+  regions: readonly FractureRegion[];
   brickColliders: readonly Aabb[];
   integrity: BrickIntegrity;
   teamByBrick: readonly (1 | 2 | undefined)[];
@@ -28,13 +29,14 @@ export type RuntimeMapWorld = Readonly<{
 export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld {
   validateRuntimeMap(map);
   const bricks: Brick[] = [];
+  const regions: FractureRegion[] = [];
   const teamByBrick: (1 | 2 | undefined)[] = [];
   const componentBrickIds = new Map<string, ReadonlyMap<string, readonly number[]>>();
   const landingBricks: Brick[] = [];
   for (const entity of map.entities) {
     if (entity.kind !== "structure") continue;
     const components = transformStructureComponents(entity.components, entity.transform);
-    const structureBricks = fractureMapStructures(components, bricks.length);
+    const structureBricks = fractureMapStructures(components, bricks.length, regions);
     const componentIds = new Map<string, readonly number[]>();
     for (const component of components) {
       componentIds.set(component.id, structureBricks.filter((brick) => brick.componentId === component.id).map(({ index }) => index));
@@ -59,7 +61,7 @@ export function buildRuntimeMapWorld(map: RuntimeMapDefinition): RuntimeMapWorld
   };
   return {
     map,
-    bricks,
+    bricks, regions,
     brickColliders: bricks.map(brickColliderBounds),
     integrity: new BrickIntegrity(bricks, brickAdjacency(bricks)),
     teamByBrick,
