@@ -201,6 +201,8 @@ function poseOf(source: Omit<PoseMessage, "equippedWeapon"> & { equippedWeapon?:
     ...(source.verticalVelocity === undefined ? {} : { verticalVelocity: source.verticalVelocity }),
     ...(source.swimInput === undefined ? {} : { swimInput: source.swimInput }),
     ...(source.hqLadder === undefined ? {} : { hqLadder: source.hqLadder }),
+    ...(source.climbing ? { climbing: true } : {}),
+    ...(source.reloadDuration ? { reloadDuration: source.reloadDuration } : {}),
     aiming: source.aiming ?? false,
     equippedWeapon: source.equippedWeapon === -1 || source.equippedWeapon === 1 || source.equippedWeapon === 2
       ? source.equippedWeapon : 0,

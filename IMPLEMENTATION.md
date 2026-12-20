@@ -1,3 +1,41 @@
+## On-demand soldier physics
+
+- Living Blender soldiers use pose-based hit regions and directional reactions. Knockdown and death allocate 15 Rapier bodies per soldier. Recovery releases them. The procedural fallback retains powered bodies.
+- Shared proxy geometry, constant track filtering and reduced off-camera sampling limit client work. Server damage and gameplay collision are unchanged.
+- 97 focused tests passed across six suites, including animated limb hits, off-camera sampling, recovery and single death impulses. Type checks and production build passed. The owner’s ground benchmark recorded 48.5 FPS at 30 bots and 30 buildings and 22.8 FPS at 50 of each. See the [deferred polish and performance TODOs](documentation/systems/character-animation-ragdolls.md#follow-up-todos).
+
+## Third-person player cadence
+
+- Reduced sustained forward sprint cadence from 3.25 to 2.4 cycles per second for human players. The expanded set of 62 focused tests and production build passed. Sprint feel still needs browser review.
+
+- Slowed sustained forward, backward and sideways footwork for local and replicated human players. Preserved short taps and bot timing. Gameplay speed is unchanged.
+- All 61 focused tests passed, including first-step comparisons and foot lift counts in all four directions. Client and server type checks and production build passed. Browser review of player cadence remains pending.
+
+## Team and class variants
+
+- Added [five Blender equipment kits](documentation/systems/character-animation-ragdolls.md#team-and-class-equipment), red and blue uniform tints, and Class and Team controls in the field soldier inspector. Backpack meshes belong only to Medic and Support. Faces and gameplay tuning are unchanged.
+- Reviewed the Blender rear views. All 57 focused tests passed, including assembly across three detail levels. Browser, multiplayer and performance verification remain pending for this step.
+
+## Walking motion
+
+- Rebuilt the Blender walk and its directional transitions with heel roll, toe-off, delayed arm swing and weight transfer. Adjusted the gameplay gait thresholds and armed shoulder movement. Movement speeds are unchanged.
+- Checked exported boot positions across the stride. All 56 focused tests passed across the preview, gameplay, remote player and foot planting suites.
+
+## Bot stride and ground contact
+
+- Fixed repeated stride restarts when interpolated bot speeds crossed the walk/run threshold. The field soldier now shares a distance-driven phase across gaits and anchors each boot during stance.
+- In headed Chromium on a temporary Checkpoint server, both feet lifted on all three bots. The browser check used simulated pointer lock and a side camera. All 52 focused runtime, remote player and foot planting tests passed. No benchmark or multiplayer playtest.
+
+## Field soldier physics handoff and rendering
+
+- Added skeletal pose transfer, physics-driven skinning and recovery blending. Added two Blender distance meshes, shared geometry and gear materials, weapon batching, distance-based sampling and a Soldier detail selector.
+- Verified the three exports have matching bone order and compatible merged geometry. Added handoff coverage for the deferred test pass. Browser review, multiplayer checks and measured M1 performance remain pending.
+
+## Field soldier gameplay integration
+
+- Connected the [field soldier runtime](documentation/systems/character-animation-ragdolls.md#field-soldier-gameplay-presentation) to living actors. Added layered playback, velocity-based cadence, terrain adjustment, held weapons and ladder facing. The server replicates climbing and reload presentation state. Restart the server and client together for the updated schema.
+- Client and server type checks and production build passed. Added runtime and remote pose coverage for the later verification pass. Tests, browser review, multiplayer checks and benchmarking remain deferred. Downed and dead actors use the prior presentation pending the physics handoff.
+
 ## Field soldier combat and ladder preview
 
 - Extended the Blender source, animated GLB and Character Rig inspector with Raise, Aim, Fire, Reload, SwitchWeapon, Melee, ClimbUp and ClimbDown. Weapon props and gameplay integration remain pending.

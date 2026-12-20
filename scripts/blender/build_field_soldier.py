@@ -1,6 +1,7 @@
 """Blender 5.3. Run from repository root with -b -t 4 -P scripts/blender/build_field_soldier.py."""
 import bpy
 import math
+import sys
 from math import sin, cos, pi, tau
 from mathutils import Vector, Quaternion
 from pathlib import Path
@@ -424,6 +425,16 @@ for s in [-1,1]:
         x=s*(.038+j*.006)
         cord((x,.105-j*.004,1.659),(x+s*.003,.104-j*.004,1.653),.001,trim,'head',4)
 
+kits = "--kits" in sys.argv
+if kits:
+    sys.dont_write_bytecode = True
+    sys.path.insert(0,str(Path(__file__).parent))
+    from field_soldier_kits import build_kits
+    def select_section(name):
+        global section
+        section = name
+    build_kits(select_section,box,cord,tube)
+
 def linear(c): return tuple((int(c[j:j+2],16)/255)**2.2 for j in (0,2,4))+(1,)
 mat = bpy.data.materials.new('Field palette')
 mat.use_nodes=True
@@ -466,8 +477,8 @@ for name,(vs,fs,cs,ws) in parts.items():
             group.add([i],value,'REPLACE')
     obj.modifiers.new('Skin','ARMATURE').object=rig
     print(name,len(vs),'verts',sum(len(p.vertices)-2 for p in mesh.polygons),'triangles')
-    obj.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(out/'field-soldier.glb'),export_format='GLB',use_selection=True,
+    obj.select_set(not kits or name.startswith("kit_"))
+bpy.ops.export_scene.gltf(filepath=str(out/('field-soldier-kits.glb' if kits else 'field-soldier.glb')),export_format='GLB',use_selection=True,
     export_animations=False,export_def_bones=False,export_yup=True,export_skins=True,export_leaf_bone=False)
 links.new(toon.outputs[0],output.inputs[0])
 # Review lights and camera are excluded from the runtime GLB.
@@ -530,6 +541,22 @@ for area in bpy.context.screen.areas:
 bpy.ops.object.select_all(action='DESELECT')
 rig.select_set(True)
 bpy.context.view_layer.objects.active=rig
+if kits:
+    def show_class(role):
+        for obj in meshes:
+            if obj.name=="PlateCarrier":
+                obj.hide_render = role=="recon"
+                obj.hide_set(obj.hide_render)
+            if obj.name.startswith("kit_"):
+                obj.hide_render = not obj.name.startswith("kit_"+role+"_")
+                obj.hide_set(obj.hide_render)
+    show_class("medic")
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'field-soldier-kits.blend'),compress=True)
+    camera((2.3,-5,2.1),(0,0,1.22),1.25)
+    for role in ["assault","medic","support","engineer","recon"]:
+        show_class(role)
+        render(role,480,576)
+    sys.exit(0)
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'field-soldier.blend'),compress=True)
 render('front',720,960)
 camera((-2.1,5,1.96),(0,.035,1.519),.605)

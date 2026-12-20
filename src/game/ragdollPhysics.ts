@@ -23,6 +23,7 @@ import { add, rotate, scale, length, subtract, blendCharacterPoses, type Charact
 import type { FootSupport, FootSupportQueries } from "./characterFootPlant.js";
 
 type Vector = { x: number; y: number; z: number };
+type Quaternion = Vector & { w:number };
 const RIG_CONTACT_TOLERANCE = 0.28;
 const FIREARM_RIG_DEPTH = 0.75;
 
@@ -73,6 +74,37 @@ function colliderFor(shape: RagdollShape): RAPIER.ColliderDesc {
   return RAPIER.ColliderDesc.ball(shape.radius);
 }
 
+// Standalone shapes use the same dimensions as dynamic bodies without registering
+// colliders, joints or broad-phase entries for an animated soldier.
+const hitShapes = new Map<RagdollPartName,RAPIER.Shape>();
+export function hitAnimatedParts(parts: ReadonlyMap<RagdollPartName,{position:Vector;quaternion:Quaternion}>,
+  origin:Vector, direction:Vector, impact:Vector, punchReach?:number) {
+  const ray = new RAPIER.Ray(origin,direction);
+  const reach = punchReach ?? length(subtract(impact,origin))+FIREARM_RIG_DEPTH;
+  let best = Infinity;
+  let result: {part:RagdollPartName;point:Vector} | undefined;
+  for (const [part,mesh] of parts) {
+    let shape = hitShapes.get(part);
+    if (!shape) {
+      shape = colliderFor(RAGDOLL_PARTS.find(p=>p.name===part)!.shape).shape;
+      hitShapes.set(part,shape);
+    }
+    const t = shape.castRay(ray,mesh.position,mesh.quaternion,reach,true);
+    if (t>=0 && t<best) {
+      best=t;
+      result={part,point:ray.pointAt(t)};
+    }
+  }
+  if (result) return result;
+  best = RIG_CONTACT_TOLERANCE+(punchReach===undefined ? 0 : PUNCH.contactRadius);
+  for (const [part,mesh] of parts) {
+    const point = hitShapes.get(part)!.projectPoint(mesh.position,mesh.quaternion,impact,false).point;
+    const distance = length(subtract(point,impact));
+    if (distance<best) { best=distance; result={part,point}; }
+  }
+  return result;
+}
+
 type RawJointSet = {
   jointSetLimits(handle: number, axis: number, min: number, max: number): void;
   jointConfigureMotorVelocity(handle: number, axis: number, targetVel: number, factor: number): void;
@@ -115,7 +147,7 @@ export class RagdollPhysics {
 
   constructor(private readonly world: RAPIER.World) {}
 
-  private readonly supportQueries: FootSupportQueries = {
+  readonly supportQueries: FootSupportQueries = {
     probe: (position) => {
       const ray = new RAPIER.Ray({ ...position, y: position.y + T.probeHeight }, { x: 0, y: -1, z: 0 });
       const hit = this.world.castRayAndGetNormal(

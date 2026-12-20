@@ -25,7 +25,7 @@ def smooth(t):
 
 # Stride per stance in metres, contact fraction, clearance, compression, arm drive.
 gaits = {
-    "Walk": (.49,.61,.104,.065,24),
+    "Walk": (.705,.50,.092,.063,21),
     "Backpedal": (.36,.62,.086,.084,17),
     "Strafe": (.23,.60,.083,.093,12),
     "Run": (.54,.39,.245,.112,42),
@@ -67,15 +67,20 @@ def pose(t, gait=None, side=0, crouch=0, air=0, turn=0, pivot=0, idle=False, act
         blend = smooth(t)
         stride,contact,lift,drop,drive = [v+(w-v)*blend for v,w in zip(gaits[gait],gaits["Strafe"])]
     phase = tau*(t-contact/2)
+    walk = (1-smooth(t) if pivot else 1) if gait=="Walk" else 0
     if gait == "CrouchWalk": crouch = 1
     fast = gait in ("Run","Sprint")
     breath = sin(tau*t) if idle else 0
     shift = (.022 if fast else .036)*cos(phase) if gait else .017*breath
+    shift += walk*(.028*cos(phase+.23)-shift)
     if turn: shift = .044*turn*sin(tau*t)
     if not gait: drop += .22*crouch
     if gait: drop -= (-.036 if fast else .018)*cos(2*phase)
+    # Compress just after heel contact, then rise over the supporting leg.
+    drop += walk*(.063-.027*cos(2*phase-.36)-drop)
     offset = Vector((shift,-.086*crouch,-drop+.005*breath))
     twist = (9 if fast else 5)*sin(phase) if gait else breath*2
+    twist += walk*(9*sin(phase+.12)-twist)
     yaw = turn*90*smooth((t-.1)/.8)
     lean = 6+19*crouch+7*air+breath
     if fast: lean += 16 if gait=="Sprint" else 9
@@ -132,6 +137,13 @@ def pose(t, gait=None, side=0, crouch=0, air=0, turn=0, pivot=0, idle=False, act
         foot_yaw = turn*90*smooth(pivot_time)
         height = lift*arch + .084*sin(pi*pivot_time)**2*abs(turn)
         if fast: height += .052*sin(pi*u)**.98
+        # Roll around the heel at touchdown and the ball of the foot at push-off.
+        heel = smooth(1-p/.12)+smooth((p-.83)/.17)
+        push = smooth((p-.34)/.17)*(1-smooth((p-.51)/.24))
+        roll = walk*(10*heel-24*push)
+        height += walk*(.013*heel+.059*push)
+        dy += walk*(.038*push-.013*heel)
+        dx -= walk*s*(.029+.014*arch)
         ankle = z(foot_yaw) @ Vector((.137*s+dx,dy+s*.14*air,.09+height+air*(.14-.065*s)))
         if climb:
             level,release = rung(p)
@@ -150,14 +162,15 @@ def pose(t, gait=None, side=0, crouch=0, air=0, turn=0, pivot=0, idle=False, act
             bind = bones[name].bone
             base = z((yaw+foot_yaw)*.5)
             rotate(name,(base @ (bind.tail_local-bind.head_local)).rotation_difference(vec) @ base)
-        pitch = -(59 if fast else 20)*arch*(1.3-u)-air*(22-10*s)
+        pitch = -(59 if fast else 20)*arch*(1.3-u)*(1-.55*walk)-air*(22-10*s)+roll
         rotate("foot"+suffix,z(foot_yaw) @ x(pitch))
-        rotate("toe"+suffix,z(foot_yaw) @ x(pitch*.8))
+        rotate("toe"+suffix,z(foot_yaw) @ x(pitch*.8+walk*push*13))
         swing = s*drive*sin(phase)*(1 if gait!="Backpedal" else -1)
         rotate("clavicle"+suffix,world["chest"] @ z(-s*3))
         swing += s*air*24
         shoulder = z(yaw) @ x(swing-7-10*crouch-18*air) @ y(s*(23-16*air))
-        elbow = z(yaw) @ x(swing*.79+(69 if fast else 19)+34*crouch+14*air) @ y(s*30)
+        lag = walk*s*6*cos(phase)
+        elbow = z(yaw) @ x(swing*.79-lag+(69 if fast else 19)+34*crouch+14*air) @ y(s*30)
         hand = elbow @ x(-9)
         if action:
             origin = Vector((0,0,.84))+offset

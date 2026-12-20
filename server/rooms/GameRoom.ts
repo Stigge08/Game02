@@ -1926,6 +1926,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.canFight()) this.stepFirearmProjectiles(deltaMs / 1000);
     else this.firearmProjectiles.clear();
     this.tickSparring(deltaMs / 1000, players);
+    for (const player of players) {
+      const weapon = this.firearmAmmo.get(player.id)?.getActive();
+      player.climbing = this.hqClimbers.has(player.id);
+      player.reloadDuration = player.alive && !player.downed && weapon && weapon.reloadTimer > 0 ? weapon.reloadTime : 0;
+    }
     this.tickCheckpoint(deltaMs / 1000, players);
     this.tickFieldTools(deltaMs / 1000, players);
     const boxes = this.boxes;

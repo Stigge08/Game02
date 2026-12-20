@@ -675,7 +675,7 @@ network = serverUrl
         }
         if (effect.kind === "punch-impact") {
           if (effect.contact === "actor") {
-            const contact = ragdollSystem?.physics.hitActorAlong(
+            const contact = ragdollSystem?.hitActorAlong(
               effect.target === network?.localId ? LOCAL_RAGDOLL_ID : effect.target,
               effect.origin, effect.direction, effect.point, effect.reach);
             showImpactPuff(contact?.point ?? effect.point, 0xc3b8a2, 0.13, 0.19);
@@ -1256,6 +1256,12 @@ renderControlsLegend(settingsControlsHost);
 const settingsToolsTabButton = getElement<HTMLButtonElement>("#settings-tools-tab");
 const playButtonLabel = getElement<HTMLElement>("#play-button-label");
 bindTerrainQuality(getElement<HTMLSelectElement>("#terrain-quality"));
+const soldierQuality = getElement<HTMLSelectElement>("#soldier-quality");
+function applySoldierQuality() {
+  const value = soldierQuality.value;
+  if (ragdollSystem) ragdollSystem.quality = value==="low" || value==="high" ? value : "medium";
+}
+soldierQuality.addEventListener("change",applySoldierQuality);
 const mouseSensitivity = getElement<HTMLInputElement>(
   "#mouse-sensitivity",
 );
@@ -2523,7 +2529,7 @@ function removeRagdoll(id: string): void {
 function registerRagdollInspection(id: string, kind: "player" | "target", team = 0): void {
   if (!ragdollSystem) return;
   unregisterRagdollInspection(id);
-  const parts = ragdollSystem.physics.parts(id) ?? [];
+  const parts = RAGDOLL_PARTS;
   const meshes = ragdollSystem.meshes(id);
   const registered: THREE.Mesh[] = [];
   for (const part of parts) {
@@ -2541,7 +2547,14 @@ function registerRagdollInspection(id: string, kind: "player" | "target", team =
       groupId: id,
       childObjects: connected,
       diagnostics: () => {
-        const body = part.body, collider = part.collider;
+        const physical = ragdollSystem?.physics.parts(id)?.[index];
+        if (!physical) return [
+          "4. TRANSFORM", `   Position: ${mesh.position.toArray().map(n=>n.toFixed(2)).join(", ")}`,
+          "5. PHYSICS", `   Animated hit shape: ${definition.shape.kind}`,
+          "6. DAMAGE", "   Server-authoritative actor damage",
+          "9. RAGDOLL", `   Part: ${part.name}`, "   Physics activates on downing or death",
+        ];
+        const {body,collider} = physical;
         const position = body.translation(), velocity = body.linvel();
         const remaining = ragdollSystem?.remaining(id);
         const lifetime = remaining === undefined ? "Unavailable" : Number.isFinite(remaining) ? `${remaining.toFixed(1)} s` : "Persistent";
@@ -2726,6 +2739,8 @@ function localWeaponView(slot: number) {
 function playMuzzleEffect(shooterId: string, slot: 0 | 1 | 2): void {
   const own = shooterId === network?.localId;
   const actor = own ? LOCAL_RAGDOLL_ID : shooterId;
+  ragdollSystem?.fire(actor);
+  if (own) ragdollSystem?.fire(PRACTICE_TARGET_ID);
   const loadout = own ? soldierClassSelection.activeLoadout : remoteLoadouts.get(shooterId);
   const weapon = slot === 0 ? loadout?.primaryWeaponId ?? "arc-carbine"
     : slot === 1 ? "sidekick" : loadout?.launcherId ?? "grenade-launcher";
@@ -3347,7 +3362,7 @@ function playerEyePosition(): THREE.Vector3 {
 
 function playerAimObjects(): THREE.Object3D[] {
   const rigs = ragdollSystem;
-  const actors = rigs ? [...rigs.physics.ids()].filter(id => id !== LOCAL_RAGDOLL_ID).flatMap(id => [...rigs.meshes(id)]) : [];
+  const actors = rigs ? [...rigs.ids()].filter(id => id !== LOCAL_RAGDOLL_ID).flatMap(id => [...rigs.meshes(id)]) : [];
   return [...shotBlockers, ...cameraSurfaces, ...actors];
 }
 let heldRepair: RepairTarget | undefined;
@@ -3596,6 +3611,9 @@ function localLivingRigPose() {
   return {
     slot,
     movement: {
+      climbing: hqLadderState === "mounted",
+      playerControlled: true,
+      reloadDuration: weaponSystem.getActive().reloadTimer > 0 ? weaponSystem.getActive().reloadTime : 0,
       punchElapsed,
       velocity: pointerLocked ? localPlayerVelocity() : { x: 0, y: 0, z: 0 },
       yaw: player.yaw, pitch: player.pitch, grounded: player.grounded,
@@ -4461,7 +4479,7 @@ function animate(now: number) {
       updateTrainingMirror(timestep);
       if (!performanceMonitor.isBenchmarking) updateLocalPlayerRig(timestep, victoryShot);
       const prepareStart = measuring ? performance.now() : 0;
-      ragdollSystem?.prepareStep(timestep, camera.position);
+      ragdollSystem?.prepareStep(timestep, camera.position, camera);
       if (measuring) rigMs += performance.now() - prepareStart;
     }, () => {
       if (cosmeticEvents) fractureDebris?.afterStep(cosmeticEvents, timestep);
@@ -4515,9 +4533,8 @@ function animate(now: number) {
   updateHeldBombModel(proximityBombView, weaponHolder.visible && proximityBombView.visible, delta);
   detonatorView.update(weaponHolder.visible && detonatorModel.visible, delta);
   repairFeedback.animate(now / 1000);
-  for (const mesh of ragdollSystem?.meshes(LOCAL_RAGDOLL_ID) ?? []) {
-    mesh.visible = victoryShot || playerHealth.dead || (!performanceMonitor.isBenchmarking && (artilleryView.aiming || playerView.bodyVisible));
-  }
+  ragdollSystem?.setVisible(LOCAL_RAGDOLL_ID,
+    victoryShot || playerHealth.dead || (!performanceMonitor.isBenchmarking && (artilleryView.aiming || playerView.bodyVisible)));
   updateTransientEffects(delta);
   const selectedView = localWeaponView(visibleWeaponSlot);
   const frame = {
@@ -4905,7 +4922,9 @@ async function start() {
     const local = id === LOCAL_RAGDOLL_ID || id === PRACTICE_TARGET_ID;
     const loadout = local ? soldierClassSelection.activeLoadout : remoteLoadouts.get(id);
     if (loadout) return { classId: loadout.classId, helmetEquipped: playerHelmets.get(local ? LOCAL_RAGDOLL_ID : id) ?? false };
-  });
+  }, () => runtimeMapWorld?.ladders ?? (baseDestruction ? BASE_DESTRUCTION_LADDERS : []));
+  applySoldierQuality();
+  await ragdollSystem?.loadSoldiers().catch(error => console.warn("Using procedural soldier fallback", error));
   spawnTargetRigs();
   for (const brick of ARENA_BRICKS) {
     const index = brickColliderBase + brick.index;

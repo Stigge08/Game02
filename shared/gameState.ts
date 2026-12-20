@@ -39,6 +39,8 @@ export const PlayerState = schema({
   verticalVelocity: t.number().default(0),
   aiming: t.boolean().default(false),
   equippedWeapon: t.number().default(0),
+  climbing: t.boolean().default(false),
+  reloadDuration: t.number().default(0),
   health: t.number().default(100),
   helmetEquipped: t.boolean().default(true),
 });

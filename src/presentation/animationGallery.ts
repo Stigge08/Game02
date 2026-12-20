@@ -7,6 +7,7 @@ import { CHARACTER_ANIMATION_TUNING as T } from "../game/characterAnimationTunin
 import { RagdollSystem } from "../game/ragdoll.js";
 
 import { FieldSoldierPreview, soldierLoops, soldierTransitions } from "./fieldSoldierPreview.js";
+import { SOLDIER_CLASSES } from "../../shared/soldierClasses";
 
 export class AnimationGallery {
   private soldier?: FieldSoldierPreview;
@@ -70,6 +71,12 @@ export class AnimationGallery {
     const pause = panel.querySelector<HTMLButtonElement>("#animation-pause")!;
     const speed = panel.querySelector<HTMLSelectElement>("#animation-speed")!;
     const focus = panel.querySelector<HTMLSelectElement>("#animation-focus")!;
+    const role = panel.querySelector<HTMLSelectElement>("#animation-class")!;
+    const team = panel.querySelector<HTMLSelectElement>("#animation-team")!;
+    role.replaceChildren(...SOLDIER_CLASSES.map(entry => new Option(entry.name,entry.id)));
+    role.disabled = team.disabled = true;
+    const dress = () => this.soldier?.dress(SOLDIER_CLASSES[role.selectedIndex].id,Number(team.value));
+    for (const select of [role,team]) select.addEventListener("change",dress,{signal:this.listeners.signal});
     pause.textContent = "PAUSE";
     speed.value = "1";
     focus.replaceChildren(new Option("All animations", "-1"),
@@ -97,7 +104,9 @@ export class AnimationGallery {
     focus.addEventListener("change", () => {
       const wasInspecting = this.inspectingSoldier;
       this.inspectingSoldier = Number.isNaN(Number(focus.value));
+      role.disabled = team.disabled = !this.inspectingSoldier;
       if (!this.inspectingSoldier) return this.focus(Number(focus.value));
+      dress();
       this.soldier!.play(focus.value);
       for (const label of this.labels) label.element.hidden = true;
       panel.querySelector<HTMLButtonElement>("#animation-revive")!.disabled = true;

@@ -136,6 +136,9 @@ export type PoseMessage = {
   verticalVelocity?: number;
   aiming?: boolean;
   equippedWeapon?: -1 | 0 | 1 | 2;
+  /** Server-derived presentation fields. Never accepted as movement authority. */
+  climbing?: boolean;
+  reloadDuration?: number;
   swimInput?: -1 | 0 | 1;
   hqLadder?: HqLadderIntent;
 };

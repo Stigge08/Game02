@@ -8,6 +8,10 @@ From the repository root, `blender -b --factory-startup --python-exit-code 1 -P 
 
 ### Field soldier motion library
 
+The original [class kits](../../art/characters/field-soldier/field-soldier-kits.blend) use the reference rig. Run `blender -b -t 4 --python-exit-code 1 -P scripts/blender/build_field_soldier.py -- --kits` to rebuild the editable scene, [equipment GLB](../../art/characters/field-soldier/field-soldier-kits.glb) and five rear views. The [kit builder](../../scripts/blender/field_soldier_kits.py) uses the base builder's Blender geometry and colour tools. The scene opens on Medic. Toggle the kit meshes for other roles and hide PlateCarrier when displaying Recon. Rebuilding overwrites manual edits to the kit scene.
+
+Run `blender -b --python-exit-code 1 -P scripts/blender/build_soldier_lods.py` from the repository root to regenerate the medium and low GLBs from the editable bind scene. Blender decimation retains seven source sections and the original bone order. The three exports contain 23,744, 10,151 and 3,189 triangles respectively. The gameplay loader combines five gear sections while retaining separate fatigues and helmet geometry.
+
 The 26 actions include 18 locomotion clips, six combat clips and two ladder cycles. Combat and ladder poses use original wrist targets baked into the same skeleton. The export contains the soldier only.
 
 The original [Blender actions](../../art/characters/field-soldier/field-soldier-motion.blend) and [animated GLB](../../art/characters/field-soldier/field-soldier-motion.glb) use the reference rig above. No external motion capture or third-party assets. Run `blender -b -t 4 --python-exit-code 1 -P scripts/blender/animate_field_soldier.py` from the repository root to regenerate both from the bind scene. Save manual action edits separately first. The [animation script](../../scripts/blender/animate_field_soldier.py) bakes 30 samples per second. Inspect individual actions in Blender’s Action Editor. [Sprint](../../art/characters/field-soldier/sprint.png) and [crouch walk](../../art/characters/field-soldier/crouch-walk.png) are separate review renders.

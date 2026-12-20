@@ -133,9 +133,8 @@ export class RemotePlayers {
       const pose = avatar.track.sample(time);
       if (!pose || !avatar.alive) continue;
       if (this.ensureRig(id, pose)) {
-        const physics = this.getRagdolls()?.physics;
         const paused = avatar.bot && freezeBots;
-        physics?.setPosePaused(id, paused);
+        this.getRagdolls()?.pauseMotion(id, paused);
         if (paused && avatar.lastPose && !avatar.downed) continue;
         const previous = avatar.lastPose;
         const velocity = previous
@@ -164,6 +163,9 @@ export class RemotePlayers {
           pitch: pose.pitch,
           aiming: pose.aiming ?? false,
           armed: weapon !== -1,
+          climbing: pose.climbing,
+          playerControlled: !avatar.bot,
+          reloadDuration: pose.reloadDuration,
           downed: avatar.downed,
           punchElapsed: punching ? punchElapsed : undefined,
         }, delta);
