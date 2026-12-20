@@ -1,3 +1,4 @@
+import { currentEditorPreview } from "./presentation/editorPlaytest.js";
 import { bindTerrainQuality, updateTerrainDetail } from "./adapters/rendering/three/terrainDecoration.js";
 import { WaterContact, WATER_MOVEMENT, type SwimInput } from "../shared/waterMovement.js";
 import * as THREE from "three";
@@ -288,6 +289,7 @@ try {
   console.error("Invalid game server configuration", error);
   networkDetail = error instanceof Error ? error.message : "Invalid game server configuration";
 }
+const editorPreview = currentEditorPreview();
 const playMode = getPlayMode(window.location.search);
 const checkpoint = playMode === CHECKPOINT_ROOM;
 const baseDestruction = playMode === BASE_DESTRUCTION_ROOM;
@@ -304,7 +306,7 @@ if (!selectedScenario) {
 const developmentScenario = selectedScenario;
 let recoveryStorage: Storage | undefined;
 try {
-  recoveryStorage = window.sessionStorage;
+  if (!editorPreview) recoveryStorage = window.sessionStorage;
 } catch (error: unknown) {
   console.warn("Same-tab reload recovery is unavailable because session storage is disabled", error);
 }
@@ -1364,6 +1366,7 @@ function finishDeployArrival(): void {
   document.documentElement.classList.remove("deploy-arrival");
 }
 function handleSessionWorldFailure(error: unknown): void {
+  if (editorPreview) { editorPreview.exit(String(error)); return; }
   sessionWorldError = `Map could not be loaded: ${error instanceof Error ? error.message : String(error)}`;
   console.error("Could not install the session world", error);
   finishDeployArrival();
@@ -1382,8 +1385,10 @@ function updateConnectionControls(): void {
     scoreboard.hide();
     setToast("DEPLOYED", 4, "CLICK THE GAME TO CAPTURE THE MOUSE");
     finishDeployArrival();
+    editorPreview?.ready();
   } else if (deployOnArrival && (status === "error" || status === "ended" || (status === "online" && sessionMenu.ended))) {
     finishDeployArrival();
+    if (editorPreview) { editorPreview.exit(networkDetail ?? "Game server unavailable."); return; }
     if (!sessionMenu.resultsOpen) gameMenu.openDeployMenu();
   }
   playButton.disabled = !sessionMenu.mapSelected || (pendingSession ? sessionSwitchInProgress : !gameplayReady() || sessionMenu.ended);
@@ -1448,6 +1453,7 @@ async function navigateSession(href: string): Promise<void> {
   window.location.href = href;
 }
 function cancelConnection(): void {
+  if (editorPreview) { editorPreview.exit(); return; }
   // Invalidate an in-flight connection attempt immediately. If there is no
   // pending attempt, this is simply a safe route back to the Deploy menu.
   const shouldDisconnect = canCancelConnection();
@@ -3830,7 +3836,7 @@ function requestPointerLock() {
     sessionMenu.showNotice("Restart the finished round before deploying.");
     return;
   }
-  canvas.requestPointerLock();
+  browserInput.requestPointerLock();
 }
 
 function closeTrainingMenu(): void {
@@ -3891,6 +3897,11 @@ browserInput = new BrowserInputAdapter(
       if (locked && !gameplayReady()) {
         document.exitPointerLock();
         return;
+      }
+      // Browsers consume Escape while the mouse is captured. Handle the
+      // resulting unlock too, except for intentional training and downed UI.
+      if (editorPreview && pointerLocked && !locked && !trainingUnlock && !network?.localState.downed) {
+        editorPreview.exit();
       }
       pointerLocked = locked;
       if (!locked && artilleryView.aiming) exitArtillery();
@@ -4592,7 +4603,7 @@ function animate(now: number) {
     }
     const detail = scene.children.find(child => child.name === "runtime-map-terrain-decoration");
     if (detail) updateTerrainDetail(detail, camera.position);
-    renderer.render(scene, camera);
+    if (!document.documentElement.classList.contains("editor-playtesting")) renderer.render(scene, camera);
     if (automatedBenchmark) {
       automatedBenchmark.connected = network?.status === "online";
       automatedBenchmark.ready = gameplayReady() && hasDeployed;
@@ -4816,7 +4827,18 @@ function updatePhysicsReadout(delta: number) {
 }
 
 async function start() {
-  if (serverUrl) {
+  if (editorPreview) {
+    if (!network) { editorPreview.exit(networkDetail ?? "A game server is required."); return; }
+    editorPreview.disconnect = () => network!.disconnect();
+    window.addEventListener("keydown", event => {
+      if (event.code !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      editorPreview.exit();
+    }, true);
+    sessionMenu.selectEditorPreview(editorPreview.runtime);
+    deployOnArrival = true;
+  } else if (serverUrl) {
     try {
       sessionMenu.setOfficialMaps(await fetchOfficialMapCatalog(serverUrl));
     } catch (error) {
@@ -4826,7 +4848,7 @@ async function start() {
   }
   const arrivalUrl = new URL(window.location.href);
   const arrivalMap = arrivalUrl.searchParams.get("deployMap");
-  if (arrivalMap !== null) {
+  if (!editorPreview && arrivalMap !== null) {
     deployOnArrival = !pendingSession && sessionMenu.selectMap(arrivalMap);
     if (!deployOnArrival) {
       finishDeployArrival();
@@ -4882,6 +4904,7 @@ async function start() {
 }
 
 void start().catch((error: unknown) => {
+  if (editorPreview) { editorPreview.exit(String(error)); return; }
   console.error("Failed to start physics sandbox", error);
   finishDeployArrival();
   physicsStatus.hidden = false;

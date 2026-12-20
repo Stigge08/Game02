@@ -1,3 +1,5 @@
+import { openEditorPlaytest, playtestSnapshot } from "./editorPlaytest.js";
+import type { RuntimeMapMode } from "../../shared/runtimeMap.js";
 import { materialBrowser, pickSurface, repaint } from "./terrainRepaint.js";
 import type { Biome } from "../../shared/terrainBiomes.js";
 import { advancedTerrain, biomeSelect, readPaintControls, restorePaintControls } from "./biomeControls.js";
@@ -187,6 +189,7 @@ export class MapEditor {
   private pitch = -0.42;
   private frame = 0;
   private disposed = false;
+  private endPlaytest?: ReturnType<typeof openEditorPlaytest>;
   private map: CustomMapData = createEmptyMap();
   private readonly onClose: () => void;
   private saveFileHandle?: MapSaveFileHandle;
@@ -302,7 +305,7 @@ export class MapEditor {
       '</div>' +
       '<section class="map-editor-modebar map-editor-collapsible" data-collapsible="available-modes">' +
         '<div class="map-editor-panel-heading"><strong>AVAILABLE MODES</strong><div class="map-editor-heading-actions"><small>MAP PLAYABILITY CHECK</small><button type="button" data-collapse-toggle aria-expanded="true" aria-label="Minimize Available Modes" title="Minimize">−</button></div></div>' +
-        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Save drafts at any time. To playtest, save the JSON and use Import Custom Map JSON in Deploy. For official maps, copy an approved export to maps/official/, restart the server, and reload Deploy.</p></section></div>' +
+        '<div class="map-editor-collapsible-body"><section class="map-editor-mode-compatibility"><div data-mode-compatibility></div><p>Playtest uses the current draft and normal mode spawns. Press Esc to return without changing your map.</p></section></div>' +
       '</section>' +
       '<input data-file-input type="file" accept=".json,application/json" hidden>' +
       '<dialog class="map-editor-generator-dialog" data-generator-dialog aria-labelledby="generator-title">' +
@@ -1868,13 +1871,50 @@ export class MapEditor {
       const state = document.createElement("span");
       state.className = mode.compatible ? "is-compatible" : "is-incomplete";
       state.textContent = mode.compatible ? "READY TO PLAYTEST" : "NOT READY";
-      item.append(heading, state);
+      item.append(heading);
+      if (mode.compatible) {
+        const play = document.createElement("button");
+        play.type = "button";
+        play.className = "is-primary";
+        play.dataset.playtest = mode.id;
+        play.textContent = "PLAYTEST";
+        play.setAttribute("aria-label", "Playtest " + mode.label);
+        play.onclick = () => this.playtest(mode.id);
+        item.append(play);
+      } else item.append(state);
       if (mode.missingRequirements.length) {
         const details = document.createElement("small");
         details.textContent = mode.missingRequirements.join(" ");
         item.append(details);
       }
       this.compatibility.append(item);
+    }
+  }
+
+  private playtest(mode: RuntimeMapMode): void {
+    if (this.endPlaytest || this.disposed) return;
+    try {
+      const draft = this.getMapExport();
+      // Match the Save action's settled positions without moving any editor meshes.
+      for (const object of draft.objects) {
+        const placed = this.objects.get(object.id);
+        const fall = placed && this.fallingObjects.get(placed);
+        if (fall) object.position[1] = fall.targetY;
+      }
+      const runtime = playtestSnapshot(draft, mode);
+      this.keys.clear();
+      this.lookActive = this.panActive = false;
+      this.endPlaytest = openEditorPlaytest(runtime, error => {
+        this.endPlaytest = undefined;
+        if (this.disposed) return;
+        this.resize();
+        this.canvas.focus();
+        this.setStatus(error ? "PLAYTEST FAILED · " + error : "RETURNED TO EDITOR · DRAFT PRESERVED");
+        this.frame = requestAnimationFrame(this.animate);
+      });
+      cancelAnimationFrame(this.frame);
+    } catch (error) {
+      this.setStatus("PLAYTEST FAILED · " + String(error));
     }
   }
 
@@ -2782,6 +2822,10 @@ export class MapEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    if (this.endPlaytest) {
+      if (event.code === "Escape") { event.preventDefault(); void this.endPlaytest(); }
+      return;
+    }
     if (this.waterDrawing && event.code === "Escape") {
       event.preventDefault();
       this.setWaterDrawing(false);
@@ -3179,6 +3223,7 @@ export class MapEditor {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    void this.endPlaytest?.();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.compatibilityTimer);
     this.abort.abort();
